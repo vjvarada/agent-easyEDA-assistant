@@ -2,6 +2,7 @@
 /.husky/
 /.vscode/
 /.claude/
+/knowledge/
 /build/
 /config/
 /coverage/
@@ -11,6 +12,7 @@
 /.gitattributes
 /.gitignore
 /.mcp.json
+/CLAUDE.md
 /.npmrc
 /eslint.config.mjs
 /package-lock.json
