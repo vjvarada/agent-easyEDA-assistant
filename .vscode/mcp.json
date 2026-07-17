@@ -1,0 +1,11 @@
+{
+	"servers": {
+		"extension-dev-mcp-tools": {
+			"type": "stdio",
+			"command": "node",
+			"args": [
+				"${workspaceFolder}/../extension-dev-mcp-tools/dist/index.js"
+			]
+		}
+	}
+}

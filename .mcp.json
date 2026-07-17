@@ -1,0 +1,12 @@
+{
+	"mcpServers": {
+		"extension-dev-mcp-tools": {
+			"type": "stdio",
+			"command": "node",
+			"args": [
+				"C:\\Users\\VijayRaghavVarada\\Documents\\Github\\extension-dev-mcp-tools\\dist\\index.js"
+			],
+			"env": {}
+		}
+	}
+}

@@ -1,0 +1,69 @@
+{
+	"name": "agent-easyeda-assistant",
+	"uuid": "1b0b1564c5e64a0ea0cbc503bc2e1e37",
+	"displayName": "Agent EasyEDA Assistant",
+	"description": "AI agent assistant for EasyEDA Pro",
+	"version": "1.0.0",
+	"publisher": "FracktalWorks",
+	"engines": {
+		"eda": "^3.0.0"
+	},
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "extension-store",
+		"url": ""
+	},
+	"categories": "Other",
+	"keywords": [
+		"Tool"
+	],
+	"images": {
+		"logo": "./images/logo.png"
+	},
+	"homepage": "",
+	"bugs": "",
+	"activationEvents": {},
+	"entry": "./dist/index",
+	"dependentExtensions": {},
+	"headerMenus": {
+		"home": [
+			{
+				"id": "aea-menu-home",
+				"title": "Agent Assistant",
+				"menuItems": [
+					{
+						"id": "aea-about-home",
+						"title": "About...",
+						"registerFn": "about"
+					}
+				]
+			}
+		],
+		"sch": [
+			{
+				"id": "aea-menu-sch",
+				"title": "Agent Assistant",
+				"menuItems": [
+					{
+						"id": "aea-about-sch",
+						"title": "About...",
+						"registerFn": "about"
+					}
+				]
+			}
+		],
+		"pcb": [
+			{
+				"id": "aea-menu-pcb",
+				"title": "Agent Assistant",
+				"menuItems": [
+					{
+						"id": "aea-about-pcb",
+						"title": "About...",
+						"registerFn": "about"
+					}
+				]
+			}
+		]
+	}
+}
