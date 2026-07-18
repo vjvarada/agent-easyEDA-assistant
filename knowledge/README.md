@@ -15,6 +15,7 @@ JLCPCB capability pages, IPC standards, open-source hardware, EasyEDA Pro API do
 | [stepper-drivers.md](stepper-drivers.md) | TMC2208/2209/2226/2130/2240/5160 and A4988/DRV8825 — application circuits, RSENSE/current-set math, UART/SPI wiring, sensorless homing, PCB layout, multi-driver board architecture, protection. |
 | [power-mcu-io.md](power-mcu-io.md) | Power entry & reverse-polarity protection, TVS/fusing, buck rails (24→5→3.3 V), heater/bed/fan MOSFET drivers, STM32F1/F4/H7 + RP2040 support circuits, thermistor/endstop/probe front-ends, grounding. |
 | [klipper-canbus-toolhead.md](klipper-canbus-toolhead.md) | Klipper CANbus toolhead boards (EBB36/42 class): CAN fundamentals & termination, transceivers, MCUs, USB-CAN bridges, Katapult, full toolhead peripheral set, power-over-CAN, cabling pitfalls. |
+| [canbus-toolhead-reference-designs.md](canbus-toolhead-reference-designs.md) | **Reproduction-grade** reference for building an EBB-class board: two canonical schematics broken out block-by-block (BTT EBB36 for STM32G0B1, BTT SB2209 for RP2040) with exact parts/values + pin maps, the open-source/licensing matrix (incl. editable EasyEDA/OSHWLab designs), form factors, 4-layer stackup, floorplan, and the JLCPCB manufacture + Katapult/Klipper flashing workflow. |
 
 ## How to use these
 

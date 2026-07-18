@@ -3,6 +3,10 @@
 The small board on the hotend carriage running a Klipper MCU node, talking to the host over CAN on the
 umbilical. Reference designs: BTT **EBB36/42**, Mellow **Fly-SB2040**/**SHT-36/42**, Cartographer.
 
+> To actually **build** one, see [canbus-toolhead-reference-designs.md](canbus-toolhead-reference-designs.md)
+> — reproduction-grade block-by-block schematics (STM32G0B1 + RP2040), open-source matrix, stackup, floorplan,
+> and the manufacture/flashing workflow. This file covers the concepts behind those designs.
+
 ## 1. CAN fundamentals
 
 **Klipper uses classic CAN 2.0B** (not CAN-FD framing) at a single fixed bitrate, even on FD-capable MCUs

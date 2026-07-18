@@ -62,6 +62,7 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
 | `stepper-drivers.md` | TMC2209/5160/2240 circuits, RSENSE/current math, layout, board architecture |
 | `power-mcu-io.md` | Input protection, buck rails, heater/bed/fan MOSFETs, STM32/RP2040 support, sensor front-ends |
 | `klipper-canbus-toolhead.md` | CAN transceivers, MCUs, EBB36/42 peripherals, power-over-CAN, termination |
+| `canbus-toolhead-reference-designs.md` | **Reproduction-grade** — block-by-block STM32G0B1 + RP2040 reference schematics with exact parts/pin maps, open-source/EasyEDA-source matrix, form factors, 4-layer stackup, floorplan, JLCPCB + Katapult/Klipper flashing |
 
 ## Non-negotiable design safety facts (do not violate)
 
