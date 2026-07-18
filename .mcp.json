@@ -7,6 +7,16 @@
 				"C:\\Users\\VijayRaghavVarada\\Documents\\Github\\extension-dev-mcp-tools\\dist\\index.js"
 			],
 			"env": {}
+		},
+		"jlcpcb-parts": {
+			"type": "stdio",
+			"command": "uvx",
+			"args": [
+				"--from",
+				"jlcpcb-search-mcp",
+				"jlcpcb-mcp"
+			],
+			"env": {}
 		}
 	}
 }

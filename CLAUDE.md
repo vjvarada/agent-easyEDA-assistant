@@ -40,6 +40,9 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
 1. `dmt_Project.createProject` → `dmt_Schematic.createSchematic` → `dmt_Pcb.createPcb` → `dmt_Board.createBoard`.
 2. Source parts by LCSC part number: `lib_Device.getByLcscIds(['C####'])` — prefer **JLCPCB Basic parts**
    (no feeder fee). Parametric search: `lib_Device.search()` / `searchByProperties()`.
+   For **live stock / price / Basic-vs-Extended and BOM enrichment**, use the `jlcpcb-parts` MCP
+   (`search_components`, `get_component_details`) — EasyEDA has no native live-stock field. See
+   knowledge/easyeda-pro-automation.md § "JLCPCB parts MCP". Needs approval on first session start.
 3. Schematic: `sch_PrimitiveComponent.create(dev, x, y, ..., addIntoBom, addIntoPcb)`,
    `sch_PrimitiveWire.create()`, `sch_PrimitiveAttribute.createNetLabel()`, `createNetFlag/createNetPort`.
 4. PCB: `pcb_PrimitiveComponent.create()` (place footprint), `pcb_PrimitiveLine.create(net, layer, x1,y1,x2,y2,w)`

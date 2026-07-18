@@ -6,6 +6,15 @@
 			"args": [
 				"${workspaceFolder}/../extension-dev-mcp-tools/dist/index.js"
 			]
+		},
+		"jlcpcb-parts": {
+			"type": "stdio",
+			"command": "uvx",
+			"args": [
+				"--from",
+				"jlcpcb-search-mcp",
+				"jlcpcb-mcp"
+			]
 		}
 	}
 }

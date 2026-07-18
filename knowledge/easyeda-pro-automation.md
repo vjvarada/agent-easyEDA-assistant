@@ -126,7 +126,25 @@ exports KiCad + Xpedition), `eext-export-gencad`, `eext-export-design-archive`, 
 silent BOM wipes, dead copper to SMD pads, netlist export hangs — treat "autonomous end-to-end" claims skeptically).
 
 **MCP servers for JLCPCB/LCSC part search:** [`Eyalm321/jlcpcb-mcp`](https://github.com/Eyalm321/jlcpcb-mcp)
-(over jlcparts SQLite), `peterb154/jlcpcb-search-mcp`, `Averyy/pcbparts-mcp` (JLCPCB+Mouser+DigiKey).
+(npx, ~50 MB, lighter fallback), `peterb154/jlcpcb-search-mcp`, `Averyy/pcbparts-mcp` (JLCPCB+Mouser+DigiKey, HTTP transport / off-machine hosted option).
+
+### JLCPCB parts MCP — wired into this repo (`jlcpcb-parts`)
+
+**Server:** [`peterb154/jlcpcb-search-mcp`](https://github.com/peterb154/jlcpcb-search-mcp) v1.2.1 (FastMCP, stdio, no API key).
+Configured in **both** `.mcp.json` (Claude Code) and `.vscode/mcp.json` (Copilot) as `jlcpcb-parts`, launched with
+`uvx --from jlcpcb-search-mcp jlcpcb-mcp` (needs Python ≥3.12 + `uv`; both present). Repo-scoped → prompts for approval on next session start (not live in the session that added it).
+
+Data model: local **jlcparts** SQLite mirror (~1.8 GB, auto-downloads to `%LOCALAPPDATA%\fastmcp\jlcpcb-mcp\components.sqlite`
+on first search) for parametric lookup **+ live LCSC `wmsc.lcsc.com`** for real-time stock/price. Two stock pools exist —
+**LCSC retail** vs **JLCPCB assembly** (a Basic part can read ~0 retail yet be plentiful for assembly); read availability with that in mind.
+
+Four tools:
+- `search_components({query, category, package, basic_only, min_stock, max_results, resistance, capacitance, voltage_rating, …})` — keyword **+ parametric** search with live stock & price; `basic_only:true` restricts to feeder-free Basic parts.
+- `get_component_details({lcsc:'C####'})` — full detail for one part (stock, price tiers, MPN, datasheet) → **BOM enrichment**.
+- `database_status()` / `refresh_database()` — check / update the local mirror.
+
+BOM round-trip: `search_components`/`get_component_details` → C-number + stock + Basic-vs-Extended → `lib_Device.getByLcscIds(['C####'])` → `sch_PrimitiveComponent.modify(pid, {supplier, supplierId, manufacturer, manufacturerId})`.
+Fallback if `uvx` won't spawn on this host: `npx -y jlcpcb-mcp` (Eyalm321, no Python, 50 MB) — same intent, newer/less proven.
 
 ## Honest limitations
 
