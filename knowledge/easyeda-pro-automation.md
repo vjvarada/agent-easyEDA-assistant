@@ -146,6 +146,13 @@ Four tools:
 BOM round-trip: `search_components`/`get_component_details` → C-number + stock + Basic-vs-Extended → `lib_Device.getByLcscIds(['C####'])` → `sch_PrimitiveComponent.modify(pid, {supplier, supplierId, manufacturer, manufacturerId})`.
 Fallback if `uvx` won't spawn on this host: `npx -y jlcpcb-mcp` (Eyalm321, no Python, 50 MB) — same intent, newer/less proven.
 
+**Verified behavior & caveats (tested 2026-07-18, DB built to `%LOCALAPPDATA%\fastmcp\jlcpcb-mcp\components.sqlite` ≈1.9 GB):**
+- `query` is a **literal full-text match on MPN/description**, not semantic — "resistor" / "10k" return nothing; search by an **MPN fragment** ("RC0402", "STM32G0B1") or go straight to `get_component_details({lcsc:'C####'})`. `resistance`/`package`/etc. **narrow** a matching `query`, they don't stand alone.
+- **Stock + pricing are live and real** (seen 0 → 15.2 M, varies per part). But a part can read **0 stock while plentiful for assembly** — the lookup hits the **LCSC retail pool**, not the **JLCPCB assembly pool** (e.g. C25804 10k 0603 reads 0 here).
+- **Basic/Extended is UNRELIABLE** — the jlcparts dump under-populates the flag, so known-Basic parts (C25804, C25744) report **"Extended"** and `basic_only:true` over-filters (drops real Basic parts). **Do not trust it for the fee decision** — confirm Basic/Extended at the JLC SMT order step or [jlcpcb.com/parts/basic_parts](https://jlcpcb.com/parts/basic_parts).
+- **`manufacturer` and `package` fields return `None`** — the MPN (in the result title) and datasheet carry that data; derive from there for BOM fields.
+- **Net:** excellent for **live stock/price + specs/datasheet enrichment by LCSC C-number**; treat **Basic/Extended and any stock=0 as advisory** and verify at order time. For an authoritative Basic-vs-Extended + assembly-stock read, the JLC SMT order confirmation is still the ground truth.
+
 ## Honest limitations
 
 1. **No one-shot netlist→schematic** — script search→create→wire (`sch_Netlist.setNetlist()` is BETA; placement is crude).
