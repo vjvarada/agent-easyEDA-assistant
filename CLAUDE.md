@@ -58,6 +58,7 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
 | File | Use for |
 |---|---|
 | `easyeda-pro-automation.md` | API creation surface, org extensions, autorouting, sourcing, import/export, limits |
+| `eagle-migration.md` | Migrating EAGLE `.sch`/`.brd`/`.lbr` → EasyEDA Pro: import mechanism, netlist-preserving workflow, BOM/LCSC relink + availability, ERC/DRC rebuild + LionCircuits.dru mapping |
 | `pcb-design-rules.md` | JLCPCB fab limits, IPC trace-width-vs-current, thermal vias, creepage, **DRC/net-class template** |
 | `stepper-drivers.md` | TMC2209/5160/2240 circuits, RSENSE/current math, layout, board architecture |
 | `power-mcu-io.md` | Input protection, buck rails, heater/bed/fan MOSFETs, STM32/RP2040 support, sensor front-ends |
