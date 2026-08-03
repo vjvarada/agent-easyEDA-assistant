@@ -3,6 +3,11 @@
 	// instructions (mirrors what Claude Code already does), so both agents share
 	// one source of truth instead of maintaining a duplicate AGENTS.md.
 	"chat.useClaudeMdFile": true,
+	// Let the folderOpen task in tasks.json run without a per-window prompt --
+	// it installs missing deps, starts the preview server and opens the panel.
+	// Without this VS Code shows "allow automatic tasks?" and does nothing until
+	// answered, which defeats the point of it being automatic.
+	"task.allowAutomaticTasks": "on",
 	"prettier.enable": false,
 	"editor.formatOnSave": false,
 	"editor.codeActionsOnSave": {

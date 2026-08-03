@@ -238,3 +238,23 @@ Full API + workflow: `preview/README.md`.
 - `outputs/` (deliverables ledger), `.tmp/` (intermediates), `datasheets/` (PDF cache),
   `scripts/` (OS-level CDP/launch utilities), `skill-observations/` (annealing log) —
   artifact classes and rules in **AGENTS.md**.
+
+## Session bootstrap (automatic — don't hand-run setup)
+
+`.claude/scripts/bootstrap.mjs` installs anything missing (root `npm`, `preview/`
+`npm`, the vite bundle, and `PyMuPDF` from `requirements.txt` — the only
+third-party Python dep, used by `datasheet.py`), then starts the preview server
+on `:3737` and waits for `/api/health`. It is **idempotent and ~0.2 s** when
+everything is already in place, and never exits non-zero — a failed bootstrap
+reports and gets out of the way rather than blocking the session.
+
+Two triggers, whichever fires first does the work:
+- **Claude Code SessionStart hook** (`.claude/settings.json`).
+- **VS Code `folderOpen` task** (`.vscode/tasks.json`), which then opens the panel
+  in **Simple Browser** at `http://localhost:3737`. Simple Browser is a VS Code
+  command, so it is invoked via a `${input:...}` of `type: "command"`; the task
+  `dependsOn` the bootstrap so the panel never loads before the server listens.
+  Needs `"task.allowAutomaticTasks": "on"` (set in `.vscode/settings.json`).
+
+So: **do not tell the user to run `npm install` or start the server manually** —
+if the panel is down, the fix is `node .claude/scripts/bootstrap.mjs`.

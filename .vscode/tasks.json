@@ -1,0 +1,53 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			// Installs anything missing and brings the preview server up on :3737.
+			// Same script the Claude Code SessionStart hook runs, so whichever
+			// happens first does the work and the other one no-ops.
+			"label": "agent:bootstrap",
+			"type": "shell",
+			"command": "node",
+			"args": [".claude/scripts/bootstrap.mjs"],
+			"options": { "cwd": "${workspaceFolder}" },
+			"presentation": {
+				"reveal": "silent",
+				"panel": "dedicated",
+				"close": true
+			},
+			"problemMatcher": []
+		},
+		{
+			// Opens the preview panel in VS Code's built-in Simple Browser.
+			//
+			// Simple Browser is a VS Code *command*, not something a shell can
+			// invoke -- so it is triggered through an `input` of type "command",
+			// which VS Code resolves when this task runs. The echo is just a
+			// carrier; resolving the input is the actual effect.
+			//
+			// dependsOn/sequence matters: opening the panel before the server is
+			// listening shows a connection error the user then has to reload past.
+			"label": "agent:open-preview",
+			"type": "shell",
+			"command": "echo",
+			"args": ["${input:openPreviewPanel}"],
+			"dependsOn": ["agent:bootstrap"],
+			"dependsOrder": "sequence",
+			"runOptions": { "runOn": "folderOpen" },
+			"presentation": {
+				"reveal": "silent",
+				"panel": "dedicated",
+				"close": true
+			},
+			"problemMatcher": []
+		}
+	],
+	"inputs": [
+		{
+			"id": "openPreviewPanel",
+			"type": "command",
+			"command": "simpleBrowser.show",
+			"args": "http://localhost:3737"
+		}
+	]
+}

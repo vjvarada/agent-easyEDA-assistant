@@ -372,7 +372,7 @@
      "_note": "MS5611 CSB pull-up - the BMI088 has this internally, MS5611 does not; keeps SDO off the bus while the Pico's own 3V3 (from +5V) is still coming up",
      "side": "right",
      "nudge": [
-      -130,
+      -150,
       40
      ]
     }

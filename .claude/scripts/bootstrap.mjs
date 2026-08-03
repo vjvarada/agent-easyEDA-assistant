@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+/**
+ * Session bootstrap — makes the workspace usable without any manual setup.
+ *
+ * Runs from two triggers, and is IDEMPOTENT so running it twice is harmless:
+ *   - Claude Code SessionStart hook   (.claude/settings.json)
+ *   - VS Code folderOpen task         (.vscode/tasks.json)
+ *
+ * Steps, each skipped when already satisfied:
+ *   1. root node_modules          -> npm install          (extension toolchain)
+ *   2. preview/node_modules       -> npm install          (preview server + panel)
+ *   3. preview/web/dist           -> npm run web:build    (panel bundle)
+ *   4. python `fitz` importable   -> pip install -r requirements.txt  (PyMuPDF)
+ *   5. preview server on :3737    -> spawn detached, wait for /api/health
+ *
+ * Deliberately NEVER exits non-zero: a failed bootstrap must not block the
+ * session or the editor. It reports what broke and lets the work continue.
+ * Output is kept to one line in the common case, because SessionStart stdout
+ * is fed into the agent's context and paying for a banner every session adds up.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PREVIEW = join(ROOT, 'preview');
+const HEALTH = 'http://localhost:3737/api/health';
+
+const did = [];   // work actually performed, reported only if non-empty
+const failed = [];
+
+/**
+ * Runs a shell command line. The command is passed as ONE string rather than
+ * (cmd, args[]): npm is a .cmd on Windows, which Node refuses to spawn without
+ * shell:true, and shell:true + an args array both warns (DEP0190) and silently
+ * drops quoting. Every call site here is a constant literal, so there is
+ * nothing to escape.
+ */
+function run(cmdline, cwd, label) {
+	const r = spawnSync(cmdline, { cwd, shell: true, stdio: 'pipe', encoding: 'utf8' });
+	if (r.status !== 0) {
+		const why = (r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' ');
+		failed.push(`${label}: ${why.slice(0, 300)}`);
+		return false;
+	}
+	did.push(label);
+	return true;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function healthy(timeoutMs = 1500) {
+	try {
+		const ac = new AbortController();
+		const t = setTimeout(() => ac.abort(), timeoutMs);
+		const res = await fetch(HEALTH, { signal: ac.signal });
+		clearTimeout(t);
+		return res.ok;
+	}
+	catch {
+		return false;
+	}
+}
+
+// ---- 1-3: node dependencies -------------------------------------------------
+if (!existsSync(join(ROOT, 'node_modules')))
+	run('npm install', ROOT, 'npm install (root)');
+
+if (!existsSync(join(PREVIEW, 'node_modules')))
+	run('npm install', PREVIEW, 'npm install (preview)');
+
+// index.html is vite's entry output — its absence means the bundle never built,
+// whereas the dist/ directory alone can exist and be empty after a failed build.
+if (!existsSync(join(PREVIEW, 'web', 'dist', 'index.html')))
+	run('npm run web:build', PREVIEW, 'preview web build');
+
+// ---- 4: python dependencies -------------------------------------------------
+// Only datasheet.py needs a third-party package (PyMuPDF, imported as `fitz`);
+// everything else in .claude/scripts/ is stdlib. Probe the IMPORT, not the
+// package name -- they differ. No shell here: `python -c "import fitz"` under
+// shell:true loses its quoting and runs as `python -c import fitz`, which always
+// fails and made this reinstall PyMuPDF on every single session.
+const hasFitz = spawnSync('python', ['-c', 'import fitz'], { stdio: 'ignore' }).status === 0;
+if (!hasFitz)
+	run('python -m pip install -q -r requirements.txt', ROOT, 'pip install (PyMuPDF)');
+
+// ---- 5: preview server ------------------------------------------------------
+let up = await healthy();
+if (!up) {
+	// Detached + unref'd so the server outlives this process and the session that
+	// spawned it; VS Code otherwise kills it when the task terminal closes.
+	const child = spawn('npm run server', {
+		cwd: PREVIEW,
+		shell: true,
+		detached: true,
+		stdio: 'ignore',
+	});
+	child.unref();
+	for (let i = 0; i < 30 && !up; i++) {
+		await sleep(500);
+		up = await healthy(800);
+	}
+	if (up)
+		did.push('started preview server :3737');
+	else
+		failed.push('preview server did not come up on :3737 within 15s');
+}
+
+// ---- report -----------------------------------------------------------------
+if (!did.length && !failed.length) {
+	console.log('agent bootstrap: ok (deps present, preview server up on :3737)');
+}
+else {
+	if (did.length)
+		console.log(`agent bootstrap: ${did.join('; ')}`);
+	if (failed.length) {
+		console.log(`agent bootstrap PROBLEMS (session continues):\n  - ${failed.join('\n  - ')}`);
+		console.log('  fix manually: npm install && cd preview && npm install && npm run web:build && npm run server');
+	}
+}

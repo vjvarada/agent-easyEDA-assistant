@@ -1,0 +1,9 @@
+# Python dependencies for .claude/scripts/.
+#
+# Almost everything in the agent toolchain is stdlib on purpose -- it has to run
+# on a bare Windows box with nothing but CPython and talk to the bridge over
+# urllib. PyMuPDF is the single exception: datasheet.py renders PDF pages to PNG
+# so datasheets can be read VISUALLY (this machine's Read tool has no PDF
+# renderer, and reconstructing a layout figure from extracted text is exactly
+# the failure mode the datasheet-layout skill exists to prevent).
+PyMuPDF>=1.24

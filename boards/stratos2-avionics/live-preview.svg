@@ -7,7 +7,7 @@
 <rect x="1245" y="-445" width="815" height="750" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <rect x="359" y="40" width="653" height="478" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <rect x="1650" y="1750" width="638" height="535" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
-<rect x="359" y="830" width="646" height="311" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
+<rect x="359" y="830" width="631" height="310" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <rect x="1354" y="543" width="752" height="623" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <rect x="335" y="1185" width="610" height="535" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <rect x="954" y="1184" width="311" height="426" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
@@ -299,8 +299,8 @@
 <line x1="755" y1="1050" x2="785" y2="1050" stroke="#0a7d29" stroke-width="1.4"/>
 <line x1="405" y1="985" x2="405" y2="1015" stroke="#0a7d29" stroke-width="1.4"/>
 <line x1="405" y1="1085" x2="405" y2="1055" stroke="#0a7d29" stroke-width="1.4"/>
-<line x1="955" y1="940" x2="955" y2="910" stroke="#0a7d29" stroke-width="1.4"/>
-<line x1="955" y1="980" x2="955" y2="1010" stroke="#0a7d29" stroke-width="1.4"/>
+<line x1="935" y1="910" x2="935" y2="940" stroke="#0a7d29" stroke-width="1.4"/>
+<line x1="935" y1="1010" x2="935" y2="980" stroke="#0a7d29" stroke-width="1.4"/>
 <line x1="1825" y1="870" x2="1770" y2="870" stroke="#0a7d29" stroke-width="1.4"/>
 <line x1="1850" y1="840" x2="1850" y2="850" stroke="#0a7d29" stroke-width="1.4"/>
 <line x1="1520" y1="850" x2="1650" y2="850" stroke="#0a7d29" stroke-width="1.4"/>
@@ -1056,13 +1056,13 @@
 <circle cx="405" cy="1055" r="1.6" fill="#8a1010"/>
 <text x="405" y="1012" font-size="10" font-weight="bold" text-anchor="middle" fill="#111">C_B1</text>
 <text x="405" y="1022" font-size="6" text-anchor="middle" fill="#666">C1525</text>
-<rect x="950.0" y="946.0" width="10.0" height="28.0" fill="#fff" stroke="#8a1010" stroke-width="1.2"/>
-<line x1="955.0" y1="946.0" x2="955.0" y2="940.0" stroke="#8a1010" stroke-width="1.2"/>
-<line x1="955.0" y1="974.0" x2="955.0" y2="980.0" stroke="#8a1010" stroke-width="1.2"/>
-<circle cx="955" cy="940" r="1.6" fill="#8a1010"/>
-<circle cx="955" cy="980" r="1.6" fill="#8a1010"/>
-<text x="955" y="938" font-size="10" font-weight="bold" text-anchor="middle" fill="#111">R_CSB</text>
-<text x="955" y="946" font-size="6" text-anchor="middle" fill="#666">C25744</text>
+<rect x="930.0" y="946.0" width="10.0" height="28.0" fill="#fff" stroke="#8a1010" stroke-width="1.2"/>
+<line x1="935.0" y1="946.0" x2="935.0" y2="940.0" stroke="#8a1010" stroke-width="1.2"/>
+<line x1="935.0" y1="974.0" x2="935.0" y2="980.0" stroke="#8a1010" stroke-width="1.2"/>
+<circle cx="935" cy="940" r="1.6" fill="#8a1010"/>
+<circle cx="935" cy="980" r="1.6" fill="#8a1010"/>
+<text x="935" y="938" font-size="10" font-weight="bold" text-anchor="middle" fill="#111">R_CSB</text>
+<text x="935" y="946" font-size="6" text-anchor="middle" fill="#666">C25744</text>
 <polygon points="1660,890 1760,890 1760,828 1660,828" fill="#fdf1ec" stroke="#8a1010" stroke-width="1.2"/>
 <line x1="1650" y1="840" x2="1660" y2="840" stroke="#8a1010" stroke-width="1.1"/>
 <line x1="1650" y1="850" x2="1660" y2="850" stroke="#8a1010" stroke-width="1.1"/>
@@ -1760,8 +1760,8 @@
 <text x="592" y="1047" font-size="7" text-anchor="end" fill="#7a2fbf">CS_BARO1_N</text>
 <polygon points="785,1050 793,1045 815,1045 815,1055 793,1055" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
 <text x="818" y="1047" font-size="7" text-anchor="start" fill="#7a2fbf">CS_BARO1_N</text>
-<polygon points="955,1010 960,1018 960,1040 950,1040 950,1018" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
-<text x="958" y="1043" font-size="7" text-anchor="end" transform="rotate(-90 958 1043)" fill="#7a2fbf">CS_BARO1_N</text>
+<polygon points="935,1010 940,1018 940,1040 930,1040 930,1018" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
+<text x="938" y="1043" font-size="7" text-anchor="end" transform="rotate(-90 938 1043)" fill="#7a2fbf">CS_BARO1_N</text>
 <polygon points="1620,840 1612,835 1590,835 1590,845 1612,845" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
 <text x="1587" y="837" font-size="7" text-anchor="end" fill="#7a2fbf">I2C1_SDA</text>
 <polygon points="1620,870 1612,865 1590,865 1590,875 1612,875" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
@@ -2230,9 +2230,9 @@
 <line x1="405" y1="985" x2="405" y2="975" stroke="#b02020" stroke-width="1.2"/>
 <line x1="413" y1="975" x2="397" y2="975" stroke="#b02020" stroke-width="2"/>
 <text x="405" y="963" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>
-<line x1="955" y1="910" x2="955" y2="900" stroke="#b02020" stroke-width="1.2"/>
-<line x1="963" y1="900" x2="947" y2="900" stroke="#b02020" stroke-width="2"/>
-<text x="955" y="888" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>
+<line x1="935" y1="910" x2="935" y2="900" stroke="#b02020" stroke-width="1.2"/>
+<line x1="943" y1="900" x2="927" y2="900" stroke="#b02020" stroke-width="2"/>
+<text x="935" y="888" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>
 <line x1="1390" y1="810" x2="1390" y2="800" stroke="#b02020" stroke-width="1.2"/>
 <line x1="1398" y1="800" x2="1382" y2="800" stroke="#b02020" stroke-width="2"/>
 <text x="1390" y="788" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>

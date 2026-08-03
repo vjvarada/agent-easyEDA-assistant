@@ -2,6 +2,8 @@
 !/.vscode/extensions.json
 !/.vscode/settings.json
 !/.vscode/mcp.json
+# folderOpen bootstrap + Simple Browser task; must be shared, not machine-local
+!/.vscode/tasks.json
 /coverage/
 /dist/
 /node_modules/

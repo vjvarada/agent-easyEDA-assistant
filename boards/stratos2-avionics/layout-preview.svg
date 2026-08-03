@@ -14,7 +14,7 @@
 <text x="369" y="62" font-size="15" font-weight="bold" fill="#4a5f8a">IMU</text>
 <rect x="1649" y="1724" width="638" height="562" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <text x="1659" y="1746" font-size="15" font-weight="bold" fill="#4a5f8a">MAG</text>
-<rect x="369" y="824" width="682" height="317" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
+<rect x="369" y="824" width="662" height="317" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <text x="379" y="846" font-size="15" font-weight="bold" fill="#4a5f8a">BARO — MS5611 (SPI)</text>
 <rect x="1354" y="543" width="752" height="623" rx="6" fill="#f4f7fd" stroke="#7a8fb8" stroke-width="1.4" stroke-dasharray="8 5"/>
 <text x="1364" y="565" font-size="15" font-weight="bold" fill="#4a5f8a">ENV</text>
@@ -261,8 +261,8 @@
 <polyline points="755,1050 785,1050" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
 <polyline points="405,1015 405,985" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
 <polyline points="405,1055 405,1085" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
-<polyline points="955,940 955,910" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
-<polyline points="955,980 955,1010" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
+<polyline points="935,940 935,910" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
+<polyline points="935,980 935,1010" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
 <polyline points="1770,870 1825,870" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
 <polyline points="1770,840 1850,840" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
 <polyline points="1650,850 1520,850" fill="none" stroke="#0a7d29" stroke-width="1.4"/>
@@ -1156,15 +1156,15 @@
 <line x1="405" y1="1055" x2="405" y2="1046" stroke="#8a1010" stroke-width="1.1"/>
 <text x="405" y="1042" font-size="6" text-anchor="start" transform="rotate(-90 405 1042)" fill="#555">2</text>
 <circle cx="405" cy="1055" r="1.6" fill="#8a1010"/>
-<polygon points="950,950 950,970 960,970 960,950" fill="#fdf1ec" stroke="#8a1010" stroke-width="1.2"/>
-<text x="971" y="959" font-size="9" font-weight="bold" text-anchor="start" fill="#111">R_CSB</text>
-<text x="971" y="968" font-size="6" text-anchor="start" fill="#666">C25744</text>
-<line x1="955" y1="940" x2="955" y2="950" stroke="#8a1010" stroke-width="1.1"/>
-<text x="955" y="952" font-size="6" text-anchor="end" transform="rotate(-90 955 952)" fill="#555">1</text>
-<circle cx="955" cy="940" r="1.6" fill="#8a1010"/>
-<line x1="955" y1="980" x2="955" y2="970" stroke="#8a1010" stroke-width="1.1"/>
-<text x="955" y="968" font-size="6" text-anchor="start" transform="rotate(-90 955 968)" fill="#555">2</text>
-<circle cx="955" cy="980" r="1.6" fill="#8a1010"/>
+<polygon points="930,950 930,970 940,970 940,950" fill="#fdf1ec" stroke="#8a1010" stroke-width="1.2"/>
+<text x="951" y="959" font-size="9" font-weight="bold" text-anchor="start" fill="#111">R_CSB</text>
+<text x="951" y="968" font-size="6" text-anchor="start" fill="#666">C25744</text>
+<line x1="935" y1="940" x2="935" y2="950" stroke="#8a1010" stroke-width="1.1"/>
+<text x="935" y="952" font-size="6" text-anchor="end" transform="rotate(-90 935 952)" fill="#555">1</text>
+<circle cx="935" cy="940" r="1.6" fill="#8a1010"/>
+<line x1="935" y1="980" x2="935" y2="970" stroke="#8a1010" stroke-width="1.1"/>
+<text x="935" y="968" font-size="6" text-anchor="start" transform="rotate(-90 935 968)" fill="#555">2</text>
+<circle cx="935" cy="980" r="1.6" fill="#8a1010"/>
 <polygon points="1660,890 1760,890 1760,828 1660,828" fill="#fdf1ec" stroke="#8a1010" stroke-width="1.2"/>
 <text x="1710" y="819" font-size="11" font-weight="bold" text-anchor="middle" fill="#111">U7</text>
 <text x="1710" y="829" font-size="7" text-anchor="middle" fill="#666">C80862</text>
@@ -2002,8 +2002,8 @@
 <text x="592" y="1047" font-size="7" text-anchor="end" fill="#7a2fbf">CS_BARO1_N</text>
 <polygon points="785,1050 793,1045 815,1045 815,1055 793,1055" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
 <text x="818" y="1047" font-size="7" text-anchor="start" fill="#7a2fbf">CS_BARO1_N</text>
-<polygon points="955,1010 960,1018 960,1040 950,1040 950,1018" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
-<text x="958" y="1043" font-size="7" text-anchor="end" transform="rotate(-90 958 1043)" fill="#7a2fbf">CS_BARO1_N</text>
+<polygon points="935,1010 940,1018 940,1040 930,1040 930,1018" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
+<text x="938" y="1043" font-size="7" text-anchor="end" transform="rotate(-90 938 1043)" fill="#7a2fbf">CS_BARO1_N</text>
 <polygon points="1620,840 1612,835 1590,835 1590,845 1612,845" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
 <text x="1587" y="837" font-size="7" text-anchor="end" fill="#7a2fbf">I2C1_SDA</text>
 <polygon points="1620,870 1612,865 1590,865 1590,875 1612,875" fill="#fff" stroke="#7a2fbf" stroke-width="1"/>
@@ -2391,9 +2391,9 @@
 <line x1="396" y1="1095" x2="414" y2="1095" stroke="#333" stroke-width="1.4"/>
 <line x1="399" y1="1098" x2="411" y2="1098" stroke="#333" stroke-width="1.4"/>
 <line x1="402" y1="1101" x2="408" y2="1101" stroke="#333" stroke-width="1.4"/>
-<line x1="955" y1="910" x2="955" y2="900" stroke="#b02020" stroke-width="1.2"/>
-<line x1="963" y1="900" x2="947" y2="900" stroke="#b02020" stroke-width="2"/>
-<text x="955" y="888" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>
+<line x1="935" y1="910" x2="935" y2="900" stroke="#b02020" stroke-width="1.2"/>
+<line x1="943" y1="900" x2="927" y2="900" stroke="#b02020" stroke-width="2"/>
+<text x="935" y="888" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>
 <line x1="1390" y1="810" x2="1390" y2="800" stroke="#b02020" stroke-width="1.2"/>
 <line x1="1398" y1="800" x2="1382" y2="800" stroke="#b02020" stroke-width="2"/>
 <text x="1390" y="788" font-size="7" text-anchor="middle" fill="#b02020">3V3_SENS</text>
@@ -2598,5 +2598,4 @@
 <line x1="2105" y1="430" x2="2105" y2="420" stroke="#b02020" stroke-width="1.2"/>
 <line x1="2113" y1="420" x2="2097" y2="420" stroke="#b02020" stroke-width="2"/>
 <text x="2105" y="408" font-size="7" text-anchor="middle" fill="#b02020">GNSS_VCC_RF</text>
-<rect x="1045" y="885" width="10" height="64" fill="none" stroke="#e00" stroke-width="2" stroke-dasharray="4 3"><title>port CANL straddles frame baro</title></rect>
 </svg>
