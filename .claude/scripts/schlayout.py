@@ -654,6 +654,18 @@ def compose(plan: dict, cache: dict, netinfo=None):
             prev_row = this_row
             # block's top-left grown corner lands at (cx, cy)
             dx, dy = cx + BLOCK_PAD - bb[0], cy - BLOCK_PAD - bb[3]
+        # Nudge extremes must grow the FRAME too. `bb` is the template's
+        # bbox, computed before any nudge is applied; nudging only the parts
+        # left them hanging outside their own box (6 of 23 blocks on
+        # Stratos-2, user-caught 2026-08-04) and shifted frames far enough
+        # that sdcard/sd_pullups "overlapped" in the plan while the real
+        # sheet was clean. Expand by the extreme nudge per side: a part
+        # displaced by n carries its whole extent with it, so this bounds
+        # every part without needing each one's extent again.
+        nxs = [(p.get("nudge") or (0, 0))[0] for p in placed]
+        nys = [(p.get("nudge") or (0, 0))[1] for p in placed]
+        gx0, gx1 = min(nxs + [0]), max(nxs + [0])
+        gy0, gy1 = min(nys + [0]), max(nys + [0])
         for p in placed:
             # per-part "nudge": a DELIBERATE deviation from the template,
             # recorded because the user made it and the template could not
@@ -666,14 +678,25 @@ def compose(plan: dict, cache: dict, netinfo=None):
             p["_y"] = snap(p["_y"] + dy + ny)
             p["_block"] = block.get("name", "?")
         name = block.get("name", "?")
-        frames.append({
+        # An absorbed "frame" is the rectangle actually on the sheet; prefer
+        # it over the computed box so the plan mirrors EasyEDA exactly. The
+        # computed box stays the fallback for a block never yet drawn.
+        absorbed = block.get("frame")
+        box = absorbed or [
+            snap(bb[0] + dx + gx0 - FRAME_PAD),
+            snap(bb[1] + dy + gy0 - FRAME_PAD),
+            snap(bb[2] + dx + gx1 + FRAME_PAD),
+            snap(bb[3] + dy + gy1 + FRAME_PAD + FRAME_TITLE)]
+        frame = {
             "name": name,
             "title": block.get("title") or name.replace("_", " ").upper(),
-            "bbox": [snap(bb[0] + dx - FRAME_PAD),
-                     snap(bb[1] + dy - FRAME_PAD),
-                     snap(bb[2] + dx + FRAME_PAD),
-                     snap(bb[3] + dy + FRAME_PAD + FRAME_TITLE)],
-        })
+            "bbox": list(box),
+        }
+        if absorbed:
+            # flag it so schgen.fit_frames does not re-derive it from the
+            # predicted redraw and lose the real sheet's geometry
+            frame["absorbed"] = True
+        frames.append(frame)
         all_parts += placed
         if not pinned:
             cx += bw
@@ -876,6 +899,51 @@ def absorb_floorplan(plan: dict, live: dict, cache: dict) -> list[str]:
         for p in block["parts"]:          # drop stale nudges
             if p["id"] not in stray and "nudge" in p:
                 del p["nudge"]
+    notes += absorb_frames(plan, live)
+    return notes
+
+
+def absorb_frames(plan: dict, live: dict) -> list[str]:
+    """Mirror the block frame RECTANGLES off the live sheet into the plan.
+
+    A frame is a real drawn object, not a derived one, so "the plan is an
+    exact representation of the sheet" has to cover it. Deriving it instead
+    is what produced a phantom sdcard/sd_pullups overlap in the plan while
+    the sheet was clean (user-caught 2026-08-04): the computed box carries
+    `grown()` pin reserves plus FRAME_PAD/FRAME_TITLE and is simply larger
+    than the rectangle schgen actually drew.
+
+    Frames are matched to blocks by CONTAINMENT of that block's live parts --
+    the rectangles carry no name. A frame is only recorded when exactly one
+    candidate contains every part of exactly one block, so an ambiguous or
+    partial match falls back to the computed box rather than guessing.
+    """
+    lf = live.get("frames") or []
+    if not lf:
+        return []
+    live_xy = {p["des"]: (p["x"], p["y"]) for p in live.get("parts", [])}
+    # live frames are {x, y(top), w, h} -> plan bbox [x0, y0, x1, y1]
+    rects = [[f["x"], f["y"] - f["h"], f["x"] + f["w"], f["y"]] for f in lf]
+    notes, taken = [], set()
+    for block in plan["blocks"]:
+        pts = [live_xy[p["id"]] for p in block["parts"] if p["id"] in live_xy]
+        if not pts:
+            continue
+        hits = [i for i, r in enumerate(rects)
+                if i not in taken
+                and all(r[0] <= x <= r[2] and r[1] <= y <= r[3]
+                        for x, y in pts)]
+        if len(hits) != 1:
+            block.pop("frame", None)
+            notes.append(f"{block.get('name')}: {len(hits)} live frame(s) "
+                         f"contain its parts -- frame left computed")
+            continue
+        taken.add(hits[0])
+        # verbatim, NOT snap()ed: a drawn frame is not grid-aligned (schgen
+        # derives it from padded bboxes, so edges land on 2084/-32/2556/292
+        # here). Snapping it to the 5-grid re-introduced a 1-2 unit error on
+        # 21 of 23 frames -- the exact thing this absorb exists to remove.
+        block["frame"] = [round(float(v), 4) for v in rects[hits[0]]]
     return notes
 
 

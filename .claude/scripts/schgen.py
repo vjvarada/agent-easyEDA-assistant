@@ -1556,6 +1556,16 @@ def fit_frames(frames, parts, placed, wires, ports, flags, labels):
     out = []
     for f in frames:
         bb = acc.get(f["name"])
+        # An ABSORBED frame is already a measurement -- of the real sheet,
+        # read back from EasyEDA. Refitting it would replace that with a
+        # measurement of the *predicted* redraw, whose wires and markers only
+        # ~76%/94% match what is actually drawn. That is what made sdcard's
+        # top land at 336 instead of 292 and manufactured two "port straddles
+        # frame" clashes against a sheet that is clean (user-caught
+        # 2026-08-04). Measured beats predicted: leave it alone.
+        if f.get("absorbed"):
+            out.append(f)
+            continue
         if bb:
             f = {**f, "bbox": [bb[0] - FRAME_PAD, bb[1] - FRAME_PAD,
                                bb[2] + FRAME_PAD,

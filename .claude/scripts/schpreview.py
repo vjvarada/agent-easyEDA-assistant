@@ -358,12 +358,19 @@ def render(ir: dict, cache: dict, pin_names: dict) -> str:
                    f'fill="none" stroke="#e00" stroke-width="2" '
                    f'stroke-dasharray="4 3"><title>{esc(msg)}</title></rect>')
     if clashes:
-        print(f"OVERLAP LINT: {len(clashes)} clash(es) — red dashed boxes "
-              f"in the SVG:")
+        # This lints the PREDICTED redraw, not the sheet. Wires and markers
+        # here are the solver's, and only ~76%/94% of them coincide with what
+        # EasyEDA actually has; frames may be absorbed (real). A clash means
+        # "regenerating would draw this", never "your board has this" --
+        # reading it the second way cost a review cycle (2026-08-04).
+        print(f"OVERLAP LINT ({len(clashes)}) — of the PREDICTED redraw, not "
+              f"the live sheet; red dashed boxes in the SVG.")
+        print("  Check the Live tab before acting: schcheck/schlint are the "
+              "verdict on what is actually drawn.")
         for msg, _ in clashes[:20]:
             print("  -", msg)
     else:
-        print("overlap lint: clean")
+        print("overlap lint: clean (predicted redraw)")
 
     out.append("</svg>")
     return "\n".join(out)
