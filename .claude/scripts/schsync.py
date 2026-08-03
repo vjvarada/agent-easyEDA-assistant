@@ -459,8 +459,17 @@ def changes_structured(base: dict, live: dict) -> list[dict]:
         rec("SCHEMA", None, "SCHEMA        one snapshot has no wires section "
                             "-- wires not compared")
     else:
-        bw = sorted((w["net"], tuple(w["line"])) for w in base["wires"])
-        lw = sorted((w["net"], tuple(w["line"])) for w in live["wires"])
+        # A wire with no net is legitimate state -- EasyEDA leaves `net`
+        # empty/None on an orphan segment (e.g. a fragment left behind when a
+        # stub-wired symbol is dragged). Sorting (None, ...) against (str, ...)
+        # raises TypeError and took the whole watcher down with
+        # bridge:"error", which reads as a connectivity fault rather than a
+        # stray wire. Normalise to "" so a netless wire is diffable, not fatal.
+        def _wkey(w):
+            return (w.get("net") or "", tuple(w["line"]))
+
+        bw = sorted(_wkey(w) for w in base["wires"])
+        lw = sorted(_wkey(w) for w in live["wires"])
         add, rm = len(set(lw) - set(bw)), len(set(bw) - set(lw))
         if add or rm:
             rec("WIRES", None, f"WIRES         {add} segment(s) added, "
