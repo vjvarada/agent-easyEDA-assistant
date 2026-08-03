@@ -41,3 +41,10 @@ __pycache__/
 # server/daemon logs written into the working tree
 scratch-server.log
 *.log
+
+# --- boards that live in a product repo ---
+# stratos2-avionics is a JUNCTION to the Stratos-2 avionics stack repo, which
+# is the single source of truth for that board (design source + EasyEDA
+# project + docs). Tooling paths are unchanged; git tracking happens there.
+#   target: ../Constellation-Aerospace/Stratos-2-hab-avionics-stack/hardware/design/stratos2-avionics
+/boards/stratos2-avionics/

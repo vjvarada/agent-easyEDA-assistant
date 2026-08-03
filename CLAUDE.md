@@ -239,6 +239,16 @@ Full API + workflow: `preview/README.md`.
 - `outputs/` (deliverables ledger), `.tmp/` (intermediates), `datasheets/` (PDF cache),
   `scripts/` (OS-level CDP/launch utilities), `skill-observations/` (annealing log) —
   artifact classes and rules in **AGENTS.md**.
+- **`boards/stratos2-avionics/` is a directory JUNCTION, not real files here.** It targets
+  `../Constellation-Aerospace/Stratos-2-hab-avionics-stack/hardware/design/stratos2-avionics`,
+  which is where that board is git-tracked, together with the **live EasyEDA project**
+  (`hardware/easyeda/Stratos 2 Avionics.eprj2`, Git LFS) and the whole systems-engineering
+  doc set. Every script path is unchanged and schcheck passes through it; the path is
+  gitignored on this side so the board is tracked once, in the product repo. **Board
+  changes, and any doc that justifies one, belong in that repo — commit them there.**
+  Recreate after a fresh clone: `mklink /J <here>\boards\stratos2-avionics <target>`.
+  Workflow + the one-level-deep `APP_PROJECT_DIR` scan trap: that repo's `hardware/README.md`.
+
 ## Session bootstrap (automatic — don't hand-run setup)
 
 `.claude/scripts/bootstrap.mjs` installs anything missing (root `npm`, `preview/`
