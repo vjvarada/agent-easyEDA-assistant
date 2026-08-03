@@ -879,6 +879,20 @@ def absorb_floorplan(plan: dict, live: dict, cache: dict) -> list[str]:
     return notes
 
 
+# EasyEDA serialises a coordinate we wrote as 395 back as 394.9999999999999.
+# Comparing those with `!=` makes the absorb permanently unsatisfiable: the
+# residual (measured worst case 2.3e-13 on Stratos-2) is 13 orders of
+# magnitude below the 5-unit grid, so `snap()` rounds every correction to 0
+# and the fixed point can never clear it. 19/93 parts "deviated" for that
+# reason alone, which blocked re-baselining. A deviation only means something
+# at grid scale; anything below a small fraction of one unit is the same point.
+POS_EPS = 1e-6
+
+
+def _same_xy(a: tuple, b: tuple) -> bool:
+    return abs(a[0] - b[0]) <= POS_EPS and abs(a[1] - b[1]) <= POS_EPS
+
+
 def refine_nudges(plan: dict, live: dict, cache: dict,
                   rounds: int = 12) -> int:
     """Correct the absorbed plan until it compiles to the user's EXACT coords.
@@ -905,7 +919,7 @@ def refine_nudges(plan: dict, live: dict, cache: dict,
                 live_xy[p["id"]][1] - p["y"])
                for p in ir["parts"]
                if p["id"] in live_xy
-               and (p["x"], p["y"]) != live_xy[p["id"]]]
+               and not _same_xy((p["x"], p["y"]), live_xy[p["id"]])]
         if best is None or len(off) < best:
             best = len(off)
             best_nudges = {pid: list(pt["nudge"]) if pt.get("nudge") else None
