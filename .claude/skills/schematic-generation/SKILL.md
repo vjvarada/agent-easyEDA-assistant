@@ -251,7 +251,16 @@ Do not re-litigate these; they are requirements, and the solver implements
 each one. Verify them in the preview rather than assuming.
 
 1. **Power and ground are always SYMBOLS**, never text captions. A rail drawn
-   as text is what a reviewer cannot check at a glance.
+   as text is what a reviewer cannot check at a glance. And the symbol must be
+   the right *kind*: a power/ground net takes a net **FLAG**
+   (`createNetFlag('Ground'|'Power', …)`), a signal net takes a net **PORT**
+   (`createNetPort`) — never the reverse. **This binds hand edits too**: a
+   `createNetPort` on GND still reads GND in the netlist and passes every
+   check while drawing a bidirectional pennant in a field of ground symbols
+   (user-caught on Stratos-2, 2026-08-03). Before hand-creating any marker,
+   `get()` a neighbouring one and match its `componentType` +
+   `component.name` (`netflag` / `Ground-GND`). Full table:
+   knowledge/sop-schematic-style.md §2.
 2. **Wires stay inside their block frame.** A wire outside its box reads as a
    different module.
 3. **Wire length is minimised** — no sprawling U-detours where an elbow works.

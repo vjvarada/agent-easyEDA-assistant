@@ -29,6 +29,29 @@ Where sources conflict, the stated position is the majority verdict.
 - Power tree (source → protection → regulators → rails) on a dedicated sheet,
   first after the cover.
 
+**NORMATIVE — flag vs port. A power/ground net gets a net FLAG; a signal net
+gets a net PORT. Never the reverse, and this binds hand edits exactly as much
+as generated ones.**
+
+| Net class | Symbol | API |
+|---|---|---|
+| Ground (GND / AGND / PGND) | ground glyph, hangs **below** its anchor | `createNetFlag('Ground', net, x, y)` |
+| Positive rail (+3V3, +5V, VBAT…) | power glyph, sits **above** its anchor | `createNetFlag('Power', net, x, y)` |
+| Signal / bus (SD_MOSI, CAN_TX…) | directional pennant | `createNetPort(dir, net, x, y)` |
+
+`createNetPort` on a ground net *connects* — the netlist reads GND and every
+check passes — but it draws a bidirectional pennant among ground symbols, so
+the sheet stops being scannable at a glance. Connectivity passing is not
+evidence the symbol is right; **look at the render**.
+
+The generator already obeys this (`schlayout.py` `flag_kind()` →
+`auto_flags`, glyph UUIDs in `schsource.py`). The failure mode is an *ad-hoc
+live fix* that hand-drives `eda.sch_*` and bypasses the pipeline's rule —
+that is how a pennant reached a GND stub on Stratos-2 (2026-08-03). When
+patching a live sheet by hand, copy the convention off a neighbouring
+instance (`get()` an existing marker and match `componentType` +
+`component.name`, e.g. `netflag` / `Ground-GND`) before creating anything.
+
 ## 3. Net naming
 
 - Name every net a human will probe; never ship auto-names.
