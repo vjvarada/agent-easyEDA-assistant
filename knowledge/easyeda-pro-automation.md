@@ -153,6 +153,49 @@ Fallback if `uvx` won't spawn on this host: `npx -y jlcpcb-mcp` (Eyalm321, no Py
 - **`manufacturer` and `package` fields return `None`** — the MPN (in the result title) and datasheet carry that data; derive from there for BOM fields.
 - **Net:** excellent for **live stock/price + specs/datasheet enrichment by LCSC C-number**; treat **Basic/Extended and any stock=0 as advisory** and verify at order time. For an authoritative Basic-vs-Extended + assembly-stock read, the JLC SMT order confirmation is still the ground truth.
 
+### Relinking a board to JLCPCB parts (verified end-to-end on v3.x, 2026-07-20)
+
+**`lib_Device.getByLcscIds(['C####'])` is the authoritative Basic/Extended source.** It returns
+`otherProperty['JLCPCB Part Class']` = `"Basic Part"` / `"Extended Part"`, read from JLCPCB's own system
+library (`libraryUuid 0819f05c4eef4c71ace90d822a990e87`), plus `footprintUuid`, `model3DUuid`, MPN and
+manufacturer. This is the fix for the unreliable-flag problem above — the MCP *and* the SQLite `basic`
+column (0 for all 586,036 rows) are both wrong; this is not. Batch ~20 codes per call.
+
+Working pipeline: **SQLite for stock + specs → `getByLcscIds` for Part Class → `modify()` on both documents.**
+
+🔴 **`sch_PrimitiveComponent.modify()` overwrites `supplierId` with `subPartName` unless you pass
+`supplierId` explicitly.** A partial edit (e.g. `{manufacturerId}` only) silently replaces every LCSC code
+with the EAGLE gate name (`G$1`, `A`, `-2`). `modify()` returns success and reports 100% applied — the
+corruption is only visible on re-read. Passing `supplierId:""` does not clear it either; it re-derives from
+`subPartName`, so **an LCSC code cannot be cleared on the schematic through the API** (it can on the PCB).
+`pcb_PrimitiveComponent.modify()` is unaffected. Always snapshot the component table before a bulk
+schematic write, and cross-check schematic vs PCB by designator afterwards.
+
+**Both documents must be written.** `Device Standardization` and the project BOM read the **schematic**;
+`pcb_ManufactureData.getBomFile()` reads the **PCB**. Editing one leaves the project inconsistent, and a
+`Design → Update PCB from Schematic` then overwrites the other side. Switch tabs with
+`dmt_EditorControl.openDocument(uuid)` — `pcb_*` throws HTTP 500 while the schematic is active and vice
+versa — and save each with its own `pcb_Document.save()` / `sch_Document.save()`.
+
+**`getBomFile()` returns an XLSX zip, not CSV.** `await f.text()` yields binary garbage (and appeared to
+hang on v2). Read it with `await f.arrayBuffer()` → base64 → unzip → parse `xl/sharedStrings.xml` +
+`xl/worksheets/sheet1.xml`. Components with `addIntoBom:false` are correctly absent from the export, so
+EAGLE gate-name junk on test points and fiducials never reaches the BOM.
+
+**Expected Basic-conversion yield is low.** JLCPCB's Basic library is ~600 parts. On a 138-part board with
+33 Extended codes, only 2 had a spec-compatible Basic equivalent — E96 resistor values (4.12k, 13.3k,
+27.4R, 105k), 35 V 0603 MLCCs, precision thin-film and every IC/connector have none. Never auto-swap
+without checking voltage rating and dielectric: the highest-stock Basic 10 µF 0603 is **10 V** where the
+incumbent was **35 V**.
+
+**No device-swap API exists.** `modify()` on both `sch_` and `pcb_PrimitiveComponent` accepts only metadata
+(`supplierId`, `manufacturerId`, `name`, `otherProperty`, position) — there is **no `component`, `symbol` or
+`footprint` field**. Relinking a part number keeps the existing footprint; replacing the actual symbol or
+footprint with JLC's is UI-only (`Device Standardization` → Replace), since `delete()` + `create()` would
+drop every wire on the symbol. `lib_Footprint.get()` returns metadata without source and 500s on the system
+library, so there is no read path for a system footprint either. `lib_Footprint.search()` *does* work on v3
+(it returned `[]` on v2).
+
 ## Honest limitations
 
 1. **No one-shot netlist→schematic** — script search→create→wire (`sch_Netlist.setNetlist()` is BETA; placement is crude).

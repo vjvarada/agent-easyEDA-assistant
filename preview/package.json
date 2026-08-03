@@ -1,0 +1,29 @@
+{
+  "name": "agent-easyeda-preview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live PCB preview panel for the agent-easyEDA-assistant bridge. Render engine ported from easyeda-copilot (MIT, (c) 2026 biosshot).",
+  "scripts": {
+    "render": "tsx scripts/render-once.ts",
+    "server": "tsx src/server/index.ts",
+    "web:build": "vite build --config web/vite.config.ts",
+    "web:dev": "vite --config web/vite.config.ts"
+  },
+  "dependencies": {
+    "sharp": "^0.33.5",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}

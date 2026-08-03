@@ -37,6 +37,21 @@
 						"id": "aea-about-home",
 						"title": "About...",
 						"registerFn": "about"
+					},
+					{
+						"id": "aea-connect-home",
+						"title": "Connect Bridge",
+						"registerFn": "gatewayConnect"
+					},
+					{
+						"id": "aea-status-home",
+						"title": "Bridge Status...",
+						"registerFn": "gatewayStatus"
+					},
+					{
+						"id": "aea-disconnect-home",
+						"title": "Disconnect Bridge",
+						"registerFn": "gatewayDisconnect"
 					}
 				]
 			}
@@ -50,6 +65,21 @@
 						"id": "aea-about-sch",
 						"title": "About...",
 						"registerFn": "about"
+					},
+					{
+						"id": "aea-connect-sch",
+						"title": "Connect Bridge",
+						"registerFn": "gatewayConnect"
+					},
+					{
+						"id": "aea-status-sch",
+						"title": "Bridge Status...",
+						"registerFn": "gatewayStatus"
+					},
+					{
+						"id": "aea-disconnect-sch",
+						"title": "Disconnect Bridge",
+						"registerFn": "gatewayDisconnect"
 					}
 				]
 			}
@@ -63,6 +93,21 @@
 						"id": "aea-about-pcb",
 						"title": "About...",
 						"registerFn": "about"
+					},
+					{
+						"id": "aea-connect-pcb",
+						"title": "Connect Bridge",
+						"registerFn": "gatewayConnect"
+					},
+					{
+						"id": "aea-status-pcb",
+						"title": "Bridge Status...",
+						"registerFn": "gatewayStatus"
+					},
+					{
+						"id": "aea-disconnect-pcb",
+						"title": "Disconnect Bridge",
+						"registerFn": "gatewayDisconnect"
 					}
 				]
 			}

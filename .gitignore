@@ -7,3 +7,35 @@
 /node_modules/
 /.eslintcache
 debug.log
+
+# pcb-bulk-select layer visibility snapshot (machine-local)
+.claude/skills/pcb-bulk-select/scripts/.layer_state.json
+
+__pycache__/
+*.pyc
+
+# Machine-local permission overrides; .claude/settings.json is shared.
+.claude/settings.local.json
+
+# preview panel (live PCB viewer)
+/preview/node_modules/
+/preview/out/
+/preview/web/dist/
+
+# datasheet cache (fetched PDFs + page renders) — regenerable reference cache
+/datasheets/
+
+# DOE artifact discipline (see AGENTS.md):
+# .tmp/ = intermediates, always regenerable, never committed
+/.tmp/
+# outputs/ = deliverables (Gerber/BOM/CPL exports). Kept out of git by default;
+# `git add -f outputs/<project>/<export>` to version a specific fab record.
+/outputs/*
+!/outputs/README.md
+
+# inputs/ = cached external reference inputs (private repos, specs). Regenerable by re-fetch; never committed.
+/inputs/
+
+# server/daemon logs written into the working tree
+scratch-server.log
+*.log

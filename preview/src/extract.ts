@@ -1,0 +1,429 @@
+/**
+ * Live RawPcb extraction over the bridge.
+ *
+ * Mirrors easyeda-copilot's extension-side getPcbRaw() (MIT, (c) 2026 biosshot),
+ * but split into several small /execute calls (30s gateway budget each) that
+ * return raw mil-unit getState_* data; all unit conversion happens here in Node.
+ *
+ * Units: getState_* coordinates are mil -> mm via *0.0254. Poured copper fill
+ * sources are in 10-mil copper-grid units -> mm via *0.254. Pad/hole rotations
+ * stay in radians (the renderer converts). Component bboxes come from
+ * getPrimitivesBBox (mil). Local fixes vs upstream: bbox right=maxX (upstream
+ * had maxY), hole offsets converted to mm.
+ */
+import { ex, ensurePcbDoc } from './bridge.ts';
+import { parsePolygonSource } from './pcb-render/parser.ts';
+import { polygonArea } from './pcb-render/geometry.ts';
+import type {
+    PcbPoint, PolygonSource, RawPcb, RawPcbArc, RawPcbComponent, RawPcbPad,
+    RawPcbPolygon, RawPcbTrack, RawPcbVia,
+} from './pcb-render/types.ts';
+
+const round = (v: number, d = 10000) => Math.round(v * d) / d;
+const milToMm = (v: number) => round(v * 0.0254);
+const copperGridToMm = (v: number) => round(v * 0.254);
+
+/* ------------------------------------------------------------------ */
+/* Source-array unit conversion (port of upstream convertSourceArray)  */
+/* ------------------------------------------------------------------ */
+
+function convertSourceArray(source: PolygonSource, conv: (v: number) => number): PolygonSource {
+    const out: PolygonSource = [];
+    let i = 0;
+
+    if (typeof source[0] === 'number' && typeof source[1] === 'number') {
+        out.push(conv(source[0] as number), conv(source[1] as number));
+        i = 2;
+    }
+
+    while (i < source.length) {
+        const token = source[i];
+        if (typeof token !== 'string') {
+            out.push(token);
+            i++;
+            continue;
+        }
+
+        const cmd = token;
+        out.push(cmd);
+        i++;
+
+        if (cmd === 'M') {
+            if (i + 1 < source.length && typeof source[i] === 'number') {
+                out.push(conv(source[i] as number), conv(source[i + 1] as number));
+                i += 2;
+            }
+        } else if (cmd === 'L' || cmd === 'C' || cmd === 'Q') {
+            while (i + 1 < source.length && typeof source[i] === 'number') {
+                out.push(conv(source[i] as number), conv(source[i + 1] as number));
+                i += 2;
+            }
+        } else if (cmd === 'Z') {
+            // no args
+        } else if (cmd === 'R') {
+            const [x, y, w, h, rot, rnd] = [source[i], source[i + 1], source[i + 2], source[i + 3], source[i + 4], source[i + 5]];
+            out.push(
+                typeof x === 'number' ? conv(x) : x as string,
+                typeof y === 'number' ? conv(y) : y as string,
+                typeof w === 'number' ? conv(w) : w as string,
+                typeof h === 'number' ? conv(h) : h as string,
+                rot as number | string,
+                typeof rnd === 'number' ? conv(rnd) : rnd as string,
+            );
+            i += 6;
+        } else if (cmd === 'CIRCLE') {
+            const [cx, cy, r] = [source[i], source[i + 1], source[i + 2]];
+            out.push(
+                typeof cx === 'number' ? conv(cx) : cx as string,
+                typeof cy === 'number' ? conv(cy) : cy as string,
+                typeof r === 'number' ? conv(r) : r as string,
+            );
+            i += 3;
+        } else if (cmd === 'ARC' || cmd === 'CARC') {
+            const [angle, ex2, ey2] = [source[i], source[i + 1], source[i + 2]];
+            out.push(
+                angle as number | string,
+                typeof ex2 === 'number' ? conv(ex2) : ex2 as string,
+                typeof ey2 === 'number' ? conv(ey2) : ey2 as string,
+            );
+            i += 3;
+        } else {
+            while (i < source.length && typeof source[i] === 'number') {
+                out.push(source[i]);
+                i++;
+            }
+        }
+    }
+
+    return out;
+}
+
+function sourcesFromComplex(complex: unknown, conv: (v: number) => number): PolygonSource[] {
+    if (!complex || !Array.isArray(complex)) return [];
+    if (Array.isArray(complex[0])) {
+        return (complex as PolygonSource[]).map(src => convertSourceArray(src, conv));
+    }
+    return [convertSourceArray(complex as PolygonSource, conv)];
+}
+
+/** Convert a pad shape token array: numbers are mil sizes, nested arrays are polygon sources. */
+function convertPadShape(shape: unknown): RawPcbPad['shape'] | undefined {
+    if (!Array.isArray(shape)) return undefined;
+    return shape.map(v => {
+        if (typeof v === 'number') return milToMm(v);
+        if (Array.isArray(v)) return sourcesFromComplex(v, milToMm) as never;
+        return v;
+    });
+}
+
+/* ------------------------------------------------------------------ */
+/* Bridge extraction calls (raw mil data, minimal in-app JS)          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The gateway execution context exposes `eda` but not the EPCB_LayerId enum
+ * global, so each snippet embeds its own numeric->name layer map
+ * (values from edaapi.py -e EPCB_LayerId; INNER_n = 14+n, CUSTOM_n = 70+n).
+ */
+const LAYER_MAP_JS = `
+const LN = {1:'TOP',2:'BOTTOM',3:'TOP_SILKSCREEN',4:'BOTTOM_SILKSCREEN',5:'TOP_SOLDER_MASK',6:'BOTTOM_SOLDER_MASK',7:'TOP_PASTE_MASK',8:'BOTTOM_PASTE_MASK',9:'TOP_ASSEMBLY',10:'BOTTOM_ASSEMBLY',11:'BOARD_OUTLINE',12:'MULTI',13:'DOCUMENT',14:'MECHANICAL',47:'HOLE',48:'COMPONENT_SHAPE',49:'COMPONENT_MARKING',50:'PIN_SOLDERING',51:'PIN_FLOATING',52:'COMPONENT_MODEL',53:'SHELL_3D_OUTLINE',54:'SHELL_3D_TOP',55:'SHELL_3D_BOTTOM',56:'DRILL_DRAWING',57:'RATLINE',58:'TOP_STIFFENER',59:'BOTTOM_STIFFENER',101:'SUBSTRATE_1'};
+for (let i = 1; i <= 30; i++) { LN[14 + i] = 'INNER_' + i; LN[70 + i] = 'CUSTOM_' + i; }
+const LNAME = v => typeof v === 'string' ? v : (LN[v] || String(v));`;
+
+const COMPONENTS_JS = `${LAYER_MAP_JS}
+const out = [];
+const comps = await eda.pcb_PrimitiveComponent.getAll().catch(() => []);
+for (const c of comps) {
+  let bbox = null;
+  try {
+    const b = await eda.pcb_Primitive.getPrimitivesBBox([c.getState_PrimitiveId()]);
+    if (b) bbox = [b.minX, b.minY, b.maxX, b.maxY];
+  } catch (e) {}
+  out.push({
+    d: c.getState_Designator() || '',
+    x: c.getState_X(), y: c.getState_Y(),
+    r: c.getState_Rotation(),
+    l: LNAME(c.getState_Layer()),
+    b: bbox
+  });
+}
+return out;`;
+
+const PADS_JS = `${LAYER_MAP_JS}
+const out = [];
+const pads = await eda.pcb_PrimitivePad.getAll().catch(() => []);
+for (const p of pads) {
+  let hole = null;
+  try {
+    const h = p.getState_Hole();
+    if (h) hole = { d: h, ox: p.getState_HoleOffsetX(), oy: p.getState_HoleOffsetY(), hr: p.getState_HoleRotation() };
+  } catch (e) {}
+  out.push({
+    x: p.getState_X(), y: p.getState_Y(),
+    n: p.getState_Net() || '',
+    pn: String(p.getState_PadNumber() ?? ''),
+    l: LNAME(p.getState_Layer()),
+    s: p.getState_Pad(),
+    r: p.getState_Rotation(),
+    h: hole
+  });
+}
+return out;`;
+
+const TRACKS_ARCS_JS = `${LAYER_MAP_JS}
+const t = [], a = [];
+for (const l of await eda.pcb_PrimitiveLine.getAll().catch(() => [])) {
+  t.push([l.getState_StartX(), l.getState_StartY(), l.getState_EndX(), l.getState_EndY(), l.getState_LineWidth(), LNAME(l.getState_Layer()), l.getState_Net() || '']);
+}
+for (const c of await eda.pcb_PrimitiveArc.getAll().catch(() => [])) {
+  a.push([c.getState_StartX(), c.getState_StartY(), c.getState_EndX(), c.getState_EndY(), c.getState_ArcAngle(), c.getState_LineWidth(), LNAME(c.getState_Layer()), c.getState_Net() || '']);
+}
+return { t, a };`;
+
+const VIAS_JS = `
+const out = [];
+for (const v of await eda.pcb_PrimitiveVia.getAll().catch(() => [])) {
+  out.push([v.getState_X(), v.getState_Y(), v.getState_Diameter(), v.getState_HoleDiameter(), v.getState_Net() || '']);
+}
+return out;`;
+
+const OUTLINE_JS = `${LAYER_MAP_JS}
+const out = [];
+for (const p of await eda.pcb_PrimitivePolyline.getAll().catch(() => [])) {
+  try {
+    if (LNAME(p.getState_Layer()) !== 'BOARD_OUTLINE') continue;
+    out.push(p.getState_Polygon().getSource());
+  } catch (e) {}
+}
+return out;`;
+
+const POURED_JS = `${LAYER_MAP_JS}
+const out = [];
+const pours = await eda.pcb_PrimitivePour.getAll().catch(() => []);
+const byId = {};
+for (const p of pours) byId[p.getState_PrimitiveId()] = p;
+for (const pd of await eda.pcb_PrimitivePoured.getAll().catch(() => [])) {
+  const pour = byId[pd.getState_PourPrimitiveId()];
+  const net = pour ? (pour.getState_Net() || '') : '';
+  const layer = pour ? LNAME(pour.getState_Layer()) : 'TOP';
+  for (const f of pd.getState_PourFills()) {
+    try {
+      const src = typeof f.path.getSourceStrictComplex === 'function' ? f.path.getSourceStrictComplex() : f.path.getSource();
+      if (src) out.push({ n: net, l: layer, f: f.fill, w: f.lineWidth, s: src });
+    } catch (e) {}
+  }
+}
+return out;`;
+
+const FILLS_JS = `${LAYER_MAP_JS}
+const out = [];
+for (const f of await eda.pcb_PrimitiveFill.getAll().catch(() => [])) {
+  try {
+    const src = f.getState_ComplexPolygon().getSource();
+    if (src) out.push({ n: f.getState_Net() || '', l: LNAME(f.getState_Layer()), s: src });
+  } catch (e) {}
+}
+return out;`;
+
+/* ------------------------------------------------------------------ */
+/* Board outline resolution                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Chain outline fragments into closed loops and pick the ring that actually
+ * surrounds the design. EAGLE-imported boards split the outline across many
+ * open polylines/lines/arcs, so no single source ring is the outline; and
+ * small BOARD_OUTLINE decorations (corner arcs, logos) must not win. The
+ * winner must contain most pads — otherwise we return undefined and the
+ * renderer draws without a board clip.
+ */
+function resolveOutline(
+    sources: PolygonSource[],
+    tracks: RawPcbTrack[],
+    arcs: RawPcbArc[],
+    pads: RawPcbPad[],
+): PcbPoint[] | undefined {
+    const TOL = 0.05;
+    const same = (p: PcbPoint, q: PcbPoint) => Math.abs(p.x - q.x) < TOL && Math.abs(p.y - q.y) < TOL;
+
+    interface Chain { pts: PcbPoint[]; used: boolean }
+    const chains: Chain[] = [];
+    const candidates: PcbPoint[][] = [];
+
+    // Polyline sources (mil -> mm). A chain that already closes on itself is a
+    // direct candidate; open chains go to the chainer.
+    for (const src of sources) {
+        for (const ring of parsePolygonSource(src)) {
+            const pts = ring.map(p => ({ x: milToMm(p.x), y: milToMm(p.y) }));
+            if (pts.length >= 3 && same(pts[0], pts[pts.length - 1])) {
+                candidates.push(pts.slice(0, -1));
+            } else if (pts.length >= 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.5) {
+                candidates.push(pts);
+            } else if (pts.length >= 2) {
+                chains.push({ pts, used: false });
+            }
+        }
+    }
+
+    // BOARD_OUTLINE line/arc segments (already mm).
+    for (const t of tracks) {
+        if (t.layer !== 'BOARD_OUTLINE') continue;
+        chains.push({ pts: [{ x: t.x1, y: t.y1 }, { x: t.x2, y: t.y2 }], used: false });
+    }
+    for (const a of arcs) {
+        if (a.layer !== 'BOARD_OUTLINE') continue;
+        const pts = parsePolygonSource([a.x1, a.y1, 'ARC', a.arcAngle, a.x2, a.y2]);
+        if (pts[0] && pts[0].length >= 2) chains.push({ pts: pts[0], used: false });
+    }
+
+    // Greedy endpoint chaining of open fragments into loops.
+    for (const start of chains) {
+        if (start.used) continue;
+        start.used = true;
+        const ring = [...start.pts];
+
+        let extended = true;
+        while (extended) {
+            extended = false;
+            const tail = ring[ring.length - 1];
+            for (const c of chains) {
+                if (c.used) continue;
+                const head = c.pts[0];
+                const end = c.pts[c.pts.length - 1];
+                if (same(tail, head)) {
+                    ring.push(...c.pts.slice(1));
+                    c.used = true;
+                    extended = true;
+                    break;
+                }
+                if (same(tail, end)) {
+                    ring.push(...[...c.pts].reverse().slice(1));
+                    c.used = true;
+                    extended = true;
+                    break;
+                }
+            }
+            if (same(ring[0], ring[ring.length - 1]) && ring.length > 3) break;
+        }
+
+        if (ring.length >= 3 && same(ring[0], ring[ring.length - 1])) {
+            ring.pop();
+            candidates.push(ring);
+        }
+    }
+
+    // Winner: largest area whose bbox contains >= 70% of pads.
+    candidates.sort((a, b) => polygonArea(b) - polygonArea(a));
+    for (const ring of candidates) {
+        if (!pads.length) return ring;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of ring) {
+            if (p.x < minX) minX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y > maxY) maxY = p.y;
+        }
+        const inside = pads.filter(p => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY).length;
+        if (inside / pads.length >= 0.7) return ring;
+    }
+    return undefined;
+}
+
+/* ------------------------------------------------------------------ */
+/* Main extraction                                                     */
+/* ------------------------------------------------------------------ */
+
+export async function extractRawPcb(): Promise<RawPcb> {
+    await ensurePcbDoc();
+
+    type RawComp = { d: string; x: number; y: number; r: number; l: string; b: number[] | null };
+    type RawPad = {
+        x: number; y: number; n: string; pn: string; l: string;
+        s: unknown; r: number;
+        h: { d: Array<string | number>; ox: number; oy: number; hr: number } | null;
+    };
+    type RawPoured = { n: string; l: string; f: boolean; w: number; s: unknown };
+    type RawFill = { n: string; l: string; s: unknown };
+
+    const [comps, padsRaw, ta, viasRaw, outlineSources, poured, fills] = [
+        await ex<RawComp[]>(COMPONENTS_JS, 60000),
+        await ex<RawPad[]>(PADS_JS, 60000),
+        await ex<{ t: Array<[number, number, number, number, number, string, string]>; a: Array<[number, number, number, number, number, number, string, string]> }>(TRACKS_ARCS_JS, 60000),
+        await ex<Array<[number, number, number, number, string]>>(VIAS_JS, 60000),
+        await ex<PolygonSource[]>(OUTLINE_JS, 60000),
+        await ex<RawPoured[]>(POURED_JS, 120000),
+        await ex<RawFill[]>(FILLS_JS, 60000),
+    ];
+
+    const components: RawPcbComponent[] = comps.map(c => ({
+        designator: c.d,
+        x: milToMm(c.x),
+        y: milToMm(c.y),
+        rotate: c.r,
+        layer: c.l || 'TOP',
+        bbox: c.b ? {
+            left: milToMm(c.b[0]),
+            bottom: milToMm(c.b[1]),
+            right: milToMm(c.b[2]),
+            top: milToMm(c.b[3]),
+        } : undefined,
+    }));
+
+    const pads: RawPcbPad[] = padsRaw.map(p => ({
+        x: milToMm(p.x),
+        y: milToMm(p.y),
+        net: p.n,
+        padNumber: p.pn,
+        layer: p.l || 'MULTI',
+        shape: convertPadShape(p.s),
+        rotation: p.r,
+        hole: p.h ? {
+            data: p.h.d.map(v => (typeof v === 'number' ? milToMm(v) : v)),
+            offsetX: milToMm(p.h.ox || 0),
+            offsetY: milToMm(p.h.oy || 0),
+            rotation: p.h.hr || 0,
+        } : undefined,
+    }));
+
+    const tracks: RawPcbTrack[] = ta.t.map(([x1, y1, x2, y2, w, l, n]) => ({
+        x1: milToMm(x1), y1: milToMm(y1), x2: milToMm(x2), y2: milToMm(y2),
+        width: milToMm(w), layer: l, net: n,
+    }));
+
+    const arcs: RawPcbArc[] = ta.a.map(([x1, y1, x2, y2, ang, w, l, n]) => ({
+        x1: milToMm(x1), y1: milToMm(y1), x2: milToMm(x2), y2: milToMm(y2),
+        arcAngle: ang, width: milToMm(w), layer: l, net: n,
+    }));
+
+    const vias: RawPcbVia[] = viasRaw.map(([x, y, dia, drill, n]) => ({
+        x: milToMm(x), y: milToMm(y),
+        diameter: milToMm(dia), drill: milToMm(drill),
+        net: n || undefined,
+    }));
+
+    const polygons: RawPcbPolygon[] = [];
+    for (const p of poured) {
+        const sources = sourcesFromComplex(p.s, copperGridToMm);
+        if (sources.length) {
+            polygons.push({ net: p.n, layer: p.l || 'TOP', fill: p.f, lineWidth: copperGridToMm(p.w || 0), sources });
+        }
+    }
+    for (const f of fills) {
+        const sources = sourcesFromComplex(f.s, milToMm);
+        if (sources.length) {
+            polygons.push({ net: f.n, layer: f.l || 'TOP', fill: true, lineWidth: 0, sources });
+        }
+    }
+
+    const outline = resolveOutline(outlineSources, tracks, arcs, pads);
+
+    return {
+        board: outline ? { polygon: outline } : undefined,
+        components,
+        pads,
+        tracks: tracks.filter(t => t.layer !== 'BOARD_OUTLINE'),
+        arcs: arcs.filter(a => a.layer !== 'BOARD_OUTLINE'),
+        vias,
+        polygons,
+    };
+}

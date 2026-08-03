@@ -1,0 +1,1006 @@
+#!/usr/bin/env python3
+"""schlayout.py -- compile a block-level plan into a schgen IR (no hand x/y).
+
+The archetype/sheet-composer layer of knowledge/auto-design-philosophy.md
+(Parts 1.4 + 1.5). The LLM authors a PLAN -- blocks, templates, nets -- and
+this script computes every coordinate from MEASURED symbol bounding boxes,
+then emits a schgen.py IR. Constraint reduction, not general layout: parts
+sit in rows/columns whose pitch comes from real grown bboxes, so overlap is
+impossible by construction.
+
+Symbol metrics cache (.claude/scripts/cache/symbol-metrics.json):
+  measured once per LCSC id on the live sheet (--measure places the symbol
+  at a staging point, reads its bbox + pins, deletes it, caches the result).
+  Layout itself is then fully offline and deterministic.
+
+Plan schema (see .claude/scripts/examples/555-astable.plan.json):
+{
+  "sheet":  {"origin": [300, 300], "max_row_width": 1400,
+             "grid": 5},                                     # optional
+  # "grid" is the snap the whole compile uses. MEASURE it off the live sheet
+  # (gcd of the part coordinates) rather than assuming -- a plan compiled on
+  # a coarser grid than the user works on cannot land on their positions.
+  #
+  # Absorbed layout (schlayout.py <plan> --absorb <live.json>):
+  #   block "at":   [x, y] -- the block's top-left grown corner, placed
+  #                 verbatim, shelf packer bypassed. A floorplan is a human
+  #                 call about grouping; there is no rule to derive it.
+  #   part "nudge": [dx, dy] -- a DELIBERATE deviation from the template,
+  #                 replayed after the template lays the block out. Safe to
+  #                 store as data because the forward model reproduces live
+  #                 pin geometry exactly (361/361 pins, 0 deviation).
+  "blocks": [
+    {"name": "timer_core", "template": "central-ic",
+     "parts": [
+       {"id": "U1", "lcsc": "C7593"},                  # first part = the IC
+       {"id": "R1", "lcsc": "C21190", "side": "left"},
+       {"id": "C2", "lcsc": "C14663", "side": "below"} # decoupler row
+     ]},
+    {"name": "led_out", "template": "power-chain",
+     "parts": [{"id": "R3", "lcsc": "C23138"},         # order = left -> right
+               {"id": "D1", "lcsc": "C2286", "mirror": true}]}
+  ],
+  "nets": [{"name": "VCC", "class": "power", "pins": ["U1.8", "U1.4", "R1.1"]},
+           {"name": "OUT", "pins": ["U1.3", "R3.1"]}, ...]
+}
+
+Templates: series-tap (2+ parts in series plus side:"tap" branches off the
+junction between the first two -- the canonical tee: split termination, a
+divider with a feedforward cap, an LC with a shunt leg),
+central-ic (IC centre, side: left/right/below columns+row),
+power-chain / passive-row (L->R row), connector-column / divider (top->down
+column). Per-part "rot" overrides the template default; passives in columns
+default to 90 (vertical), rows to 0.
+
+Nets carry connectivity by NAME (fast mode: one named stub per pin --
+memory: easyeda-wire-net-param-is-a-label), so this layout is cosmetic and
+cannot create an open. Power/ground-class nets are emitted as auto_ports:
+schgen places a net-port flag at every stub end on those nets.
+
+Usage:
+    python .claude/scripts/schlayout.py plan.json -o ir.json   # compile
+    python .claude/scripts/schlayout.py plan.json --measure -o ir.json
+                                  # first measure any un-cached LCSC ids live
+    python .claude/scripts/schlayout.py --measure C7593 C21190 ...
+                                  # just extend the cache (needs bridge +
+                                  # an OPEN SCRATCH schematic -- it creates
+                                  # and deletes staging symbols)
+Then:
+    python .claude/scripts/schplan.py ir.json [--live]
+    python .claude/scripts/schgen.py ir.json
+"""
+from __future__ import annotations
+
+import collections
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+CACHE = HERE / "cache" / "symbol-metrics.json"
+# Sheet snap grid for part origins. 5 matches schlint.GRID and the grid the
+# live sheet actually uses -- measured, not assumed: the gcd of all 166 part
+# coordinates on Stratos-2 is 5, and 54 of them are ODD multiples of 5, so a
+# 10-grid could not represent them. Snapping to 10 while the user worked on 5
+# put 47 of 83 parts half a grid step off their own positions on regenerate.
+# Override per board with plan["sheet"]["grid"].
+SNAP = 5
+# Base reserves; the REAL reserve per side is max(base, exit_extras) computed
+# from measured pin exit directions + what marker each net carries (flag/
+# port/text) -- user-caught 2026-08-02: flat margins let flags of column
+# neighbours overlap and ports pile up on tall connectors.
+MARGIN = 40        # cross-axis base
+MARGIN_ALONG = 25  # along-axis base inside a row/column
+# extra padding around a block's union bbox (user feedback 2026-08-02:
+# blocks were bunched together; ports and net-name text need air)
+BLOCK_PAD = 90
+# Every block is enclosed in a titled frame rectangle on the sheet (user
+# request 2026-08-02: "enclose the schematic modules ... inside one box ...
+# along with the text of the name of that subsection"). The frame sits
+# FRAME_PAD outside the block's union bbox and reserves FRAME_TITLE of
+# headroom for its caption -- both smaller than BLOCK_PAD, so neighbouring
+# frames can never touch.
+FRAME_PAD = 20
+FRAME_TITLE = 30
+
+STUB = 30            # keep in sync with schgen.STUB
+TAP_GAP = 60         # series column -> tap branch clearance (series-tap)
+TAP_PORT = 130       # clear strip opposite the tap for the junction net port
+_PIN_DIR = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}
+STAGE = (3000, 3000)  # staging point for --measure, far from real content
+
+ROW_TEMPLATES = {"power-chain", "passive-row"}
+COL_TEMPLATES = {"connector-column", "divider"}
+TEMPLATES = ROW_TEMPLATES | COL_TEMPLATES | {"central-ic", "series-tap"}
+
+
+# ---------------------------------------------------------------- metrics --
+
+def load_cache() -> dict:
+    if CACHE.is_file():
+        return json.loads(CACHE.read_text(encoding="utf-8"))
+    return {}
+
+
+def save_cache(cache: dict) -> None:
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps(cache, indent=1, sort_keys=True),
+                     encoding="utf-8")
+
+
+def measure(lcsc_ids: list[str]) -> dict:
+    """Measure symbols live: place at a staging point, read bbox+pins, delete.
+
+    Needs the bridge up and a SCRATCH schematic active -- it creates and
+    deletes primitives (never run it on a sheet you care about; the staging
+    symbols are deleted again, but BETA APIs deserve caution).
+    """
+    from edabridge import ex, preflight
+
+    preflight()
+    cache = load_cache()
+    todo = [i for i in dict.fromkeys(lcsc_ids) if i not in cache]
+    if not todo:
+        return cache
+    res: dict = {}
+    for k in range(0, len(todo), 5):   # chunked: bridge kills a call at 30 s
+        res.update(_measure_chunk(todo[k:k + 5]))
+    bad = {k: v["err"] for k, v in res.items() if v.get("err")}
+    if bad:
+        raise SystemExit("measure failed: "
+                         + "; ".join(f"{k}: {v}" for k, v in bad.items()))
+    for k, v in res.items():
+        if not v.get("bbox"):
+            # bbox API returned nothing -- synthesize one from the pin cloud
+            xs = [p[0] for p in v["pins"].values()] or [0]
+            ys = [p[1] for p in v["pins"].values()] or [0]
+            v["bbox"] = [min(xs) - 10, min(ys) - 10, max(xs) + 10, max(ys) + 10]
+        cache[k] = v
+    save_cache(cache)
+    print(f"measured {len(res)} symbol(s); cache now {len(cache)} entries")
+    return cache
+
+
+def _measure_chunk(todo: list[str]) -> dict:
+    from edabridge import ex
+
+    code = (
+        "const ids = " + json.dumps(todo) + ";"
+        "const SX = " + str(STAGE[0]) + ", SY = " + str(STAGE[1]) + ";"
+        "const out = {};"
+        "for (const id of ids) {"
+        "  try {"
+        "    const devs = await eda.lib_Device.getByLcscIds([id]);"
+        "    if (!devs || !devs[0]) { out[id] = {err: 'no device'}; continue; }"
+        "    const c = await eda.sch_PrimitiveComponent.create("
+        "      devs[0], SX, SY, undefined, 0, false, false, false);"
+        "    if (!c) { out[id] = {err: 'create null'}; continue; }"
+        "    const bb = await eda.sch_Primitive.getPrimitivesBBox([c.primitiveId]);"
+        "    const pins = await eda.sch_PrimitiveComponent"
+        "      .getAllPinsByPrimitiveId(c.primitiveId);"
+        "    const pm = {}, pd = {}, pn = {};"
+        "    for (const p of (pins || [])) {"
+        "      pm[String(p.pinNumber)] = [p.x - SX, p.y - SY];"
+        "      pd[String(p.pinNumber)] = p.rotation;"
+        "      pn[String(p.pinNumber)] = String(p.pinName); }"
+        "    await eda.sch_PrimitiveComponent.delete(c.primitiveId);"
+        "    out[id] = { name: devs[0].name || id,"
+        "      bbox: bb ? [bb.minX - SX, bb.minY - SY, bb.maxX - SX, bb.maxY - SY]"
+        "               : null,"
+        "      pins: pm, pindirs: pd, pinnames: pn };"
+        "  } catch (e) { out[id] = {err: String(e)}; }"
+        "}"
+        "return JSON.stringify(out);"
+    )
+    return json.loads(ex(code, timeout=60))
+
+
+# ----------------------------------------------------------------- layout --
+
+def rot_bbox(bb: list[float], rot: int) -> tuple[float, float, float, float]:
+    """Axis-aligned bbox (relative to origin) after rotation.
+
+    Exact for 0/180. For 90/270 EasyEDA's rotation sign is not relied on:
+    we return the UNION of both possible 90-degree AABBs, which is a safe
+    conservative bound -- overlap stays impossible by construction.
+    """
+    x0, y0, x1, y1 = bb
+    if rot % 360 == 0:
+        return x0, y0, x1, y1
+    if rot % 360 == 180:
+        return -x1, -y1, -x0, -y0
+    return min(-y1, y0), min(x0, -x1), max(-y0, y1), max(x1, -x0)
+
+
+def rot_dir_cw(d: tuple, rot: int) -> tuple:
+    """Rotate a unit direction CLOCKWISE by rot degrees (part rotation)."""
+    x, y = d
+    for _ in range((rot // 90) % 4):
+        x, y = y, -x
+    return x, y
+
+
+def net_is_gnd(net: str, flag_nets) -> bool:
+    """Ground-kind flags bend DOWN, Power bends UP (matches schgen)."""
+    kind = flag_nets.get(net) if hasattr(flag_nets, "get") else None
+    if kind is not None:
+        return kind == "Ground"
+    return "GND" in net.upper()
+
+
+def exit_extras(entry: dict, rot: int, pin_nets: dict,
+                flag_nets, port_nets) -> dict:
+    """Per-side reserve (l/r/t/b) a part needs beyond its body: stub + the
+    marker its net carries at the stub end. Uses MEASURED pin exit
+    directions (entry['pindirs'], pin rotation from the live symbol) so the
+    reserve mirrors what schgen will actually draw."""
+    ex = {"l": 0.0, "r": 0.0, "t": 0.0, "b": 0.0}
+    dirs = entry.get("pindirs") or {}
+    # how many wired pins leave on each side: 3+ on one side means a 10-pitch
+    # IC column, where schgen turns power/ground flags into net PORTS (no
+    # glyph fits) -- so that side must be reserved port-sized, not flag-sized
+    crowd: dict = {}
+    for num in (pin_nets or {}):
+        pr = dirs.get(str(num))
+        if pr is not None:
+            crowd[pr] = crowd.get(pr, 0) + 1
+    for num, net in (pin_nets or {}).items():
+        pr = dirs.get(str(num))
+        if pr is None:
+            continue
+        dx, dy = rot_dir_cw(_PIN_DIR.get(pr, (1, 0)), rot)
+        side = "r" if dx > 0 else "l" if dx < 0 else "t" if dy > 0 else "b"
+        # a lane of slack only where schgen might actually need one: a pin
+        # alone on its side has no neighbour to step around
+        slack = 25 if crowd.get(pr, 0) >= 2 else 0
+        if net in flag_nets and crowd.get(pr, 0) >= 3:
+            # a Ground/Power glyph on a crowded (10-pitch) IC column has to
+            # clear the net PORTS its neighbours carry -- schgen lane-shifts it
+            # outward past them, so reserve for the port column PLUS the glyph
+            req = STUB + 4 * 25 + 40
+        elif net in port_nets:
+            req = STUB + slack + 38 + 6.5 * len(net)
+        elif net in flag_nets:
+            if dx != 0:          # bends clear of the row, then hangs a glyph
+                req = STUB + slack + 14
+                vert = "b" if net_is_gnd(net, flag_nets) else "t"
+                ex[vert] = max(ex[vert], 60.0)
+            else:
+                req = STUB + slack + 36
+        else:
+            req = STUB + 16          # routed/bare stub
+        ex[side] = max(ex[side], req)
+    # narrow part with a wired top pin gets its designator BESIDE the body
+    # (schgen.part_label_box) -- reserve the label strip on the right, or the
+    # neighbour's markers land on the text (user-caught 2026-08-02)
+    pts = [rot_point(p[0], p[1], rot) for p in entry.get("pins", {}).values()]
+    if pts and (max(x for x, _ in pts) - min(x for x, _ in pts)) <= 45:
+        for num in (pin_nets or {}):
+            pr = dirs.get(str(num))
+            if pr is not None and rot_dir_cw(
+                    _PIN_DIR.get(pr, (1, 0)), rot) == (0, 1):
+                ex["r"] = max(ex["r"], 84.0)
+                break
+    return ex
+
+
+def grown(entry: dict, rot: int, axis: str = "",
+          extras: dict | None = None) -> tuple:
+    """Grown bbox of a cached symbol: body bbox UNION pin endpoints, plus
+    per-side reserve = max(base margin, exit_extras). getPrimitivesBBox
+    returns the BODY only -- pins stick out beyond it (measured: passive
+    body +-10.5, pins at +-20). axis "h"/"v" shrinks the along-axis base so
+    parts in a row/column stack close when nothing big hangs off them."""
+    x0, y0, x1, y1 = entry["bbox"]
+    for p in entry.get("pins", {}).values():
+        x0, y0 = min(x0, p[0]), min(y0, p[1])
+        x1, y1 = max(x1, p[0]), max(y1, p[1])
+    x0, y0, x1, y1 = rot_bbox([x0, y0, x1, y1], rot)
+    bx = MARGIN_ALONG if axis == "h" else MARGIN
+    by = MARGIN_ALONG if axis == "v" else MARGIN
+    e = extras or {}
+    return (x0 - max(bx, e.get("l", 0)), y0 - max(by, e.get("b", 0)),
+            x1 + max(bx, e.get("r", 0)), y1 + max(by, e.get("t", 0)))
+
+
+def set_grid(plan: dict) -> None:
+    """Adopt this plan's snap grid (sheet.grid) for the whole compile."""
+    global SNAP                                    # noqa: PLW0603
+    SNAP = (plan.get("sheet") or {}).get("grid", 5)
+
+
+def snap(v: float) -> float:
+    return round(v / SNAP) * SNAP
+
+
+def _lay_row(parts, cache, default_rot: int = 0, netinfo=None):
+    """L->R row; bbox vertical centres aligned on y=0. Returns local coords."""
+    out, cursor = [], 0.0
+    top, bot = 0.0, 0.0
+    for p in parts:
+        rot = p.get("rot", default_rot)
+        g = grown(cache[p["lcsc"]], rot, axis="h",
+                  extras=_extras_for(p, cache, rot, netinfo))
+        x = snap(cursor - g[0])
+        y = snap(-(g[1] + g[3]) / 2)
+        out.append({**p, "rot": rot, "_x": x, "_y": y})
+        cursor = x + g[2]
+        top = max(top, y + g[3])
+        bot = min(bot, y + g[1])
+    return out, (0, bot, cursor, top)
+
+
+def _lay_col(parts, cache, default_rot: int = 0, netinfo=None):
+    """Top->down column (decreasing y); bbox h-centres aligned on x=0.
+
+    A post-pass then PIN-ALIGNS consecutive parts that share a net (the
+    resistor feeding the connector below it, a divider chain): the lower
+    part shifts sideways until the shared pins line up, so the connecting
+    wire is one straight vertical run instead of a dogleg (user feedback
+    2026-08-02: place passives/connectors the way a human would)."""
+    parts = _chain_orient(parts, cache, netinfo)
+    out, cursor = [], 0.0
+    left, right = 0.0, 0.0
+    for p in parts:
+        rot = p.get("rot", default_rot)
+        g = grown(cache[p["lcsc"]], rot, axis="v",
+                  extras=_extras_for(p, cache, rot, netinfo))
+        y = snap(cursor - g[3])
+        x = snap(-(g[0] + g[2]) / 2)
+        out.append({**p, "rot": rot, "_x": x, "_y": y})
+        cursor = y + g[1]
+        left = min(left, x + g[0])
+        right = max(right, x + g[2])
+    if netinfo:
+        shifts = []
+        for a, b in zip(out, out[1:]):
+            dxs = _chain_shift(a, b, cache, netinfo[0])
+            if dxs:
+                b["_x"] = snap(b["_x"] + dxs)
+                shifts.append(dxs)
+        if shifts:
+            left += min(0.0, min(shifts))
+            right += max(0.0, max(shifts))
+    return out, (left, cursor, right, 0)
+
+
+def _lay_series_tap(parts, cache, netinfo=None):
+    """Vertical series chain with a perpendicular branch off the junction.
+
+    The canonical tee: two parts in series (split termination, a divider with
+    a feedforward cap, an LC with a shunt leg) plus a branch hanging off the
+    node BETWEEN them. Laying those three as a plain column daisy-chains them
+    into one tall line where the junction net reads as a pass-through instead
+    of a node -- the shape the user cropped (2026-08-02, CAN split
+    termination: "could have been handled better ... with proper
+    interconnects").
+
+    Two things fall out of drawing a real tee. The junction becomes visually a
+    3-way node, and the side OPPOSITE the tap is left clear, which is where
+    the junction net's one net port goes -- a daisy-chain has no such gap,
+    which is exactly why those nets degraded to EasyEDA's repeated auto
+    labels. Parts carry side:"tap" to branch; everything else is series.
+    """
+    series = [p for p in parts if p.get("side") != "tap"]
+    tap = [p for p in parts if p.get("side") == "tap"]
+    if len(series) < 2:
+        raise SystemExit("series-tap: needs >=2 non-tap parts in series")
+    placed, bb = _lay_col(series, cache, default_rot=90, netinfo=netinfo)
+    bb = list(bb)
+    if not tap:
+        return placed, bb
+
+    def _g(p):
+        return grown(cache[p["lcsc"]], p["rot"], axis="v",
+                     extras=_extras_for(p, cache, p["rot"], netinfo))
+
+    # junction = the gap between the first two series parts
+    g0, g1 = _g(placed[0]), _g(placed[1])
+    jy = snap(((placed[0]["_y"] + g0[1]) + (placed[1]["_y"] + g1[3])) / 2)
+
+    sub, tbb = _lay_row(tap, cache, default_rot=0, netinfo=netinfo)
+    tbb = _shift(sub, tbb, (bb[2] + TAP_GAP) - tbb[0],
+                 jy - (tbb[1] + tbb[3]) / 2)
+    placed += sub
+    return placed, [min(bb[0], tbb[0]) - TAP_PORT, min(bb[1], tbb[1]),
+                    max(bb[2], tbb[2]), max(bb[3], tbb[3])]
+
+
+def _chain_shift(a: dict, b: dict, cache: dict, pin_nets: dict):
+    """x-shift for b so a net shared with a (a's down-pin -> b's up-pin)
+    runs straight down. None/0 when no such pair or the shift is too big."""
+    na = pin_nets.get(a["id"], {})
+    nb = pin_nets.get(b["id"], {})
+    ea, eb = cache[a["lcsc"]], cache[b["lcsc"]]
+    da = ea.get("pindirs") or {}
+    db = eb.get("pindirs") or {}
+    for pa, neta in na.items():
+        pra = da.get(str(pa))
+        if pra is None or pra not in _PIN_DIR:
+            continue
+        if rot_dir_cw(_PIN_DIR[pra], a.get("rot", 0)) != (0, -1):
+            continue
+        for pb, netb in nb.items():
+            if netb != neta:
+                continue
+            prb = db.get(str(pb))
+            if prb is None or prb not in _PIN_DIR:
+                continue
+            if rot_dir_cw(_PIN_DIR[prb], b.get("rot", 0)) != (0, 1):
+                continue
+            pva = ea["pins"][str(pa)]
+            pvb = eb["pins"][str(pb)]
+            ax = a["_x"] + rot_point(pva[0], pva[1], a.get("rot", 0))[0]
+            bx = b["_x"] + rot_point(pvb[0], pvb[1], b.get("rot", 0))[0]
+            if abs(ax - bx) <= 60:
+                return ax - bx
+    return None
+
+
+def _best_rot(p: dict, cache: dict, want: dict) -> int | None:
+    """Rotation (CW) that points each pin in `want` (pin -> exit dir) the
+    right way; None when no rotation satisfies anything."""
+    dirs = (cache[p["lcsc"]].get("pindirs") or {})
+    best = None
+    for rot in (0, 90, 180, 270):
+        score = 0
+        for pin, wd in want.items():
+            pr = dirs.get(str(pin))
+            if pr is None or pr not in _PIN_DIR:
+                continue
+            if rot_dir_cw(_PIN_DIR[pr], rot) == wd:
+                score += 1
+        if best is None or score > best[0]:
+            best = (score, rot)
+    return best[1] if best and best[0] > 0 else None
+
+
+def _chain_orient(parts: list[dict], cache: dict, netinfo) -> list[dict]:
+    """Face a column part's pins at its net partners (user request
+    2026-08-02: "it might be easier ... by rotating the resistor").
+
+    Any 2-pin part that shares a SIGNAL net with the part above or below it
+    in the column gets the rotation that points the shared pin straight at
+    that neighbour (tiebreaks: ground pin down, rail pin up) -- the chain
+    then wires as straight vertical runs instead of the wrap-around dogleg
+    the user cropped (J4 -> R_FA). Parts with an author-set rot, more than
+    two wired pins, or no chained neighbour are left untouched."""
+    if not netinfo:
+        return parts
+    pin_nets, flag_nets, _port_nets = netinfo[:3]
+    out = [dict(p) for p in parts]
+    for i, p in enumerate(out):
+        if "rot" in p:
+            continue
+        mine = pin_nets.get(p["id"], {})
+        if len(mine) != 2:
+            continue
+        prev_nets = (set((pin_nets.get(out[i - 1]["id"]) or {}).values())
+                     if i else set())
+        next_nets = (set((pin_nets.get(out[i + 1]["id"]) or {}).values())
+                     if i + 1 < len(out) else set())
+        want: dict = {}
+        chained = False
+        for pin, net in mine.items():
+            if net not in flag_nets and net in prev_nets:
+                want[pin] = (0, 1)          # face the neighbour above
+                chained = True
+            elif net not in flag_nets and net in next_nets:
+                want[pin] = (0, -1)         # face the neighbour below
+                chained = True
+            elif net_is_gnd(net, flag_nets):
+                want[pin] = (0, -1)         # ground always points down
+            elif net in flag_nets:
+                want[pin] = (0, 1)          # rails point up
+        if not chained:
+            continue
+        r = _best_rot(p, cache, want)
+        if r is not None:
+            p["rot"] = r
+    return out
+
+
+def _column_rot(p: dict, ic: dict, netinfo, default_rot: int) -> dict:
+    """Orientation for one part in a central-ic side column.
+
+    A part that carries a SIGNAL to the IC is laid HORIZONTAL so its pin
+    already points at the IC -- drawn vertically, that signal has to leave the
+    part downward and wrap around the whole column, which is how the umbilical
+    sense resistor's wire ended up outside its own frame (user-caught
+    2026-08-02). A part whose only shared nets are rails (a decoupler) stays
+    vertical, rail on top and ground below."""
+    if "rot" in p or not netinfo:
+        return p
+    pin_nets, flag_nets, port_nets = netinfo[:3]
+    mine = set((pin_nets.get(p["id"]) or {}).values())
+    if any(net_is_gnd(n, flag_nets) for n in mine):
+        return p          # shunt to ground: stays vertical, rail over ground
+    theirs = set((pin_nets.get(ic["id"]) or {}).values())
+    signal = (mine & theirs) - set(flag_nets) - set(port_nets)
+    return {**p, "rot": 0 if signal else default_rot}
+
+
+def _extras_for(p: dict, cache: dict, rot: int, netinfo) -> dict | None:
+    if not netinfo:
+        return None
+    pin_nets, flag_nets, port_nets = netinfo[:3]
+    return exit_extras(cache[p["lcsc"]], rot,
+                       pin_nets.get(p["id"], {}), flag_nets, port_nets)
+
+
+def _shift(placed: list[dict], bb, dx: float, dy: float):
+    for p in placed:
+        p["_x"] = snap(p["_x"] + dx)
+        p["_y"] = snap(p["_y"] + dy)
+    return [bb[0] + dx, bb[1] + dy, bb[2] + dx, bb[3] + dy]
+
+
+def lay_block(block: dict, cache: dict, netinfo=None):
+    """Place one block's parts in LOCAL coords; return (parts, union bbox)."""
+    tpl = block.get("template", "passive-row")
+    if tpl not in TEMPLATES:
+        raise SystemExit(f"block {block.get('name')}: unknown template {tpl!r} "
+                         f"(have {sorted(TEMPLATES)})")
+    parts = block["parts"]
+    if tpl in ROW_TEMPLATES:
+        placed, bb = _lay_row(parts, cache, default_rot=0, netinfo=netinfo)
+        return placed, list(bb)
+    if tpl in COL_TEMPLATES:
+        placed, bb = _lay_col(parts, cache, default_rot=0, netinfo=netinfo)
+        return placed, list(bb)
+    if tpl == "series-tap":
+        return _lay_series_tap(parts, cache, netinfo=netinfo)
+
+    # central-ic: parts[0] (or side:"ic") is the centre; columns left/right,
+    # decoupler row below, all relative to the IC's grown bbox.
+    ic = next((p for p in parts if p.get("side") == "ic"), parts[0])
+    rest = [p for p in parts if p is not ic]
+    ic_rot = ic.get("rot", 0)
+    ic_g = grown(cache[ic["lcsc"]], ic_rot,
+                 extras=_extras_for(ic, cache, ic_rot, netinfo))
+    placed = [{**ic, "rot": ic_rot, "_x": 0.0, "_y": 0.0}]
+    union = list(ic_g)
+
+    def eat(bb):
+        union[0] = min(union[0], bb[0])
+        union[1] = min(union[1], bb[1])
+        union[2] = max(union[2], bb[2])
+        union[3] = max(union[3], bb[3])
+
+    for side, default_rot in (("left", 90), ("right", 90)):
+        col = [p for p in rest if p.get("side", "left") == side]
+        if not col:
+            continue
+        col = _chain_orient(col, cache, netinfo)
+        col = [_column_rot(p, ic, netinfo, default_rot) for p in col]
+        sub, bb = _lay_col(col, cache, default_rot=default_rot,
+                           netinfo=netinfo)
+        # column vertical centre == IC vertical centre
+        dy = (ic_g[1] + ic_g[3]) / 2 - (bb[1] + bb[3]) / 2
+        dx = (ic_g[0] - bb[2]) if side == "left" else (ic_g[2] - bb[0])
+        bb = _shift(sub, bb, dx, dy)
+        placed += sub
+        eat(bb)
+
+    below = [p for p in rest if p.get("side") == "below"]
+    if below:
+        sub, bb = _lay_row(below, cache, default_rot=90, netinfo=netinfo)
+        # under the whole union (IC + side columns), not just the IC: a row
+        # wider than the IC slid beneath a taller side column and collided
+        # with its bottom part (user-caught 2026-08-02)
+        dx = (union[0] + union[2]) / 2 - (bb[0] + bb[2]) / 2
+        dy = union[1] - bb[3]
+        bb = _shift(sub, bb, dx, dy)
+        placed += sub
+        eat(bb)
+
+    return placed, union
+
+
+def compose(plan: dict, cache: dict, netinfo=None):
+    """Lay out every block, then shelf-pack blocks L->R, wrapping into rows.
+
+    A block may carry an explicit "row": int -- blocks sharing a row value
+    pack onto the same shelf (in plan order) and a new value starts a new
+    shelf, so logically-related blocks stay visually grouped (user feedback
+    2026-08-02). Blocks without "row" keep the width-based auto-wrap.
+
+    A block may instead carry "at": [x, y] -- the sheet coordinate its
+    top-left grown corner lands on. That block is placed there verbatim and
+    does NOT advance the shelf cursor.
+
+    WHY an explicit coordinate is allowed HERE and nowhere else: the shelf
+    packer advances every row by its TALLEST block, so a floorplan it
+    computes is inevitably loose (measured on Stratos-2: the user's hand
+    repack halved the sheet area, 14.74 -> 7.61 Munits^2). Which block sits
+    next to which is a human design call about signal flow and grouping --
+    there is no layout RULE that derives "gnss belongs top-left", so there is
+    nothing for a solver fix to encode. Part positions INSIDE a block stay
+    computed, which is where the coordinate-free discipline actually earns
+    its keep: a part moved within its block still means the template is
+    wrong. See `--absorb`.
+
+    Returns (parts, frames); a frame is the titled rectangle drawn around one
+    block: {name, title, bbox:[x0,y0,x1,y1]} in sheet coordinates.
+    """
+    sheet = plan.get("sheet") or {}
+    ox, oy = sheet.get("origin", [300, 300])
+    max_w = sheet.get("max_row_width", 1400)
+
+    all_parts: list[dict] = []
+    frames: list[dict] = []
+    cx, cy, row_h = ox, oy, 0.0
+    prev_row = None
+    for block in plan["blocks"]:
+        placed, bb = lay_block(block, cache, netinfo)
+        bw = (bb[2] - bb[0]) + 2 * BLOCK_PAD
+        bh = (bb[3] - bb[1]) + 2 * BLOCK_PAD
+        pinned = block.get("at")
+        if pinned:
+            # placed verbatim; the shelf cursor is left untouched so pinned
+            # and packed blocks can coexist while a floorplan is half-absorbed
+            px, py = pinned
+            dx, dy = px + BLOCK_PAD - bb[0], py - BLOCK_PAD - bb[3]
+        else:
+            this_row = block.get("row")
+            explicit_break = (this_row is not None and prev_row is not None
+                              and this_row != prev_row)
+            if cx > ox and (explicit_break or cx + bw > ox + max_w):
+                cx = ox
+                cy -= row_h
+                row_h = 0.0
+            prev_row = this_row
+            # block's top-left grown corner lands at (cx, cy)
+            dx, dy = cx + BLOCK_PAD - bb[0], cy - BLOCK_PAD - bb[3]
+        for p in placed:
+            # per-part "nudge": a DELIBERATE deviation from the template,
+            # recorded because the user made it and the template could not
+            # derive it. Verified safe to carry as data: the forward model
+            # reproduces live pin geometry EXACTLY (361/361 pins, 0 unit
+            # deviation, measured 2026-08-03), so a stored offset is not an
+            # approximation of the sheet -- it is the sheet.
+            nx, ny = (p.get("nudge") or (0, 0))
+            p["_x"] = snap(p["_x"] + dx + nx)
+            p["_y"] = snap(p["_y"] + dy + ny)
+            p["_block"] = block.get("name", "?")
+        name = block.get("name", "?")
+        frames.append({
+            "name": name,
+            "title": block.get("title") or name.replace("_", " ").upper(),
+            "bbox": [snap(bb[0] + dx - FRAME_PAD),
+                     snap(bb[1] + dy - FRAME_PAD),
+                     snap(bb[2] + dx + FRAME_PAD),
+                     snap(bb[3] + dy + FRAME_PAD + FRAME_TITLE)],
+        })
+        all_parts += placed
+        if not pinned:
+            cx += bw
+            row_h = max(row_h, bh)
+    return all_parts, frames
+
+
+# EasyEDA schematic rotation is CLOCKWISE with +y up (measured 2026-08-02:
+# a pin at (20,0) lands at (0,-20) under rot 90).
+def rot_point(x: float, y: float, rot: int) -> tuple[float, float]:
+    r = rot % 360
+    if r == 0:
+        return x, y
+    if r == 90:
+        return y, -x
+    if r == 180:
+        return -x, -y
+    return -y, x
+
+
+# -------------------------------------------------------------- IR output --
+
+def invert_nets(plan: dict, part_ids: set[str]) -> dict[str, dict[str, str]]:
+    """nets[{name,pins:[ID.PIN]}] -> per-part {pin: net}."""
+    per: dict[str, dict[str, str]] = {}
+    errs: list[str] = []
+    for net in plan.get("nets", []):
+        name = net.get("name", "")
+        if not name.strip():
+            errs.append("net with empty name")
+            continue
+        for ref in net.get("pins", []):
+            pid, _, pin = ref.partition(".")
+            if not pin:
+                errs.append(f"net {name}: bad pin ref {ref!r} (want ID.PIN)")
+                continue
+            if pid not in part_ids:
+                errs.append(f"net {name}: unknown part {pid!r}")
+                continue
+            old = per.setdefault(pid, {}).get(pin)
+            if old and old != name:
+                errs.append(f"{ref} assigned to both {old} and {name}")
+            per[pid][pin] = name
+    if errs:
+        raise SystemExit("plan net errors:\n  - " + "\n  - ".join(errs))
+    return per
+
+
+def _flag_kind(plan: dict) -> dict:
+    """net -> Ground/Power glyph kind, per the label SOP."""
+    out = {}
+    for n in plan.get("nets", []):
+        cls = n.get("class")
+        if cls == "ground" or (cls == "power" and "GND" in n["name"].upper()):
+            out[n["name"]] = "Ground"
+        elif cls == "power":
+            out[n["name"]] = "Power"
+    return out
+
+
+def _auto_ports(plan: dict, flag_kind: dict) -> list[str]:
+    """Nets that get a port at EVERY stub end: cross-block, or forced."""
+    block_of = {p["id"]: b.get("name", "?")
+                for b in plan["blocks"] for p in b["parts"]}
+    span: dict[str, set] = {}
+    for n in plan.get("nets", []):
+        for ref in n.get("pins", []):
+            pid, _, _pin = ref.partition(".")
+            span.setdefault(n["name"], set()).add(block_of.get(pid))
+    return [n["name"] for n in plan.get("nets", [])
+            if n["name"] not in flag_kind
+            and (n.get("port") or len(span.get(n["name"], set())) > 1)]
+
+
+def _netinfo(plan: dict):
+    """The (nets, flag_nets, port_nets) triple the layout templates read."""
+    ids = {p.get("id") for b in plan["blocks"] for p in b["parts"]}
+    flag_kind = _flag_kind(plan)
+    return (invert_nets(plan, ids), set(flag_kind),
+            set(_auto_ports(plan, flag_kind)))
+
+
+def compile_plan(plan: dict, cache: dict) -> dict:
+    set_grid(plan)
+    parts_flat = [p for b in plan["blocks"] for p in b["parts"]]
+    ids = [p.get("id") for p in parts_flat]
+    dupes = {i for i in ids if ids.count(i) > 1}
+    if dupes or None in ids:
+        raise SystemExit(f"plan part ids must be unique and present "
+                         f"(dupes: {sorted(d for d in dupes if d)})")
+    missing = sorted({p["lcsc"] for p in parts_flat} - set(cache))
+    if missing:
+        raise SystemExit(
+            "no symbol metrics for: " + " ".join(missing)
+            + "\nrun: python .claude/scripts/schlayout.py --measure "
+            + " ".join(missing)
+            + "\n(with the bridge up and a scratch schematic active)")
+
+    nets = invert_nets(plan, set(ids))
+
+    # --- label vocabulary (user feedback 2026-08-02) ---
+    # THE LABEL SOP (user-caught 2026-08-02: "in some places it only shows the
+    # net labels and not the net ports ... is there a particular kind of SOP")
+    #   power/ground-class net -> net FLAG (Ground/Power glyph)
+    #   net spanning >1 block  -> net PORT at every stub end (auto_ports)
+    #   net inside one block   -> REAL routed wires + exactly ONE net port
+    #                             (schgen: single_port = all - want_port - flags)
+    # There is no fourth case and no unmarked net: EasyEDA paints the net name
+    # on EVERY segment of any net carrying no marker, which is what produced
+    # the stacked-label mess. Enforced by schgen's marker gate -- do NOT add a
+    # silent fallback here. "port": true forces the every-stub-end form.
+    flag_kind = _flag_kind(plan)
+    auto_ports = _auto_ports(plan, flag_kind)
+
+    # NOTE: schgen names a >=2-pin-per-block net ONCE and wires the rest, so
+    # in principle those pins need no port-width reserve. Tried it (2026-08-02)
+    # -- blocks got tighter but that reserve is ALSO the breathing room the
+    # marker repair pass moves into, and removing it pushed a 3V3_SENS flag and
+    # a CANH port onto GND wires with nowhere to go. Keep the reserve; dead
+    # space is cheaper than a clash.
+    netinfo = (nets, set(flag_kind), set(auto_ports))
+    placed, frames = compose(plan, cache, netinfo)
+    unwired = [p["id"] for p in placed if p["id"] not in nets]
+    if unwired:
+        print(f"  warn - parts with no nets: {', '.join(unwired)}")
+
+    ir_parts = []
+    for p in placed:
+        entry = {"id": p["id"], "lcsc": p["lcsc"],
+                 "x": p["_x"], "y": p["_y"], "rot": p.get("rot", 0),
+                 "block": p.get("_block", "?")}
+        if p.get("mirror"):
+            entry["mirror"] = True
+        entry["nets"] = nets.get(p["id"], {})
+        ir_parts.append(entry)
+    ir = {"_comment": "generated by schlayout.py -- do not hand-edit x/y",
+          "wipe": plan.get("wipe", True),
+          "parts": ir_parts,
+          "frames": frames,
+          "auto_ports": auto_ports,
+          "auto_flags": flag_kind}
+    if plan.get("route"):
+        ir["auto_route"] = True
+    return ir
+
+
+# --------------------------------------------------------------------- cli --
+
+def absorb_floorplan(plan: dict, live: dict, cache: dict) -> list[str]:
+    """Read the user's hand floorplan back out of the live sheet into "at".
+
+    Only BLOCK ORIGINS are absorbed. Each block's parts are re-laid by its
+    template exactly as before, and the block is then translated so it lands
+    where the user put it. If the user had also rearranged parts *within* a
+    block, that is NOT captured here -- it is a solver signal and this reports
+    it as a residual instead of silently dropping it.
+    """
+    set_grid(plan)
+    netinfo = _netinfo(plan)
+    live_xy = {p["des"]: (p["x"], p["y"]) for p in live.get("parts", [])}
+    notes: list[str] = []
+    for block in plan["blocks"]:
+        placed, bb = lay_block(block, cache, netinfo)
+        deltas = {}
+        for p in placed:
+            lx = live_xy.get(p["id"])
+            if lx:
+                deltas[p["id"]] = (lx[0] - p["_x"], lx[1] - p["_y"])
+        if not deltas:
+            notes.append(f"{block.get('name')}: no part found live, left as-is")
+            continue
+        # the block's translation is the delta the majority of its parts share
+        common = collections.Counter(
+            (round(dx / SNAP) * SNAP, round(dy / SNAP) * SNAP)
+            for dx, dy in deltas.values()).most_common(1)[0]
+        (mdx, mdy), n = common
+        # ANY residual counts, not just one bigger than a grid step. Part
+        # coordinates read back as exact integers on a gcd-5 grid -- there is
+        # no float noise to filter here (unlike marker coordinates, see
+        # schsync._mkey), so a 5-unit residual is a real position the user
+        # chose. Tolerating it left 16 of 83 parts a half-step off their own
+        # sheet, which is the "no opportunity to go wrong downstream" the
+        # exactness request is about.
+        stray = [pid for pid, (dx, dy) in deltas.items()
+                 if snap(dx - mdx) or snap(dy - mdy)]
+        block["at"] = [snap(mdx + bb[0] - BLOCK_PAD),
+                       snap(mdy + bb[3] + BLOCK_PAD)]
+        # Parts that did NOT share the block's translation moved deliberately
+        # within it. Record each as a per-part nudge: the template still lays
+        # the block out, and only the recorded deviations are replayed on top.
+        by_id = {p["id"]: p for p in block["parts"]}
+        for pid in stray:
+            dx, dy = deltas[pid]
+            nx, ny = snap(dx - mdx), snap(dy - mdy)
+            if nx or ny:
+                by_id[pid]["nudge"] = [nx, ny]
+                notes.append(f"{block.get('name')}.{pid}: nudge "
+                             f"({nx:+.0f},{ny:+.0f}) recorded -- deliberate "
+                             f"deviation from the template")
+        for p in block["parts"]:          # drop stale nudges
+            if p["id"] not in stray and "nudge" in p:
+                del p["nudge"]
+    return notes
+
+
+def refine_nudges(plan: dict, live: dict, cache: dict,
+                  rounds: int = 12) -> int:
+    """Correct the absorbed plan until it compiles to the user's EXACT coords.
+
+    `absorb_floorplan` is a one-shot estimate, not a solution: a per-part
+    `nudge` changes its block's bounding box, and `at` is defined as the GROWN
+    top-left corner -- so recording a nudge moves the very origin the nudge was
+    measured against. One pass therefore lands close but not on (32 of 93 parts
+    off, measured 2026-08-03), and re-running `--absorb` does not help because
+    it recomputes from scratch each time instead of correcting.
+
+    Fixed-point it instead: compile, measure the residual per part, FOLD it
+    into that part's nudge, repeat. Each round's correction is a pure
+    translation, so it converges. Keeps whichever round scored best and
+    returns the number of parts still deviating -- storing coordinates is only
+    honest if the forward model reproduces them, so this must be reported.
+    """
+    live_xy = {p["des"]: (p["x"], p["y"]) for p in live.get("parts", [])}
+    by_id = {p["id"]: p for b in plan["blocks"] for p in b["parts"]}
+    best, best_nudges = None, None
+    for _ in range(rounds):
+        ir = compile_plan(plan, cache)
+        off = [(p["id"], live_xy[p["id"]][0] - p["x"],
+                live_xy[p["id"]][1] - p["y"])
+               for p in ir["parts"]
+               if p["id"] in live_xy
+               and (p["x"], p["y"]) != live_xy[p["id"]]]
+        if best is None or len(off) < best:
+            best = len(off)
+            best_nudges = {pid: list(pt["nudge"]) if pt.get("nudge") else None
+                           for pid, pt in by_id.items()}
+        if not off:
+            return 0
+        for pid, dx, dy in off:
+            nx, ny = by_id[pid].get("nudge") or (0, 0)
+            by_id[pid]["nudge"] = [snap(nx + dx), snap(ny + dy)]
+    for pid, nud in (best_nudges or {}).items():          # restore best round
+        if nud is None:
+            by_id[pid].pop("nudge", None)
+        else:
+            by_id[pid]["nudge"] = nud
+    return best or 0
+
+
+def main(argv: list[str]) -> int:
+    args = [a for a in argv[1:] if not a.startswith("-")]
+    do_measure = "--measure" in argv
+
+    if do_measure and args and all(a.startswith("C") and a[1:].isdigit()
+                                   for a in args):
+        measure(args)
+        return 0
+
+    if not args:
+        print(__doc__)
+        return 2
+    plan = json.loads(pathlib.Path(args[0]).read_text(encoding="utf-8"))
+
+    cache = load_cache()
+    if do_measure:
+        lcsc = sorted({p["lcsc"] for b in plan["blocks"] for p in b["parts"]})
+        cache = measure(lcsc)
+
+    if "--absorb" in argv:
+        live_path = pathlib.Path(argv[argv.index("--absorb") + 1])
+        live = json.loads(live_path.read_text(encoding="utf-8"))
+        notes = absorb_floorplan(plan, live, cache)
+        # Refine against the plan that ACTUALLY gets compiled. On boards whose
+        # plan carries pin NAMES, a sibling resolve_pins.py rewrites nets into
+        # pin NUMBERS (expanding multi-pin names: U5.CSB -> 4,5), and
+        # `_netinfo` feeds layout -- so refining on the unresolved plan
+        # converges to a DIFFERENT geometry than the one that ships. Measured
+        # 2026-08-03: reported "exact" while the shipped IR was 32/93 off.
+        # `geom` shares the same block/part dicts, so nudges land in `plan`.
+        resolved = pathlib.Path(args[0]).with_name("plan.resolved.json")
+        geom = plan
+        if resolved.exists() and resolved != pathlib.Path(args[0]):
+            geom = dict(plan)
+            geom["nets"] = json.loads(
+                resolved.read_text(encoding="utf-8"))["nets"]
+            notes.append(f"geometry refined against {resolved.name} "
+                         "(resolved pin numbers), not the name-ref plan")
+        left = refine_nudges(geom, live, cache)
+        dest = pathlib.Path(argv[argv.index("--absorb-out") + 1]
+                            if "--absorb-out" in argv else args[0])
+        dest.write_text(json.dumps(plan, indent=1), encoding="utf-8")
+        pinned = sum(1 for b in plan["blocks"] if b.get("at"))
+        total = sum(len(b["parts"]) for b in plan["blocks"])
+        print(f"absorbed floorplan into {dest} -- {pinned} block(s) pinned")
+        for n in notes:
+            print("  note -", n)
+        if left:
+            print(f"  WARN - {left}/{total} part(s) still deviate from the "
+                  "live sheet; regenerating would MOVE them. Do not treat "
+                  "this plan as an exact mirror.")
+        else:
+            print(f"  exact: {total}/{total} parts reproduce the live sheet")
+        return 1 if left else 0
+
+    ir = compile_plan(plan, cache)
+
+    out_path = None
+    if "-o" in argv:
+        out_path = pathlib.Path(argv[argv.index("-o") + 1])
+    if out_path:
+        out_path.write_text(json.dumps(ir, indent=1), encoding="utf-8")
+        print(f"wrote {out_path} -- {len(ir['parts'])} parts, "
+              f"auto_ports={ir['auto_ports']}")
+        import schplan
+        errs, warns = schplan.validate(ir)
+        for w in warns:
+            print("  warn -", w)
+        if errs:
+            print(f"SELF-CHECK FAIL ({len(errs)}):")
+            for e in errs:
+                print("  -", e)
+            return 1
+        print("self-check PASS (schplan)")
+    else:
+        print(json.dumps(ir, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

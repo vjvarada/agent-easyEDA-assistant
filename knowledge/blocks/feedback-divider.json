@@ -1,0 +1,42 @@
+{
+    "name": "feedback-divider",
+    "description": "Regulator feedback voltage divider: VOUT -> R_TOP -> FB -> R_BOT -> GND. R_TOP is recalculated from the target output voltage and the regulator's FB reference voltage; R_BOT is fixed at 10k.",
+    "category": "power-management",
+    "tags": ["feedback", "divider", "buck", "ldo", "vout", "regulator"],
+    "provenance": "Standard regulator FB network; formula VOUT = VREF*(1 + RTOP/RBOT). Used by TD Toolboard V2 buck.",
+    "ports": {
+        "VOUT": "regulator output rail",
+        "FB": "regulator feedback pin",
+        "GND": "ground"
+    },
+    "parameters": {
+        "VOUT": {"nominal": 3.3, "min": 0.9, "max": 24.0, "allow_recalc": true, "unit": "V"},
+        "VREF": {"nominal": 0.8, "min": 0.5, "max": 1.25, "allow_recalc": true, "unit": "V"}
+    },
+    "plan": {
+        "blocks": [
+            {
+                "name": "fb_div", "template": "divider",
+                "parts": [
+                    {"id": "R_TOP", "lcsc": null, "search_query": "resistor {value} 0603 1%"},
+                    {"id": "R_BOT", "lcsc": null, "search_query": "resistor 10k 0603 1%"}
+                ]
+            }
+        ],
+        "nets": [
+            {"name": "{PORT_VOUT}", "class": "power", "pins": ["R_TOP.1"]},
+            {"name": "{PORT_FB}", "pins": ["R_TOP.2", "R_BOT.1"]},
+            {"name": "{PORT_GND}", "class": "ground", "pins": ["R_BOT.2"]}
+        ]
+    },
+    "values": {"R_BOT": "10k"},
+    "recalc": [
+        {
+            "component": "R_TOP",
+            "formula": "R_BOT_value * (PARAM_VOUT / PARAM_VREF - 1)",
+            "unit": "Ohm",
+            "lcsc_query": "resistor {value} 0603 1%"
+        }
+    ],
+    "usage_notes": "Check the regulator datasheet for the real VREF and FB bias current before trusting the default 0.8V. For VOUT accuracy better than 2%, use E96 values and verify the rounded pair."
+}

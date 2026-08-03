@@ -1,0 +1,36 @@
+{
+    "name": "can-termination-split",
+    "description": "CAN bus split termination for one physical bus end: 2x 60R in series across CANH-CANL with 4.7nF center tap to GND for common-mode filtering. A bus must have exactly TWO terminated ends (~60R measured).",
+    "category": "communication-interfaces",
+    "tags": ["can", "canbus", "termination", "120", "split", "klipper", "toolhead"],
+    "provenance": "CLAUDE.md non-negotiable: exactly two 120R terminators; knowledge/klipper-canbus-toolhead.md termination section",
+    "ports": {
+        "CANH": "CAN high line",
+        "CANL": "CAN low line",
+        "GND": "ground"
+    },
+    "parameters": {},
+    "plan": {
+        "blocks": [
+            {
+                "name": "can_term", "template": "series-tap",
+                "parts": [
+                    {"id": "R_T1", "lcsc": null, "search_query": "resistor 60.4R 0603 1%"},
+                    {"id": "R_T2", "lcsc": null, "search_query": "resistor 60.4R 0603 1%"},
+                    {"id": "C_CM", "lcsc": null, "side": "tap",
+                     "search_query": "capacitor 4.7nF 0603 X7R 50V"}
+                ]
+            }
+        ],
+        "nets": [
+            {"name": "{PORT_CANH}", "pins": ["R_T1.1"]},
+            {"name": "TERM_MID", "port": true,
+             "_note": "junction net carries its own port on the side opposite the tap (series-tap leaves that strip clear)",
+             "pins": ["R_T1.2", "R_T2.2", "C_CM.1"]},
+            {"name": "{PORT_CANL}", "pins": ["R_T2.1"]},
+            {"name": "{PORT_GND}", "class": "ground", "pins": ["C_CM.2"]}
+        ]
+    },
+    "values": {"R_T1": "60R", "R_T2": "60R", "C_CM": "4.7nF"},
+    "recalc": []
+}

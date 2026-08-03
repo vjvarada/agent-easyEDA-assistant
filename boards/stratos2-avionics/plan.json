@@ -1,0 +1,1682 @@
+{
+ "_comment": "Stratos 2 Avionics Board - block-level plan (schlayout format). Authored against spec.md + stack_bus_icd v1.4. _pin_refs is 'names': net pins use DATASHEET PIN NAMES (U2.CSB1), not numbers. Before schlayout compile, resolve names->numbers against the live symbol dump (lib_Device + getAllPinsByPrimitiveId); expect aliases (symbol may say 'SDA/SPI_SDI' for 'SDA') and DUPLICATE names (MAX-M10S has 3 pins named GND - a GND ref means ALL of them). All four _verify blocks were checked against rendered datasheets on 2026-08-01 (renders in datasheets/renders/): BMI088 p52-53, MMC5983MA p9, MAX-M10S p9, MAX31865 p7-8+24. Datasheet pin numbers for the resolver cross-check: BMI088 1=INT2 2=NC 3=VDD 4=GNDA 5=CSB2 6=GNDIO 7=PS 8=SCK 9=SDI 10=SDO2 11=VDDIO 12=INT3 13=INT4 14=CSB1 15=SDO1 16=INT1; MMC5983MA 1=SCL 2=VDD 4=SPI_CS 5=SPI_SDO 9=GND 10=CAP 11=GND 13=VDDIO 15=INT 16=SDA; MAX-M10S 1/10/12=GND 2=TXD 3=RXD 4=TIMEPULSE 5=EXTINT 6=V_BCKP 7=V_IO 8=VCC 9=RESET_N 11=RF_IN 13=LNA_EN 14=VCC_RF 15=VIO_SEL(open=3.3V) 16=SDA 17=SCL 18=SAFEBOOT_N(open); MAX31865 TQFN 1=BIAS 2=REFIN+ 3=REFIN- 4=ISENSOR 5=FORCE+ 6=FORCE2 7=RTDIN+ 8=RTDIN- 9=FORCE- 10=GND2 11=SDI 12=SCLK 13=CS 14=SDO 15=DGND 16=GND1 17=NC 18=DRDY 19=DVDD 20=VDD EP=GND1. Unconnected BY DESIGN: BMI088 INT2/INT3/INT4 (DNC per datasheet), MMC5983MA INT + SPI_SDO, MAX-M10S EXTINT/RESET_N/LNA_EN/VCC_RF/VIO_SEL/SAFEBOOT_N/SDA/SCL, MAX31865 DRDY/NC, J1.21/22 (CAN B reserved).",
+ "_pin_refs": "names",
+ "sheet": {
+  "origin": [
+   300,
+   700
+  ],
+  "max_row_width": 3200,
+  "grid": 5
+ },
+ "blocks": [
+  {
+   "name": "mcu_core",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "U1",
+     "lcsc": "C41407547",
+     "_note": "plain Raspberry Pi Pico 2 (user decision: no wireless). 49-pin symbol includes SWDIO/GND/SWCLK debug pads 41-43 -> SWD header routable",
+     "nudge": [
+      -130,
+      120
+     ]
+    },
+    {
+     "id": "C_VSYS",
+     "lcsc": "C45783",
+     "search_query": "capacitor 22uF 0805 25V X5R",
+     "side": "left",
+     "nudge": [
+      -130,
+      115
+     ]
+    },
+    {
+     "id": "C_5V",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "_note": "+5V rail had only C_VSYS 22uF bulk, no HF bypass",
+     "nudge": [
+      -130,
+      120
+     ]
+    }
+   ],
+   "row": 1,
+   "at": [
+    390,
+    395
+   ]
+  },
+  {
+   "name": "stack_if",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "J1",
+     "lcsc": "C35165",
+     "_note": "2x20 stack-through, frozen pin map ICD v1.4 - identical XY/rot on all three boards",
+     "nudge": [
+      0,
+      70
+     ]
+    },
+    {
+     "id": "D1",
+     "lcsc": "C2687121",
+     "_note": "PESD1CAN at connector entry",
+     "side": "right",
+     "nudge": [
+      0,
+      65
+     ]
+    },
+    {
+     "id": "R_PPS_STK",
+     "lcsc": "C25105",
+     "search_query": "resistor 33R 0402 1%",
+     "side": "left",
+     "nudge": [
+      -5,
+      75
+     ]
+    },
+    {
+     "id": "R_ARM",
+     "lcsc": "C25744",
+     "search_query": "resistor 10k 0402 1%",
+     "_note": "ARM_N pull-up - every board carries one (ICD exception)",
+     "side": "left",
+     "nudge": [
+      -10,
+      70
+     ]
+    },
+    {
+     "id": "Q1",
+     "lcsc": "C8545",
+     "search_query": "2N7002 SOT-23 N-MOSFET",
+     "_note": "SYS_RST_N open-drain assert",
+     "side": "left",
+     "nudge": [
+      -10,
+      70
+     ]
+    },
+    {
+     "id": "R_QG",
+     "lcsc": "C25741",
+     "search_query": "resistor 100k 0402 1%",
+     "_note": "gate pulldown - FET off while GP18 floats at boot",
+     "side": "left",
+     "nudge": [
+      -10,
+      65
+     ]
+    }
+   ],
+   "row": 2,
+   "at": [
+    2100,
+    -590
+   ]
+  },
+  {
+   "name": "can_term",
+   "template": "series-tap",
+   "_note": "split termination drawn as a real tee (knowledge/blocks/can-termination-split.json): R_T1/R_T2 in series, C_T tapping the junction sideways. Was three loose side:right passives on stack_if, which daisy-chained into one tall column and left CAN_TERM_MID with no room for its port.",
+   "parts": [
+    {
+     "id": "R_T1",
+     "lcsc": "C144645",
+     "search_query": "resistor 60.4R 0603 1%",
+     "dnp": true
+    },
+    {
+     "id": "R_T2",
+     "lcsc": "C144645",
+     "search_query": "resistor 60.4R 0603 1%",
+     "dnp": true
+    },
+    {
+     "id": "C_T",
+     "lcsc": "C53987",
+     "search_query": "capacitor 4.7nF 0603 50V C0G",
+     "dnp": true,
+     "side": "tap",
+     "_note": "split termination fitted-but-DNP: Avionics is mid-stack (ICD 6)",
+     "nudge": [
+      0,
+      -5
+     ]
+    }
+   ],
+   "row": 2,
+   "at": [
+    785,
+    -500
+   ]
+  },
+  {
+   "name": "can_xcvr",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "U11",
+     "lcsc": "C12084",
+     "nudge": [
+      -130,
+      0
+     ]
+    },
+    {
+     "id": "C_CAN",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left",
+     "nudge": [
+      -130,
+      0
+     ]
+    },
+    {
+     "id": "R_RS",
+     "lcsc": "C60485",
+     "search_query": "0R 0402 jumper",
+     "side": "right",
+     "_note": "SN65HVD230 Table 2: a STRONG pull-down on RS selects High Speed Mode; 10k-100k selects Slope Control. User chose max bitrate (can2040 up to 1 Mbit/s), so 0R. Footprint kept so slope control can be retrofitted if EMI demands it.",
+     "nudge": [
+      -135,
+      0
+     ]
+    }
+   ],
+   "row": 2,
+   "at": [
+    385,
+    -540
+   ]
+  },
+  {
+   "name": "gnss",
+   "template": "central-ic",
+   "_verified": "datasheet p9: V_IO separate supply (3V3_GNSS); VIO_SEL OPEN for 3.3 V; SAFEBOOT_N open (internal 1k to TIMEPULSE); RESET_N open (internal 7-13k pull-up, Table 13). VCC_RF NOW USED to bias an active antenna - Table 12: VCC_RF = VCC-0.1 V, ICC_RF max 50 mA, Ext_gain at RF_IN max 30 dB in default low-gain mode (10-40 dB in bypass). LNA_EN still open (no antenna supervisor).",
+   "parts": [
+    {
+     "id": "U4",
+     "lcsc": "C4153167",
+     "nudge": [
+      0,
+      5
+     ]
+    },
+    {
+     "id": "FB2",
+     "lcsc": "C19330",
+     "search_query": "ferrite bead 600R 100MHz 0603",
+     "side": "left"
+    },
+    {
+     "id": "C_GNSS1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_GNSS2",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left"
+    },
+    {
+     "id": "C_BCKP",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "U12",
+     "lcsc": "C7394039",
+     "side": "right",
+     "_note": "74LVC2G34 buffer isolating TIMEPULSE from off-board PPS loads: SAFEBOOT_N is internally tied to TIMEPULSE via 1k, so an external low at GNSS power-up would brick it into safeboot. DEVIATION from source docs - flagged in spec.md",
+     "nudge": [
+      5,
+      5
+     ]
+    },
+    {
+     "id": "C_BUF",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right",
+     "nudge": [
+      5,
+      0
+     ]
+    }
+   ],
+   "row": 2,
+   "at": [
+    1135,
+    485
+   ]
+  },
+  {
+   "name": "imu",
+   "template": "central-ic",
+   "_verified": "datasheet p52-53: SPI mode = PS+NC+GNDA+GNDIO to GND, INT2/3/4 float, 100nF on VDD + VDDIO",
+   "parts": [
+    {
+     "id": "U2",
+     "lcsc": "C194919",
+     "nudge": [
+      0,
+      35
+     ]
+    },
+    {
+     "id": "C_IMU1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left",
+     "nudge": [
+      0,
+      35
+     ]
+    },
+    {
+     "id": "C_IMU2",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left",
+     "nudge": [
+      0,
+      35
+     ]
+    }
+   ],
+   "row": 3,
+   "at": [
+    260,
+    -35
+   ]
+  },
+  {
+   "name": "mag",
+   "template": "central-ic",
+   "_verified": "datasheet p9: I2C mode = SPI_CS tied to VDDIO; CAP pin needs dedicated 10uF; SPI_SDO + INT float",
+   "parts": [
+    {
+     "id": "U3",
+     "lcsc": "C404329",
+     "nudge": [
+      0,
+      0
+     ]
+    },
+    {
+     "id": "C_MAG1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_MAG3",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_MAG2",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left",
+     "_note": "SET/RESET cap on CAP pin - value per datasheet p9"
+    }
+   ],
+   "row": 3,
+   "at": [
+    1545,
+    -1685
+   ]
+  },
+  {
+   "name": "baro",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "U5",
+     "lcsc": "C15639",
+     "_note": "MS5611 primary baro on SPI - PS pin strapped for SPI. Sole barometer (user decision 2026-08-02: BMP581 secondary dropped); SPI keeps it alive through an I2C bus hang",
+     "nudge": [
+      -130,
+      0
+     ]
+    },
+    {
+     "id": "C_B1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left",
+     "nudge": [
+      -120,
+      0
+     ]
+    },
+    {
+     "id": "R_CSB",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "_note": "MS5611 CSB pull-up - the BMI088 has this internally, MS5611 does not; keeps SDO off the bus while the Pico's own 3V3 (from +5V) is still coming up",
+     "side": "right",
+     "nudge": [
+      -130,
+      40
+     ]
+    }
+   ],
+   "row": 3,
+   "title": "BARO \u2014 MS5611 (SPI)",
+   "at": [
+    385,
+    -825
+   ]
+  },
+  {
+   "name": "env",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "U7",
+     "lcsc": "C80862",
+     "_note": "SHT31: ADDR->GND = 0x44, ALERT NC, nRESET NC (internal pull-up)",
+     "nudge": [
+      -130,
+      135
+     ]
+    },
+    {
+     "id": "C_ENV",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left",
+     "nudge": [
+      -130,
+      135
+     ]
+    },
+    {
+     "id": "U8",
+     "lcsc": "C2803242",
+     "dnp": false,
+     "_note": "TMP117 0x48 - optional but fit on first spin",
+     "side": "right",
+     "nudge": [
+      -130,
+      135
+     ]
+    },
+    {
+     "id": "C_TMP",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right",
+     "nudge": [
+      -130,
+      135
+     ]
+    }
+   ],
+   "row": 3,
+   "at": [
+    1380,
+    -615
+   ]
+  },
+  {
+   "name": "temp_ext",
+   "title": "EXT TEMP - 3x PT1000 via ADS1115",
+   "template": "central-ic",
+   "row": 4,
+   "_verified": "ADS1115 DGS-10 datasheet p3: analog input range is GND..VDD MAX, so the excitation is sensed through a 2:1 divider (R_EX3/R_EX4) at ~1.65 V instead of tapping 3V3_SENS directly at the rail. Every measured node then fits one PGA setting (+/-2.048 V), which removes PGA gain-match error from the ratio. ADDR->VDD = 0x49 (0x48 is taken by TMP117). ALERT/RDY left open (polled). AIN3 = third probe channel (user request 2026-08-02: bring every spare ADC input out as another sensor connector; J8 channel DNP-able).",
+   "parts": [
+    {
+     "id": "U9",
+     "lcsc": "C37593",
+     "_note": "ADS1115 16-bit 4-ch ADC, I2C 0x49",
+     "nudge": [
+      -260,
+      0
+     ]
+    },
+    {
+     "id": "R_EX3",
+     "lcsc": "C2912585",
+     "search_query": "10K 0.1% 25ppm 0805",
+     "side": "right",
+     "_note": "excitation sense divider top - SAME part as R_EX1/2 so tempco cancels",
+     "nudge": [
+      -275,
+      35
+     ]
+    },
+    {
+     "id": "R_EX4",
+     "lcsc": "C2912585",
+     "search_query": "10K 0.1% 25ppm 0805",
+     "side": "right",
+     "_note": "excitation sense divider bottom",
+     "nudge": [
+      -260,
+      0
+     ]
+    },
+    {
+     "id": "C_ADC",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right",
+     "_note": "ADS1115 VDD bypass",
+     "nudge": [
+      -260,
+      0
+     ]
+    }
+   ],
+   "at": [
+    505,
+    -1150
+   ]
+  },
+  {
+   "name": "temp_ch1",
+   "template": "series-tap",
+   "_note": "PT1000 channel as a real tee: R_EX (excitation) and R_F (filter) in series, the sensor connector tapping the sense node sideways. Was 12 parts in one central-ic column, which daisy-chained TEMP*_SNS and left it no room for its net port.",
+   "parts": [
+    {
+     "id": "R_EX1",
+     "lcsc": "C2912585",
+     "search_query": "10K 0.1% 25ppm 0805",
+     "_note": "probe-1 excitation/ratio resistor - 0.1% TCR25 sets the accuracy"
+    },
+    {
+     "id": "R_FA",
+     "lcsc": "C25076",
+     "search_query": "100R 0402",
+     "_note": "AIN0 anti-alias/ESD series - OUT of the measurement path, ADC draws nA"
+    },
+    {
+     "id": "C_FA",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "nudge": [
+      0,
+      220
+     ]
+    },
+    {
+     "id": "J4",
+     "lcsc": "C33132",
+     "search_query": "XH-2AW 2P 2.5mm right angle",
+     "_note": "2-wire PT1000, 1=sense 2=GND. JST-XH right-angle: wires exit off the board edge instead of fouling the board above in the PC104 stack. 3 A / 250 V / -55..+105 C.",
+     "side": "tap",
+     "nudge": [
+      -10,
+      -5
+     ]
+    }
+   ],
+   "row": 4,
+   "at": [
+    720,
+    -1145
+   ]
+  },
+  {
+   "name": "temp_ch2",
+   "template": "series-tap",
+   "_note": "PT1000 channel as a real tee: R_EX (excitation) and R_F (filter) in series, the sensor connector tapping the sense node sideways. Was 12 parts in one central-ic column, which daisy-chained TEMP*_SNS and left it no room for its net port.",
+   "parts": [
+    {
+     "id": "R_EX2",
+     "lcsc": "C2912585",
+     "search_query": "10K 0.1% 25ppm 0805",
+     "_note": "probe-2 excitation/ratio resistor"
+    },
+    {
+     "id": "R_FB",
+     "lcsc": "C25076",
+     "search_query": "100R 0402"
+    },
+    {
+     "id": "C_FB",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "nudge": [
+      0,
+      240
+     ]
+    },
+    {
+     "id": "J7",
+     "lcsc": "C33132",
+     "search_query": "XH-2AW 2P 2.5mm right angle",
+     "_note": "2-wire PT1000, 1=sense 2=GND. JST-XH right-angle: wires exit off the board edge instead of fouling the board above in the PC104 stack. 3 A / 250 V / -55..+105 C.",
+     "side": "tap",
+     "nudge": [
+      0,
+      -5
+     ]
+    }
+   ],
+   "row": 4,
+   "at": [
+    1125,
+    -1145
+   ]
+  },
+  {
+   "name": "temp_ch3",
+   "template": "series-tap",
+   "_note": "PT1000 channel as a real tee: R_EX (excitation) and R_F (filter) in series, the sensor connector tapping the sense node sideways. Was 12 parts in one central-ic column, which daisy-chained TEMP*_SNS and left it no room for its net port.",
+   "parts": [
+    {
+     "id": "R_EX5",
+     "lcsc": "C2912585",
+     "search_query": "10K 0.1% 25ppm 0805",
+     "_note": "probe-3 excitation/ratio resistor"
+    },
+    {
+     "id": "R_FC",
+     "lcsc": "C25076",
+     "search_query": "100R 0402"
+    },
+    {
+     "id": "C_FC",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "nudge": [
+      0,
+      245
+     ]
+    },
+    {
+     "id": "J8",
+     "lcsc": "C33132",
+     "search_query": "XH-2AW 2P 2.5mm right angle",
+     "_note": "2-wire PT1000, 1=sense 2=GND. JST-XH right-angle: wires exit off the board edge instead of fouling the board above in the PC104 stack. 3 A / 250 V / -55..+105 C.",
+     "side": "tap",
+     "nudge": [
+      -10,
+      -5
+     ]
+    }
+   ],
+   "row": 4,
+   "at": [
+    1535,
+    -1140
+   ]
+  },
+  {
+   "name": "rtc",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "U10",
+     "lcsc": "C9866",
+     "_note": "DS3231SN - never sub DS3231MZ (MEMS, 5ppm)",
+     "nudge": [
+      0,
+      0
+     ]
+    },
+    {
+     "id": "BT1",
+     "lcsc": "C964745",
+     "side": "right",
+     "_note": "CR2032 shared: DS3231 VBAT + MAX-M10S V_BCKP",
+     "nudge": [
+      0,
+      0
+     ]
+    },
+    {
+     "id": "C_RTC1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_RTC2",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "R_RTCINT",
+     "lcsc": "C25744",
+     "search_query": "resistor 10k 0402 1%",
+     "side": "left",
+     "_note": "INT#/SQW open-drain pull-up"
+    }
+   ],
+   "row": 4,
+   "at": [
+    230,
+    -1720
+   ]
+  },
+  {
+   "name": "sdcard",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "J2",
+     "lcsc": "C393941",
+     "_note": "push-push microSD, no card-detect on this part",
+     "nudge": [
+      0,
+      5
+     ]
+    },
+    {
+     "id": "C_SD1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_SD2",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left"
+    }
+   ],
+   "row": 4,
+   "at": [
+    1980,
+    350
+   ]
+  },
+  {
+   "name": "umbilical",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "J3",
+     "lcsc": "C47018637",
+     "_note": "GH1.25 6P (JST-GH compat; genuine SM06B-GHS C133065 out of stock). 1=3V3_SENSE 2=TX 3=RX 4=PPS 5=GND 6=GND"
+    },
+    {
+     "id": "R_PPS_UMB",
+     "lcsc": "C25105",
+     "search_query": "resistor 33R 0402 1%",
+     "side": "left",
+     "nudge": [
+      -5,
+      -5
+     ]
+    },
+    {
+     "id": "R_SENSE",
+     "lcsc": "C11702",
+     "search_query": "resistor 1k 0402 1%",
+     "_note": "3V3 presence sense to Jetson - series limited",
+     "side": "left",
+     "nudge": [
+      -10,
+      0
+     ]
+    }
+   ],
+   "row": 4,
+   "at": [
+    1005,
+    -1695
+   ]
+  },
+  {
+   "name": "heartbeat_led",
+   "template": "power-chain",
+   "parts": [
+    {
+     "id": "LED1",
+     "lcsc": "C2761795",
+     "nudge": [
+      -20,
+      5
+     ]
+    },
+    {
+     "id": "C_LED",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "nudge": [
+      -15,
+      0
+     ]
+    },
+    {
+     "id": "C_LEDB",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "_note": "bulk for the WS2812B's ~60 mA burst",
+     "nudge": [
+      -20,
+      0
+     ]
+    }
+   ],
+   "row": 5,
+   "at": [
+    280,
+    -2375
+   ],
+   "_verified": "WS2812B-B/T V5 datasheet p2: VDD +3.7..+5.3 V, VIH min 2.7 V. LED1 runs straight off +5V; the series diode of spec.md 4.3 was based on the older 0.7*VDD VIH rule and pushed VDD to the datasheet floor."
+  },
+  {
+   "name": "i2c_pullups",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "RP_SDA",
+     "lcsc": "C25900",
+     "search_query": "resistor 4.7k 0402 1%"
+    },
+    {
+     "id": "RP_SCL",
+     "lcsc": "C25900",
+     "search_query": "resistor 4.7k 0402 1%",
+     "nudge": [
+      -5,
+      0
+     ]
+    }
+   ],
+   "row": 5,
+   "at": [
+    955,
+    -2425
+   ]
+  },
+  {
+   "name": "sens_power",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "FB1",
+     "lcsc": "C19330",
+     "search_query": "ferrite bead 600R 100MHz 0603",
+     "_note": "3V3 -> 3V3_SENS analog-sensor zone"
+    },
+    {
+     "id": "C_ZS1",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R"
+    },
+    {
+     "id": "C_ZS2",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R"
+    }
+   ],
+   "row": 5,
+   "at": [
+    1465,
+    -2375
+   ]
+  },
+  {
+   "name": "swd",
+   "template": "connector-column",
+   "row": 5,
+   "_note": "ARM 10-pin SWD: 1=VTref 2=SWDIO 3/5/9=GND 4=SWCLK 10=nRESET; DNP OK (G11)",
+   "parts": [
+    {
+     "id": "J6",
+     "lcsc": "C59983",
+     "dnp": true
+    }
+   ],
+   "at": [
+    1940,
+    -2375
+   ]
+  },
+  {
+   "name": "test_points",
+   "template": "passive-row",
+   "_note": "stack I2C (31/32) + 6 spares broken out per ICD 5.4; rails per G11",
+   "parts": [
+    {
+     "id": "TP_SDA",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD",
+     "nudge": [
+      -10,
+      0
+     ]
+    },
+    {
+     "id": "TP_SCL",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD",
+     "nudge": [
+      -5,
+      0
+     ]
+    },
+    {
+     "id": "TP_SP1",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_SP2",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_SP3",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_SP4",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_SP5",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD",
+     "nudge": [
+      -5,
+      0
+     ]
+    },
+    {
+     "id": "TP_SP6",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_5V",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_3V3",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_GND",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD"
+    },
+    {
+     "id": "TP_GP9",
+     "lcsc": "C9900007422",
+     "search_query": "test point SMD",
+     "_note": "GP9 freed when the MAX31865 was removed - declared MCU spare"
+    }
+   ],
+   "row": 6,
+   "at": [
+    270,
+    -2580
+   ]
+  },
+  {
+   "name": "sd_pullups",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "R_SDCS",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "_note": "hold the card deselected until the host drives CS"
+    },
+    {
+     "id": "R_SDD1",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "_note": "SPI mode leaves DAT1 unused - pull up, do not float"
+    },
+    {
+     "id": "R_SDD2",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "_note": "SPI mode leaves DAT2 unused - pull up, do not float"
+    }
+   ],
+   "at": [
+    2010,
+    495
+   ]
+  },
+  {
+   "name": "gnss_rf",
+   "template": "passive-row",
+   "_verified": "u-blox GNSS-antennas AppNote UBX-15030289 Fig 26 and p7: 'It is recommended to power the LNA through VCC_RF'; 'an active antenna is always advisable if the RF cable length exceeds about 10 cm' - a u.FL to an off-board antenna is always past that, so this is populated, not DNP. Values are u-blox's: 47 pF DC block in the RF path, two 27 nH chokes with 100 nF at the midpoint as the bias feed, ESD diode at RF_IN. Target antenna LNA gain 15-26 dB (app note); hard ceiling 30 dB in default mode.",
+   "parts": [
+    {
+     "id": "J5",
+     "lcsc": "C88374",
+     "side": "right",
+     "_note": "u.FL; 50R microstrip, ground keep-out at feed; glue-dot at assembly",
+     "nudge": [
+      5,
+      10
+     ]
+    },
+    {
+     "id": "C_DCB",
+     "lcsc": "C1567",
+     "search_query": "47pF 0402 C0G",
+     "_note": "RF DC block - keeps the antenna bias off RF_IN"
+    },
+    {
+     "id": "D_RF",
+     "lcsc": "C233388",
+     "search_query": "ESD9R3.3ST5G ultra-low-cap ESD",
+     "_note": "0.5 pF ultra-low-cap ESD (onsemi ESD9R), 8 kV contact IEC61000-4-2. Shunt at RF_IN per app note Fig 26. ASSUMED pin 1 = cathode -> signal (matches C2128 in this library, where pin 1 = K); node is DC-blocked so either orientation is benign in normal operation."
+    },
+    {
+     "id": "L_B2",
+     "lcsc": "C113111",
+     "search_query": "27nH 0402 wirewound",
+     "_note": "bias choke, antenna side"
+    },
+    {
+     "id": "C_RFB",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "_note": "RF bypass at the bias-T midpoint"
+    },
+    {
+     "id": "L_B1",
+     "lcsc": "C113111",
+     "search_query": "27nH 0402 wirewound",
+     "_note": "bias choke, VCC_RF side"
+    }
+   ],
+   "at": [
+    1160,
+    -280
+   ]
+  }
+ ],
+ "nets": [
+  {
+   "name": "+5V",
+   "class": "power",
+   "pins": [
+    "J1.5",
+    "J1.6",
+    "J1.7",
+    "J1.8",
+    "U1.VSYS",
+    "C_VSYS.1",
+    "TP_5V.1",
+    "LED1.VDD",
+    "C_LED.1",
+    "C_LEDB.1",
+    "C_5V.1"
+   ]
+  },
+  {
+   "name": "+3V3",
+   "class": "power",
+   "pins": [
+    "J1.11",
+    "J1.12",
+    "J1.13",
+    "J1.14",
+    "U11.VCC",
+    "C_CAN.1",
+    "R_ARM.1",
+    "R_RTCINT.1",
+    "RP_SDA.1",
+    "RP_SCL.1",
+    "U10.VCC",
+    "C_RTC1.1",
+    "J2.VDD",
+    "C_SD1.1",
+    "C_SD2.1",
+    "FB1.1",
+    "FB2.1",
+    "R_SENSE.1",
+    "U12.VCC",
+    "C_BUF.1",
+    "TP_3V3.1",
+    "J6.1",
+    "R_SDCS.1",
+    "R_SDD1.1",
+    "R_SDD2.1"
+   ]
+  },
+  {
+   "name": "3V3_SENS",
+   "class": "power",
+   "pins": [
+    "FB1.2",
+    "C_ZS1.1",
+    "C_ZS2.1",
+    "U2.VDD",
+    "U2.VDDIO",
+    "C_IMU1.1",
+    "C_IMU2.1",
+    "U3.VDD",
+    "U3.VDDIO",
+    "U3.SPI_CS",
+    "C_MAG1.1",
+    "C_MAG3.1",
+    "U5.VDD",
+    "C_B1.1",
+    "U7.VDD",
+    "C_ENV.1",
+    "U8.V+",
+    "C_TMP.1",
+    "U9.VDD",
+    "U9.ADDR",
+    "C_ADC.1",
+    "R_EX1.1",
+    "R_EX2.1",
+    "R_EX3.1",
+    "R_EX5.1",
+    "R_CSB.1"
+   ]
+  },
+  {
+   "name": "3V3_GNSS",
+   "class": "power",
+   "pins": [
+    "FB2.2",
+    "U4.VCC",
+    "U4.V_IO",
+    "C_GNSS1.1",
+    "C_GNSS2.1"
+   ]
+  },
+  {
+   "name": "MAG_CAP",
+   "pins": [
+    "U3.CAP",
+    "C_MAG2.1"
+   ]
+  },
+  {
+   "name": "VBAT_COIN",
+   "class": "power",
+   "pins": [
+    "BT1.1",
+    "U10.VBAT",
+    "C_RTC2.1",
+    "U4.V_BCKP",
+    "C_BCKP.1"
+   ]
+  },
+  {
+   "name": "GND",
+   "class": "ground",
+   "pins": [
+    "J1.3",
+    "J1.4",
+    "J1.9",
+    "J1.10",
+    "J1.15",
+    "J1.16",
+    "J1.19",
+    "J1.20",
+    "J1.23",
+    "J1.24",
+    "J1.26",
+    "J1.30",
+    "J1.35",
+    "J1.36",
+    "U1.GND",
+    "C_VSYS.2",
+    "U11.GND",
+    "C_CAN.2",
+    "R_RS.2",
+    "D1.3",
+    "C_T.2",
+    "Q1.S",
+    "R_QG.2",
+    "U2.GNDA",
+    "U2.GNDIO",
+    "U2.NC",
+    "U2.PS",
+    "C_IMU1.2",
+    "C_IMU2.2",
+    "U3.GND",
+    "C_MAG1.2",
+    "C_MAG3.2",
+    "C_MAG2.2",
+    "U4.GND",
+    "C_GNSS1.2",
+    "C_GNSS2.2",
+    "C_BCKP.2",
+    "J5.2",
+    "U12.GND",
+    "C_BUF.2",
+    "U5.GND",
+    "C_B1.2",
+    "U7.VSS",
+    "U7.ADDR",
+    "C_ENV.2",
+    "U8.GND",
+    "U8.ADD0",
+    "C_TMP.2",
+    "U10.GND",
+    "C_RTC1.2",
+    "C_RTC2.2",
+    "BT1.2",
+    "J2.VSS",
+    "J3.5",
+    "J3.6",
+    "LED1.VSS",
+    "C_LED.2",
+    "C_ZS1.2",
+    "C_ZS2.2",
+    "TP_GND.1",
+    "U5.PS",
+    "U7.R",
+    "U7.EPAD",
+    "U8.EP",
+    "J2.10",
+    "J2.11",
+    "J2.12",
+    "J2.13",
+    "J3.7",
+    "J3.8",
+    "J5.3",
+    "U1.33",
+    "J6.3",
+    "J6.5",
+    "J6.9",
+    "U9.GND",
+    "C_ADC.2",
+    "C_FA.2",
+    "C_FB.2",
+    "R_EX4.2",
+    "J4.2",
+    "J7.2",
+    "J8.2",
+    "C_FC.2",
+    "D_RF.2",
+    "C_RFB.2",
+    "C_LEDB.2",
+    "C_5V.2"
+   ]
+  },
+  {
+   "name": "CANH",
+   "pins": [
+    "U11.CANH",
+    "J1.17",
+    "D1.1",
+    "R_T1.1"
+   ]
+  },
+  {
+   "name": "CANL",
+   "pins": [
+    "U11.CANL",
+    "J1.18",
+    "D1.2",
+    "R_T2.1"
+   ]
+  },
+  {
+   "name": "CAN_TERM_MID",
+   "pins": [
+    "R_T1.2",
+    "R_T2.2",
+    "C_T.1"
+   ]
+  },
+  {
+   "name": "CAN_TX",
+   "pins": [
+    "U1.GP27",
+    "U11.D"
+   ]
+  },
+  {
+   "name": "CAN_RX",
+   "pins": [
+    "U1.GP26",
+    "U11.R"
+   ]
+  },
+  {
+   "name": "CAN_RS",
+   "pins": [
+    "U11.RS",
+    "R_RS.1"
+   ]
+  },
+  {
+   "name": "SPI0_SCK",
+   "pins": [
+    "U1.GP6",
+    "U2.SCK",
+    "U5.SCLK"
+   ]
+  },
+  {
+   "name": "SPI0_MOSI",
+   "pins": [
+    "U1.GP7",
+    "U2.SDI",
+    "U5.SDI"
+   ]
+  },
+  {
+   "name": "SPI0_MISO",
+   "pins": [
+    "U1.GP4",
+    "U2.SDO1",
+    "U2.SDO2",
+    "U5.SDO"
+   ]
+  },
+  {
+   "name": "CS_ACC_N",
+   "pins": [
+    "U1.GP5",
+    "U2.CSB1"
+   ]
+  },
+  {
+   "name": "CS_GYR_N",
+   "pins": [
+    "U1.GP8",
+    "U2.CSB2"
+   ]
+  },
+  {
+   "name": "CS_BARO1_N",
+   "pins": [
+    "U1.GP14",
+    "U5.CSB",
+    "R_CSB.2"
+   ]
+  },
+  {
+   "name": "ACC_INT",
+   "pins": [
+    "U1.GP16",
+    "U2.INT1"
+   ]
+  },
+  {
+   "name": "I2C1_SDA",
+   "pins": [
+    "U1.GP2",
+    "U3.SDA",
+    "U7.SDA",
+    "U8.SDA",
+    "U10.SDA",
+    "RP_SDA.2",
+    "U9.SDA"
+   ]
+  },
+  {
+   "name": "I2C1_SCL",
+   "pins": [
+    "U1.GP3",
+    "U3.SCL",
+    "U7.SCL",
+    "U8.SCL",
+    "U10.SCL",
+    "RP_SCL.2",
+    "U9.SCL"
+   ]
+  },
+  {
+   "name": "GNSS_TXD",
+   "pins": [
+    "U4.TXD",
+    "U1.GP1"
+   ]
+  },
+  {
+   "name": "GNSS_RXD",
+   "pins": [
+    "U4.RXD",
+    "U1.GP0"
+   ]
+  },
+  {
+   "name": "PPS",
+   "pins": [
+    "U4.TIMEPULSE",
+    "U1.GP15",
+    "U12.INA1",
+    "U12.INA2"
+   ],
+   "_note": "raw TIMEPULSE stays on-board only (MCU input is high-Z at boot); off-board loads are behind the buffer"
+  },
+  {
+   "name": "PPS_STK_BUF",
+   "pins": [
+    "U12.Y1",
+    "R_PPS_STK.1"
+   ]
+  },
+  {
+   "name": "PPS_UMB_BUF",
+   "pins": [
+    "U12.Y2",
+    "R_PPS_UMB.1"
+   ]
+  },
+  {
+   "name": "PPS_STACK",
+   "pins": [
+    "R_PPS_STK.2",
+    "J1.25"
+   ]
+  },
+  {
+   "name": "PPS_UMB",
+   "pins": [
+    "R_PPS_UMB.2",
+    "J3.4"
+   ]
+  },
+  {
+   "name": "GNSS_RF",
+   "pins": [
+    "U4.RF_IN",
+    "C_DCB.1",
+    "D_RF.1"
+   ]
+  },
+  {
+   "name": "JET_UART_TX",
+   "pins": [
+    "U1.GP20",
+    "J3.2"
+   ]
+  },
+  {
+   "name": "JET_UART_RX",
+   "pins": [
+    "U1.GP21",
+    "J3.3"
+   ]
+  },
+  {
+   "name": "UMB_3V3_SENSE",
+   "pins": [
+    "R_SENSE.2",
+    "J3.1"
+   ]
+  },
+  {
+   "name": "ARM_N",
+   "pins": [
+    "J1.27",
+    "U1.GP22",
+    "R_ARM.2"
+   ]
+  },
+  {
+   "name": "SYS_RST_N",
+   "pins": [
+    "J1.28",
+    "U1.RUN",
+    "Q1.D",
+    "J6.10"
+   ]
+  },
+  {
+   "name": "RST_ASSERT",
+   "pins": [
+    "U1.GP18",
+    "Q1.G",
+    "R_QG.1"
+   ]
+  },
+  {
+   "name": "PWR_FAIL_N",
+   "pins": [
+    "J1.29",
+    "U1.GP17"
+   ]
+  },
+  {
+   "name": "SD_SCK",
+   "pins": [
+    "U1.GP10",
+    "J2.CLK"
+   ]
+  },
+  {
+   "name": "SD_MOSI",
+   "pins": [
+    "U1.GP11",
+    "J2.CMD"
+   ]
+  },
+  {
+   "name": "SD_MISO",
+   "pins": [
+    "U1.GP12",
+    "J2.DAT0"
+   ]
+  },
+  {
+   "name": "SD_CS_N",
+   "pins": [
+    "U1.GP13",
+    "J2.DAT3",
+    "R_SDCS.2"
+   ]
+  },
+  {
+   "name": "WS_DIN",
+   "pins": [
+    "U1.GP19",
+    "LED1.DIN"
+   ]
+  },
+  {
+   "name": "RTC_INT_N",
+   "pins": [
+    "U10.INT_SQW",
+    "U1.GP28",
+    "R_RTCINT.2"
+   ]
+  },
+  {
+   "name": "STK_I2C_SDA",
+   "pins": [
+    "J1.31",
+    "TP_SDA.1"
+   ]
+  },
+  {
+   "name": "STK_I2C_SCL",
+   "pins": [
+    "J1.32",
+    "TP_SCL.1"
+   ]
+  },
+  {
+   "name": "STK_UART_TX",
+   "pins": [
+    "J1.33",
+    "TP_SP5.1"
+   ]
+  },
+  {
+   "name": "STK_UART_RX",
+   "pins": [
+    "J1.34",
+    "TP_SP6.1"
+   ]
+  },
+  {
+   "name": "STK_SPI_SCK",
+   "pins": [
+    "J1.37",
+    "TP_SP1.1"
+   ]
+  },
+  {
+   "name": "STK_SPI_MOSI",
+   "pins": [
+    "J1.38",
+    "TP_SP2.1"
+   ]
+  },
+  {
+   "name": "STK_SPI_MISO",
+   "pins": [
+    "J1.39",
+    "TP_SP3.1"
+   ]
+  },
+  {
+   "name": "STK_SPI_CS",
+   "pins": [
+    "J1.40",
+    "TP_SP4.1"
+   ]
+  },
+  {
+   "name": "VBAT",
+   "pins": [
+    "J1.1",
+    "J1.2"
+   ],
+   "_note": "raw pack, DNP-fused on PDB; passes through this board unused. J1.21/22 (CAN B reserved) left unconnected - DNP xcvr decided at placement",
+   "class": "power"
+  },
+  {
+   "name": "SWDIO",
+   "pins": [
+    "U1.SWDIO",
+    "J6.2"
+   ]
+  },
+  {
+   "name": "SWCLK",
+   "pins": [
+    "U1.SWCLK",
+    "J6.4"
+   ]
+  },
+  {
+   "name": "TEMP1_SNS",
+   "pins": [
+    "R_EX1.2",
+    "R_FA.1",
+    "J4.1"
+   ]
+  },
+  {
+   "name": "TEMP1_ADC",
+   "pins": [
+    "R_FA.2",
+    "C_FA.1",
+    "U9.AIN0"
+   ]
+  },
+  {
+   "name": "TEMP2_SNS",
+   "pins": [
+    "R_EX2.2",
+    "R_FB.1",
+    "J7.1"
+   ]
+  },
+  {
+   "name": "TEMP2_ADC",
+   "pins": [
+    "R_FB.2",
+    "C_FB.1",
+    "U9.AIN1"
+   ]
+  },
+  {
+   "name": "VEXC_SNS",
+   "pins": [
+    "R_EX3.2",
+    "R_EX4.1",
+    "U9.AIN2"
+   ]
+  },
+  {
+   "name": "GP9_SPARE",
+   "pins": [
+    "U1.GP9",
+    "TP_GP9.1"
+   ]
+  },
+  {
+   "name": "TEMP3_SNS",
+   "pins": [
+    "R_EX5.2",
+    "R_FC.1",
+    "J8.1"
+   ]
+  },
+  {
+   "name": "TEMP3_ADC",
+   "pins": [
+    "R_FC.2",
+    "C_FC.1",
+    "U9.AIN3"
+   ]
+  },
+  {
+   "name": "GNSS_ANT",
+   "pins": [
+    "C_DCB.2",
+    "J5.1",
+    "L_B2.2"
+   ]
+  },
+  {
+   "name": "GNSS_VBIAS",
+   "pins": [
+    "L_B2.1",
+    "L_B1.2",
+    "C_RFB.1"
+   ]
+  },
+  {
+   "name": "GNSS_VCC_RF",
+   "class": "power",
+   "pins": [
+    "U4.VCC_RF",
+    "L_B1.1"
+   ]
+  },
+  {
+   "name": "SD_DAT1",
+   "pins": [
+    "J2.DAT1",
+    "R_SDD1.2"
+   ]
+  },
+  {
+   "name": "SD_DAT2",
+   "pins": [
+    "J2.DAT2",
+    "R_SDD2.2"
+   ]
+  }
+ ],
+ "route": true
+}

@@ -1,0 +1,36 @@
+{
+    "name": "thermistor-frontend",
+    "description": "100k NTC thermistor input for 3D-printer hotend/bed: 4.7k pull-up to VREF, RC low-pass filter into the ADC pin, 2-pin connector. Reference to quiet analog ground (single-point tie).",
+    "category": "sensor-frontend",
+    "tags": ["thermistor", "ntc", "100k", "adc", "temperature", "3d-printer", "hotend"],
+    "provenance": "CLAUDE.md non-negotiable design facts + knowledge/power-mcu-io.md sensor front-ends; topology used on TD Toolboard V2 (TH0)",
+    "ports": {
+        "VREF": "ADC reference / pull-up rail (usually +3V3)",
+        "ADC": "MCU ADC input net",
+        "AGND": "quiet analog ground (single-point tie to GND)"
+    },
+    "parameters": {
+        "RPULL": {"nominal": 4700, "min": 1000, "max": 10000, "allow_recalc": false, "unit": "Ohm"}
+    },
+    "plan": {
+        "blocks": [
+            {
+                "name": "th_frontend", "template": "passive-row",
+                "parts": [
+                    {"id": "R_PULL", "lcsc": null, "search_query": "resistor 4.7k 0603 1%"},
+                    {"id": "R_FILT", "lcsc": null, "search_query": "resistor 100R 0603 1%"},
+                    {"id": "C_FILT", "lcsc": null, "search_query": "capacitor 100nF 0603 X7R 50V"},
+                    {"id": "J_TH", "lcsc": null, "search_query": "connector 2 pin JST XH 2.54mm right angle"}
+                ]
+            }
+        ],
+        "nets": [
+            {"name": "{PORT_VREF}", "class": "power", "pins": ["R_PULL.1"]},
+            {"name": "TH_NODE", "pins": ["R_PULL.2", "J_TH.1", "R_FILT.1"]},
+            {"name": "{PORT_ADC}", "pins": ["R_FILT.2", "C_FILT.1"]},
+            {"name": "{PORT_AGND}", "class": "ground", "pins": ["C_FILT.2", "J_TH.2"]}
+        ]
+    },
+    "values": {"R_PULL": "4.7k", "R_FILT": "100R", "C_FILT": "100nF"},
+    "recalc": []
+}

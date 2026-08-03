@@ -1,0 +1,39 @@
+{
+    "name": "mosfet-lowside-switch",
+    "description": "Low-side N-MOSFET switch for heater/fan loads: gate series resistor, 10k gate pull-down (keeps the load OFF during MCU reset — non-negotiable), flyback diode across inductive loads (fans). Load connects between VLOAD and LOAD_N.",
+    "category": "power-switching",
+    "tags": ["mosfet", "heater", "fan", "low-side", "pulldown", "flyback", "3d-printer"],
+    "provenance": "CLAUDE.md non-negotiable: heater/fan gate needs 10k pulldown; knowledge/power-mcu-io.md heater/bed/fan MOSFET section; fan topology on TD Toolboard V2",
+    "ports": {
+        "PWM": "MCU gate drive signal",
+        "VLOAD": "load supply rail (e.g. +24V) — flyback diode cathode",
+        "LOAD_N": "load negative terminal (MOSFET drain)",
+        "GND": "power ground (MOSFET source)"
+    },
+    "parameters": {
+        "ILOAD": {"nominal": 1.0, "min": 0.1, "max": 6.0, "allow_recalc": true, "unit": "A"}
+    },
+    "plan": {
+        "blocks": [
+            {
+                "name": "lowside_sw", "template": "power-chain",
+                "parts": [
+                    {"id": "Q_SW", "lcsc": null, "search_query": "N-MOSFET SOT-23 30V logic level low Rds"},
+                    {"id": "R_G", "lcsc": null, "search_query": "resistor 100R 0603"},
+                    {"id": "R_PD", "lcsc": null, "search_query": "resistor 10k 0603"},
+                    {"id": "D_FLY", "lcsc": null, "search_query": "schottky diode SS34 SMA 40V 3A"}
+                ]
+            }
+        ],
+        "nets": [
+            {"name": "{PORT_PWM}", "pins": ["R_G.1", "R_PD.1"]},
+            {"name": "GATE", "pins": ["R_G.2", "Q_SW.1"]},
+            {"name": "{PORT_LOAD_N}", "pins": ["Q_SW.3", "D_FLY.2"]},
+            {"name": "{PORT_VLOAD}", "class": "power", "pins": ["D_FLY.1"]},
+            {"name": "{PORT_GND}", "class": "ground", "pins": ["Q_SW.2", "R_PD.2"]}
+        ]
+    },
+    "values": {"R_G": "100R", "R_PD": "10k"},
+    "recalc": [],
+    "usage_notes": "Pin map assumes SOT-23 NMOS with 1=G 2=S 3=D — VERIFY against the resolved device symbol before layout. Omit D_FLY only for purely resistive loads."
+}

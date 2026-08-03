@@ -73,7 +73,20 @@ Bulk-fill identical parts: right-click → **Find Similar Objects** → set the 
 - external data for *automated* checks: **jlcparts** DB ([yaqwsx/jlcparts](https://github.com/yaqwsx/jlcparts), [CDFER/jlcpcb-parts-database](https://github.com/CDFER/jlcpcb-parts-database)), a **JLCPCB parts MCP** ([peterb154/jlcpcb-search-mcp](https://github.com/peterb154/jlcpcb-search-mcp), `@jlcpcb/mcp`, [Averyy/pcbparts-mcp](https://github.com/Averyy/pcbparts-mcp)), or the official application-gated [JLCPCB Components API](https://api.jlcpcb.com/).
 - **Now wired in** (`jlcpcb-parts` MCP = [peterb154/jlcpcb-search-mcp](https://github.com/peterb154/jlcpcb-search-mcp), in `.mcp.json` + `.vscode/mcp.json`): automates **live stock/price + spec/datasheet enrichment** per C-number. Use `search_components` (by **MPN fragment**, not words like "resistor") to find a match for a red/generic part, `get_component_details({lcsc:'C####'})` to enrich. Round-trip: MCP → C-number+stock → `lib_Device.getByLcscIds()` → `sch_PrimitiveComponent.modify()`. **Caveat:** its Basic/Extended flag and stock=0 are **unreliable** (retail vs assembly pool; flag under-populated) — treat as advisory and confirm Basic/Extended at the JLC SMT order step. Setup + full caveats in [easyeda-pro-automation.md](easyeda-pro-automation.md#jlcpcb-parts-mcp--wired-into-this-repo-jlcpcb-parts).
 
-**Export:** `pcb_ManufactureData.getBomFile('BOM','xlsx')` + `getPickAndPlaceFile('CPL','csv')` + `getGerberFile()`; then Export → Order Parts (LCSC) / `placeSmtComponentsOrder()` (interactive-only today).
+**Export (Gerber + BOM + CPL):** use **`.claude/scripts/mfgexport.py`** — it wraps `getGerberFile()` (no args = the
+JLCPCB 4-layer set), `getBomFile('bom','csv')` and `getPickAndPlaceFile('cpl','csv')`, pulling bytes over the bridge
+(CSV via `await f.text()`, the Gerber zip via `arrayBuffer()`→chunked `btoa`→base64). Then Export → Order Parts (LCSC) /
+`placeSmtComponentsOrder()` (interactive-only; **spends money — confirm per order**).
+
+> **CPL rotation offset — the EAGLE-footprint gotcha (validated on TD Toolboard V2).** An EAGLE footprint's datum
+> orientation differs from JLCPCB's expected library orientation, so the exported CPL **`Rotation` is wrong for ICs still
+> on EAGLE footprints** — off by a **fixed per-footprint delta** (here a uniform **+270° mod 360**: U2 `SOIC_128JVSIQ_WIN-L`
+> 0→270, U5 `ADXL345_LGA14` 0→270, U6 `DBV5-L` 180→90, U7 `QFN28…EPAD` 270→180). Parts on native/JLC footprints
+> (the SOIC-8 transceiver, all passives, screw terminals) are **correct — leave them.** A 4-pad **crystal** (`CRYSTAL_3225`)
+> exports rot=0 and can't be confidently keyed — eyeball it in the JLCPCB placement preview. **Fix at the CPL stage, never
+> by rotating the part in-app** (the in-app rotation drives copper + 3D). `mfgexport.py --rot "DES:RAW=NEW,…"` applies the
+> correction and **aborts if any raw rotation isn't what you validated** (a part moved → re-derive the offset first). The
+> `Rotation` column is index 11 in the TAB-separated, quote-wrapped 18-column CPL.
 
 ## 6. ERC/DRC rules — don't transfer; rebuild as a reusable config
 

@@ -13,6 +13,13 @@
 /.gitignore
 /.mcp.json
 /CLAUDE.md
+/AGENTS.md
+/.tmp/
+/outputs/
+/datasheets/
+/scripts/
+/skill-observations/
+/preview/
 /.npmrc
 /eslint.config.mjs
 /package-lock.json
@@ -20,3 +27,5 @@
 /tsconfig.json
 .eslintcache
 debug.log
+/inputs/
+/boards/

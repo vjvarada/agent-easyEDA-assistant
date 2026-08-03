@@ -1,4 +1,8 @@
 {
+	// Let GitHub Copilot Chat in VS Code read CLAUDE.md as always-on workspace
+	// instructions (mirrors what Claude Code already does), so both agents share
+	// one source of truth instead of maintaining a duplicate AGENTS.md.
+	"chat.useClaudeMdFile": true,
 	"prettier.enable": false,
 	"editor.formatOnSave": false,
 	"editor.codeActionsOnSave": {

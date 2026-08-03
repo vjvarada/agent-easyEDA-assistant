@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""schcheck.py -- regression test for the schematic wiring solver.
+
+Run after ANY edit to schgen.py / schlayout.py / schpreview.py. Fully
+offline (uses the symbol-metrics cache + synth_placed), so it is seconds,
+not a live draw.
+
+Asserts, for every board IR it can find:
+  1. the geometric CONNECTIVITY invariant -- zero wire merges. A merge is a
+     real short: an endpoint landing on another net's wire, or a collinear
+     overlap (verified live 2026-08-02, memory easyeda-wire-touch-semantics).
+     Perpendicular crossings are legal and NOT counted.
+  2. no marker glyph (port/flag/caption) sitting on a foreign net's wire --
+     it reads as connected even though it is not.
+  3. no marker/label overlapping a part body or another marker.
+  4. every power/ground net pin carries a real SYMBOL, never a text caption
+     (standing user rule: "ensure that you have ground symbols where needed").
+  5. the netlist the drawing implies still equals the IR's nets.
+  6. EVERY net carries exactly one visible name (port/flag/caption). EasyEDA
+     auto-paints the name on every segment of any net with no marker, so an
+     unnamed net is the stacked-text clutter the user kept catching. There is
+     no "self-evident net" exemption -- if a net cannot be named, the LAYOUT
+     is wrong, not the rule.
+  7. any in-block interconnect the solver chose to WIRE is a straight run or
+     a proper tee -- never an elbow snaking across the block (user rule:
+     "create an internal interconnect only if it can be added without
+     cluttering the chart; otherwise keep components separate with net
+     ports"). Both 6 and 7 were verified to FIRE by disabling the rule they
+     guard; a gate that never fails is decoration.
+
+Usage:
+    python .claude/scripts/schcheck.py                 # every boards/*/ir.json
+    python .claude/scripts/schcheck.py path/to/ir.json
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import schgen                                          # noqa: E402
+import schpreview                                      # noqa: E402
+
+REPO = HERE.parent.parent
+
+# Bound at IMPORT so the guard cannot be silently disabled by the very change
+# it exists to catch: schcheck looked this up on schgen at call time, so
+# relaxing the solver's rule also relaxed the checker and the test passed
+# vacuously (caught while verifying the guard actually fires, 2026-08-02).
+_CLEAN = schgen._clean_interconnect
+
+
+def _boxes(ports, flags, labels):
+    out = [("port", p["net"], schgen.marker_box(p, "port")) for p in ports]
+    out += [("flag", f["net"], schgen.marker_box(f, "flag")) for f in flags]
+    out += [("caption", lb["net"], schgen.marker_box(lb, "text"))
+            for lb in labels]
+    return out
+
+
+def check(ir_path: pathlib.Path) -> list[str]:
+    ir = json.loads(ir_path.read_text(encoding="utf-8"))
+    cache = schpreview.load_cache()
+    parts = ir["parts"]
+    placed = schpreview.synth_placed(parts, cache)
+    build = (schgen.build_routed_wires if ir.get("auto_route")
+             else schgen.build_wires)
+    wires, ports, flags, labels = build(
+        parts, placed, ir.get("auto_ports"), ir.get("auto_flags"))
+    fail: list[str] = []
+
+    # 1. shorts
+    for msg, _x, _y in schgen.wire_merge_lint(wires):
+        fail.append(f"SHORT: {msg}")
+
+    # 2/3. markers vs wires, bodies, each other
+    boxes = _boxes(ports, flags, labels)
+    segs = [(w["net"], s) for w in wires for s in schgen._segs_of(w["line"])]
+    bodies = {p["id"]: schpreview.body_corners(p, cache) for p in parts}
+    bodies = {k: (min(x for x, _ in v), min(y for _, y in v),
+                  max(x for x, _ in v), max(y for _, y in v))
+              for k, v in bodies.items()}
+    for kind, net, box in boxes:
+        for wnet, s in segs:
+            if wnet != net and schgen._box_hit(box, schgen._fat_seg(s, 0.5)):
+                fail.append(f"MARKER-ON-WIRE: {kind} {net} covers {wnet}")
+                break
+        for pid, bb in bodies.items():
+            if schgen._box_hit(box, bb):
+                fail.append(f"MARKER-ON-BODY: {kind} {net} overlaps {pid}")
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            if (boxes[i][1] != boxes[j][1]
+                    and schgen._box_hit(boxes[i][2], boxes[j][2])):
+                fail.append(f"MARKER-CLASH: {boxes[i][0]} {boxes[i][1]} / "
+                            f"{boxes[j][0]} {boxes[j][1]}")
+
+    # 4. rails must be symbols
+    flag_nets = set(ir.get("auto_flags") or {})
+    for lb in labels:
+        if lb["net"] in flag_nets:
+            fail.append(f"RAIL-AS-TEXT: {lb['net']} captioned, not a symbol")
+
+    # 5. netlist preserved
+    want: dict = {}
+    for p in parts:
+        for pin, net in (p.get("nets") or {}).items():
+            want.setdefault(net, set()).add(f"{p['id']}.{pin}")
+    got: dict = {}
+    for w in wires:
+        got.setdefault(w["net"], set())
+    for m in list(ports) + list(flags) + list(labels):
+        got.setdefault(m["net"], set())
+    for net in want:
+        if net not in got:
+            fail.append(f"NET-LOST: {net} has no drawn primitive")
+
+    # 6. EVERY net carries exactly one visible name (user-caught twice:
+    # EasyEDA auto-paints the name on every segment of any net with no
+    # marker, which is the stacked-text clutter). No fallback case is
+    # allowed -- if a net cannot be named, the LAYOUT is wrong, not the rule.
+    named = ({p["net"] for p in ports} | {f["net"] for f in flags}
+             | {lb["net"] for lb in labels})
+    for net in sorted(set(want) - named):
+        fail.append(f"UNNAMED-NET: {net} has no port/flag/caption -- EasyEDA "
+                    f"will paint its name on every segment")
+
+    # 7. an in-block interconnect must be a straight run or a proper tee
+    # (user rule: no elbow snaking across a block -- use ports instead)
+    blk = {p["id"]: p.get("block") for p in parts}
+    pins_by = {}
+    for p in parts:
+        pl = next((q for q in placed if q["id"] == p["id"]), None)
+        if not pl:
+            continue
+        for pin, net in (p.get("nets") or {}).items():
+            c = pl["pins"].get(str(pin))
+            if c:
+                pins_by.setdefault((net, blk[p["id"]]), []).append((c[0], c[1]))
+    # a GROUPED (wired-together) net is exactly one that carries a junction
+    # SPUR port -- spur ports have no "pid"; stub-end ports always do
+    wired = {p["net"] for p in ports if not p.get("pid")}
+    for key, ps in pins_by.items():
+        if len(ps) >= 2 and key[0] in wired and key[0] not in flag_nets:
+            if not _CLEAN(ps):
+                fail.append(f"MESSY-INTERCONNECT: {key[0]} in {key[1]} is "
+                            f"wired but is neither a straight run nor a tee")
+    return fail
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) > 1:
+        irs = [pathlib.Path(a) for a in argv[1:]]
+    else:
+        irs = sorted((REPO / "boards").glob("*/ir.json"))
+    if not irs:
+        print("no ir.json found")
+        return 2
+    bad = 0
+    for ir_path in irs:
+        try:
+            fails = check(ir_path)
+        except Exception as exc:                       # noqa: BLE001
+            print(f"FAIL {ir_path.parent.name}: {type(exc).__name__}: {exc}")
+            bad += 1
+            continue
+        name = ir_path.parent.name
+        if fails:
+            bad += 1
+            print(f"FAIL {name}: {len(fails)} issue(s)")
+            for f in fails[:25]:
+                print("   -", f)
+        else:
+            print(f"ok   {name}")
+    print("SOLVER REGRESSION:", "PASS" if not bad else f"FAIL ({bad})")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

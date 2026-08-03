@@ -7,12 +7,20 @@ power distribution, MCU circuits). It is also an EasyEDA Pro extension scaffold.
 
 General-purpose PCB design works too; the deep, pre-loaded expertise is 3D-printer boards.
 
+The repo follows the **DOE framework** (Directives = `knowledge/` + skills;
+Orchestration = this agent; Execution = `.claude/scripts/`) — layer map, artifact
+classes, and self-annealing loop in **AGENTS.md**. The artifact rule that matters
+every session: **deliverables → `outputs/<project>/<dated-run>/`** (mfgexport.py
+archives there automatically), **intermediates → `.tmp/`** (deletable, never
+committed), **never the repo root**.
+
 ---
 
 ## How I control EasyEDA Pro (the live path)
 
 ```
-Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket──► Run API Gateway (extension) ──► EasyEDA Pro
+Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket──► gateway extension ──► EasyEDA Pro
+                                        (gateway = run-api-gateway, or this repo's own src/gateway.ts)
 ```
 
 - Execute API code in the running app:
@@ -25,8 +33,21 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
 
 ## Hard rules when writing `eda.*` code
 
-1. **Never guess an API.** Check `~/.claude/skills/easyeda-api/references/` (125 classes, verified) or
-   `prodocs.easyeda.com/en/api/reference/pro-api.<class_lowercase>.html`. No matching doc ⇒ it does not exist.
+1. **Never guess an API — but never read a whole class doc either.** Look it up with `edaapi.py`:
+
+   ```bash
+   python .claude/scripts/edaapi.py pcb_PrimitiveLine.create   # signature + params + returns
+   python .claude/scripts/edaapi.py PCB_Drc                    # every method, one line each
+   python .claude/scripts/edaapi.py -s "net class"             # search signatures
+   python .claude/scripts/edaapi.py -e EPCB_LayerId            # enum members
+   ```
+
+   It reads the same verified `~/.claude/skills/easyeda-api/references/` tree (125 classes) but returns
+   ~23x less text — those class docs run 9–50 KB of HTML tables, and reading one to recover a single
+   signature is the largest avoidable token cost in this repo. Overloads and BETA markers are preserved.
+   Only open the raw doc when `edaapi.py` genuinely lacks what you need (long `## Remarks`, examples).
+   No entry in `edaapi.py` and none at `prodocs.easyeda.com/en/api/reference/pro-api.<class_lowercase>.html`
+   ⇒ the API does not exist.
 2. `console.log` is **forbidden** in extension code; only `console.warn` / `console.error`.
 3. Every `eda.*` call is **permission-gated** — a doc-correct call can still return null/error due to
    license (Std vs Pro), edition, or document state. Handle nulls; don't assume a bug.
@@ -43,15 +64,39 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
    For **live stock / price / Basic-vs-Extended and BOM enrichment**, use the `jlcpcb-parts` MCP
    (`search_components`, `get_component_details`) — EasyEDA has no native live-stock field. See
    knowledge/easyeda-pro-automation.md § "JLCPCB parts MCP". Needs approval on first session start.
-3. Schematic: `sch_PrimitiveComponent.create(dev, x, y, ..., addIntoBom, addIntoPcb)`,
-   `sch_PrimitiveWire.create()`, `sch_PrimitiveAttribute.createNetLabel()`, `createNetFlag/createNetPort`.
+3. Schematic: **the full toolchain is `schlayout.py → schplan.py → schgen.py → schlint.py`
+   (plan → validate → generate → verify; verified end-to-end). Never hand-drive `eda.sch_*`
+   for from-scratch drawing.** Author a block-level plan (no coordinates), let schlayout
+   compile it against the measured symbol-metrics cache, and schgen gates on schplan +
+   `preflight()` before it wipes anything. Under it:
+   `sch_PrimitiveComponent.create(dev, x, y, subPart, rot, mirror, addIntoBom, addIntoPcb)`,
+   then `getAllPinsByPrimitiveId` for **real** pin coords, `sch_PrimitiveWire.create(line, net)`
+   (the `net` arg is a **global label** — same-named wires merge without touching),
+   `sch_PrimitiveComponent.createNetPort(dir, net, x, y, rot)` (the one working label API — on
+   `SCH_PrimitiveComponent`, not `sch_PrimitiveAttribute`; `createNetFlag`/`createNetLabel` hang).
+   Designators: **no auto-annotation ever fires** — schgen forces designator = IR id via
+   `modify()` (passing `supplierId` back, or v3 clobbers it). Wiring geometry is solved,
+   not hand-tuned: collector rails for multi-pin power nets, global lane/jog marker
+   allocation, marker-aware MST routing, rip-up repair, chain orientation — and gated on
+   `wire_merge_lint` = 0 (crossings are safe; endpoint-touch/collinear overlap MERGES nets
+   and destroys the absorbed net — verified live). Full spec:
+   knowledge/auto-design-philosophy.md § "The overlap-free wiring solver".
 4. PCB: `pcb_PrimitiveComponent.create()` (place footprint), `pcb_PrimitiveLine.create(net, layer, x1,y1,x2,y2,w)`
    (trace), `pcb_PrimitivePour.create()` (copper), board outline = draw lines on `EPCB_LayerId.BOARD_OUTLINE`.
 5. Layers: `pcb_Layer.setTheNumberOfCopperLayers(n)`. Rules: `pcb_Drc.createNetClass()`,
    `createDifferentialPair()`, `overwriteNetRules()`. **Apply the net-class template in
    knowledge/pcb-design-rules.md.**
 6. Route: `pcb_Document.autoRouting()` (BETA) or Freerouting extension. Check: `pcb_Drc.check()` (BETA).
-7. Manufacture: `pcb_ManufactureData.getGerberFile/getBomFile/getPickAndPlaceFile()`, `placePcbOrder()`.
+7. Manufacture: **`.claude/scripts/mfgexport.py` does the whole export in one command** — Gerber + BOM + CPL
+   from the *live* PCB, with the guarded CPL-rotation correction and OneDrive-Desktop-aware output. Under it,
+   `getGerberFile()` (no args = JLC 4-layer set) / `getBomFile` / `getPickAndPlaceFile` are read-only and safe;
+   extract bytes with `await f.text()` (CSV) or `arrayBuffer()`→chunked `btoa` (Gerber zip). Two traps it handles:
+   (a) **EAGLE-imported IC footprints export the CPL `Rotation` off by a fixed per-footprint delta** — correct it in
+   the CSV, never in-app (knowledge/eagle-migration.md §5; TD Toolboard preset `U2:0=270,U5:0=270,U6:180=90,U7:270=180`);
+   (b) on Windows OneDrive-KFM machines the on-screen Desktop is `~/OneDrive/Desktop`, but `~/Desktop` (what
+   `expanduser`/`GetFolderPath` return) is a *different* folder — write to the OneDrive one or the files "vanish".
+   **`placePcbOrder()`/`placeSmtComponentsOrder()` spend real money — never call without explicit per-order
+   confirmation**, even if the user pre-approved the surrounding automation. Same for anything that mutates a shared library.
 
 **Gaps to work around:** no one-shot netlist→schematic (script it), no native PCB auto-placement
 (place by coordinate), no KiCad import via API.
@@ -60,13 +105,89 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
 
 | File | Use for |
 |---|---|
+| `auto-design-philosophy.md` | **Read before drawing any schematic or placing any PCB component from scratch.** Structure-before-geometry pipeline, block layout templates, labels-first wiring rule, 4-tier schematic verifier spec, 7-stage placement pipeline + scoring metrics, domain placement thresholds |
 | `easyeda-pro-automation.md` | API creation surface, org extensions, autorouting, sourcing, import/export, limits |
 | `eagle-migration.md` | Migrating EAGLE `.sch`/`.brd`/`.lbr` → EasyEDA Pro: import mechanism, netlist-preserving workflow, BOM/LCSC relink + availability, ERC/DRC rebuild + LionCircuits.dru mapping |
 | `pcb-design-rules.md` | JLCPCB fab limits, IPC trace-width-vs-current, thermal vias, creepage, **DRC/net-class template** |
+| `sop-placement-routing.md` | **Placement/routing methodology SOP** (human best practice, distilled): placement order, decoupling mounting-inductance numbers, buck hot-loop, crystal, analog partition-by-placement, TVS order law, SIG–GND–GND–SIG verdict, 10-point pre-fab checklist, **normative myth ledger — rules NOT to enforce** |
+| `sop-schematic-style.md` | **Schematic drafting SOP**: flow/power-port/net-naming conventions, labels-vs-wires verdict, function-grouped symbols, 4-way-junction rule, sheet order, prioritized review checklist, ranked fab-reaching errors, schgen/schlint backlog |
+| `sop-interconnect-highspeed.md` | **Interconnect sizing SOP with APPLIES-WHEN qualifiers**: edge-rate→critical-length table, which diff pairs need impedance control (USB HS yes; FS/CAN/RS-485 no — topology only), USB/CAN/RS-485 component order, SPI source termination, via ampacity, PDN reality check, ADC/shunt kelvin rules, 24/48 V clearances |
 | `stepper-drivers.md` | TMC2209/5160/2240 circuits, RSENSE/current math, layout, board architecture |
 | `power-mcu-io.md` | Input protection, buck rails, heater/bed/fan MOSFETs, STM32/RP2040 support, sensor front-ends |
 | `klipper-canbus-toolhead.md` | CAN transceivers, MCUs, EBB36/42 peripherals, power-over-CAN, termination |
 | `canbus-toolhead-reference-designs.md` | **Reproduction-grade** — block-by-block STM32G0B1 + RP2040 reference schematics with exact parts/pin maps, open-source/EasyEDA-source matrix, form factors, 4-layer stackup, floorplan, JLCPCB + Katapult/Klipper flashing |
+| `auto-placement-research.md` | Evidence-backed plan for the local placement engine (SA-over-blocks + calculate-packing port), local Freerouting flow (headless CLI + official EasyEDA extension), schematic-layout options (elkjs/libavoid), local ngspice architecture. Read before building any of those. |
+| `blocks/` (+ `.claude/scripts/blocks.py`) | **Reusable parametric subcircuits** — verified plan fragments with {PORT_*} templates, bounded parameters, recalc formulas, LCSC search queries. `blocks.py search/show/instantiate` emits schlayout plan fragments; blocks compose via `subblocks` (child ports mapped onto the parent frame, aeCAD iface pattern — see `blocks/README.md`); parts with `lcsc:null` MUST be resolved via jlcpcb-parts/lib_Device before layout. Prefer a matching block over designing the same subcircuit from scratch. |
+
+## Project skills (`.claude/skills/`)
+
+| Skill | Use for |
+|---|---|
+| `schematic-generation` | **Drawing any schematic from scratch, extending a sheet, or diagnosing "the schematic looks wrong/overlapping/shorted".** The plan→layout→preview→generate→verify pipeline, the verified wire-connectivity physics (crossings safe; endpoint/collinear = short), the overlap-free solver's rules, the offline review loop and the live-draw gates. |
+| `easyeda-ui-dom` | Read/drive the EasyEDA UI via the bridge's DOM access (no CDP, no restart). Use when an `eda.*` API is dead or missing and you need the real menu path, a dialog's contents, or to verify a UI-only operation. Verified v2 menu map included. |
+| `pcb-bulk-select` | Select or bulk-restyle PCB attributes (designators, part names) by regex/key/layer. Handles "select all the resistors and capacitors", silkscreen crowding, sub-6-mil line widths. Auto-falls back to document-source decoding on v2, where `pcb_PrimitiveAttribute.getAllPrimitiveId()` hangs. |
+| `datasheet-layout` | **Mining IC datasheets for layout/thermal/pad guidance and recreating it as copper.** fetch→locate→LOOK (render pages to PNG, read visually — never reconstruct a figure from text)→encode plan JSON→apply (coppergen/pcbplace/tracegen/netclass)→verify. Holds the verified traps: closed-ring polygon sources, netclass API no-ops, rebuildCopperRegion. |
+| `pcb-part-swap` | **Any component change, and any "are the nets still right?" question.** Device Standardisation vs true substitution (preflight tells you which), rebuilding a big IC's I/O when the official symbol is regrouped by function, repairing the short caused by **dragging a symbol that has stub wiring**, and proving the result against pre-change evidence. Also holds the verified table of which `eda.*` calls lie, hang, or detach pads. |
+
+## Shared tooling (`.claude/scripts/`) — reuse these, don't re-derive them
+
+| Script | Use for |
+|---|---|
+| `edaapi.py` | **Compact API lookup** — always prefer this over reading `references/*.md`. See "Hard rules" §1. |
+| `edabridge.py` | **Canonical bridge client.** Any new script that talks to `:49620` imports `ex/exj/ensure_doc/DOC_PCB` from here instead of hand-rolling `urllib` + a `BRIDGE` constant. `preflight()` fails fast with reconnect instructions when the gateway is down — call it before any multi-call run mutates the document; `ex()` raises the same actionable `BridgeDisconnected` if the gateway drops mid-run. Five older skill scripts still carry their own copy; `python .claude/scripts/edabridge.py --check` reports whether the vendored fork has drifted. |
+| `mfgexport.py` | **One-command manufacturing export** of the live PCB — Gerber + BOM + CPL in one call, with the **guarded EAGLE CPL-rotation fix** (`--rot DES:RAW=NEW`, aborts if the raw rotation drifted) and OneDrive-Desktop-aware output; every run auto-archives to `outputs/<name>/export-<date>/` (`--no-archive` to skip). Use this instead of re-deriving the `getGerberFile`/`getBomFile`/`getPickAndPlaceFile` extraction each time. E.g. `python .claude/scripts/mfgexport.py --name TDToolboardV2 --rot "U2:0=270,U5:0=270,U6:180=90,U7:270=180"`. |
+| `schsync.py` | **Live-sheet reader + differ — but prefer `schwatch.py status`, which answers the same question for free.** Run `changes` BEFORE touching any existing board. The pipeline is otherwise one-way and `schgen` WIPES, so hand edits in EasyEDA are destroyed on the next run. `changes <baseline.json>` is the co-editing signal: it diffs the sheet against a full snapshot of what we last wrote, catching value/MPN/footprint/mirror/rename/marker/wire edits the IR does not model (rename keyed on `uniqueId`, so it reads as a rename, not delete+add). `baseline <path>` writes that snapshot and **schgen writes it automatically** after every successful run and `--repair`. `diff <ir.json>` is the narrower plan-conformance view; `guard` exits non-zero if regenerating would destroy work — schgen runs it itself and **refuses to wipe** unless `--force`. Normalises two traps: the API reads back a rotation mirrored from `create()` (0→0, 90→270, 270→90) and marker glyphs are components (`subPartName == pid8a0e77bacb214e`). **Absorb edits by teaching `plan.json` to produce them** — but a MOVE is a solver signal, not a coordinate to copy (the plan is deliberately coordinate-free). No incremental apply exists yet: structural change = full regenerate. |
+| `schwatch.py` | **The change DETECTOR — EasyEDA is the source of truth.** `status` FIRST in any session that touches a board: it reads `.tmp/schwatch/state.json` only (no bridge, instant) and answers "has the user edited the sheet since I last looked?". `watch --board <b>` runs the daemon: polls `schsync.fingerprint()` (ONE bridge call, hashes computed in-app, ~40 bytes on the wire), and only when the hash moves *and then holds still for `--settle`* pays for a full sync → `live.json` + `changes.json` + `live-preview.svg` + an append to `edits.jsonl` (the edit journal), then POSTs to the panel so the Live tab shows "N local edits". PCB docs just trigger `/api/refresh`. `once` = one-shot re-sync that ignores the content hash (what the panel's **Check now** runs). `rebaseline` promotes `live.json` → `baseline.json` and re-diffs with no bridge call — **the step that CLEARS "N local edits"** once those edits are in the plan; absorbing never touches the sheet, so the hash never moves and without it the banner persists forever. Only sound behind `schlayout --absorb`'s `exact: N/N` gate (the panel's **Absorb into plan** runs it last for exactly that reason) — re-baselining a sheet the plan cannot reproduce silently forgets edits a later regenerate then reverts. schgen holds `.tmp/schwatch/pause` while it writes so the two never fight. `verify` samples the fingerprint N times on an idle sheet — **run it after any change to the hashing**; it caught the DOCHEAD defect below and is now STABLE across 6 polls / 15 s on the live Stratos-2 sheet. A `--min-sync` floor plus an automatic backoff (every sync that finds no changes widens it) bound the cost if a future document is noisier. |
+| `schlive.py` | **Renders the LIVE sheet** (`live.json`) to SVG — the local mirror, as opposed to `schpreview.py` which renders the *plan*. Real positions/wires/markers, nothing recomputed; every edit vs `baseline.json` ringed in amber with the change text as a hover `<title>`. Parts missing from the symbol cache draw as a grey placeholder rather than crashing. |
+| `schlint.py` | **Schematic netlist verifier** — the correctness gate for any schematic edit (manual or generated). Pulls the live netlist via `getNetlistFile(…,"PADS")` (NOT `sch_Netlist.getNetlist()`, which hangs the 30 s bridge), runs tier-1 integrity + net-name lint (case/whitespace collisions = error; `+3V3` vs `3V3`, spaces, casing = warn), and diffs against an expected `{net:[DES.PIN]}` map. `--geom` adds tier-2 geometric lint (zero-length/diagonal = error; off-grid, short pin stubs, 4-way junctions, wire-through-symbol = warn; `--strict` promotes warns; `--generated` makes 4-way junctions errors per the SOP). schgen runs the same gates. `python .claude/scripts/schlint.py [expected.json] [--geom] [--generated]`. |
+| `schplan.py` | **IR validator** — gates schgen BEFORE it wipes/mutates the sheet: structure, ≥2-pin nets, wire polyline sanity, pin existence per the symbol-metrics cache; `--live` also resolves every LCSC id (read-only). `python .claude/scripts/schplan.py <ir.json> [--live]`. schgen runs it automatically. |
+| `schgen.py` | **IR-driven schematic generator** — schplan gate + `preflight()` + live device check, then place → force designators = IR ids (no annotation ever fires; `modify()` with `supplierId` passed back) → read real pins → draw (routed `wires[]` or auto-stubs; `auto_ports` nets get a flag at every stub end) → verify via schlint. `python .claude/scripts/schgen.py <ir.json>`. Relies on the verified fact that a wire's `net` param is a **global net label**, so connectivity is name-driven and routing is cosmetic. **Order matters and is fixed:** draw → bulk marker write → designators (`assign_designators_settled`, re-applied until a read-back confirms — the app re-annotates fresh components and `modify()` lies) → **hide the auto net labels via `sch_PrimitiveAttribute.modify(valueVisible:false)`** (key is `Name` via the API, `NET` in the source; the setDocumentSource route enters a refusing state that needs an app restart). `--repair` re-runs the last two idempotently. IR example: `.claude/scripts/examples/555-astable.json`. |
+| `datasheet.py` | **Datasheet ingestion**: fetch/cache PDFs (LCSC code or URL; the jlcpcb-parts MCP returns Datasheet links), `find --layout` ranks pages by layout/thermal hit density, `render` exports pages as PNG for visual reading (required on this machine — Read has no PDF renderer). See skill `datasheet-layout`. |
+| `coppergen.py` | **Copper plan JSON → live pours/fills/vias/thermal-via arrays**, component-anchored (mm, rotation-aware, bottom-side auto-mirrored). Dry-run default; `--apply` auto-checkpoints via the preview server. Polygon sources MUST be closed rings (verified: open rings are rejected). |
+| `pcbplace.py` | **Placement plan JSON → move/rotate PCB components** (`relative_to` a reference part for datasheet-style "cap ≤2 mm from pin" offsets), with read-back verify; `--dump` exports current placements as a plan. Only moves what exists — never combine with a device swap. |
+| `tracegen.py` | **Routing plan JSON → deliberate traces + vias** for named nets (power feeds, kelvin sense, hot loops — the nets the SOPs say to route with intent). Wrong `net` = DRC short; run `pcb_Drc.check` after. Autoroute the rest (BETA autoRouting / Freerouting). |
+| `netclass.py` | **Net classes / diff pairs / per-net rule bindings.** Verified: `createDifferentialPair` + `overwriteNetRules` work; `createNetClass`/`createEqualLengthNetGroup` silently no-op on V3.2.149 (UI-gated) — the script detects this and prints the Net Class Manager fallback. Rule items themselves must exist in the UI config first. |
+| `schcheck.py` | **Offline solver regression test — run after ANY edit to schgen/schlayout/schpreview.** Asserts zero wire merges (shorts), no marker/label on a foreign wire, no glyph-on-body or marker clash, every rail carrying a real symbol, no lost net, **every net carrying exactly one visible name** (an unnamed net gets its name auto-painted on every segment), and **every wired in-block interconnect being a straight run or a proper tee** (never an elbow across the block) — across every `boards/*/ir.json`, in seconds, with no bridge. The last two were verified to FIRE by disabling the rule they guard. `python .claude/scripts/schcheck.py`. |
+| `schlayout.py` | **Plan → IR compiler.** `--absorb <live.json>` reads a hand-repacked sheet back into the plan **and now
+verifies it**: a one-shot absorb is only an estimate (a `nudge` changes its
+block's bbox, and `at` is the GROWN corner, so recording a nudge moves the
+origin it was measured against — 32/93 parts off, and re-running `--absorb`
+does not converge because it recomputes from scratch). `refine_nudges()`
+fixed-point-corrects it and the run prints `exact: N/N parts reproduce the live
+sheet`, exiting **1** if any part still deviates. ⚠️ It refines against
+`plan.resolved.json` when a sibling `resolve_pins.py` exists — resolution
+expands multi-pin names (`U5.CSB`→4,5) and `_netinfo` feeds layout, so
+refining the name-ref plan converges to a *different* geometry than the one
+that ships (it reported "exact" while the shipped IR was 32/93 off). The panel's
+**Absorb into plan** button runs the whole chain (`POST /api/live/absorb`).
+`--absorb` also: `block["at"]` (floorplan origin, shelf packer bypassed) + `part["nudge"]` (deliberate deviation from the template). **`sheet.grid` is the snap — MEASURE it (gcd of the live part coords), never assume**; it is 5 here, matching `schlint.GRID`, and `schgen.GRID` uses the same value for router midpoints. Compiling on a coarser grid than the user works on cannot reproduce their positions (10 vs 5 put 47/83 parts half a step off). Verified: 0/83 deviation after absorbing. Otherwise **no hand coordinates**; Block-level plan (blocks/templates/nets) → schgen IR, with every x/y computed from the **symbol-metrics cache** (`--measure` measures unknown LCSC ids live on a scratch sheet: place, read bbox+pins, delete, cache — bbox is BODY-only, pins get unioned in). Templates: central-ic, power-chain, passive-row, connector-column, divider, **series-tap** (series pair + perpendicular branch off the midpoint — the shape a node needs so it draws as a real TEE instead of a daisy-chain; see the CAN split termination). Verified end-to-end on the 555. Plan example: `.claude/scripts/examples/555-astable.plan.json`. |
+
+### Keeping output small (measured on this repo, not assumed)
+
+**Shape bridge results in the JS you send.** This is the single biggest lever in the live loop — a
+60-component `sch_PrimitiveComponent` dump is ~32 KB, and returning four fields per part instead of
+whole objects is **32x smaller with nothing lost**:
+
+```js
+out.push([c.designator, c.name, c.footprint && c.footprint.name, c.supplierId || "-"].join("|"));
+```
+
+**`rtk` (installed) — use it selectively:**
+- `rtk grep` / `rtk rg` / `rtk ls` / `rtk tree` — solid wins, and the biggest real savings in practice.
+- `rtk git diff` — only ~8% here; this repo's diffs are prose-heavy markdown. Not worth a habit.
+- `rtk err <cmd>` / `rtk test <cmd>` — little to gain: `npm run build` emits ~160 bytes and there is no
+  test suite. Reach for these only if a build starts failing loudly.
+- **`rtk json` — schema inspection ONLY.** It keeps just the *first* element of an array (60 components
+  → 1) at every `--depth`, marking it with a easily-missed `... +59 more`. Great for "what fields does
+  this response have?"; **never** use it to answer anything about the contents of a list.
+- Never pipe `edaapi.py` through `rtk` — its output is already minimal and lossy filtering of a
+  signature is worse than useless.
+
+### Bridge quirk: `\n` inside JS string literals
+
+The gateway double-unescapes, so `["a","b"].join("\n")` fails with `Invalid or unexpected token`.
+Use `String.fromCharCode(10)`, or return an array and join it on the Python side. Multi-line code,
+template literals, and every other escape are fine.
 
 ## Non-negotiable design safety facts (do not violate)
 
@@ -78,9 +199,42 @@ Claude Code ──HTTP──► Bridge Server (localhost:49620) ──WebSocket�
 - Mains (AC bed via SSR): ≥3–4 mm creepage + isolation slot; EasyEDA Pro has **no creepage DRC** — enforce via net-class clearance.
 - Thermistor = 100 kΩ NTC + 4.7 kΩ pull-up + RC filter, referenced to a **quiet analog ground** (single-point tie).
 
+## Live PCB preview panel (`preview/`)
+
+Visual verification loop for placement/routing work: `cd preview && npm run server` →
+`http://localhost:3737`, shown in VS Code via **Simple Browser: Show**. The **Live** tab is the
+co-editing surface: it mirrors the sheet as it actually is in EasyEDA, badges the tab with the number
+of local edits, banners "N local edit(s) in EasyEDA — regenerating would revert them", and lists each
+one tagged `plan` / `solver` / `derived` (how it gets absorbed). **Check now** runs `schwatch once`
+server-side, so the tab works even with no watcher daemon running. `GET /live?board=<b>` is the same
+view as a dependency-free standalone page. Render engine ported from
+easyeda-copilot (MIT); extraction runs over the bridge (active document must be the PCB —
+`eda.dmt_EditorControl.openDocument(uuid)` + `activateDocument(tabId)` switches within the open project;
+`dmt_Project.openProject()` does NOT work in local-projects mode). After any PCB mutation,
+`curl -s -X POST localhost:3737/api/refresh` updates every open panel; `GET /api/png?net=...&zoomComp=...`
+returns a rendered PNG for in-chat verification. **`GET /plan?board=<name>`** serves
+`boards/<name>/layout-preview.svg` (schpreview.py output) with 2 s auto-reload — the
+schematic-plan review page; regenerate the SVG and every open /plan tab updates. **Approval gates**: POST
+`/api/state {"gate":"placement","status":"pending","note":"..."}`, let the user click Approve/Reject in
+the panel, poll `GET /api/state`. **Checkpoints** (verified: `sys_FileManager.setDocumentSource` works):
+`POST /api/checkpoint {"note":"..."}` before any mutation run, `GET /api/checkpoints`,
+`POST /api/checkpoint/restore {"id":"..."}` — one-call rollback of the active document; refuses a
+doc-uuid mismatch without `force:true`. The panel also has a **Schematic** tab (OS-level window capture —
+see [[easyeda-screenshot-capture-recipe]] memory / `preview/README.md`; the EasyEDA tab flips ~3 s per capture).
+Full API + workflow: `preview/README.md`.
+
 ## Repo layout
 
-- `src/index.ts`, `extension.json`, `locales/`, `iframe/` — the EasyEDA Pro extension (SDK scaffold).
+- `src/index.ts`, `src/gateway.ts`, `extension.json`, `locales/`, `iframe/` — the EasyEDA Pro extension.
+  `gateway.ts` is a **drop-in replacement for the third-party `run-api-gateway`**: it speaks the same
+  bridge protocol (`register` / `execute` / `result` / `error`), scans ports 49620-49629 over pure
+  WebSocket (no HTTP probe, so it is mixed-content-safe in the **browser** editor), auto-connects on
+  `activate()`, and reconnects on drop. Header menu **Agent Assistant → Connect Bridge / Bridge Status /
+  Disconnect Bridge**. Use it when `run-api-gateway` can't be downloaded, or to drive the **web** editor
+  at pro.easyeda.com — the desktop client is not required.
 - Build: `npm run build` → `build/dist/agent-easyeda-assistant_v*.eext`. Lint API usage:
   `node ~/.claude/skills/extension-dev-skill/scripts/lint-eda-api.js src/`.
 - `knowledge/` and this file are dev-only (in `.edaignore`, not packaged into the `.eext`).
+- `outputs/` (deliverables ledger), `.tmp/` (intermediates), `datasheets/` (PDF cache),
+  `scripts/` (OS-level CDP/launch utilities), `skill-observations/` (annealing log) —
+  artifact classes and rules in **AGENTS.md**.
