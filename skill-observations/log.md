@@ -550,3 +550,34 @@ offset reproduces the sheet exactly rather than approximating it.
 produce, the deviation is a constraint your model is missing, not noise to be
 filtered. Before dismissing it, check whether the model's own output at that
 spot is defective — here it was, and the user had already solved it.
+
+## 30 — the converter's own repair layer was the argument against it (2026-08-03)
+
+**Issue.** Asked to learn datasheet reading from a local MinerU/marker/surya
+PDF-to-Markdown pipeline, the obvious move was to adopt it. Reading its
+`post_processor.py` inverted the conclusion: ~840 lines exist purely to undo
+damage its own extractor caused — spaced decimals, false math, garbled URLs.
+For prose that is a fair trade. For a datasheet, where the payload is
+*numbers that set component values*, paying an ML transcription tax on data
+that is already sitting in the PDF's embedded text layer is backwards.
+Measuring the cache settled it: every multi-page datasheet here has a text
+layer on essentially every page; the only OCR case is a 1-page mechanical
+drawing. So OCR is a case to DETECT, not a pipeline to build.
+
+**Suggested improvement.** Split extraction by artifact rather than by
+document, because the failure modes are different in kind: figures must be
+LOOKED at (crop + high DPI), numbers must come from the text layer
+(`find_tables`, exact), curves must be digitized from their vector polylines
+against a fitted axis. Built all three into `datasheet.py`. Validation was
+available for free and worth taking: a MAX31865 PT100 curve has independent
+ground truth in IEC 60751, and digitization landed 0.03–0.8% — roughly an
+order of magnitude better than reading the plot by eye. The gate matters more
+than the feature: when the axis fit fails, the tool prints the ticks it
+actually read and refuses to emit numbers.
+
+**Principle.** When evaluating a tool to adopt, read its repair layer first.
+The bugs a codebase works around are a precise description of what it gets
+wrong, and whether that error budget is survivable depends entirely on what
+your payload is. Prose tolerates a mangled decimal; copper does not. And when
+a technique's output can be checked against a physical standard, check it —
+"the curve looks right" and "0.09% against IEC 60751" are not the same claim.

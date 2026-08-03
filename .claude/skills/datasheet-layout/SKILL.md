@@ -15,6 +15,12 @@ The best placement/routing/thermal guidance usually lives in the IC's own
 datasheet — often as a *figure*. This skill's loop: **fetch → locate → look →
 encode → apply → verify**, using four scripts in `.claude/scripts/`.
 
+**Read the right way per artifact — figures by eye, numbers and curves by
+extraction.** Full methodology + the verified text-layer traps (detached minus
+signs, vanishing micro prefixes, borderless tables):
+`knowledge/datasheet-reading.md`. Read it before trusting any number you did
+not extract mechanically.
+
 ```bash
 S=.claude/scripts
 
@@ -27,12 +33,19 @@ python $S/datasheet.py fetch C2150710 --name tmc2209   # or fetch <url> --name x
 python $S/datasheet.py find tmc2209 --layout
 python $S/datasheet.py toc tmc2209        # if the PDF has bookmarks
 
-# 3. LOOK at the figures — never reconstruct a diagram from text
-python $S/datasheet.py render tmc2209 --page 77-79 --dpi 150
+# 3. LOOK at the figures — never reconstruct a diagram from text.
+#    `figures` finds each figure's bbox + caption and crops it, so a dense
+#    detail fills the image instead of being 1/6th of a page.
+python $S/datasheet.py figures tmc2209 --pages 77-79 --render --dpi 300
+python $S/datasheet.py render  tmc2209 --page 77-79 --dpi 150   # whole page
 # then Read the PNGs in datasheets/renders/ (Read views images natively).
 # NOTE (this machine): Read cannot render PDF pages directly (no poppler) —
-# the render-to-PNG path above IS the visual path. 150 dpi is fine for whole
-# pages; use --dpi 300 to zoom into a dense figure.
+# the render-to-PNG path above IS the visual path.
+
+# 3b. Do NOT transcribe numbers off those images. Pull them from the text
+#     layer, where they are exact:
+python $S/datasheet.py tables tmc2209 --pages 65 --grep "thermal|junction"
+python $S/datasheet.py curve  tmc2209 --page 76        # digitize a chart
 
 # 4. ENCODE what the figure says as plan JSONs (mm, component-anchored)
 #    and 5. APPLY over the bridge (each: dry-run default, --apply mutates,
@@ -80,6 +93,13 @@ promoting a proven plan into `knowledge/blocks/` provenance notes.
   pour outline exists unfilled. coppergen does this.
 - Datasheet PDFs from LCSC download fine with a plain UA; content that does
   not start `%PDF` means a bot-wall page — get the URL from the MCP instead.
+- **A unit prefix read off the text layer can be a 1000x lie.** A Symbol-font
+  µ is dropped by extraction, leaving `Integral Nonlinearity ( V)` for what is
+  really µV (ADS1115 p7, verified). `datasheet.py` warns but deliberately does
+  not guess. Confirm any suspicious unit against the rendered page.
+- **A minus sign is frequently its own text run**, so an axis reading
+  `-60…+60` extracts as `60…60`. Handled inside `curve`; if you ever parse tick
+  labels yourself, reattach the orphan glyph or your calibration inverts.
 - Rotation sense of anchored plans: verified at rot 0; for a rotated/mirrored
   anchor always eyeball the preview PNG before trusting a large batch.
 
