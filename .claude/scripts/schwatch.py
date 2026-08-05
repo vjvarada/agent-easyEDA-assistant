@@ -118,22 +118,72 @@ def board_dir(name: str) -> pathlib.Path:
     return BOARDS / name
 
 
+def identity_path(board: str) -> pathlib.Path:
+    return board_dir(board) / "board.json"
+
+
+def load_identity(board: str) -> dict:
+    """Tracked board<->document binding, or {} if the board has none yet."""
+    p = identity_path(board)
+    if not p.is_file():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return {}
+
+
+def save_identity(board: str, slot: str, uuid: str) -> None:
+    """Persist a learned binding into the board's own tracked source.
+
+    The watcher's state.json lives in .tmp/ and is deletable by policy, but
+    this binding is NOT regenerable -- it is learned from whatever document
+    happened to be active. Losing it means the next run can bind the board to
+    a different sheet, and live.json would then mirror a document the plan has
+    nothing to do with. So the binding belongs with the board, in git.
+    """
+    p = identity_path(board)
+    rec = load_identity(board)
+    rec.setdefault("board", board)
+    rec[slot] = uuid
+    rec["learnedAt"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    except OSError:
+        pass          # a read-only board dir must not kill the watcher
+
+
 def claim(st: dict, board: str, uuid: str, dtype: int) -> str | None:
     """Map a live document uuid onto a board slot, or explain why not.
 
     Refusing to write another document's contents into this board's mirror
     matters more than convenience: a wrong claim would make live.json
     describe a sheet the plan has nothing to do with.
+
+    boards/<board>/board.json is AUTHORITATIVE when it records the slot --
+    a wiped .tmp/ must not let the board re-bind to whatever tab is open.
     """
     slot = "schUuid" if dtype == DOC_SCH else "pcbUuid"
     rec = st["boards"].setdefault(board, {})
+    pinned = load_identity(board).get(slot)
+    if pinned and pinned != uuid:
+        return (f"active {DOC_KIND.get(dtype, dtype)} {uuid[:8]} is not "
+                f"{board}'s ({pinned[:8]}, pinned in board.json) -- "
+                f"not mirroring it")
+    if pinned:
+        rec[slot] = pinned
+        rec.setdefault("name", board)
+        return None
     if not rec.get(slot):
         rec[slot] = uuid
         rec.setdefault("name", board)
+        save_identity(board, slot, uuid)
         return None
     if rec[slot] != uuid:
         return (f"active {DOC_KIND.get(dtype, dtype)} {uuid[:8]} is not "
                 f"{board}'s ({rec[slot][:8]}) -- not mirroring it")
+    save_identity(board, slot, uuid)   # backfill boards bound before board.json
     return None
 
 
@@ -142,6 +192,11 @@ def sync_schematic(board: str, fp: dict) -> dict:
     bd = board_dir(board)
     bd.mkdir(parents=True, exist_ok=True)
     live = schsync.pull()
+    # Stamp the mirror with the document it came from. Without this, live.json
+    # is a faithful copy of SOME sheet with no record of which -- and a
+    # mis-binding is then undetectable downstream (absorb reads live.json).
+    live["doc"] = {"uuid": fp.get("uuid", ""),
+                   "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (bd / "live.json").write_text(json.dumps(live, indent=1), encoding="utf-8")
 
     base_path = bd / "baseline.json"

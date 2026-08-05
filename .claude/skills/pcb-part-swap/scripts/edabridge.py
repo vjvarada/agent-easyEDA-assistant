@@ -60,11 +60,16 @@ def health() -> dict:
         return json.loads(r.read())
 
 
-def preflight() -> dict:
+def preflight(quiet: bool = False) -> dict:
     """Fail fast, with instructions, if the live path is not fully up.
 
     Call this BEFORE a multi-call run mutates anything, so a dead gateway
     reads as the environmental blocker it is instead of a mid-run HTTP 500.
+
+    A second connected EasyEDA window is a WARNING, not a failure: the chain
+    still works, but every eda.* call lands in the ONE window the gateway
+    registered, so a manual Ctrl+S in the other one saves a different document
+    instance and the edits read as vanished. Pass quiet=True to suppress.
     """
     try:
         h = health()
@@ -72,6 +77,12 @@ def preflight() -> dict:
         raise BridgeDisconnected(_FIX_BRIDGE) from e
     if not h.get("edaConnected"):
         raise BridgeDisconnected(_FIX_GATEWAY)
+    n = h.get("edaWindowCount") or 0
+    if n > 1 and not quiet:
+        print(f"WARNING: {n} EasyEDA windows are connected to the bridge -- "
+              f"close all but one. Writes go to the registered window; a "
+              f"Ctrl+S in the other saves a different document instance, so "
+              f"edits look like they vanished.", file=sys.stderr)
     return h
 
 
@@ -79,8 +90,12 @@ def ex(code: str, timeout: int = 30):
     """Run JS in the live editor and return its value.
 
     `code` is a function body -- it must `return` whatever you want back.
+    `timeout` is also forwarded to the bridge as timeoutMs so long-running
+    calls (e.g. getNetlistFile on a 75-part sheet) survive past the gateway's
+    default 30 s window (server clamps to 1-300 s).
     """
-    body = json.dumps({"code": code}).encode()
+    body = json.dumps({"code": code,
+                       "timeoutMs": int(timeout * 1000)}).encode()
     req = urllib.request.Request(
         f"{BRIDGE}/execute", data=body,
         headers={"Content-Type": "application/json"},

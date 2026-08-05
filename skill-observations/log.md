@@ -581,3 +581,599 @@ wrong, and whether that error budget is survivable depends entirely on what
 your payload is. Prose tolerates a mangled decimal; copper does not. And when
 a technique's output can be checked against a physical standard, check it —
 "the curve looks right" and "0.09% against IEC 60751" are not the same claim.
+
+### Observation 19: Parallel research subagents are a single point of failure under a shared session quota
+
+**Status:** OPEN
+**Date:** 2026-08-04
+**Session context:** Researching PCB layout methodologies (pours, routing algorithms, rules automation) to synthesize knowledge/pcb-layout-methodology.md
+**Skill:** task-observer (workflow pattern; applies to any research fan-out)
+**Type:** open-source
+**Phase/Area:** Research delegation / agent fan-out
+
+**Issue:** Three parallel web-research subagents were launched for independent research topics. All three terminated early with "session limit" API errors, returning zero findings — the burst of parallel API traffic exhausted a shared quota. The main loop still had budget: a lean inline pass (6 targeted WebSearch/WebFetch calls against primary sources) recovered all load-bearing facts at a fraction of the cost.
+
+**Suggested improvement:** When fanning out research subagents, (a) treat the fan-out as best-effort and always have the inline-lean-pass fallback ready: a handful of primary-source fetches (official docs, repo README/source-doc files) verifying only the load-bearing claims, with everything else drawn from existing sourced knowledge and flagged by confidence; (b) prefer fewer, tightly-scoped agents over broad parallel sweeps when quota state is unknown.
+
+**Principle:** Parallel delegation multiplies API burn against a shared quota, so it fails all-at-once rather than gracefully. Design research tasks so they degrade to a cheap inline verification pass — verify the few facts an automation will rely on, and label the rest by evidence tier instead of re-deriving it.
+
+### Observation 20: Locked internal data can be substituted by a public sibling artifact plus fit-verification
+
+**Status:** OPEN
+**Date:** 2026-08-04
+**Session context:** Adding real vendor symbol artwork to the Plan/Live schematic renderers (schartwork.py)
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** Offline rendering / data acquisition
+
+**Issue:** The needed data (EasyEDA Pro symbol graphics) was locked behind APIs that are permission-gated, hang headlessly, or sit in encrypted project storage. The working solution fetched a DIFFERENT but related artifact (the std-edition symbol from the vendor's public API) and verified it against measured ground truth (pin coordinates from the symbol-metrics cache) with an affine fit, accepting it only at near-zero residual. All 18 fits so far were exact, proving the two artifact families are 1:1.
+
+**Suggested improvement:** schematic-generation skill: when a rendering/geometry data source is inaccessible, look for a public sibling artifact keyed by the same id (LCSC code) and gate its use on a deterministic fit against already-measured ground truth, falling back per-item when the fit fails. Also record dead-end API probes in a memory immediately - the probe cost is the expensive part.
+
+**Principle:** A substitute data source is safe exactly when you can verify it against ground truth you already trust, item by item, with a quantitative gate - provenance matters less than a passing fit, and the fit doubles as the alignment calibration.
+
+### Observation 21: A fallback identity key must be applied symmetrically or it fabricates edits
+
+**Status:** OPEN
+**Date:** 2026-08-04
+**Session context:** Drawing the camera-trigger addition to the live Stratos-2 schematic (schgen), then re-syncing the change watcher
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** Co-editing / change detection (schsync.changes_structured)
+
+**Issue:** Immediately after a clean, fully verified schgen run, the watcher reported "202 LOCAL EDIT(S)" - every part as both PART ADDED and PART DELETED. Cause: the part identity key falls back from uniqueId to designator when uniqueId is missing, but it was applied per-record, so the baseline snapshot (uniqueId "") keyed as "@U10" while the live pull (real ids) keyed as "gge2". No key ever matched. A field-level guard for exactly this class already existed in the same file, but it tested for None and these were empty STRINGS, and it did not cover the identity key at all.
+
+**Suggested improvement:** schematic-generation skill, co-editing section: state that identity keying must be decided once for BOTH sides (if either snapshot lacks usable ids, both fall back to designator), and that emptiness tests must cover "" as well as None. After changing any detector, re-run the simulated-edit battery to prove each class is still caught.
+
+**Principle:** A per-record fallback in a comparison is a silent asymmetry: each side is individually reasonable while the comparison between them is meaningless. Any defaulting inside a differ must be resolved globally before comparing - and because a broken detector fails by reporting MORE, not less, "it produced output" is not evidence it works.
+
+### Observation 22: Relaxing a validation gate needs a reject-battery, or it silently over-rejects instead
+
+**Status:** OPEN
+**Date:** 2026-08-04
+**Session context:** Fixing the Raspberry Pi Pico 2 symbol artwork, rejected because the vendor's public symbol lacks 5 test-point pads the Pro symbol has
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** Offline rendering / artwork verification (schartwork.fit_to_pins)
+
+**Issue:** A strict "every pin must exist in the source symbol" rule rejected an otherwise exact 44-pin fit over 5 extra pads, so a 49-pin MCU rendered as a grey box. Relaxing it to fit on the pin INTERSECTION with a coverage floor needed two new constants; the minimum-pairs floor was set to 3 by reflex, which would have silently rejected EVERY 2-pin passive (resistors, capacitors, inductors) on their next fetch. This was caught only because a reject-battery was run over both directions - wrong-symbol pairs that must fail AND ordinary parts that must pass.
+
+**Suggested improvement:** schematic-generation skill, verification section: when loosening or tightening any accept/reject gate, run a battery covering both must-accept and must-reject cases, including the smallest legitimate input. Also record WHAT the gate is actually for - here identity is already guaranteed by the LCSC key, so the fit is a variant check, which is what makes a 2-sample fit legitimate.
+
+**Principle:** Every change to a validation threshold moves two boundaries, not one. Testing only the case that motivated the change proves the new pass and hides the new failures - and an over-strict gate degrades silently (a fallback renders, nothing errors), which is exactly the kind of failure no one reports.
+
+### Observation 23: Two self-settling steps can still fail together; settle them against each other
+
+**Status:** OPEN
+**Date:** 2026-08-04
+**Session context:** Re-drawing the Stratos-2 schematic after adding the camera-trigger block; net labels reappeared on the sheet twice
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** Live draw finishing steps (schgen label hiding + designator assignment)
+
+**Issue:** Two finishing steps each had a settle loop (apply -> re-read -> retry) and each reported success, yet the sheet still ended with 412 net labels painted. They interfere in OPPOSITE directions: assigning designators makes the app re-paint per-segment net names, while the app's annotation pass overwrites designators for seconds after a redraw, so neither can simply run last. Each loop converged against its own metric and then had its result undone by the other.
+
+**Suggested improvement:** schematic-generation skill: replace "designators go LAST" with "the finishing steps are settled AGAINST EACH OTHER" - alternate hide -> designators, then RE-READ the labels after the designator step, repeating until a full pass leaves both clean (schgen.finish_sheet). Verify by independent read-back, never by the tool's own success line.
+
+**Principle:** Per-step convergence does not compose. When two operations each perturb the other's postcondition, verifying them separately proves nothing about the final state - the loop has to close around the PAIR, and the acceptance test has to be re-run after the last write, not after each one.
+
+### Observation 24: Check a fixed part's absolute maximums against every interface requirement before designing
+
+**Date:** 2026-08-05
+**Session context:** New N600 BLDC fan controller board. The requirements doc fixed the motor controller IC (Allegro A89307) and separately specified "PWM pin must support a 10V logic level".
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** Requirements intake / pre-plan gate, before any block-level plan is authored
+
+**Issue:** The requirements named one fixed part and then stated interface requirements as if they were free
+parameters. Pulling the A89307 Absolute Maximum Ratings table revealed `Logic Input Voltage Range (SPD, BRAKE,
+DIR) = -0.3 to 6 V`, with V_IH specified 2 to 5.5 V. The requested 10 V logic level on the PWM/SPD input is
+~1.7x the pin's absolute maximum — wiring the connector straight to SPD, which is the obvious reading of the
+requirement, destroys the IC on first use. The conflict is invisible unless the abs-max table is read
+specifically against each stated interface requirement; it does not surface from the pinout, the typical
+application diagram, or the functional description, all of which were read first and looked fine. A second
+instance in the same document: FG (also on the connector) has a 6 V output abs max, so it cannot be pulled
+up to the same 10 V rail the PWM interface implies.
+
+**Suggested improvement:** Add a requirements-intake gate to the schematic-generation skill, ahead of the
+block-level plan: for every part the requirements FIX (rather than leave open), extract the Absolute Maximum
+Ratings table and cross-check each externally-facing requirement (logic levels, drive currents, supply range,
+connector-exposed pins) against it. Any requirement that exceeds an abs max becomes an explicit interface
+block in the plan (level shifter, clamp, buffer) rather than a direct connection, and gets surfaced to the
+user as a requirement conflict. Pair with the existing datasheet-layout skill's fetch->locate->extract loop:
+abs-max is a `tables` extraction (exact numbers from the text layer), not a `figures` read.
+
+**Principle:** A fixed part converts requirements into constraints. When a spec names a part AND states an
+interface requirement, the two are claims about different things and can silently contradict — the spec
+author reasoned about the system, not the die. The absolute maximum table is where that contradiction shows
+up, and it must be read as a checklist against the stated requirements, not skimmed as background. Every
+connector-exposed pin of a fixed part is a survivability question before it is a functional one.
+
+### Observation 25: Distributor parametric fields cannot decide a gate-driver-limited MOSFET choice
+
+**Date:** 2026-08-05
+**Session context:** Selecting the 6 power MOSFETs for the N600 fan controller, driven by an A89307
+whose gate drive is current-limited to 53.7 mA typ and whose dead time is 400 ns.
+**Skill:** datasheet-layout
+**Type:** open-source
+**Phase/Area:** Part selection, between "search LCSC" and "commit the part to the plan"
+
+**Issue:** The LCSC/EasyEDA `otherProperty` parametric fields carry `RDS(on)=x@10V` and
+`Gate Charge(Qg)`, and I ranked five candidates on exactly those two fields. Both are the wrong
+fields for this decision, and the ranking they produced was wrong:
+(a) **R_DS(on) is quoted at V_GS = 10 V, but this driver outputs ~6.9-7.3 V.** The manufacturer
+datasheet specifies the same part at 7.5 V and 6 V; for the SiR626DP that is 1.7 / 2.0 / 2.6 mohm.
+Designing off the 10 V column understates conduction loss by ~50%.
+(b) **Switching loss and shoot-through risk are set by Q_gd, not Qg, and no distributor field
+carries Q_gd.** Ranking on total Qg picked the SiR870ADP (Qg 25.5 nC "better" than SiR626DP's 68 nC).
+The real datasheet numbers invert it: Q_gd is 10.6 nC vs 8.2 nC, so the "worse" part actually
+switches *faster*. The SiR626DP's larger Qg is nearly all Q_gs, which lengthens turn-on delay but
+not the lossy V_DS transition. Correcting both errors moved total loss from 5.7 W to 3.1 W and
+changed the selected part.
+(c) The distributor's headline Qg and the datasheet's electrical-table Qg disagreed (25.5 vs
+53.5 nC) because they are at different V_DS test conditions — a silent mismatch if only one is read.
+
+**Suggested improvement:** Add a "parametric search narrows, datasheets decide" step to the
+datasheet-layout skill: distributor fields may produce the *candidate list*, but any part whose
+selection depends on switching behaviour must have Q_gd, Q_gs and the R_DS(on)-vs-V_GS table read
+from the manufacturer datasheet before it enters the plan. Add the concrete gate-driver checklist:
+(1) what voltage does the driver actually put on the gate — look it up, don't assume 10 V;
+(2) t_transition = Q_gd / I_drive, and compare it against the controller's dead time;
+(3) compute conduction from the R_DS(on) column nearest the real gate voltage, derated for T_J.
+Note that `datasheet.py tables --pages 1-2` gets all of this in two calls.
+
+**Principle:** Distributor parametric fields are a search index, not a spec. They flatten a
+multi-condition device into one number chosen for comparability, and the condition they choose is
+often not the one the design operates at. Whenever a part is selected against a *driver's*
+limitation rather than its own rating, the deciding parameter is usually one the index does not
+carry at all — which means a ranking built from the index will look complete and be wrong.
+
+### Observation 26: A shared invariant implemented on only one of two code paths reads as an unfixable clash
+
+**Date:** 2026-08-05
+**Session context:** First preview compile of the N600 fan controller. The overlap lint reported
+`label U1 covers DIR wire` and would not clear.
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** schpreview overlap lint / schgen wire builders
+
+**Issue:** I widened the label-slide search in `part_label_candidates`, recompiled, and the lint
+reported the identical clash — which looked like "the solver genuinely cannot place this label."
+It was not. `schgen` has two wire builders, `build_routed_wires` and `build_wires`, selected by
+`ir["auto_route"]`. `build_routed_wires` ends with `repair_markers()` + `repair_labels()`;
+`build_wires` ended with neither. `part_label_box()` returns `pl["_label"]` when repair has run and
+otherwise the *first, unrepaired* candidate — so on an unrouted board every designator kept the slot
+guessed before any wire existed, and the previewer's lint faithfully reported the result as a clash
+that no amount of candidate-widening could fix. Two fixes were needed and only one was visible:
+call `repair_labels` from `build_wires` too, and scale the slide range with the part's pin-field
+extent (a fixed +-60 cannot clear a 28-pin QFN's ~190-unit y span). The diagnostic that broke it
+open was grepping which functions the previewer actually calls, not re-reading the placement code.
+
+**Suggested improvement:** In the schematic-generation skill's "Debugging a clash" section, add a
+first step before any solver edit: **confirm the code path under test is the one that runs.** Check
+which builder the IR selects (`auto_route`), and grep the previewer for which shared geometry
+function it calls. Add a note to the standing quality rules that rules 1-11 are invariants of the
+DRAWN sheet and must hold on every builder path, not only the routed one — when adding a repair or
+scoring pass, grep for sibling entry points and apply it to all of them.
+
+**Principle:** When a fix provably lands and the symptom does not move, the first hypothesis should
+be that the code under test is not the code being exercised — not that the problem is harder than it
+looked. Systems with two entry points for the same job drift: the actively-developed path
+accumulates the invariants, the quiet one silently keeps the old behaviour, and the difference
+surfaces as a defect that appears unfixable because the fix is being applied to the wrong branch.
+
+### Observation 27: The plan key that turns on wiring is absent from the documented plan schema
+
+**Date:** 2026-08-05
+**Session context:** Authoring the first plan.json for the N600 fan controller from the schema in
+schlayout.py's docstring and the 555 example.
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** "Authoring the plan" / schlayout plan schema
+
+**Issue:** My first plan compiled and passed schplan, but produced a sheet where every signal net was
+a stub plus a net port and no in-block interconnect was drawn at all. The cause is
+`plan["route"]` -> `ir["auto_route"]`, which selects the MST router and the whole repair chain. That
+key appears nowhere in the plan-schema block of schlayout.py's docstring, nowhere in the skill's
+"Authoring the plan" section, and not in `examples/555-astable.plan.json`. The only board that sets
+it is Stratos-2, so the reference the skill points at ("the reference, 83 parts") has it while the
+worked example a new board is most likely to copy does not. I found it by grepping for `auto_route`
+after noticing the previewer chose a different builder. Turning it on changed the sheet
+substantially -- unrouted MST edges and caption fallbacks both dropped, and in-block tees appeared.
+
+**Suggested improvement:** Document `"route": true` in the plan schema block in schlayout.py's
+docstring, add it to `examples/555-astable.plan.json`, and mention it in the skill's "Authoring the
+plan" bullet list alongside templates and net classes. Better still, make it the DEFAULT (the
+solver, the standing quality rules and every gate assume a routed sheet) and require an explicit
+`"route": false` for the stub-only mode. Worth also having schlayout print which mode it compiled in,
+so the choice is visible in the run output rather than inferred from the drawing.
+
+**Principle:** A default that silently selects a materially different output is a documentation bug
+even when every gate still passes -- the checks all ran green on a sheet that was missing the feature
+I thought I had asked for. When a worked example and the production reference differ in a
+behaviour-changing key, newcomers inherit the example's behaviour and the reference's expectations.
+
+### Observation 28: The anti-wipe guard fires on every FIRST draw, training the --force habit it exists to prevent
+
+**Date:** 2026-08-05
+**Session context:** First live draw of a brand-new board (N600 fan controller, 47 parts) into an
+empty EasyEDA sheet.
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** schsync guard / schgen pre-wipe refusal
+
+**Issue:** `schgen` refused to draw with `REFUSING TO WIPE: 47 live edit(s) are not in the plan`,
+listing all 47 planned parts under `PARTS REMOVED from the sheet (still in the plan)`. With no
+`baseline.json` yet, the guard falls back to the live-vs-IR diff, where "in the IR, absent from the
+sheet" is classified as a removal the user must have made. On a first draw that condition is
+universal and unavoidable: the sheet is empty precisely because nothing has been drawn yet. The
+sheet actually held one blank component and zero wires -- there was nothing to protect. So the very
+first action on every new board is `--force`, which is the exact reflex the guard is built to
+prevent; by the time a real edit needs protecting, `--force` is muscle memory.
+
+**Suggested improvement:** Make the guard distinguish "the sheet has content that is not in the
+plan" from "the sheet is empty". Concretely: when there is no baseline AND the live sheet has no
+wires and no components carrying a designator or supplierId, report `first draw -- nothing to
+protect` and proceed without `--force`. Removals should only count as protected edits when the
+sheet also contains parts the plan does not know about, or when a baseline exists. Until that
+lands, the skill's "Gates before touching the live sheet" should name the first-draw case
+explicitly, so `--force` there reads as the documented path rather than as overriding a warning.
+
+**Principle:** A safety interlock that fires on a routine, unavoidable action stops being a signal
+and becomes a step to click through. The cost is not the false positive itself but the habit it
+builds: every guard should be silent in the case it does not care about, or it erodes exactly the
+caution it was added to enforce.
+
+### Observation 29: A name-driven netlist check cannot see that every symbol is missing
+
+**Date:** 2026-08-05
+**Session context:** First live draw of the N600 fan controller. schgen finished with
+`VERIFY PASS -- live netlist matches the IR`; the user looked at the sheet and said the labelling
+was not done.
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** schgen bulk marker write / post-draw verification gates
+
+**Issue:** schgen printed `bulk: +120 markers, 356027 -> 563150 bytes`, `bulk-wrote 120 markers
+(55 ports + 65 flags)`, and then a clean netlist VERIFY PASS. The live document contained **zero**
+marker glyphs -- no ground symbols, no power flags, no net ports anywhere on a 47-part sheet.
+`schsource.add_markers` returned `write_source(...)`'s boolean and never read back; the byte figure
+it printed was the length of the string it had BUILT, not of anything the app kept. The verification
+could not catch it: a wire's `net` parameter is a global label, so connectivity is name-driven and
+every net was electrically correct while being completely invisible. Every downstream gate agreed --
+netlist PASS, and `schwatch` then reported "in sync with baseline" because schgen had saved the
+baseline from the same unverified state. Root cause is the documented setDocumentSource refusing
+state, in a variant that returns **True** rather than False. Confirmed by isolation: a single marker
+also vanished; creating a flag through the API first (so the glyph symbol existed in the document)
+did not help; `createNetFlag`/`createNetPort` worked fine at ~2.4-3.2 s each.
+
+**Suggested improvement:** (1) `add_markers` must verify by read-back -- count `MARKER_PART`
+occurrences before and after, retry when nothing landed, and refuse to retry on a partial write so
+it cannot duplicate. (Done.) (2) schgen's post-draw gate should assert **marker count**, not only
+the netlist: `drawn glyphs == len(ports) + len(flags)`, failing loudly otherwise. (3) The skill's
+"Gates before touching the live sheet" should state that the netlist oracle is blind to symbol
+presence, so a visual or count-based check is not optional. (4) Add an automatic fallback: when the
+source write will not persist, fall back to the incremental API for markers -- ~3 s each was
+affordable here (120 in ~6 min), and the skill's "does not scale" warning was measured on a much
+more populated sheet, so the cost should be MEASURED at run time rather than assumed.
+
+**Principle:** A checker can only fail on what it can observe. When connectivity is carried by names
+rather than geometry, a netlist comparison stops being evidence about the drawing -- it will certify
+a sheet that is electrically perfect and humanly unreadable. Every verification needs to be asked
+what it is structurally incapable of seeing, and that gap covered by a different kind of check;
+"all gates green" is a statement about the gates, not about the artifact.
+
+### Observation 30: Relaxing a rule exposes the obstacle its rarity was hiding
+
+**Date:** 2026-08-05
+**Session context:** Changing the schematic solver so two-pin parts get wired directly instead of
+being separated by net ports (user directive), then running the regression.
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** solver rules / _place_captions
+
+**Issue:** The rule change itself was small and worked first time. What broke was somewhere else:
+`schcheck` immediately failed with `MARKER-ON-WIRE: caption GNSS_RF covers GNSS_ANT`. Investigating,
+`_place_captions` had **never included wires in its obstacle set** -- only ports, flags, part bodies
+and part labels. That bug had existed all along and never fired, because captions were rare: only a
+stub end the router could not connect took one. Wiring more groups produced more captions, and one
+landed on a foreign wire, where it reads as that wire's name. I then wasted two cycles "fixing" it
+in a NEW repair pass I had added, not noticing that the existing `_place_captions` ran afterwards
+and unconditionally overwrote `ox`/`oy` -- my repair was real, correct, and discarded. The tell was
+that the chosen offset (-24) was not a member of my own candidate set; that should have been the
+first thing I checked, not the fourth.
+
+**Suggested improvement:** Add to the skill's iteration law: when a rule change causes a failure
+somewhere unrelated, suspect a **pre-existing latent defect the old rule's rarity was masking**,
+and fix it at its source rather than adding a compensating pass. Add a concrete diagnostic to
+"Debugging a clash": if a repaired value is not one your code could have produced, something
+downstream is overwriting it -- grep for every writer of that field before touching scoring. Also:
+before adding a new repair pass, grep for an existing one for that object class; ports, flags,
+designators and captions each already have one, and a second pass on the same field is always wrong.
+
+**Principle:** A guard's value is bounded by how often the guarded case occurs. Rules that suppress
+a situation also suppress the bugs in the code that handles it, so relaxing a constraint does not
+just change behaviour -- it audits every path the constraint used to keep cold. Budget for that:
+the change is small, the fallout is where the work is.
+
+### Observation 31: A UI that follows "whatever I selected first" silently shows stale work
+
+**Date:** 2026-08-05
+**Session context:** User reported the preview panel "was showing the old board until I refreshed
+the page" after a new board (n600-fan-controller) was generated alongside an existing one.
+**Skill:** New skill candidate: agent-preview-surface (or an addition to schematic-generation)
+**Type:** open-source
+**Phase/Area:** Preview/review surface for agent-generated artifacts
+
+**Issue:** Three independent defects stacked into one symptom, and each looked reasonable alone:
+(1) the panel initialised its board selection with `setPlanBoard(b => b || boards[0])` -- the `b ||`
+is a sensible "don't clobber the user's choice" guard, but it also means a board created LATER in
+the session can never be selected, because a value was already set; (2) the file watcher broadcast a
+bare `plan-updated` with no board name, so the panel dutifully re-fetched the SVG for the board it
+already had; (3) three routes defaulted to a hardcoded board name from months earlier. The user's
+manual page refresh "fixed" it only by accident of alphabetical ordering. The failure mode is
+particularly bad for an agent workflow: the panel showed a real, current-looking render of the WRONG
+artifact, with no indication anything was stale -- the user reasonably concluded the agent had not
+done the work.
+
+**Suggested improvement:** For any review surface an agent writes to and a human reads: (a) the
+default selection must be the MOST RECENTLY WRITTEN artifact, not the first-discovered or a
+hardcoded one; (b) change events must name WHICH artifact changed, so the viewer can follow it
+rather than merely re-fetching; (c) follow-vs-pin must be visible and user-controllable, because
+both silent behaviours are confusing -- content changing under you, and content NOT changing when
+you expected it. Serve mtimes from the listing endpoint so the client can rank without extra calls.
+
+**Principle:** When an agent produces artifacts faster than a human navigates to them, "remember the
+user's last choice" inverts from courtesy to concealment. Any viewer of agent output needs an
+explicit follow mode, and needs to say which mode it is in -- a stale view that looks fresh is worse
+than an empty one, because it reads as evidence that the work was not done.
+
+### Observation 32: A checker built only from failing examples fires on correct work
+
+**Skill:** schematic-generation · **Status:** OPEN · **2026-08-05**
+
+The first cut of `schreview.py`'s rules was written by looking at the block
+the user had cropped. Every rule described something wrong with *that* block.
+Run over the whole sheet it flagged **16 of 17 blocks**, including a 29-pin IC
+for "28 markers for 4 parts" and a 4-pin connector for "4 markers for 1 part"
+— both of which are simply what those parts need.
+
+The fix was not to raise the thresholds; it was to re-derive each rule from
+the correct case as well as the failing one:
+
+- `MARKER-SOUP` (markers per part) → `LOCAL-NET-UNWIRED` (a net wholly inside
+  a block should be drawn, because nothing outside can explain it).
+- `PARALLEL-INLINE` restricted to ≥3-pin parts — a row of parallel 2-pin
+  parts between two rails is the correct decoupling-bank drawing.
+- `DUPLICATE-MARKER` gated on the pins actually being collinear, so it never
+  demands a bus bar that is geometrically impossible.
+- `RAIL-DIRECTION` demoted to `info` when the pin direction is fixed by a big
+  IC's symbol — a defect nobody can fix is not a work item.
+
+**Generalisation:** a rule should be validated against work known to be GOOD
+before it ships, not only against the defect that motivated it. Otherwise the
+score is dominated by false positives and gets ignored — the same failure
+mode as the float-noise marker diff in `schsync` (memory
+`absorb-must-also-rebaseline`). Score went 60 → 46 on calibration alone,
+before a single layout change.
+
+### Observation 33: A flag only one module reads is a latent geometry bug
+
+**Skill:** schematic-generation · **Status:** OPEN · **2026-08-05**
+
+`mirror` was carried from plan → IR → `schgen` → EasyEDA and honoured
+correctly at the draw. But `synth_placed`, `body_corners` and `grown` all
+read `cache[p["lcsc"]]` raw, so the **entire offline pipeline** — router,
+marker allocator, obstacle boxes, preview, `schcheck` — modelled mirrored
+parts unmirrored. Measured error on the live sheet: 40 units on the gate, 20
+on drain/source.
+
+It survived because the offline layer and the drawing layer never had to
+agree on anything checkable: connectivity is name-driven, so the netlist
+verified regardless, and the overlap lint was "clean" against the wrong
+geometry. The only evidence was visual — a wire drawn through two symbol
+bodies — which is exactly what no automated gate was looking at.
+
+**Generalisation:** when one field is consumed by a subset of the modules
+that model the same object, the ones that ignore it don't error — they
+quietly compute a different object. Worth an explicit test that the derived
+geometry *changes* when the flag is set (`schcheck._mirror_guard`, verified
+to fire by disabling `sym()`). Applies to any future placement attribute:
+`mirror` today, per-part scale or alternate sub-part next.
+
+### Observation 34: Rules that disagree need weights, not an order
+
+**Skill:** schematic-generation · **Status:** OPEN · **2026-08-05**
+
+Part orientation had accumulated three independent rules — face your column
+neighbour (`_chain_orient`), lie horizontal if you feed the IC
+(`_column_rot`), supply up / ground down (`_rail_orient`). Each was correct
+in isolation. Nothing said what happens when two of them want opposite
+rotations, and on R6 in the N600 FG tach buffer they did: "face R7 above you"
+vs "VREG points up".
+
+`_best_rot` counted satisfied wants and took the first strict improvement
+while iterating 0, 90, 180, 270. Both candidates scored 1, so **rot 90 won by
+being tried earlier than rot 270** — the tie was broken by loop order, an
+implementation detail with no design intent behind it. It chose the
+convention, and the FG net then wrapped around the entire block: down out of
+R6, left to the frame edge, up, and back in. The user spotted it immediately
+and said to rotate R6 by 180.
+
+The fix was not to reorder the rules or special-case the block. It was to
+stop treating them as rules at all: each is now a weighted **vote**
+(PARTNER 10 > RAIL 3 > HOME 1 as tie-break) into one scorer over all eight
+transforms. PARTNER outranks RAIL because a convention violation costs a
+reader one glance, while a pin facing away from its partner costs a wire
+across the block — and the convention still decides whenever there is no
+wiring evidence, which is the case it exists for.
+
+**Generalisation:** when several heuristics can bear on one decision, an
+ordered chain hides the conflict — the earliest branch wins silently and the
+resulting bug looks like a layout quirk rather than a missing policy. Scoring
+makes the ranking explicit, reviewable and adjustable. The tell that a chain
+has this problem: a defect that disappears when you reorder the branches.
+
+Corollary, learned the same round: **a deliberate trade must be recorded.**
+When PARTNER overrules RAIL, schlayout marks the part `orient_partner` and
+schreview demotes the convention finding to `info` with the reason. Scoring a
+correct trade as a defect is how a warning becomes permanent noise — the same
+failure as Observation 32.
+
+### Observation 35: A net class that means two different things
+
+**Skill:** schematic-generation · **Status:** OPEN · **2026-08-05**
+
+`class: "power"` / `"ground"` was treated as one thing — "draw a symbol at
+every pin, never route it". That is right for GND (22 blocks, 106 pins on
+Stratos-2) and absurd for VBAT_RAW, which has **two pins** (J1.1 -> L1.1) and
+came out as two facing flags with a gap between them.
+
+Measured across both boards the two populations are completely disjoint:
+
+| local (point-to-point link) | distributed (network) |
+|---|---|
+| 1-2 blocks, 2-7 pins | 4-22 blocks, 11-106 pins |
+
+So block span separates them with a wide margin and needs no annotation.
+`RAIL_SPAN_BLOCKS = 2` now decides, replacing the per-block `rail_bus`
+opt-in, which was a manual override wearing the costume of a rule — the
+default was "never bus", so every board needed hand-annotation to get the
+obvious drawing.
+
+**Generalisation:** when a classification drives a hard behavioural switch,
+check whether the class actually has one population in it. Plot the members
+against the property the behaviour depends on; a bimodal distribution means
+the class is two classes and the switch is wrong for one of them.
+
+**Second-order effect, and the reason this took three attempts:** the same
+locality test is needed in TWO places — schgen (should this net be routed?)
+and schlayout (should these parts turn to face each other?) — and they must
+agree. It also exposed that `compile_plan` builds its own 3-tuple `netinfo`
+inline rather than calling `_netinfo()`, so a 4th element added to the latter
+silently never reached the templates and every rail defaulted to
+"distributed". The isolated function tested correct while the real compile
+did nothing. **When a helper exists to build a structure, grep for hand-rolled
+copies of it before extending the structure.**
+
+### Observation 36: A guard that could not fire on its own motivating case
+
+**Skill:** schematic-generation · **Status:** OPEN · **2026-08-05**
+
+Writing `WIRED-NET-DOUBLE-NAMED` -- "a net drawn as a wire needs exactly one
+name" -- I scoped it with `net not in flag_nets` to keep distributed rails
+(GND, VBB) from firing. But `VBAT_RAW`, the two-pin power link whose two
+overlapping labels prompted the rule, **is** a flag net. The guard could
+never fire on the defect it was written for, and it looked correct because
+it reported zero on a board that had the defect.
+
+Two distinct errors compounded:
+
+* the first draft was scoped only by "is it wired", which fired **44 times**
+  on the correct Stratos-2 sheet -- the calibrate-against-correct-work
+  failure of Observation 32, repeated in the same session it was recorded;
+* the correction over-tightened into a condition that excluded the target.
+
+Both were invisible without running the two checks that now open the
+rule-change protocol: *does it fire when I break the fix?* and *is it silent
+on boards that are right?* Neither takes more than one command, and the
+answers were unambiguous -- 0 findings vs. exactly the two expected ones.
+
+**Generalisation:** "reports nothing" is not evidence a gate works; it is
+equally consistent with a gate that cannot fire. Every new gate needs a
+DELIBERATE FAILURE run -- disable the fix, watch it complain -- before it is
+trusted. That is already the standing rule for `schcheck` ("a gate that never
+fails is decoration"); the lesson is that it applies to every rule at the
+moment of writing, not only to the suite as a whole.
+
+### Observation 37: A peer knowledge base is a claim set, not a knowledge transfer — one of its facts was false on our build
+
+**Skill:** edabridge.py / knowledge base · **Status:** ACTIONED (partial) · **2026-08-05**
+
+Reviewed a sibling toolkit for the same company
+([Bhushanv2695/EDA-Agent](https://github.com/Bhushanv2695/EDA-Agent)) — same
+target application, same bridge port, same fab, independently built. Its
+`knowledge/easyeda_api.md` opens with exactly the right instruction ("note the
+verification date on every claim; an unverified claim here is worse than no
+claim"), which made it tempting to merge wholesale.
+
+Tested four of its claims live before adopting any:
+
+| Their claim | Result here |
+|---|---|
+| `sch_Document.save()` returns `false` even after a real edit — "the `false` is NOT a failure signal" | **FALSE on our build — returned `true`.** Adopting it would have taught us to ignore a genuine failure signal |
+| No dirty-flag API exists on `sch_Document` | **Confirmed** — prototype scan returns `[]`. Reinforces read-back-only verification |
+| `pcb_Drc.getAllNetClasses` "always returns undefined/empty — do NOT use" | **Not reproduced as stated**: it *throws* on a SCH tab ("no relevant subscription in the corresponding canvas"). That is our known tab-context rule, not a broken API — their conclusion may be a misattributed symptom |
+| `create()` inverts Y vs pin reads (pass +360 to land at −360) | **Does not apply to our component path.** We pass `y` straight through and absorb reproduces the live sheet at 0/83 deviation, 361/361 pins at 0 units. Their symptom is most likely the rectangle/source-frame flip we already carry (`easyeda-rectangle-fields-and-tab-context`) |
+
+**What did transfer, and what it cost.** One free win: `/health` has carried
+`edaWindowCount` all along and nothing here ever read it. Their preflight warns
+when >1 EasyEDA window is connected, because the gateway registers ONE window —
+so writes land in that instance while a user's Ctrl+S in the other saves a
+different one, and the edits read as vanished. The detector is free and now runs
+in `edabridge.preflight()` (verified firing at n=2, silent at n=1 and under
+`quiet=True`). The *consequence* stays labelled as reported-not-reproduced.
+
+The claim worth the most if true — and untested — is that `overwriteNetRules`
+is **session-only** (gone after an EasyEDA restart) while diff pairs persist.
+That is a shipping-correctness risk, not a convenience: a board would go to fab
+believing per-net rules were applied. Flagged in CLAUDE.md's netclass row as an
+unverified claim with its test procedure rather than adopted or ignored.
+
+Also absorbed: the house PCB rules (`knowledge/house-rules-fracktal.md`) — the
+company standard this repo simply did not have — with three conflicts against
+our existing SOPs flagged rather than merged. Their "keep orphan GND fills"
+directly contradicts our stitch-or-delete pour gate; silently merging it would
+have put floating copper on a board.
+
+**Principle.** Another agent's verified-facts file is a *claim set about their
+build, their document state, and their version*, however carefully dated. The
+cost asymmetry is the whole argument: adopting a wrong claim installs a
+confident error into the layer that is supposed to be ground truth, and the
+error is invisible precisely because it lives where you stop checking. Test what
+is cheap to test, label the rest as claims with their test procedure, and treat a
+normative conflict (their rule vs ours) as a decision to make in the open — never
+as a merge. The parts worth taking wholesale were the ones that cost nothing to
+verify: a field already in a payload we were already fetching.
+
+### Observation 38: The board↔document binding was the one piece of unregenerable state living in a deletable directory
+
+**Skill:** schematic-generation / schwatch · **Status:** ACTIONED · **2026-08-05**
+
+Adapting the sibling toolkit's UUID→board detection surfaced a defect neither
+repo had noticed. `schwatch.claim()` binds a board to a live document uuid
+first-come-first-served and stored that binding **only** in
+`.tmp/schwatch/state.json` — a directory AGENTS.md declares "deletable at any
+time, always regenerable". It is not regenerable: it is learned from whatever
+tab happened to be active. Clear `.tmp/` with the wrong sheet open and the board
+silently re-binds, after which `live.json` mirrors a foreign document — and
+`live.json` feeds `--absorb`, which feeds the plan, which feeds a regenerate.
+
+The state was already live-wrong in a smaller way when I looked: the watcher
+reported `stratos2-avionics: in sync with baseline` while the open sheet was
+n600-fan-controller's. True, useless, and easy to read as "you are covered".
+
+Fixes: the binding is now pinned in tracked `boards/<board>/board.json` and is
+authoritative over `.tmp/` (verified with a six-case battery — learns when
+unpinned, accepts the pinned uuid, refuses a foreign one, **still refuses after
+the state dir is wiped**, keeps sch/pcb slots independent, and survives an
+unwritable board dir). `live.json` now carries `doc.uuid` so a mirror records
+which document it came from; proved differ-neutral (0 changes before and after
+the extra key) rather than assumed, because a new top-level key is exactly the
+shape that produced 593 phantom edits in observation 25.
+
+New `edacheck.py` walks the whole chain and resolves the active document to a
+board. Its first version keyed the drift check on the string `"0 issue"` and so
+**warned on the clean output** — a check firing on the good case, on day one,
+which is the fastest way to teach someone to skip it. Rewritten as a pure
+`drift_verdict()` tested against clean / drifted / crashed. Fixing the drift it
+found turned out to matter too: the `pcb-part-swap` fork of `ex()` never
+forwarded `timeoutMs`, so every long swap call had been silently capped at the
+gateway's 30 s default.
+
+**Principle.** Artifact-class policy is a claim about *regenerability*, and it
+has to be checked per file rather than per directory. The moment a scratch
+directory holds one value that cannot be recomputed, the whole directory's
+"delete me freely" promise is false, and the failure is silent because deletion
+succeeds and the damage appears later somewhere else. Ask of anything in a
+scratch tree: if I delete this, is it recomputed — or merely re-guessed?

@@ -1,0 +1,6 @@
+{
+ "board": "n600-fan-controller",
+ "schUuid": "fdec4de0e102879f",
+ "learnedAt": "2026-08-05T15:19:00",
+ "note": "schUuid verified live 2026-08-05: the active document reported 47 real components + 115 marker glyphs, matching this board's live.json (47 parts) and not stratos2-avionics (101). pcbUuid not yet bound -- the watcher records it on the first PCB sync."
+}
