@@ -385,14 +385,33 @@ Solver stages, in order:
      leave it bare" net is precisely the one that gets spammed. There is NO
      fallback case -- that silent degradation is what the user kept catching
      as "sometimes ports, sometimes labels -- is there an SOP?".
-   - **Wire the group only if the interconnect is tidy, else use ports**
-     (`_clean_interconnect`; user directive 2026-08-02: "create an internal
-     interconnect only if it can be added without cluttering the chart").
-     Exactly two shapes qualify: a straight RUN (pins sharing x or y, trunk
-     <= GROUP_SPAN) and a proper TEE (that run plus taps entering its INTERIOR
-     square-on, tap <= GROUP_TAP). Anything needing an elbow across the block
-     keeps a port on every pin. Applies whether or not the net leaves the
-     block -- "it's local" is not a licence to snake a wire.
+   - **Two-pin parts get WIRED; only all-multi-pin groups may use ports**
+     (`_wire_group_ok`; user directive 2026-08-05, superseding the
+     shape-only rule of 2026-08-02): "all two-pin connectors within a
+     particular logical block can be interconnected directly or to other
+     multi-pin connectors with best effort... components with more than three
+     pins can be separated with net classes, unless the other two-pin
+     connectors can be directly connected."
+     - any contributing part with **<= SMALL_PART_PINS (2)** pins -> WIRE the
+       group, elbows allowed, bounded only by GROUP_SPAN_SMALL (2200).
+     - **every** contributor is a multi-pin device -> fall back to
+       `_clean_interconnect`: a straight RUN (pins sharing x or y, trunk
+       <= GROUP_SPAN) or a proper TEE (that run plus taps entering its
+       INTERIOR square-on, tap <= GROUP_TAP). This is what still stops
+       IC-to-IC spaghetti.
+
+     "Best effort" is structural: the MST router drops any edge it cannot
+     route conflict-free and leaves the net label-connected, so marking a
+     group wirable only lets the router TRY -- it can never force a snaking
+     wire. Measured on adoption: junction spurs 3->6 (N600), 7->21
+     (Stratos-2), every other gate still green.
+
+     Knock-on found while adopting it: more wiring means more captions, and
+     `_place_captions` had never counted **wires** as obstacles -- only glyphs
+     and bodies -- so a caption could land on a foreign wire and read as that
+     wire's name. It now weights wires above glyphs and searches two axes
+     (perpendicular across the stub, plus outward along it far enough to clear
+     a whole port stem, ~60 units).
    - **A wired group's name rides a junction SPUR** (`_junction_port`), not a
      stub end: a node's stubs all aim inward at the junction, so a stub-end
      port consumes the very route that makes the tee visible. The spur starts

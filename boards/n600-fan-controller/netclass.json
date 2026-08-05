@@ -1,0 +1,67 @@
+{
+  "_comment": "N600 fan controller net classes. Apply with: python .claude/scripts/netclass.py apply boards/n600-fan-controller/netclass.json -- REQUIRES the PCB tab to be the active document. Rule ITEM names referenced under net_rules must already exist in Design -> Design Rule (creating rule items over the API no-ops on V3.2.149 -- memory easyeda-drc-config-gated). Numbers follow knowledge/pcb-design-rules.md section 7, raised for 2 oz copper per that table's note.",
+
+  "_sizing_basis": {
+    "bus_current": "12.5 A @ 12 V nominal, 16.7 A @ 9 V worst case (spec.md 3.1)",
+    "phase_current": "10.3 A RMS / 14.6 A peak @ 12 V; 13.8 A RMS / 19.4 A peak @ 9 V",
+    "rule": "A 15 A rail cannot be a trace (needs ~12.6 mm on 1 oz) -- POWER_BUS and PHASE are POUR-ONLY. Repo hard rule, CLAUDE.md.",
+    "stackup": "4-layer, 2 oz outer"
+  },
+
+  "classes": [
+    {"name": "POWER_BUS",
+     "nets": ["VBAT_RAW", "VBAT_F", "VPROT_S", "VBB"],
+     "color": "#E74C3C",
+     "_note": "12.5-17 A. POUR ONLY, never a trace. 0.4 mm clearance."},
+
+    {"name": "PHASE",
+     "nets": ["PH_U", "PH_V", "PH_W"],
+     "color": "#E67E22",
+     "_note": "10-14 A RMS. Pour or >=4 mm at 2 oz. Keep the three symmetric; these are the switching nodes -- keep gate and sense nets away."},
+
+    {"name": "GROUND",
+     "nets": ["GND", "GND_RAW"],
+     "color": "#2C3E50",
+     "_note": "Return for the full bus current. Solid plane. GND_RAW is isolated from GND by the CM choke -- do NOT merge the pours."},
+
+    {"name": "GATE",
+     "nets": ["GHA", "GHB", "GHC", "GLA", "GLB", "GLC", "PGATE"],
+     "color": "#9B59B6",
+     "_note": "Only 53.7 mA of drive (spec.md 3.3) -- keep short and tight to the FET, away from the phase nodes. 0.3 mm track."},
+
+    {"name": "SENSE",
+     "nets": ["LSS"],
+     "color": "#16A085",
+     "_note": "Kelvin off the shunt. SENP (U1.1) and LSS (U1.7) share this node but MUST route as separate Kelvin taps; SENN returns on GND at the shunt's far pad. Datasheet p9 requires Kelvin."},
+
+    {"name": "CHARGE_PUMP",
+     "nets": ["VCP", "CP1", "CP2"],
+     "color": "#F39C12",
+     "_note": "Switching node at VBB+6.8 V. Keep the CP1-CP2 and VBB-VCP caps tight to pins 19/20 and 15/17."},
+
+    {"name": "SIGNAL",
+     "nets": ["SPD", "FG", "FG_G", "FG_OUT", "DIR", "BRAKE", "FAULT",
+              "PWM_IO", "VREG"],
+     "color": "#3498DB",
+     "_note": "Low current. VREG needs a quiet reference -- single-point tie to power ground at the shunt."}
+  ],
+
+  "diff_pairs": [],
+
+  "net_rules": [
+    {"net": "VBB",   "Safe Spacing": "power-clearance", "Track": "power-track"},
+    {"net": "VBAT_F", "Safe Spacing": "power-clearance", "Track": "power-track"},
+    {"net": "VPROT_S", "Safe Spacing": "power-clearance", "Track": "power-track"},
+    {"net": "PH_U",  "Safe Spacing": "power-clearance", "Track": "power-track"},
+    {"net": "PH_V",  "Safe Spacing": "power-clearance", "Track": "power-track"},
+    {"net": "PH_W",  "Safe Spacing": "power-clearance", "Track": "power-track"}
+  ],
+
+  "_rule_items_to_create_in_ui_first": {
+    "power-clearance": "0.40 mm clearance",
+    "power-track": "min 1.0 mm / default 3.0 mm (pour preferred)",
+    "gate-track": "min 0.25 / default 0.30 mm",
+    "signal-default": "min 0.20 / default 0.25 mm, 0.20 mm clearance (2 oz floor)",
+    "via-default": "drill 0.4 mm / dia 0.9 mm; power vias paralleled >=4x"
+  }
+}

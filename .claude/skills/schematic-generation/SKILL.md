@@ -53,6 +53,11 @@ python $S/schlayout.py $B/plan.json -o $B/ir.json
 python $S/schpreview.py $B/ir.json -o $B/layout-preview.svg
 #    -> must print "overlap lint: clean" before anything touches EasyEDA
 
+# 2b. LOOK at it, per subsystem, against the drafting rules
+python $S/schreview.py <board>
+#    -> crops each block, rasterises it, scores it; http://localhost:3737/review
+#    -> drive the score to 0 HERE. schpreview says "legal"; this says "good".
+
 # 3. live draw (only after the user approves the preview)
 curl -s -X POST localhost:3737/api/checkpoint -d '{"note":"pre-schgen"}'
 python $S/schgen.py $B/ir.json
@@ -231,10 +236,49 @@ Blocks + templates + nets, **no coordinates ever**. Schema and templates:
 `boards/stratos2-avionics/plan.json` (83 parts, 17 blocks — the reference).
 
 - **Templates**: `central-ic` (IC centre + `side: left|right|below` columns),
-  `power-chain` / `passive-row` (L→R), `connector-column` / `divider` (top→down).
+  `power-chain` / `passive-row` (L→R), `connector-column` / `divider` (top→down),
+  `series-tap` (series pair + branch off the midpoint),
+  **`series-pass`** (a power PATH — see below).
+- **`series-pass` + `flow`** — for any block current passes THROUGH: reverse-
+  polarity/soft-start FETs, ORing, load switches, a half-bridge leg. Declare
+  `"flow": ["VBAT_F", "VPROT_S", "VBB"]` — the nets in order — and every part
+  bridging a consecutive pair becomes a STAGE. Stages run L→R; parts bridging
+  the SAME pair are electrically parallel and **stack across the flow**, so
+  they share both terminal rails and read as one switch. Orientation
+  (rotation *and* mirror) is solved, not authored, and every stage's CONTROL
+  pins are forced to escape the same way so one gate rail serves them all.
+  `flow` is a statement about the circuit, not a coordinate, so it belongs in
+  the plan. Laid out as a plain `power-chain` instead, four back-to-back
+  P-FETs came out as a 4:1 strip with twelve markers and no visible current
+  path — and passed every existing gate.
+- **`"rail_bus": true`** (implied by `series-pass`) — the block's rails become
+  ONE bar with ONE symbol instead of a glyph per pin. Use it for decoupling
+  banks and parallel devices. It is opt-IN: turned on globally it cost the
+  verified Stratos-2 sheet six routed edges and put glyphs on foreign wires.
+  It also only fires when the net's pins are genuinely **collinear** — if a
+  bar is impossible (decouplers in two side columns of a `central-ic`), a
+  symbol per part is the correct drawing, not a defect.
+- **Orientation is a WEIGHTED VOTE, never a rule chain.** `_best_rot` scores
+  all 8 transforms (4 rotations × mirror) against votes on each wired pin:
+  **PARTNER 10** (a net partner lies this way — column neighbour, row
+  neighbour, the block's IC), **RAIL 3** (supply up, ground down), **HOME 1**
+  (tie-break toward 0°/unmirrored). PARTNER outranks RAIL because a
+  convention violation costs a glance while a pin facing away from its
+  partner costs a wire around the whole block. Add new evidence as a new
+  *vote*, never as another branch that runs first — the rules genuinely
+  disagree, and whichever is consulted first silently wins. Full derivation:
+  knowledge/sop-schematic-style.md §5b.
+- **Never write `rot` to mean "vertical".** Rotation is relative to the
+  SYMBOL: 90 stands up a natively-horizontal passive and lays down a natively
+  -vertical one. `C138687` is natively vertical, and a blanket `"rot": 90`
+  put all seven of its instances — the whole bulk-decoupling bank — on their
+  sides. Let `_rail_orient` decide: it puts the supply pin up and the ground
+  pin down, and when you *do* set `rot` it only ever corrects you by 180°,
+  so your axis choice survives.
 - **Net classes**: `"class": "power"` or `"ground"` ⇒ the net becomes a
-  flag/rail and is **never handed to the signal router**. Everything else is a
-  signal; nets spanning blocks become net ports automatically.
+  flag/rail. Everything else is a signal; nets spanning blocks become net
+  ports automatically. Rails are handed to the router **only** in a
+  `rail_bus` block; anywhere else they still get a glyph per pin.
 - **Pins by NAME** (`U1.VDD`) where the symbol has names; `resolve_pins.py`
   maps them to numbers against the measured cache. Numbers are fine too.
 - **Chain what belongs in a chain.** A filter R+C that serves one channel goes
@@ -289,15 +333,34 @@ each one. Verify them in the preview rather than assuming.
    refusing state that needs an app restart, and it clobbers designators when
    the source read lagged. The app re-paints labels after the marker write,
    so this must be the LAST step — `schgen.hide_wire_labels_api()`.
-10. **Wire a group together only if the interconnect is genuinely tidy;
-    otherwise use net ports** (user, 2026-08-02: "create an internal
-    interconnect only if it can be added without cluttering the chart").
-    `_clean_interconnect()` accepts exactly two shapes — a straight RUN
-    (pins sharing x or y) and a proper TEE (that run plus taps entering its
-    interior square-on). Anything needing an elbow across the block —
-    `R_ARM`/`Q1`/`PPS_STACK` reaching J1 — keeps ports on every pin. This
-    applies whether or not the net leaves the block; "it's local" is not a
-    reason to draw a snaking wire.
+10. **Two-pin parts get WIRED; only all-multi-pin groups may fall back to
+    ports.** The decision is about WHAT is in the group, not just its shape —
+    `_wire_group_ok()` is the entry point (user, 2026-08-05):
+    - any contributing part with **≤2 pins** ⇒ **wire the group**, elbows
+      allowed, best effort. "All two-pin connectors within a particular
+      logical block can be interconnected directly or to other multi-pin
+      connectors." Isolating an R from the C it feeds behind a facing pair of
+      net ports IS the clutter — that is what this rule exists to stop.
+    - **every** contributor is a multi-pin device ⇒ fall back to
+      `_clean_interconnect()`, the older shape test that accepts only a
+      straight RUN or a proper TEE. This is what still prevents IC-to-IC
+      spaghetti (`R_ARM`/`Q1`/`PPS_STACK` reaching J1).
+
+    "Best effort" is structural, not aspirational: the MST router already
+    drops any edge it cannot route conflict-free and leaves the net
+    label-connected, so marking a group wirable can never *force* a snaking
+    wire — it only lets the router try. `GROUP_SPAN_SMALL` is the one
+    remaining guard, against joining parts at opposite ends of a wide block.
+
+    Measured effect of adopting this: junction spurs 3→6 on the N600 and
+    7→21 on Stratos-2, with every other gate still passing.
+
+    ⚠ Relaxing this made **captions** common enough to collide, and exposed
+    that `_place_captions` had never counted **wires** as obstacles — only
+    glyphs and bodies. A caption that lands on a foreign wire reads as that
+    wire's name. It now scores wires (weighted above glyphs) and searches two
+    axes: perpendicular across its stub AND outward along it, far enough to
+    clear a whole port stem (~60 units).
 11. **A node is drawn as a TEE, not a daisy-chain.** Three pins on one net
     strung down a column reads as a pass-through and leaves the net nowhere
     to put its name. Use the `series-tap` template (series pair + branch off
@@ -305,6 +368,47 @@ each one. Verify them in the preview rather than assuming.
     worked example. The tee's name then rides a **junction spur**
     (`_junction_port`): a node's stubs all aim inward, so a stub-end port
     would block the very route that makes the tee visible.
+
+## Rule-change protocol — RUN THIS, do not just remember it
+
+Every solver rule and every gate in this pipeline is a claim about which
+drawings are good. Five failure shapes have each cost real rework, and one of
+them recurred *in the same session it was first written down*. Execute these
+six checks for any change to a rule, a gate, or a threshold. They are cheap;
+the loop is offline and takes seconds.
+
+1. **Does it fire on the case that motivated it?**
+   Break the fix, re-run, confirm the finding appears. A guard that cannot
+   fail is decoration. *Caught: `WIRED-NET-DOUBLE-NAMED` excluded all flag
+   nets, which excluded `VBAT_RAW` — the exact net it was written for.*
+2. **Is it silent on work that is CORRECT?**
+   Run it over every board in `boards/*/`, not just the one you are fixing.
+   A rule derived only from the defect will flag good work, and a checker
+   that cries wolf gets ignored — the whole tool dies. *Caught twice:
+   marker-per-part fired on 16/17 blocks; `WIRED-NET-DOUBLE-NAMED` fired 44
+   times on the correct Stratos-2 sheet.*
+3. **Does it only demand fixes that EXIST?**
+   A ground pad on top of a 29-pin symbol cannot move; decouplers in two
+   side columns cannot share a bar. If the fix is unavailable, report `info`,
+   not `warn`. And if the solver *traded* the rule away deliberately, record
+   the reason and demote it (`orient_partner`).
+4. **Is this the choke point, or one of N symptom sites?**
+   `grep` for every path that produces the thing you are fixing before
+   editing one. *Caught: rails degraded to captions at THREE sites; patching
+   two left the bug alive. Fixed once inside `_label_end`.*
+5. **Does anything hand-roll the structure you just extended?**
+   `grep` for inline copies before adding a field. *Caught: `compile_plan`
+   builds its own `netinfo` tuple instead of calling `_netinfo()`, so a 4th
+   element added to the helper never reached the templates — the isolated
+   function tested correct while the real compile did nothing.*
+6. **Do the placer and the checker run the SAME test?**
+   A placer that accepts what a gate rejects produces an unfixable loop.
+   *Caught: `_junction_port` used raw segment bounds, `schcheck` inflated by
+   0.5, and a glyph sitting exactly on a wire passed one and failed the
+   other.*
+
+Then, always: `schcheck.py` (both boards) → `schreview.py <board>` → **look at
+the PNG**. Numbers do not show a wire through a body.
 
 ## Verified connectivity physics (measure, don't assume)
 
@@ -370,6 +474,34 @@ Edge occasionally hangs — always wrap in `timeout` and `taskkill` between runs
 
 ## Traps (all live-verified)
 
+- **Collinear stub ends had NO detour candidate.** `_candidates` returned the
+  straight segment alone when `ax == bx or ay == by`, so anything standing
+  between two such ends had to be pierced — the router was not choosing to
+  cross a body, it had nothing else to cost. Two stacked parallel devices
+  whose control pins both exit upward is exactly that case: the gate bar
+  joining Q7 to Q8 ran straight down through Q7. Sidestep U-detours are now
+  offered for the collinear case too. Bodies are a SOFT cost (`BOX 300`), so
+  the router will still pierce one if no alternative exists — check
+  `WIRE-THROUGH-BODY` in `schreview`, which is where this class is caught
+  offline (`schlint --geom` sees it only after the wipe).
+- **A placer and its gate must run the SAME test.** `_junction_port` rejected
+  a spur spot using raw segment bounds with strict inequality; `schcheck`'s
+  MARKER-ON-WIRE inflates the segment by 0.5. A glyph whose edge sat exactly
+  on a wire passed the placer and failed the gate — both correct about their
+  own test. `_junction_port` now uses `_fat_seg` like the checker.
+- **`mirror` is an x-NEGATION of the symbol's pin offsets, applied in the
+  LOCAL frame before rotation** — and until 2026-08-05 nothing outside
+  `schgen` read the flag. `synth_placed`/`body_corners`/`grown` all took the
+  raw cache entry, so for every mirrored part the router placed wires,
+  markers and obstacle boxes against coordinates the app never used.
+  Measured on the live N600 sheet: Q9 (`mirror:true`, x=1535) has its gate at
+  1555 and drain/source at 1525; the solver believed 1515 and 1545 — **40 and
+  20 units out**, and PGATE was visibly drawn straight THROUGH the Q9/Q10
+  bodies. Nothing caught it: connectivity is name-driven, so the netlist
+  verified and every gate passed. `schlayout.mirrored()` / `sym(cache, part)`
+  fix it at source — use `sym()`, never `cache[p["lcsc"]]`, for geometry.
+  ⚠ The mirror-then-rotate ORDER is verified only at rot 0 so far; the first
+  board that ships a rotated *and* mirrored part should re-measure it live.
 - **`--measure` must capture pin DIRECTIONS.** A cache entry without
   `pindirs` makes the layout place symbols blind (stubs exit the wrong way,
   routing fails). Check the cache entry before trusting a new symbol.
@@ -388,6 +520,20 @@ Edge occasionally hangs — always wrap in `timeout` and `taskkill` between runs
   `easyeda-document-source-format`. **Trap: the stream's last record has no
   trailing `|`** — append without fixing that and the write silently returns
   false.
+  **…but the source write is not universally reliable, and the "does not
+  scale" number is net-population-dependent, not universal** (N600,
+  2026-08-05). On that document the marker append entered a refusing-state
+  *variant that returns **True*** and dropped every record on reload — 120
+  markers, then a single one, then a single one after an API-created glyph
+  already existed, all silently discarded, while the wipe (a full source
+  *replace*) worked fine. The incremental API on the same fully-wired 47-part
+  sheet then created **120/120 markers in 221 s — a flat 1.6–2.1 s each with
+  no degradation**. So: `add_markers` now **verifies by read-back** (a `True`
+  return is not evidence), and when it cannot persist, **fall back to
+  `createNetPort`/`createNetFlag` in cost-budgeted chunks (~6 per call)** and
+  MEASURE the per-marker cost instead of assuming the Stratos-2 figure. The
+  148 s case was a much larger sheet with far more populated nets; treat the
+  cost as something to measure at run time, not a constant.
 - **Wipe by source write**, never by deleting primitives one by one —
   `schsource.wipe_document()` is instant; the incremental wipe disconnected
   the EDA window on a 321-component sheet.

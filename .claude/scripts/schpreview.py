@@ -23,7 +23,9 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import schartwork                                # noqa: E402
 import schgen                                    # noqa: E402
+import schlayout                                 # noqa: E402
 from schlayout import load_cache, rot_point      # noqa: E402
 
 PIN_FONT = 6
@@ -41,7 +43,11 @@ def synth_placed(parts: list[dict], cache: dict) -> list[dict]:
     live rot-90 resistor probe)."""
     placed = []
     for p in parts:
-        entry = cache[p["lcsc"]]
+        # mirror is applied in the symbol's LOCAL frame, before rotation --
+        # verified against the live sheet (schlayout.mirrored). Reading the
+        # cache entry raw here put every mirrored part's pins 20-40 units
+        # from where EasyEDA actually drew them.
+        entry = schlayout.sym(cache, p)
         rot = p.get("rot", 0)
         dirs = entry.get("pindirs") or {}
         pins = {}
@@ -58,7 +64,7 @@ def synth_placed(parts: list[dict], cache: dict) -> list[dict]:
 
 
 def body_corners(p: dict, cache: dict):
-    x0, y0, x1, y1 = cache[p["lcsc"]]["bbox"]
+    x0, y0, x1, y1 = schlayout.sym(cache, p)["bbox"]
     rot = p.get("rot", 0)
     pts = [rot_point(x, y, rot) for x, y in
            ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
@@ -148,11 +154,19 @@ def render(ir: dict, cache: dict, pin_names: dict) -> str:
         cs = body_corners(p, cache)
         bodies_bb[p["id"]] = (min(x for x, _ in cs), min(y for _, y in cs),
                               max(x for x, _ in cs), max(y for _, y in cs))
+    artwork = schartwork.load_artwork()
     for p in parts:
         corners = body_corners(p, cache)
-        pts = " ".join(f"{x:.0f},{-y:.0f}" for x, y in corners)
-        out.append(f'<polygon points="{pts}" fill="#fdf1ec" '
-                   f'stroke="#8a1010" stroke-width="1.2"/>')
+        # real vendor artwork when the pin-verified entry exists; the body
+        # box stays the lint/label geometry either way
+        g = schartwork.group(artwork.get(p["lcsc"]), p["x"], p["y"],
+                             p.get("rot", 0), p.get("mirror", False))
+        if g:
+            out.append(g)
+        else:
+            pts = " ".join(f"{x:.0f},{-y:.0f}" for x, y in corners)
+            out.append(f'<polygon points="{pts}" fill="#fdf1ec" '
+                       f'stroke="#8a1010" stroke-width="1.2"/>')
         # Part label placement (user feedback 2026-08-02: labels must not sit
         # on the wire). NARROW parts (vertical passives, small connectors)
         # get the designator BESIDE the body, clear of the top-pin wire;

@@ -1,0 +1,13 @@
+{
+ "board": "n600-fan-controller",
+ "at": "2026-08-05T12:29:33",
+ "hash": "932440:eca145b-5f2d44d9",
+ "baseline": true,
+ "counts": {
+  "parts": 47,
+  "markers": 115,
+  "wires": 257,
+  "nets": 29
+ },
+ "changes": []
+}

@@ -50,7 +50,7 @@ REPO = HERE.parent.parent
 # it exists to catch: schcheck looked this up on schgen at call time, so
 # relaxing the solver's rule also relaxed the checker and the test passed
 # vacuously (caught while verifying the guard actually fires, 2026-08-02).
-_CLEAN = schgen._clean_interconnect
+_CLEAN = schgen._wire_group_ok
 
 
 def _boxes(ports, flags, labels):
@@ -59,6 +59,31 @@ def _boxes(ports, flags, labels):
     out += [("caption", lb["net"], schgen.marker_box(lb, "text"))
             for lb in labels]
     return out
+
+
+def _mirror_guard(parts, cache) -> list[str]:
+    """8. a MIRRORED part's predicted pins must differ from the unmirrored
+    ones. `mirror` is an x-negation applied before rotation, and until
+    2026-08-05 nothing outside schgen read the flag -- so every mirrored part
+    was routed against coordinates the app never used (Q9: 40 units out,
+    PGATE drawn through its body). Nothing caught it, because connectivity is
+    name-driven and the netlist verified anyway. This asserts the geometry
+    layer still SEES the flag, which is the part that silently rotted."""
+    fail = []
+    for p in parts:
+        if not p.get("mirror"):
+            continue
+        flat = {**p}
+        flat.pop("mirror")
+        a = schpreview.synth_placed([p], cache)[0]["pins"]
+        b = schpreview.synth_placed([flat], cache)[0]["pins"]
+        # compare BOTH axes: at rot 90/270 the rotation swaps them, so the
+        # mirror shows up in y and an x-only test reports a false positive
+        if all(abs(a[k][0] - b[k][0]) < 1e-6 and abs(a[k][1] - b[k][1]) < 1e-6
+               for k in a):
+            fail.append(f"MIRROR-IGNORED: {p['id']} is mirrored but its "
+                        f"predicted pins equal the unmirrored ones")
+    return fail
 
 
 def check(ir_path: pathlib.Path) -> list[str]:
@@ -70,7 +95,7 @@ def check(ir_path: pathlib.Path) -> list[str]:
              else schgen.build_wires)
     wires, ports, flags, labels = build(
         parts, placed, ir.get("auto_ports"), ir.get("auto_flags"))
-    fail: list[str] = []
+    fail: list[str] = _mirror_guard(parts, cache)
 
     # 1. shorts
     for msg, _x, _y in schgen.wire_merge_lint(wires):
@@ -93,10 +118,16 @@ def check(ir_path: pathlib.Path) -> list[str]:
                 fail.append(f"MARKER-ON-BODY: {kind} {net} overlaps {pid}")
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):
-            if (boxes[i][1] != boxes[j][1]
-                    and schgen._box_hit(boxes[i][2], boxes[j][2])):
-                fail.append(f"MARKER-CLASH: {boxes[i][0]} {boxes[i][1]} / "
-                            f"{boxes[j][0]} {boxes[j][1]}")
+            if not schgen._box_hit(boxes[i][2], boxes[j][2]):
+                continue
+            # SAME-net overlaps count too. This used to skip them, so two
+            # VBAT_F flags drawn on top of each other -- unreadable, and the
+            # exact defect a reader sees first -- passed every gate. Two
+            # markers naming one net is already wrong; overlapping is worse.
+            same = boxes[i][1] == boxes[j][1]
+            fail.append(
+                f"MARKER-{'DOUBLE-NAMED' if same else 'CLASH'}: "
+                f"{boxes[i][0]} {boxes[i][1]} / {boxes[j][0]} {boxes[j][1]}")
 
     # 4. rails must be symbols
     flag_nets = set(ir.get("auto_flags") or {})
@@ -128,9 +159,12 @@ def check(ir_path: pathlib.Path) -> list[str]:
         fail.append(f"UNNAMED-NET: {net} has no port/flag/caption -- EasyEDA "
                     f"will paint its name on every segment")
 
-    # 7. an in-block interconnect must be a straight run or a proper tee
-    # (user rule: no elbow snaking across a block -- use ports instead)
+    # 7. an in-block interconnect must be one the wiring rule allows: a group
+    # containing a two-pin part may be wired freely (best effort); a group of
+    # only multi-pin devices must still be a straight run or a proper tee.
+    # Mirrors schgen._wire_group_ok exactly -- bound at import above.
     blk = {p["id"]: p.get("block") for p in parts}
+    npins = {q["id"]: len(q.get("pins") or {}) for q in placed}
     pins_by = {}
     for p in parts:
         pl = next((q for q in placed if q["id"] == p["id"]), None)
@@ -139,15 +173,17 @@ def check(ir_path: pathlib.Path) -> list[str]:
         for pin, net in (p.get("nets") or {}).items():
             c = pl["pins"].get(str(pin))
             if c:
-                pins_by.setdefault((net, blk[p["id"]]), []).append((c[0], c[1]))
+                pins_by.setdefault((net, blk[p["id"]]), []).append(
+                    (c[0], c[1], p["id"]))
     # a GROUPED (wired-together) net is exactly one that carries a junction
     # SPUR port -- spur ports have no "pid"; stub-end ports always do
     wired = {p["net"] for p in ports if not p.get("pid")}
     for key, ps in pins_by.items():
         if len(ps) >= 2 and key[0] in wired and key[0] not in flag_nets:
-            if not _CLEAN(ps):
+            if not _CLEAN(ps, npins):
                 fail.append(f"MESSY-INTERCONNECT: {key[0]} in {key[1]} is "
-                            f"wired but is neither a straight run nor a tee")
+                            f"wired but no two-pin part joins it and it is "
+                            f"neither a straight run nor a tee")
     return fail
 
 

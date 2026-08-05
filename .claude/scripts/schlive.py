@@ -26,6 +26,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import schartwork                                         # noqa: E402
 from schlayout import load_cache, rot_point               # noqa: E402
 from schsync import ROT_READ, console_utf8                # noqa: E402
 
@@ -246,12 +247,20 @@ def render_live(live: dict, changes: list[dict] | None = None) -> str:
                    f'x2="{ln[2]:.0f}" y2="{-ln[3]:.0f}" '
                    f'stroke="#0a7d29" stroke-width="1.4"/>')
 
+    artwork = schartwork.load_artwork()
     for p in parts:
         corners, pins, known = geoms[p["des"]]
         kind = _glyph_kind(p["des"], len(pins)) if known else "box"
         bb = (min(x for x, _ in corners), min(y for _, y in corners),
               max(x for x, _ in corners), max(y for _, y in corners))
-        if kind == "box":
+        # pin-verified vendor artwork beats both the box and the heuristic
+        # passive glyphs; pin dots + labels below still overlay it
+        art_g = schartwork.group(artwork.get(p.get("lcsc") or ""),
+                                 p["x"], p["y"], p.get("rot", 0),
+                                 bool(p.get("mirror")))
+        if art_g:
+            out.append(art_g)
+        elif kind == "box":
             pts = " ".join(f"{x:.0f},{-y:.0f}" for x, y in corners)
             fill = "#fdf1ec" if known else "#eceff4"
             out.append(f'<polygon points="{pts}" fill="{fill}" '

@@ -31,7 +31,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync, watch } from 'node:fs';
+import { existsSync, watch, readdirSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -107,6 +107,30 @@ async function readChanges(board: string): Promise<Record<string, any> | null> {
     } catch {
         return null;
     }
+}
+
+/**
+ * The board whose `artifact` was written most recently — i.e. the one the
+ * agent is working on right now. Used as the default everywhere a board was
+ * previously hardcoded to "stratos2-avionics", which meant a fresh clone or a
+ * new board opened the wrong page.
+ */
+async function newestBoard(artifact: string): Promise<string> {
+    const { readdir, stat } = await import('node:fs/promises');
+    const boardsDir = join(ROOT, '..', 'boards');
+    if (!existsSync(boardsDir)) return '';
+    let best = '';
+    let bestMs = -1;
+    for (const e of await readdir(boardsDir, { withFileTypes: true })) {
+        if (!e.isDirectory() && !e.isSymbolicLink()) continue;
+        const p = join(boardsDir, e.name, artifact);
+        if (!existsSync(p)) continue;
+        try {
+            const ms = (await stat(p)).mtimeMs;
+            if (ms > bestMs) { bestMs = ms; best = e.name; }
+        } catch { /* unreadable — skip */ }
+    }
+    return best;
 }
 
 /**
@@ -221,6 +245,12 @@ function broadcast(message: object) {
         if (ws.readyState === WebSocket.OPEN) ws.send(payload);
     }
 }
+
+// A silent process death took the panel down mid-session (cause unrecovered —
+// the restart truncated the log). Never die silently again: log and keep
+// serving; the log is .tmp/preview-server.log.
+process.on('unhandledRejection', err => console.error('UNHANDLED REJECTION:', err));
+process.on('uncaughtException', err => console.error('UNCAUGHT EXCEPTION:', err));
 
 const server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://localhost:${PORT}`);
@@ -337,26 +367,50 @@ const server = createServer(async (req, res) => {
         // schpreview.py output) into the panel's Plan tab. A file watcher
         // broadcasts "plan-updated" so open panels refresh on regeneration.
         if (url.pathname === '/api/plan/boards') {
-            const { readdir } = await import('node:fs/promises');
+            const { readdir, stat } = await import('node:fs/promises');
             const boardsDir = join(ROOT, '..', 'boards');
             let boards: string[] = [];
             let live: string[] = [];
+            // mtimes so the panel can FOLLOW the board being worked on. Without
+            // them it kept whichever board it selected first and a newly
+            // created board never appeared until a manual page reload
+            // (user report 2026-08-05: "it was showing the old board").
+            const meta: Record<string, { plan: number; live: number }> = {};
             if (existsSync(boardsDir)) {
-                const entries = (await readdir(boardsDir, { withFileTypes: true })).filter(e => e.isDirectory());
-                boards = entries
-                    .filter(e => existsSync(join(boardsDir, e.name, 'layout-preview.svg')))
-                    .map(e => e.name)
-                    .sort();
-                live = entries
-                    .filter(e => existsSync(join(boardsDir, e.name, 'live-preview.svg')))
-                    .map(e => e.name)
-                    .sort();
+                // A board may be a directory junction into its product repo
+                // (boards/stratos2-avionics); Windows reports junctions as
+                // symlinks, not directories. The existsSync below validates.
+                const entries = (await readdir(boardsDir, { withFileTypes: true }))
+                    .filter(e => e.isDirectory() || e.isSymbolicLink());
+                const mtime = async (p: string) => {
+                    try { return (await stat(p)).mtimeMs; } catch { return 0; }
+                };
+                for (const e of entries) {
+                    const planSvg = join(boardsDir, e.name, 'layout-preview.svg');
+                    const liveSvg = join(boardsDir, e.name, 'live-preview.svg');
+                    const hasPlan = existsSync(planSvg);
+                    const hasLive = existsSync(liveSvg);
+                    if (!hasPlan && !hasLive) continue;
+                    meta[e.name] = {
+                        plan: hasPlan ? await mtime(planSvg) : 0,
+                        live: hasLive ? await mtime(liveSvg) : 0,
+                    };
+                    if (hasPlan) boards.push(e.name);
+                    if (hasLive) live.push(e.name);
+                }
+                boards.sort();
+                live.sort();
             }
-            sendJson(res, 200, { boards, live });
+            // newest by either artifact — what the agent most recently touched
+            const newest = Object.entries(meta)
+                .sort((a, b) => Math.max(b[1].plan, b[1].live)
+                    - Math.max(a[1].plan, a[1].live))[0]?.[0] || '';
+            sendJson(res, 200, { boards, live, meta, newest });
             return;
         }
         if (url.pathname === '/api/plan.svg') {
-            const board = (url.searchParams.get('board') || 'stratos2-avionics').replace(/[^a-z0-9_-]/gi, '');
+            const board = (url.searchParams.get('board')
+                || await newestBoard('layout-preview.svg')).replace(/[^a-z0-9_-]/gi, '');
             const svgPath = join(ROOT, '..', 'boards', board, 'layout-preview.svg');
             if (!existsSync(svgPath)) { sendJson(res, 404, { error: `no layout-preview.svg for board "${board}"` }); return; }
             const svg = await readFile(svgPath);
@@ -364,8 +418,36 @@ const server = createServer(async (req, res) => {
             res.end(svg);
             return;
         }
+        // Per-subsystem review contact sheet (schreview.py): one cropped,
+        // rasterised picture per block next to the rules it breaks. Static
+        // files under .tmp/schreview/<board>/ -- the page self-reloads, so
+        // re-running schreview updates every open tab.
+        if (url.pathname === '/review' || url.pathname.startsWith('/review/')) {
+            const board = (url.searchParams.get('board')
+                || await newestBoard('ir.json')).replace(/[^a-z0-9_-]/gi, '');
+            const base = join(ROOT, '..', '.tmp', 'schreview', board);
+            const rel = url.pathname === '/review'
+                ? 'index.html'
+                : url.pathname.slice('/review/'.length);
+            if (rel.includes('..')) { sendJson(res, 400, { error: 'bad path' }); return; }
+            const file = join(base, rel);
+            if (!existsSync(file)) {
+                sendJson(res, 404, {
+                    error: `no review for board "${board}" -- run: `
+                        + `python .claude/scripts/schreview.py ${board}`,
+                });
+                return;
+            }
+            const type = rel.endsWith('.png') ? 'image/png'
+                : rel.endsWith('.svg') ? 'image/svg+xml'
+                    : rel.endsWith('.json') ? 'application/json' : 'text/html';
+            res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+            res.end(await readFile(file));
+            return;
+        }
         if (url.pathname === '/plan') {
-            const board = (url.searchParams.get('board') || 'stratos2-avionics').replace(/[^a-z0-9_-]/gi, '');
+            const board = (url.searchParams.get('board')
+                || await newestBoard('layout-preview.svg')).replace(/[^a-z0-9_-]/gi, '');
             res.writeHead(200, { 'Content-Type': 'text/html' });
             res.end(`<!doctype html><title>plan: ${board}</title>
 <style>body{margin:0;background:#fffdf5;font-family:monospace}
@@ -495,7 +577,8 @@ setInterval(async () => {
             return;
         }
         if (url.pathname === '/live') {
-            const board = (url.searchParams.get('board') || 'stratos2-avionics').replace(/[^a-z0-9_-]/gi, '');
+            const board = (url.searchParams.get('board')
+                || await newestBoard('live-preview.svg')).replace(/[^a-z0-9_-]/gi, '');
             res.writeHead(200, { 'Content-Type': 'text/html' });
             res.end(livePage(board));
             return;
@@ -568,11 +651,20 @@ if (POLL_SECONDS > 0) {
         let timer: NodeJS.Timeout | null = null;
         try {
             let liveTimer: NodeJS.Timeout | null = null;
-            watch(boardsDir, { recursive: true }, (_event, filename) => {
+            // recursive watch reports "<board>/layout-preview.svg" — carry the
+            // board through so the panel can switch to it instead of merely
+            // re-fetching whatever board it already had selected.
+            const boardOf = (p: string) => {
+                const parts = p.split(/[\\/]/);
+                return parts.length > 1 ? parts[parts.length - 2] : '';
+            };
+            const onBoardsEvent = (_event: string, filename: string | Buffer | null) => {
                 const name = filename?.toString() ?? '';
                 if (name.endsWith('layout-preview.svg')) {
                     if (timer) clearTimeout(timer);
-                    timer = setTimeout(() => broadcast({ type: 'plan-updated' }), 300);
+                    const board = boardOf(name);
+                    timer = setTimeout(
+                        () => broadcast({ type: 'plan-updated', board }), 300);
                 }
                 // The live mirror is normally announced by schwatch's POST,
                 // but watching the file too means a hand-run schlive.py (or a
@@ -585,7 +677,23 @@ if (POLL_SECONDS > 0) {
                         broadcast({ type: 'live-updated', state, changes: board ? await readChanges(board) : null });
                     }, 300);
                 }
-            });
+            };
+            watch(boardsDir, { recursive: true }, onBoardsEvent)
+                .on('error', err => console.error('boards watcher error:', err));
+            // Windows recursive watch stops at reparse points, so a board
+            // that is a junction (stratos2-avionics) needs its own watcher.
+            // FSWatcher 'error' is an async event: unhandled it KILLS the
+            // process, and try/catch around watch() cannot see it.
+            for (const e of readdirSync(boardsDir, { withFileTypes: true })) {
+                if (e.isSymbolicLink()) {
+                    // this watcher reports a BARE filename, so prefix the board
+                    // ourselves or boardOf() would return '' for junctions
+                    watch(join(boardsDir, e.name),
+                        (ev, fn) => onBoardsEvent(
+                            ev, `${e.name}/${fn?.toString() ?? ''}`))
+                        .on('error', err => console.error(`watcher error (${e.name}):`, err));
+                }
+            }
             console.log(`Watching ${boardsDir} for plan previews`);
             // A long-lived panel tab runs whatever bundle it loaded at open
             // time, so a `npm run web:build` never reaches it and new UI looks
@@ -597,7 +705,7 @@ if (POLL_SECONDS > 0) {
                     if (uiTimer) clearTimeout(uiTimer);
                     uiTimer = setTimeout(
                         () => broadcast({ type: 'ui-updated' }), 400);
-                });
+                }).on('error', err => console.error('ui watcher error:', err));
                 console.log(`Watching ${WEB_DIST} for UI rebuilds`);
             }
         } catch { /* recursive watch unsupported; Plan tab falls back to manual Refresh */ }

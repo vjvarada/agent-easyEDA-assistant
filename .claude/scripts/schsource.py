@@ -273,24 +273,49 @@ def wipe_document() -> bool:
 
 
 def add_markers(markers: list[dict], keep_one: set | None = None,
-                hide_labels: bool = True) -> bool:
+                hide_labels: bool = True, retries: int = 2) -> bool:
     """Append markers to the live document in ONE write. Returns success.
 
     Also thins the redundant per-wire net text in the same write (no extra
-    round trip); `keep_one` are the marker-less nets that keep one label."""
-    src = read_source()
-    if hide_labels:
-        src, changed = hide_net_labels(src, keep_one)
-        print(f"  thinned {changed} wire net label(s)")
-    t = max_ticket(src) + 1
-    zbase = 3000
-    recs, _ = marker_records(markers, t, zbase)
-    new = append_records(src, recs)
-    ms = int(json.loads(new.split("||")[1].partition("|\n")[0])["updateTime"])
-    new = bump_head(new, ms + 1000)
-    print(f"  bulk: +{len(markers)} markers, "
-          f"{len(src)} -> {len(new)} bytes")
-    return write_source(new)
+    round trip); `keep_one` are the marker-less nets that keep one label.
+
+    VERIFIES BY READ-BACK. setDocumentSource returning True is NOT evidence
+    the write persisted (memory: easyeda-writes-need-readback-not-return-
+    value). Verified 2026-08-05 on the N600 sheet: this returned True and
+    printed "+120 markers, 356027 -> 563150 bytes", schgen went on to report
+    a clean VERIFY PASS, and the live document contained ZERO marker glyphs
+    -- a schematic with no power/ground symbols and no net ports at all. The
+    netlist check could not catch it because connectivity is name-driven, so
+    every net was still electrically correct while being invisible."""
+    want = len(markers)
+    for attempt in range(retries + 1):
+        src = read_source()
+        before = src.count(MARKER_PART)
+        work = src
+        if hide_labels:
+            work, changed = hide_net_labels(work, keep_one)
+            print(f"  thinned {changed} wire net label(s)")
+        t = max_ticket(work) + 1
+        recs, _ = marker_records(markers, t, 3000)
+        new = append_records(work, recs)
+        ms = int(json.loads(
+            new.split("||")[1].partition("|\n")[0])["updateTime"])
+        new = bump_head(new, ms + 1000)
+        print(f"  bulk: +{want} markers, {len(src)} -> {len(new)} bytes")
+        ok = write_source(new)
+        after = read_source().count(MARKER_PART)
+        if after >= before + want:
+            print(f"  verified: {before} -> {after} marker glyph(s) on sheet")
+            return True
+        if after != before:            # partial landing -- do NOT re-append,
+            print(f"  PARTIAL marker write: {before} -> {after}, "     # that
+                  f"expected {before + want}. Not retrying (would "    # would
+                  f"duplicate). Inspect the sheet.")                   # dupe
+            return False
+        print(f"  marker write reported {ok} but did NOT persist "
+              f"({before} glyphs before and after) -- "
+              f"retry {attempt + 1}/{retries}")
+    return False
 
 
 def main(argv: list[str]) -> int:

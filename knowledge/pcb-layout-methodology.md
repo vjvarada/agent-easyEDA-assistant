@@ -1,0 +1,421 @@
+# PCB layout methodology — unified playbook (placement → routing → copper → verification)
+
+Synthesized 2026-08-04 from the repo's existing SOPs plus a fresh verification
+pass on tool internals (Freerouting CLI/settings docs, KiCad ZONE_FILLER
+source docs, tscircuit capacity-autorouter, KiCad custom-rules DSL, atopile
+interface model). This file is the **end-to-end execution playbook**: it wires
+the methodology files to the scripts that execute each stage in EasyEDA, and it
+holds the topics no sibling covers — **pour creation as an algorithm, the local
+Freerouting steering recipe, rules-as-code, and the packaging-constraint
+schema**. It deliberately does NOT restate what its siblings own:
+
+| Owns the detail | File |
+|---|---|
+| Placement order, decoupling/buck/crystal/analog/ESD numbers, myth ledger | `sop-placement-routing.md` |
+| Edge-rate→critical-length, which pairs need impedance, via ampacity | `sop-interconnect-highspeed.md` |
+| Fab limits, IPC-2221 width table, DRC/net-class template, creepage | `pcb-design-rules.md` |
+| Placement pipeline spec, scoring metrics, domain thresholds | `auto-design-philosophy.md` Part 2 |
+| Algorithm survey evidence + chosen placement skeleton | `auto-placement-research.md` |
+
+Facts below marked **[verified]** were checked against primary sources this
+session; **[practice]** = professional consensus from the already-sourced SOPs;
+**[unverified]** = plausible, needs a live check before an automation relies on it.
+
+---
+
+## 0. The layout state machine
+
+Every board walks this ladder. Each stage names its decision source (what to
+do), executor (how it lands in EasyEDA), and gate (what proves it landed).
+
+| # | Stage | Decision source | Executor | Gate |
+|---|---|---|---|---|
+| 0 | Rules & net classes FIRST | `pcb-design-rules.md` §7 template | `netclass.py` (diff pairs + net-rule binding work; class creation is UI-gated — script prints the fallback) | `netclass.py list` read-back |
+| 1 | Outline + packaging anchors | §8 schema below | outline lines on `EPCB_LayerId.BOARD_OUTLINE`; `pcbplace.py` for connectors/holes; then LOCK | preview PNG |
+| 2 | Block floorplan | `auto-design-philosophy.md` §2.1 stage 2 | SA over block rects (planned engine) or hand plan → `pcbplace.py` | preview approval gate (`POST /api/state`) |
+| 3 | Template clusters (decoupling rows, hot loops, crystal, RSENSE) | datasheet via `datasheet-layout` skill + SOP numbers | `pcbplace.py` `relative_to` plans | read-back verify + PNG |
+| 4 | Refine / orient / legalize residual passives | pipeline §2.1 stages 4–6 | planned SA engine; today: plan JSON by hand | placescore metrics (TODO) |
+| 5 | Deliberate routing of intent nets | §2 below | `tracegen.py` | `pcb_Drc.check` + return-path walk |
+| 6 | Autoroute the residual | §6 recipe | Freerouting DSN loop / official extension | completion % + score JSON |
+| 7 | Copper pours + stitching | §5 below | `coppergen.py` | pour-hygiene checks §5.4 |
+| 8 | Full verification | `sop-placement-routing.md` §10 checklist | DRC + manual walks + preview | all 10 items |
+| 9 | Export | — | `mfgexport.py` | archived to `outputs/` |
+
+The order is load-bearing in three places: **rules before geometry** (retro-fit
+DRC finds violations after you've routed around them), **deliberate routes
+before autoroute** (the autorouter must route *around* the intent nets, never
+the reverse), and **pours after routing** (pours flow around what exists; pour
+first and every later trace edit invalidates the fill).
+
+---
+
+## 1. Placement philosophy (delta only)
+
+The full pipeline lives in `auto-design-philosophy.md` Part 2; the algorithm
+evidence in `auto-placement-research.md`. The one-paragraph philosophy:
+**anchors → block floorplan → immovable datasheet templates → optimize only the
+residual** — and never optimize wirelength alone (NS-Place: pure-HPWL placement
+raised routed DRVs 79%; congestion/spacing terms are mandatory).
+
+New since the July survey — a concrete **routability objective** is now
+available locally: Freerouting ≥2.1 emits a per-job **score JSON** (completion
+%, total trace length, via count) **[verified]**. That closes the
+place → route → score loop the research doc wanted: run stage 6 headless on a
+candidate placement, read the score, feed it back as the stage-4 cost term.
+Cheap enough (seconds at this board scale) to score 3–5 placement candidates.
+
+---
+
+## 2. Wiring strategy — classify nets, then route in intent order
+
+Structure-before-geometry applies to routing exactly as it does to schematics:
+the LLM decides *which class* each net is; deterministic rules decide geometry.
+
+| Net class | Strategy | Executor |
+|---|---|---|
+| Hot loop (Cin–FET–IC) | Not a trace problem — a *placement + pour* problem; loop area is the metric | stage 3 + `coppergen.py` |
+| Kelvin sense | Tight pair from inside pad edges, zero shared segment with power path | `tracegen.py`, hand-planned |
+| Crystal | Short symmetric pair over local plane; nothing switching near | `tracegen.py` |
+| FB divider | At FB pin, short, away from SW | `tracegen.py` |
+| Diff pairs (USB HS only — see interconnect SOP §1) | Impedance geometry from JLC calculator; coupled route | `tracegen.py` + diff-pair rule |
+| Power feeds (VM, 24 V, rails) | Widths from §3; polygon where ≥2–3 A; return path routed as deliberately as the feed | `tracegen.py` / `coppergen.py` |
+| Everything else | Autoroute | §6 |
+
+**Order within stage 5:** kelvin → crystal → FB → diff pairs → power feeds.
+Rationale: the earlier a net routes, the more freedom it gets; the intent nets
+are precisely the ones that cannot absorb detours. **[practice]**
+
+**Protecting intent nets from the autorouter:** the official EasyEDA
+Freerouting extension **clears all UNLOCKED traces/vias each run** (known from
+`auto-placement-research.md`) — so lock every deliberate trace in EasyEDA
+before invoking it. In the headless DSN flow, exclude whole classes with
+`-inc <netclass,...>` **[verified]**; pre-routed wiring present in the DSN is
+kept and routed around **[unverified — confirm on first live DSN run]**.
+
+Corner style: 45° vs 90° is EMI-irrelevant below RF (myth ledger); pick 45°
+for autoroute compatibility and neckdown behavior, not physics.
+
+---
+
+## 3. Trace width selection — declaration → derivation → binding
+
+The chain that makes width automatic instead of folklore:
+
+1. **Declare current, not width**, in the design intent (per-net `amps`, or
+   implied by interface type — a `Power` interface carries its current budget;
+   §7.3). Voltage class (24/48 V) rides along for clearance.
+2. **Derive width** from IPC-2221 (`pcb-design-rules.md` §2 formula + table;
+   IPC-2152 relaxation only when copper-adjacent). Signal nets get the
+   6–10 mil default — never the fab floor. Neckdown into fine pitch: ≤ pad
+   width, <0.5 mm long, flare back (interconnect SOP §6).
+3. **Bind as rules**: named rule items created once in the EasyEDA UI (API
+   creation no-ops — memory `easyeda-drc-config-gated`), then
+   `netclass.py apply` binds nets → items; `tracegen.py` plans carry the same
+   width explicitly per trace.
+4. **≥5 A never a trace** — pour/plane or external module (repo hard rule);
+   via ampacity + count from interconnect SOP §6 (0.3 mm ≈ 1 A planning
+   number, ≥2 vias on every power-net layer transition).
+
+KiCad's built-in track-width calculator implements the same IPC-2221 formula
+**[verified via docs references]** — our table is already the automation.
+
+---
+
+## 4. Layer strategy & cross-layer interconnect (delta only)
+
+Stackup verdicts live in `sop-placement-routing.md` §8 (2-layer: bottom =
+maximally continuous GND, short perpendicular bottom jogs only; 4-layer:
+SIG–GND–GND–SIG with routed power). What this file adds:
+
+- **Preferred-direction discipline (H on top / V on bottom) is ASIC-derived
+  dogma at this board scale** — on a ≤100 mm board with a continuous plane,
+  enforcing it on deliberate nets costs more than it buys. **Do** feed it to
+  the autorouter (`--router.layers.preferred_direction_horizontal=true,false`
+  **[verified]**) — it reduces same-layer crossing conflicts in the residual
+  net soup; **don't** apply it to stage-5 intent nets. **[practice]**
+- **Via budget per class:** ≤2 for USB/CAN/clock; every critical-signal via
+  gets a GND return via within 0.5–1 mm (both planes must see the return
+  current change layers); power transitions ≥2 vias always. On 2-layer, a
+  signal via is also a *bottom-plane wound* — treat via count on 2-layer as a
+  first-class cost (see §6 via_costs).
+- **Escape/fanout:** QFN/TSSOP at 0.5 mm pitch escape fine on 2-layer with
+  dog-bones (via in the dumbbell, not the pad); QFN thermal pad wants filled
+  via-in-pad on ≥1.6 mm boards (`pcb-design-rules.md` §3). Fan out the
+  decoupling and thermal vias in stage 3 (they are placement, per-cap /
+  per-pad); do NOT rely on an autorouter fanout pass for them — Freerouting
+  has one (`fanout_max_passes` default 20 **[verified]**) but its output is
+  generic, not mounting-inductance-aware. **[practice]**
+- Microvias/blind-buried: irrelevant at JLCPCB economy 4-layer; not offered in
+  the standard stackup. Stub effects of through-vias: negligible below USB HS
+  on 1.6 mm boards (interconnect SOP §0 math).
+
+---
+
+## 5. Ground pour creation — the algorithmic method
+
+### 5.1 The reference fill pipeline (what a real zone filler does) [verified]
+
+KiCad's `ZONE_FILLER::Fill()` — the open-source reference model, useful because
+EasyEDA's filler is a black box with the same inputs — runs, in order:
+
+1. **Knockout generation**: clearance polygons from every intersecting item
+   (`buildCopperItemClearances`, `buildDifferentNetZoneClearances`).
+2. **Thermal reliefs**: same-net pads knocked out (`knockoutThermalReliefs`),
+   then spokes rebuilt (`buildThermalSpokes`) — **aims for 4 spokes, accepts
+   fewer when geometry interferes**.
+3. **Priority subtraction**: higher-priority overlapping zones become knockouts
+   for lower (`subtractHigherPriorityZones`).
+4. **Island removal**: connectivity-checked; modes NEVER / ALWAYS /
+   BELOW_THRESHOLD (area limit).
+5. **Deflate/reconnect/inflate cycle** intersected with the pre-deflate
+   boundary — this is min-width enforcement: anything thinner than min width
+   after deflation never comes back.
+6. Optional hatch conversion.
+
+Implications for us: EasyEDA takes the same *inputs* (ring, clearance, connect
+style, priority) and rebuilds itself (`rebuildCopperRegion` after create —
+memory `easyeda-pour-polygon-closed-ring`); since we can't see inside its
+filler, our leverage is (a) correct inputs and (b) **post-fill checks** (§5.4).
+
+### 5.2 Pour strategy per layer count [practice]
+
+- **2-layer**: bottom = one maximally continuous GND pour, drawn LAST, over a
+  layer kept deliberately empty of routing except short perpendicular jogs.
+  Top: GND pour in the *gaps* only — it helps only if stitched into the bottom
+  plane on a λ/20 grid; an unstitched top pour is antenna fragments. Power
+  distribution on top as wide traces/small pours.
+- **4-layer SIG–GND–GND–SIG**: the inner planes are the design; outer GND
+  pours are *optional* — add them for thermal spreading and current capacity,
+  not for EMC, and only where they fill as solid regions (a sliver-ridden
+  outer pour is negative value). High-current rails: outer-layer pours
+  (inner ampacity is ×2.6 penalized).
+- **Pour priority when nets compete for one layer**: the *smaller, mandatory*
+  copper wins priority — thermal/hot-loop/VM islands get higher priority, the
+  GND pour lowest, so GND flows around them (mirrors the KiCad priority
+  semantics; `coppergen.py` plans carry `priority` per pour).
+- Never pour across the mains/isolation barrier; the barrier is enforced by
+  net-class clearance since EasyEDA has no creepage DRC (repo hard rule).
+
+### 5.3 Thermal relief vs solid connect — policy table [practice]
+
+| Pad situation | Connect | Numbers |
+|---|---|---|
+| Reflow SMD passives/IC pins on plane net | Thermal relief | spoke ≥ min track (0.3–0.5 mm typical), 4 spokes preferred / ≥2 acceptable, gap ≈ clearance |
+| Hand-soldered THT on plane | Thermal relief, mandatory | as above; solid THT-to-plane is unsolderable |
+| High-current pads: FET tabs, shunts, VM, connector power pins | **Solid** | spokes are ampacity bottlenecks — a 0.4 mm spoke is a ~1 A fuse |
+| QFN/DPAK exposed pad | **Solid** + via array | 0.2–0.3 mm drill, ~1 mm pitch, 3×3–5×5 (`pcb-design-rules.md` §3) |
+| Vias in pour (stitching, returns) | Solid | reliefs on vias buy nothing and cost inductance |
+
+Tension to resolve per-pad, not globally: reflow-ability wants reliefs,
+current wants solid. Default relief, promote to solid on the §3 current rule —
+this is a per-pad decision an automated pour plan must carry explicitly.
+
+### 5.4 Pour hygiene — machine-checkable rules (the future `pourlint`)
+
+Every one of these is computable from document-source geometry + netlist:
+
+1. **Island rule**: every pour fragment either stitched to its net (≥1 via)
+   or deleted — floating copper is worse than none (SOP §9). Island removal
+   BELOW_THRESHOLD semantics: min island area ≈ 25–100 mm² if kept.
+2. **Sliver/neck rule**: no pour region narrower than 2× min-width surviving;
+   necks carrying current get the §3 width math applied to the *neck*.
+3. **Accidental slot rule**: connector pin fields and via rows in a plane
+   create slots; walk every critical net (clock/USB/CAN/FB) and verify its
+   projection onto the reference plane crosses no void wider than ~2× the
+   dielectric height. This is the return-path walk, made mechanical.
+4. **Stitch coverage**: fragments/pour pairs on opposite layers stitched on a
+   λ/20 grid — ~15 mm pitch covers to ~1 GHz (SOP §9); perimeter/edge
+   fencing at the same pitch **[practice]**.
+5. **Edge clearance**: pour-to-outline ≥0.3 mm (JLC min 0.2 mm), ≥1 mm at
+   mounting holes.
+6. **Spoke count**: every relief-connected pad on a plane net has ≥2 spokes
+   (KiCad DRC has an "incomplete thermal" check for exactly this — the
+   pattern is worth porting).
+
+### 5.5 Stitching-via generation (planned `stitchgen` = coppergen via_arrays + rules)
+
+Grid candidate points at λ/20 pitch inside the pour intersection → reject
+points violating clearance to any foreign item → drop points within 2 mm of an
+existing same-net via (decoupling vias already stitch) → emit as `coppergen`
+`vias[]`/`via_arrays` → **repour + re-run island check** (stitching changes
+connectivity; a via that landed on a since-removed island is a false stitch).
+Return-via placement is separate and *not* grid-based: one GND via within
+0.5–1 mm of each critical-signal layer-transition via, placed with the signal
+via in stage 5.
+
+---
+
+## 6. Autorouting — the local Freerouting recipe
+
+### 6.1 Mechanics [verified against docs/command_line_arguments.md + docs/settings.md]
+
+```
+java -jar freerouting.jar -de board.dsn -do board.ses --gui.enabled=false \
+     -mp 100 -mt <threads> [-inc CLASS_KELVIN,CLASS_USB] [-oit 0.1]
+```
+
+- `-de` DSN in / `-do` SES out / `-drc report.json` (KiCad JSON DRC schema).
+- `-mp` max autorouter passes (settings default 100); `-mt` thread pool
+  (0 disables the optimizer); `-oit` optimizer improvement threshold per pass
+  (default 0.1%); `-dct` dialog timeout.
+- `-us greedy|global|hybrid` board-update strategy (default greedy),
+  `-hr m:n` hybrid ratio, `-is sequential|random|prioritized` item selection.
+- Per-layer steering: `--router.layers.routable=…`,
+  `--router.layers.preferred_direction_horizontal=true,false`.
+- Settings (JSON/API): `via_costs` **50**, `plane_via_costs` **5**,
+  preferred-direction trace cost **1.0** vs undesired **2.5**,
+  `start_ripup_costs` **100**, `fanout_max_passes` **20**,
+  `automatic_neckdown` **true**.
+- ≥2.1 emits a **score** (completion %, trace length, via count) in the job
+  JSON output — the placement-feedback signal (§1).
+- Net classes, widths and clearances ride inside the DSN (EasyEDA Pro exports
+  Specctra DSN natively), so stage-0 rules propagate into the autorouter for
+  free; verify the class blocks on the first exported DSN. **[unverified]**
+
+### 6.2 Steering recipe for this domain [practice]
+
+1. Stage 5 first; lock those traces (extension flow wipes unlocked copper).
+2. **2-layer boards: raise `via_costs`** (50 → 100+) — every via is a wound in
+   the bottom plane; prefer top-layer detours.
+3. 4-layer: default via costs; set preferred directions H/V on L1/L4.
+4. Exclude intent classes with `-inc`.
+5. After SES import: `pcb_Drc.check`, then §5.4 slot check — autorouters
+   consider vias free of return-path cost; the slot rule catches what they broke.
+6. Iterate placement, not router settings, when completion <100% or score is
+   poor — a router fighting placement is the placement's fault.
+
+### 6.3 Algorithm landscape (what NOT to build locally)
+
+- **Freerouting** = maze/cost-based routing with rip-up (`start_ripup_costs`)
+  + post-route via/length optimization passes **[verified knobs; internal
+  algorithm labels [unverified]]**. Good enough for the residual soup.
+- **tscircuit `capacity-autorouter`** (MIT, TypeScript, ~2.3k commits,
+  active): full-pipeline capacity-mesh router — subdivides the board into
+  cells with routing capacity (depth auto-computed from board dims), solves
+  net flow through cells, then high-density cell solving, then trace
+  optimization. Via-in-pad repair off by default (wants filled/capped vias).
+  **[verified]** The credible open benchmark alternative; JS runtime makes it
+  a sidecar, not a library, for us.
+- Classic families, one-line verdicts **[textbook knowledge]**: Lee/maze BFS —
+  optimal per-net, order-dependent, the primitive inside everything; A* with
+  costs — same + heuristics, what you'd implement locally if ever needed;
+  PathFinder negotiated congestion — the right *framework* for
+  route-all-nets-fairly but FPGA-shaped, overkill here; push-and-shove (KiCad
+  PNS) — interactive-use algorithm, not batch; channel/switchbox — obsolete
+  for this board style; topological (TopoR) — proprietary, no open artifact
+  worth porting. **Verdict: build no local router.** Freerouting +
+  deliberate-first covers this domain; local effort goes to placement, pour
+  hygiene, and verification instead.
+
+---
+
+## 7. Rules-as-code
+
+### 7.1 Reference model: KiCad custom rules [verified]
+
+`.kicad_dru`: s-expression rules, `(version 1)`; each rule = name +
+condition expression + constraints with `min/opt/max`. Constraint vocabulary:
+`clearance`, `track_width`, `via_diameter`, `annular_width`,
+`courtyard_clearance`, `edge_clearance`, `hole_clearance`, `silk_clearance`,
+`diff_pair_gap`, length/skew, etc. Conditions query object properties
+(`A.NetClass`, `A.Layer`, `inDiffPair()`, area-intersection…). **Evaluation is
+reverse-order, first-match-wins** — specific rules go last. This is the
+cleanest open model of "design rules as data" and the shape any Python rule
+engine here should copy (Altium's query-scope + priority system is the same
+idea, commercial-grade).
+
+### 7.2 EasyEDA reality → our minimal engine
+
+EasyEDA Pro has no rule DSL; net-class creation and rule-item creation no-op
+via API on V3.2.149 (UI-gated), while diff pairs and per-net rule *binding*
+work (`netclass.py`, verified live). So rules-as-code here means:
+
+- **Source of truth = plan JSON** (net intents §7.3 + the `pcb-design-rules.md`
+  §7 template), version-controlled in `boards/<name>/`.
+- **Binding** = one-time UI creation of named rule items + `netclass.py apply`.
+- **Enforcement** = Python validators reading live geometry over the bridge
+  (the §5.4 checks, width-vs-current audit, clearance-by-voltage audit,
+  TVS-order walk) — the checks EasyEDA's DRC cannot express, run as a
+  layout-lint the way `schlint.py` gates schematics. Minimal condition
+  vocabulary needed: net / net-class / name-regex / layer / in-region;
+  minimal constraints: clearance, width, via size/count, length, same-layer.
+
+### 7.3 Interface-typed intent (the declaration layer) [verified model]
+
+atopile's model — connections are typed interfaces (`I2C` carries scl/sda +
+frequency + a requires-pulls trait; `SPI`, `UART`, `USB2_0`, `CAN`,
+`DifferentialPair`…), connected with `~`, parameters solved by a constraint
+solver — is the right *declaration* shape for design intent, matching how our
+`blocks/` already declare ports. Extension for `blocks.py`/board plans:
+
+```json
+"interfaces": [
+  {"type": "usb2_hs", "nets": {"dp": "USB_DP", "dm": "USB_DM"},
+   "rules": {"z_diff": 90, "skew_mm": 0.5, "max_vias": 2, "esd_order": true}},
+  {"type": "power", "nets": {"v": "+24V", "gnd": "GND"},
+   "amps": 5, "volts": 24},
+  {"type": "kelvin", "nets": {"p": "ISENSE_P", "n": "ISENSE_N"},
+   "shunt": "R10"}
+]
+```
+
+The compiler (future `intentc`) expands each type into: net-class entries
+(stage 0), deliberate-routing obligations (stage 5 list), and lint checks
+(stage 8) — one declaration, three consumers, mirroring how the schematic side
+compiles plans instead of hand-drawing.
+
+---
+
+## 8. Packaging constraints — the input schema
+
+What stage 1 consumes; everything here is an *anchor or keepout*, never an
+optimization variable:
+
+```json
+{
+  "outline": {"polygon_mm": [[0,0],[100,0],[100,70],[0,70]]},
+  "mounting_holes": [{"at": [3.5,3.5], "drill": 3.2, "copper_keepout_mm": 1.0,
+                      "part_keepout_mm": 4.0}],
+  "edge_parts": [{"designator": "J1", "edge": "left", "at_mm": 35,
+                  "protrudes": true}],
+  "height_zones": [{"polygon_mm": [...], "max_mm": 4.0, "side": "TOP"}],
+  "board": {"layers": 4, "copper_oz": 1, "thickness_mm": 1.6},
+  "density": "IPC-7351-B"
+}
+```
+
+Rules already established elsewhere that consume this: parts ≥2.5 mm body
+from edge (JLC assembly), copper ≥0.3 mm from edge, connector blocks
+hard-restricted to their edge in the floorplan (restriction, not penalty —
+`auto-placement-research.md`), 5 mm panel rails / fiducials at export time.
+Enclosure DXF import → outline is manual in EasyEDA today; the polygon in the
+schema is the automation-facing contract either way.
+
+---
+
+## 9. Build-next delta (extends the roadmap in auto-placement-research.md)
+
+1. **`placescore.py`** (already planned) — unblockable prerequisite for every
+   loop above; add the Freerouting score JSON as an input.
+2. **`pourlint`** — §5.4 checks 1/2/4/5 are pure geometry (document source +
+   nets); check 3 (slot walk) needs per-net trace geometry, also available.
+3. **`stitchgen`** — §5.5, emits coppergen plans; trivial once pourlint exists.
+4. **DSN loop bring-up** — export DSN from EasyEDA, verify rules/classes
+   arrive in the file, one full route→SES→import→DRC cycle on a scrap board;
+   resolves both **[unverified]** flags in §6.
+5. **`intentc`** — §7.3 compiler, after one board has hand-written all three
+   consumer outputs so the target shape is proven.
+
+## Sources (this file's verification pass)
+
+[Freerouting CLI args](https://github.com/freerouting/freerouting/blob/master/docs/command_line_arguments.md) ·
+[Freerouting settings](https://github.com/freerouting/freerouting/blob/master/docs/settings.md) ·
+[Freerouting releases (scoring)](https://github.com/freerouting/freerouting/releases) ·
+[KiCad ZONE_FILLER walkthrough](https://deepwiki.com/KiCad/kicad-source-mirror/2.8-zone-filling-and-copper-pours) ·
+[ZONE_FILLER class ref](https://docs.kicad.org/doxygen/classZONE__FILLER.html) ·
+[tscircuit capacity-autorouter](https://github.com/tscircuit/capacity-autorouter) ·
+[KiCad 9 PCB editor docs (custom rules)](https://docs.kicad.org/9.0/en/pcbnew/pcbnew.html) ·
+[JLCPCB .kicad_dru example](https://gist.github.com/darkxst/f713268e5469645425eed40115fb8b49) ·
+[atopile key concepts](https://deepwiki.com/atopile/atopile/1.2-key-concepts) ·
+plus the sibling files' own source lists (Hartley/Ott/Bogatin, IPC-2152/2221/7351,
+TI/ADI/ST/ROHM app notes, NS-Place, JLCPCB capabilities).

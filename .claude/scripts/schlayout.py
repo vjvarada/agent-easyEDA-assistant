@@ -113,7 +113,8 @@ STAGE = (3000, 3000)  # staging point for --measure, far from real content
 
 ROW_TEMPLATES = {"power-chain", "passive-row"}
 COL_TEMPLATES = {"connector-column", "divider"}
-TEMPLATES = ROW_TEMPLATES | COL_TEMPLATES | {"central-ic", "series-tap"}
+TEMPLATES = (ROW_TEMPLATES | COL_TEMPLATES
+             | {"central-ic", "series-tap", "series-pass"})
 
 
 # ---------------------------------------------------------------- metrics --
@@ -198,6 +199,37 @@ def _measure_chunk(todo: list[str]) -> dict:
 
 
 # ----------------------------------------------------------------- layout --
+
+def mirrored(entry: dict) -> dict:
+    """Symbol entry reflected about its vertical axis -- EasyEDA `mirror`.
+
+    VERIFIED against the live N600 sheet (2026-08-05): Q9 carries
+    mirror:true at x=1535 and its wires land at gate x=1555, drain/source
+    x=1525, i.e. every pin offset x-NEGATED (-20 -> +20, +10 -> -10). The
+    offline pipeline computed those same pins at 1515/1545 -- 40 and 20
+    units wrong -- because nothing outside schgen ever read the flag.
+
+    Nothing caught it: connectivity is name-driven, so the netlist verified
+    while the router was placing wires, markers and obstacle boxes against
+    coordinates the app never used. The visible symptom was PGATE drawn
+    straight THROUGH the Q9/Q10 bodies.
+
+    Applied in the symbol's LOCAL frame, before rotation.
+    """
+    x0, y0, x1, y1 = entry["bbox"]
+    out = dict(entry)
+    out["bbox"] = [-x1, y0, -x0, y1]
+    out["pins"] = {k: [-v[0], v[1]] for k, v in entry["pins"].items()}
+    out["pindirs"] = {k: (180 - d) % 360
+                      for k, d in (entry.get("pindirs") or {}).items()}
+    return out
+
+
+def sym(cache: dict, p: dict) -> dict:
+    """Cached symbol for a plan/IR part, mirrored if the part is."""
+    e = cache[p["lcsc"]]
+    return mirrored(e) if p.get("mirror") else e
+
 
 def rot_bbox(bb: list[float], rot: int) -> tuple[float, float, float, float]:
     """Axis-aligned bbox (relative to origin) after rotation.
@@ -315,13 +347,65 @@ def snap(v: float) -> float:
     return round(v / SNAP) * SNAP
 
 
+def _rail_orient(parts, cache, netinfo):
+    """Stand a rail-to-ground part up the conventional way: supply pin UP,
+    ground pin DOWN.
+
+    The single most agreed convention in every drafting guide, and the one a
+    reader uses to find the supply without tracing. It has to be computed,
+    not authored: rotation is relative to the SYMBOL, so "vertical" is 90 for
+    a natively-horizontal passive and 0 for a natively-vertical one, and a
+    plan that writes a fixed angle gets one of the two families wrong. The
+    N600 bulk-decoupling bank came out with its ground rail on TOP and its
+    VBB rail underneath for exactly that reason.
+    """
+    if not netinfo:
+        return parts
+    pin_nets, flag_nets = netinfo[0], netinfo[1]
+    out = []
+    for p in parts:
+        mine = pin_nets.get(p["id"], {})
+        if len(mine) != 2:
+            out.append(p)
+            continue
+        want = {}
+        for pin, net in mine.items():
+            if net_is_gnd(net, flag_nets):
+                want[pin] = _want((0, -1))
+            elif net in flag_nets:
+                want[pin] = _want((0, 1))
+        # nothing to say when neither pin is a rail, or when BOTH are supplies
+        # (a flying cap between VBB and VCP has no "up" the convention knows)
+        if not want or len({d for d, _w in want.values()}) != len(want):
+            out.append(p)
+            continue
+        r = _best_rot(p, cache, want)
+        if r is None:
+            out.append(p)
+            continue
+        if "rot" in p:
+            # The author chose the AXIS ("stand this up"); the convention
+            # chooses which end is up. Overriding only by 180 keeps their
+            # intent and still puts the supply on top -- flipping the axis
+            # here would silently undo a deliberate `rot`.
+            if (r - p["rot"]) % 180 == 0 and r != p["rot"]:
+                out.append({**p, "rot": r})
+            else:
+                out.append(p)
+        else:
+            out.append({**p, "rot": r})
+    return out
+
+
 def _lay_row(parts, cache, default_rot: int = 0, netinfo=None):
     """L->R row; bbox vertical centres aligned on y=0. Returns local coords."""
+    parts = _neighbour_orient(parts, cache, netinfo, axis="h")
+    parts = _rail_orient(parts, cache, netinfo)
     out, cursor = [], 0.0
     top, bot = 0.0, 0.0
     for p in parts:
         rot = p.get("rot", default_rot)
-        g = grown(cache[p["lcsc"]], rot, axis="h",
+        g = grown(sym(cache, p), rot, axis="h",
                   extras=_extras_for(p, cache, rot, netinfo))
         x = snap(cursor - g[0])
         y = snap(-(g[1] + g[3]) / 2)
@@ -329,7 +413,52 @@ def _lay_row(parts, cache, default_rot: int = 0, netinfo=None):
         cursor = x + g[2]
         top = max(top, y + g[3])
         bot = min(bot, y + g[1])
+    # PIN-ALIGN consecutive row parts that share a net -- the row analogue of
+    # the pass _lay_col has always had. Without it a shared pin pair sits at
+    # two different heights, so the connection is not a straight run, fails
+    # the tidiness test, and degrades to a pair of facing markers: J1 -> L1
+    # in the N600 input filter, a TWO-PIN net drawn as two flags.
+    if netinfo:
+        shifts = []
+        for a, b in zip(out, out[1:]):
+            dy = _chain_shift_row(a, b, cache, netinfo[0])
+            if dy:
+                b["_y"] = snap(b["_y"] + dy)
+                shifts.append(dy)
+        if shifts:
+            bot += min(0.0, min(shifts))
+            top += max(0.0, max(shifts))
     return out, (0, bot, cursor, top)
+
+
+def _chain_shift_row(a: dict, b: dict, cache: dict, pin_nets: dict):
+    """y-shift for b so a net shared with a (a's RIGHT pin -> b's LEFT pin)
+    runs straight across. None/0 when no such pair or the shift is too big."""
+    na = pin_nets.get(a["id"], {})
+    nb = pin_nets.get(b["id"], {})
+    ea, eb = sym(cache, a), sym(cache, b)
+    da = ea.get("pindirs") or {}
+    db = eb.get("pindirs") or {}
+    for pa, neta in na.items():
+        pra = da.get(str(pa))
+        if pra is None or pra not in _PIN_DIR:
+            continue
+        if rot_dir_cw(_PIN_DIR[pra], a.get("rot", 0)) != (1, 0):
+            continue
+        for pb, netb in nb.items():
+            if netb != neta:
+                continue
+            prb = db.get(str(pb))
+            if prb is None or prb not in _PIN_DIR:
+                continue
+            if rot_dir_cw(_PIN_DIR[prb], b.get("rot", 0)) != (-1, 0):
+                continue
+            pva, pvb = ea["pins"][str(pa)], eb["pins"][str(pb)]
+            ay = a["_y"] + rot_point(pva[0], pva[1], a.get("rot", 0))[1]
+            by = b["_y"] + rot_point(pvb[0], pvb[1], b.get("rot", 0))[1]
+            if abs(ay - by) <= 60:
+                return ay - by
+    return None
 
 
 def _lay_col(parts, cache, default_rot: int = 0, netinfo=None):
@@ -345,7 +474,7 @@ def _lay_col(parts, cache, default_rot: int = 0, netinfo=None):
     left, right = 0.0, 0.0
     for p in parts:
         rot = p.get("rot", default_rot)
-        g = grown(cache[p["lcsc"]], rot, axis="v",
+        g = grown(sym(cache, p), rot, axis="v",
                   extras=_extras_for(p, cache, rot, netinfo))
         y = snap(cursor - g[3])
         x = snap(-(g[0] + g[2]) / 2)
@@ -393,7 +522,7 @@ def _lay_series_tap(parts, cache, netinfo=None):
         return placed, bb
 
     def _g(p):
-        return grown(cache[p["lcsc"]], p["rot"], axis="v",
+        return grown(sym(cache, p), p["rot"], axis="v",
                      extras=_extras_for(p, cache, p["rot"], netinfo))
 
     # junction = the gap between the first two series parts
@@ -408,12 +537,193 @@ def _lay_series_tap(parts, cache, netinfo=None):
                     max(bb[2], tbb[2]), max(bb[3], tbb[3])]
 
 
+def _best_orient(p: dict, cache: dict, want: dict):
+    """(rot, mirror) that satisfies the most entries of want {pin: exit dir}.
+
+    Searches BOTH axes of the placement transform. `_best_rot` searches
+    rotation only, which cannot express "same device, terminals swapped
+    left-right, control pin still on top" -- the back-to-back pass pair.
+    Rotation alone gets there only by turning the part upside down, which
+    also flips the gate to the far side and breaks the shared gate rail.
+    """
+    best = None
+    for mir in (False, True):
+        e = mirrored(cache[p["lcsc"]]) if mir else cache[p["lcsc"]]
+        dirs = e.get("pindirs") or {}
+        for rot in (0, 90, 180, 270):
+            score = 0
+            for pin, wd in want.items():
+                pr = dirs.get(str(pin))
+                if pr is None or pr not in _PIN_DIR:
+                    continue
+                if rot_dir_cw(_PIN_DIR[pr], rot) == wd:
+                    score += 1
+            # prefer unmirrored and unrotated on ties -- a mirrored symbol is
+            # harder to read, so only pay for it when it buys a connection
+            key = (score, -int(mir), -(rot != 0))
+            if best is None or key > best[0]:
+                best = (key, rot, mir)
+    return (best[1], best[2]) if best and best[0][0] > 0 else (None, False)
+
+
+def _lay_series_pass(block: dict, cache: dict, netinfo=None):
+    """A power path drawn as a path: stages L->R, parallel copies stacked.
+
+    The block declares `flow`: the nets the current passes THROUGH, in
+    order (e.g. ["VBAT_F", "VPROT_S", "VBB"]). Every part that bridges a
+    consecutive pair is one STAGE; parts bridging the same pair are
+    electrically parallel and stack vertically, sharing both terminal rails.
+
+    Why this template exists: laid out as a plain `power-chain`, four
+    back-to-back P-FETs came out as a 4:1 horizontal strip in which each
+    device carried its own pair of rail symbols (VPROT_S named four times),
+    the conduction path was invisible, and the shared gate net had nowhere
+    to put its name so it degraded to a text caption. Every existing gate
+    passed -- the netlist was correct and nothing overlapped. `flow` is a
+    statement about the circuit, not a coordinate, so it belongs in the plan.
+
+    Parts matching no stage (a gate/bias network hanging off the path) fall
+    to a row underneath, which keeps the path itself uncluttered.
+    """
+    flow = block.get("flow") or []
+    if len(flow) < 2:
+        raise SystemExit(f"series-pass ({block.get('name')}): needs a `flow` "
+                         f"list of >=2 nets naming the path through the block")
+    pin_nets = (netinfo[0] if netinfo else {}) or {}
+    parts = block["parts"]
+
+    stages: list[list] = [[] for _ in range(len(flow) - 1)]
+    spare: list = []
+    for p in parts:
+        nets = pin_nets.get(p["id"], {})
+        rev = {}
+        for pin, net in nets.items():
+            rev.setdefault(net, []).append(pin)
+        for i in range(len(flow) - 1):
+            if flow[i] in rev and flow[i + 1] in rev:
+                stages[i].append((p, rev[flow[i]][0], rev[flow[i + 1]][0]))
+                break
+        else:
+            spare.append(p)
+    if not any(stages):
+        raise SystemExit(f"series-pass ({block.get('name')}): no part bridges "
+                         f"any consecutive pair of {flow}")
+
+    # Every stage's CONTROL pins (the ones not on the path -- a gate, an
+    # enable) must escape the same way, or the rail that drives them cannot
+    # serve the block. Left to itself the search picks the cheapest
+    # orientation per stage and back-to-back FETs come out gates-up then
+    # gates-down, which is why the shared gate net had to snake through both
+    # bodies. Pick the one direction the most stages can honour, then hold
+    # every stage to it.
+    def ctrl_pins(p, pin_in, pin_out):
+        return [pin for pin in (pin_nets.get(p["id"]) or {})
+                if pin not in (pin_in, pin_out)]
+
+    # A power path runs L->R by default, but a HALF-BRIDGE is a totem pole:
+    # high side above, phase node in the middle, low side at the bottom. That
+    # is the same "positive up, ground down" convention applied to the path
+    # itself, and it is the shape a reader recognises without tracing --
+    # drawn side by side, two FETs of one leg read as two unrelated parts.
+    vert = (block.get("flow_axis") or "h") == "v"
+    D_IN, D_OUT = ((0, 1), (0, -1)) if vert else ((-1, 0), (1, 0))
+    CTRL_OPTS = ((-1, 0), (1, 0), None) if vert else ((0, 1), (0, -1), None)
+
+    def want_for(p, pin_in, pin_out, ctrl):
+        w = {pin_in: D_IN, pin_out: D_OUT}
+        if ctrl:
+            for pin in ctrl_pins(p, pin_in, pin_out):
+                w[pin] = ctrl
+        return w
+
+    def feasible(ctrl):
+        n = 0
+        for st in stages:
+            for p, pi, po in st:
+                r, m = _best_orient(p, cache, want_for(p, pi, po, ctrl))
+                if r is None:
+                    continue
+                e = mirrored(cache[p["lcsc"]]) if m else cache[p["lcsc"]]
+                d = e.get("pindirs") or {}
+                ok = all(rot_dir_cw(_PIN_DIR[d[str(x)]], r) == wd
+                         for x, wd in want_for(p, pi, po, ctrl).items()
+                         if d.get(str(x)) in _PIN_DIR)
+                n += bool(ok)
+        return n
+
+    ctrl = max(CTRL_OPTS, key=feasible)
+
+    placed: list = []
+    cursor = 0.0
+    bb = [0.0, 0.0, 0.0, 0.0]
+    for st in stages:
+        if not st:
+            continue
+        col, sx0, sx1 = [], 0.0, 0.0
+        top = 0.0
+        for p, pin_in, pin_out in st:
+            rot, mir = _best_orient(p, cache,
+                                    want_for(p, pin_in, pin_out, ctrl))
+            q = {**p, "rot": p.get("rot", rot if rot is not None else 0)}
+            if mir and "mirror" not in p:
+                q["mirror"] = True
+            g = grown(sym(cache, q), q["rot"], axis="h" if vert else "v",
+                      extras=_extras_for(q, cache, q["rot"], netinfo))
+            col.append((q, g))
+            # span ACROSS the flow is what the stages advance along
+            if vert:
+                sx0, sx1 = min(sx0, g[1]), max(sx1, g[3])
+            else:
+                sx0, sx1 = min(sx0, g[0]), max(sx1, g[2])
+        # lay the parallel copies out ACROSS the flow, then centre that stack
+        t = 0.0
+        for q, g in col:
+            if vert:                      # copies side by side, stage runs down
+                q["_y"] = 0.0
+                q["_x"] = snap(t - g[0])
+                t = q["_x"] + g[2]
+            else:                         # copies stacked, stage runs right
+                q["_x"] = 0.0
+                q["_y"] = snap(t - g[3])
+                t = q["_y"] + g[1]
+        for q, _g in col:
+            if vert:
+                q["_x"] = snap(q["_x"] - t / 2)
+            else:
+                q["_y"] = snap(q["_y"] - (t + top) / 2)
+        # advance the stage: rightwards (h) or DOWNWARDS (v, decreasing y)
+        step = (cursor - sx1) if vert else (cursor - sx0)
+        for q, _g in col:
+            if vert:
+                q["_y"] = snap(q["_y"] + step)
+            else:
+                q["_x"] = snap(q["_x"] + step)
+        placed += [q for q, _g in col]
+        cursor = step + (sx0 if vert else sx1)
+        lo = [(q["_x"] + g[0], q["_y"] + g[1]) for q, g in col]
+        hi = [(q["_x"] + g[2], q["_y"] + g[3]) for q, g in col]
+        bb[0] = min(bb[0], min(p[0] for p in lo))
+        bb[1] = min(bb[1], min(p[1] for p in lo))
+        bb[2] = max(bb[2], max(p[0] for p in hi))
+        bb[3] = max(bb[3], max(p[1] for p in hi))
+
+    if spare:
+        sub, sbb = _lay_row(spare, cache, default_rot=90, netinfo=netinfo)
+        sbb = _shift(sub, sbb,
+                     (bb[0] + bb[2]) / 2 - (sbb[0] + sbb[2]) / 2,
+                     bb[1] - sbb[3])
+        placed += sub
+        bb = [min(bb[0], sbb[0]), min(bb[1], sbb[1]),
+              max(bb[2], sbb[2]), max(bb[3], sbb[3])]
+    return placed, bb
+
+
 def _chain_shift(a: dict, b: dict, cache: dict, pin_nets: dict):
     """x-shift for b so a net shared with a (a's down-pin -> b's up-pin)
     runs straight down. None/0 when no such pair or the shift is too big."""
     na = pin_nets.get(a["id"], {})
     nb = pin_nets.get(b["id"], {})
-    ea, eb = cache[a["lcsc"]], cache[b["lcsc"]]
+    ea, eb = sym(cache, a), sym(cache, b)
     da = ea.get("pindirs") or {}
     db = eb.get("pindirs") or {}
     for pa, neta in na.items():
@@ -439,22 +749,128 @@ def _chain_shift(a: dict, b: dict, cache: dict, pin_nets: dict):
     return None
 
 
+# --- orientation evidence weights -----------------------------------------
+# Orientation is a WEIGHTED vote, not a first-match search. The evidence a
+# part has about which way to face is of different kinds and they routinely
+# disagree; ranking them is the whole job.
+#
+#   PARTNER  a pin whose net partner lies in a known direction. Pointing at
+#            it makes the wire a straight run; pointing AWAY forces the
+#            router to wrap around the part -- a detour roughly twice the
+#            part's span plus a clear lane, and the longest wires on the
+#            sheet are all of this kind.
+#   RAIL     supply up, ground down. A reading convention: violating it
+#            costs a glance.
+#   HOME     prefer rot 0 and unmirrored, so layouts stay stable and a
+#            re-compile diffs small.
+#
+# PARTNER must outrank RAIL. They collided on R6 in the FG tach buffer --
+# "face R7 above you" vs "VREG points up" -- and the tie fell to whichever
+# rotation the loop happened to try first (90 before 270). It picked the
+# convention, and FG then wrapped around the entire block. RAIL still
+# decides whenever there is no wiring evidence, which is exactly the case it
+# exists for (a decoupler with both pins on rails).
+W_PARTNER = 10
+W_RAIL = 3
+W_HOME = 1
+
+
+def _want(d, w=W_RAIL):
+    """An orientation vote: (direction, weight)."""
+    return (d, w)
+
+
 def _best_rot(p: dict, cache: dict, want: dict) -> int | None:
-    """Rotation (CW) that points each pin in `want` (pin -> exit dir) the
-    right way; None when no rotation satisfies anything."""
-    dirs = (cache[p["lcsc"]].get("pindirs") or {})
+    """Rotation (CW) maximising the weighted vote in `want`.
+
+    `want` maps pin -> exit direction, or pin -> (direction, weight). An
+    unweighted entry counts as W_RAIL so old call sites keep their meaning.
+    """
+    dirs = (sym(cache, p).get("pindirs") or {})
     best = None
     for rot in (0, 90, 180, 270):
-        score = 0
+        score = 0.0
         for pin, wd in want.items():
+            d, w = wd if isinstance(wd[0], tuple) else (wd, W_RAIL)
             pr = dirs.get(str(pin))
             if pr is None or pr not in _PIN_DIR:
                 continue
-            if rot_dir_cw(_PIN_DIR[pr], rot) == wd:
-                score += 1
-        if best is None or score > best[0]:
-            best = (score, rot)
-    return best[1] if best and best[0] > 0 else None
+            if rot_dir_cw(_PIN_DIR[pr], rot) == d:
+                score += w
+        # HOME is a TIE-BREAK, not a term: it must never outvote real
+        # evidence, only settle a draw between equally-wired orientations.
+        key = (score, W_HOME if rot == 0 else 0)
+        if best is None or key > best[0]:
+            best = (key, rot)
+    return best[1] if best and best[0][0] > 0 else None
+
+
+def _neighbour_orient(parts, cache, netinfo, axis: str = "v") -> list[dict]:
+    """Face every part at the neighbours it is wired to, along `axis`.
+
+    Generalises `_chain_orient` in the two ways it was too narrow to help:
+
+    * **any axis.** It only ever voted (0,+-1), so it was useless in a ROW.
+      A row had no orientation pass at all, which is why J1 and L1 in the
+      N600 input filter both presented their pins UPWARD -- two pins facing
+      the same way can never form a straight run, so a TWO-PIN net (J1.1 ->
+      L1.1) failed the tidiness test and degraded to a pair of facing flags.
+    * **any pin count.** It required exactly two wired pins, so the 4-pin
+      common-mode choke between them was skipped entirely. Votes are per
+      PIN, so a part with any number of pins can be faced at its partners.
+
+    Votes are weighted (PARTNER > RAIL), so this composes with the rail
+    convention instead of racing it -- see `_best_rot`.
+    """
+    if not netinfo:
+        return parts
+    pin_nets, flag_nets, _port_nets = netinfo[:3]
+    # A DISTRIBUTED rail is bussed above/below, never run pin-to-pin, so it
+    # must not raise a partner vote. Dropping this condition turned every
+    # decoupler in a row onto its side to "face" the neighbour it merely
+    # shares ground with. A LOCAL rail (VBAT_RAW: two pins, one block) does
+    # get wired, so it votes like a signal.
+    distributed = netinfo[3] if len(netinfo) > 3 else set(flag_nets)
+    prev_d, next_d = ((0, 1), (0, -1)) if axis == "v" else ((-1, 0), (1, 0))
+    out = [dict(p) for p in parts]
+    for i, p in enumerate(out):
+        mine = pin_nets.get(p["id"], {})
+        if not mine:
+            continue
+        prev_nets = (set((pin_nets.get(out[i - 1]["id"]) or {}).values())
+                     if i else set())
+        next_nets = (set((pin_nets.get(out[i + 1]["id"]) or {}).values())
+                     if i + 1 < len(out) else set())
+        want, chained = {}, False
+        for pin, net in mine.items():
+            wired = net not in distributed
+            if wired and net in prev_nets and net not in next_nets:
+                want[pin] = _want(prev_d, W_PARTNER)
+                chained = True
+            elif wired and net in next_nets and net not in prev_nets:
+                want[pin] = _want(next_d, W_PARTNER)
+                chained = True
+            elif net_is_gnd(net, flag_nets):
+                want[pin] = _want((0, -1))
+            elif net in flag_nets:
+                want[pin] = _want((0, 1))
+        if not chained:
+            continue
+        r = _best_rot(p, cache, want)
+        if r is None or ("rot" in p and r != p["rot"]):
+            # an author-set rot is only ever corrected by 180 (see
+            # _rail_orient): flipping its axis would undo a deliberate choice
+            if "rot" in p and (r is None or (r - p["rot"]) % 180):
+                continue
+        p["rot"] = r
+        dirs = (sym(cache, p).get("pindirs") or {})
+        for pin, (d, w) in want.items():
+            pr = dirs.get(str(pin))
+            if (w == W_PARTNER and pr in _PIN_DIR
+                    and rot_dir_cw(_PIN_DIR[pr], r) == d):
+                p["_orient_partner"] = True
+                break
+    return out
 
 
 def _chain_orient(parts: list[dict], cache: dict, netinfo) -> list[dict]:
@@ -485,20 +901,33 @@ def _chain_orient(parts: list[dict], cache: dict, netinfo) -> list[dict]:
         chained = False
         for pin, net in mine.items():
             if net not in flag_nets and net in prev_nets:
-                want[pin] = (0, 1)          # face the neighbour above
+                want[pin] = _want((0, 1), W_PARTNER)    # neighbour above
                 chained = True
             elif net not in flag_nets and net in next_nets:
-                want[pin] = (0, -1)         # face the neighbour below
+                want[pin] = _want((0, -1), W_PARTNER)   # neighbour below
                 chained = True
             elif net_is_gnd(net, flag_nets):
-                want[pin] = (0, -1)         # ground always points down
+                want[pin] = _want((0, -1))              # ground points down
             elif net in flag_nets:
-                want[pin] = (0, 1)          # rails point up
+                want[pin] = _want((0, 1))               # rails point up
         if not chained:
             continue
         r = _best_rot(p, cache, want)
         if r is not None:
             p["rot"] = r
+            # Record when a PARTNER vote is what decided this rotation. It
+            # may have overruled the rail convention on purpose (R6: VREG
+            # points down so FG can run straight up to R7), and a reviewer
+            # needs to see that as a deliberate trade, not a defect --
+            # otherwise the convention warning is permanent noise on work
+            # that is right.
+            dirs = (sym(cache, p).get("pindirs") or {})
+            for pin, (d, w) in want.items():
+                pr = dirs.get(str(pin))
+                if (w == W_PARTNER and pr in _PIN_DIR
+                        and rot_dir_cw(_PIN_DIR[pr], r) == d):
+                    p["_orient_partner"] = True
+                    break
     return out
 
 
@@ -526,7 +955,7 @@ def _extras_for(p: dict, cache: dict, rot: int, netinfo) -> dict | None:
     if not netinfo:
         return None
     pin_nets, flag_nets, port_nets = netinfo[:3]
-    return exit_extras(cache[p["lcsc"]], rot,
+    return exit_extras(sym(cache, p), rot,
                        pin_nets.get(p["id"], {}), flag_nets, port_nets)
 
 
@@ -552,13 +981,15 @@ def lay_block(block: dict, cache: dict, netinfo=None):
         return placed, list(bb)
     if tpl == "series-tap":
         return _lay_series_tap(parts, cache, netinfo=netinfo)
+    if tpl == "series-pass":
+        return _lay_series_pass(block, cache, netinfo=netinfo)
 
     # central-ic: parts[0] (or side:"ic") is the centre; columns left/right,
     # decoupler row below, all relative to the IC's grown bbox.
     ic = next((p for p in parts if p.get("side") == "ic"), parts[0])
     rest = [p for p in parts if p is not ic]
     ic_rot = ic.get("rot", 0)
-    ic_g = grown(cache[ic["lcsc"]], ic_rot,
+    ic_g = grown(sym(cache, ic), ic_rot,
                  extras=_extras_for(ic, cache, ic_rot, netinfo))
     placed = [{**ic, "rot": ic_rot, "_x": 0.0, "_y": 0.0}]
     union = list(ic_g)
@@ -677,6 +1108,20 @@ def compose(plan: dict, cache: dict, netinfo=None):
             p["_x"] = snap(p["_x"] + dx + nx)
             p["_y"] = snap(p["_y"] + dy + ny)
             p["_block"] = block.get("name", "?")
+            # opt this block's rails into ONE bus bar + ONE symbol instead of
+            # a glyph per pin. Implied by series-pass (parallel pass devices
+            # share their terminal rails -- that is what makes them read as
+            # one switch); otherwise the plan asks for it explicitly.
+            if block.get("rail_bus", block.get("template") == "series-pass"):
+                p["_rail_bus"] = True
+            # A series-pass block ASSERTS that its flow nets join adjacent
+            # stages -- that is what the template means. So those nets are
+            # wired whatever their class and whatever shape the pins make:
+            # left to the ordinary tidiness test, a half-bridge's phase node
+            # failed it (two pin rows, no straight run) and PH_U came out as
+            # two facing ports, hiding the one node the leg exists to create.
+            if block.get("template") == "series-pass" and block.get("flow"):
+                p["_bus_nets"] = list(block["flow"])
         name = block.get("name", "?")
         # An absorbed "frame" is the rectangle actually on the sheet; prefer
         # it over the computed box so the plan mirrors EasyEDA exactly. The
@@ -771,12 +1216,39 @@ def _auto_ports(plan: dict, flag_kind: dict) -> list[str]:
             and (n.get("port") or len(span.get(n["name"], set())) > 1)]
 
 
+# Mirror of schgen.RAIL_SPAN_* -- a rail touching at most this many blocks is
+# a point-to-point link that WILL be wired, so orientation should face its
+# ends at each other. A distributed rail (GND, VBB) is bussed above/below and
+# must NOT raise a partner vote, or every decoupler in a row turns on its
+# side to "face" the neighbour it shares ground with.
+RAIL_SPAN_BLOCKS = 2
+RAIL_SPAN_PINS = 8
+
+
+def _distributed_rails(plan: dict, flag_kind) -> set:
+    """Rails that are a DISTRIBUTION network rather than a point-to-point
+    link, by block span and pin count. Mirrors schgen's local_rail test."""
+    out = set()
+    for n in plan.get("nets") or []:
+        name = n.get("name")
+        if name not in flag_kind:
+            continue
+        owners = {ref.split(".")[0] for ref in (n.get("pins") or [])}
+        blk = {b.get("name") for b in plan["blocks"]
+               if any(p.get("id") in owners for p in b["parts"])}
+        if (len(blk) > RAIL_SPAN_BLOCKS
+                or len(n.get("pins") or []) > RAIL_SPAN_PINS):
+            out.add(name)
+    return out
+
+
 def _netinfo(plan: dict):
-    """The (nets, flag_nets, port_nets) triple the layout templates read."""
+    """(nets, flag_nets, port_nets, distributed_rails) for the templates."""
     ids = {p.get("id") for b in plan["blocks"] for p in b["parts"]}
     flag_kind = _flag_kind(plan)
     return (invert_nets(plan, ids), set(flag_kind),
-            set(_auto_ports(plan, flag_kind)))
+            set(_auto_ports(plan, flag_kind)),
+            _distributed_rails(plan, flag_kind))
 
 
 def compile_plan(plan: dict, cache: dict) -> dict:
@@ -817,7 +1289,14 @@ def compile_plan(plan: dict, cache: dict) -> dict:
     # marker repair pass moves into, and removing it pushed a 3V3_SENS flag and
     # a CANH port onto GND wires with nowhere to go. Keep the reserve; dead
     # space is cheaper than a clash.
-    netinfo = (nets, set(flag_kind), set(auto_ports))
+    # 4th element = DISTRIBUTED rails (see _netinfo). It must be built here,
+    # not left to default: this inline tuple -- not _netinfo() -- is what the
+    # real compile passes to the templates, and a 3-tuple makes
+    # _neighbour_orient treat EVERY rail as distributed, so a two-pin power
+    # link like VBAT_RAW raises no partner vote and its parts never turn to
+    # face each other.
+    netinfo = (nets, set(flag_kind), set(auto_ports),
+               _distributed_rails(plan, flag_kind))
     placed, frames = compose(plan, cache, netinfo)
     unwired = [p["id"] for p in placed if p["id"] not in nets]
     if unwired:
@@ -830,6 +1309,12 @@ def compile_plan(plan: dict, cache: dict) -> dict:
                  "block": p.get("_block", "?")}
         if p.get("mirror"):
             entry["mirror"] = True
+        if p.get("_rail_bus"):
+            entry["rail_bus"] = True
+        if p.get("_bus_nets"):
+            entry["bus_nets"] = p["_bus_nets"]
+        if p.get("_orient_partner"):
+            entry["orient_partner"] = True
         entry["nets"] = nets.get(p["id"], {})
         ir_parts.append(entry)
     ir = {"_comment": "generated by schlayout.py -- do not hand-edit x/y",

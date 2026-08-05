@@ -100,6 +100,106 @@ instance (`get()` an existing marker and match `componentType` +
 - Canonical shapes over generic boxes where they exist (opamp triangle, FET
   with body diode).
 
+## 5a. Topology shapes — draw the circuit, not the parts list
+
+These are the shapes a reader recognises without tracing. They are enforced
+programmatically by `.claude/scripts/schreview.py` (one rule each, named in
+brackets) and produced by `schlayout`'s `series-pass` template + `rail_bus`.
+
+- **A power path runs left→right and must be VISIBLE** [`FLOW-REVERSED`,
+  `FLOW-MIXED`]. A block whose input and output nets are not separated along
+  x is a parts list, not a schematic. Declare the path with `flow`.
+- **Parallel multi-terminal devices stack ACROSS the flow** [`PARALLEL-INLINE`,
+  `PARALLEL-SCATTERED`]. Two FETs in parallel drawn side by side read as a
+  series chain; stacked, they share both terminal rails and read as one
+  switch. Restricted to ≥3-pin parts on purpose — a ROW of parallel 2-pin
+  parts between two rails is the correct decoupling-bank drawing.
+- **A bank hangs off ONE bar with ONE symbol** [`DUPLICATE-MARKER`] — supply
+  bar above, ground bar below, parts standing between. Only when the pins are
+  genuinely collinear; decouplers in two side columns of a `central-ic` can't
+  share a bar, and repeating the symbol there is correct.
+- **Supply pin up, ground pin down** [`RAIL-DIRECTION`, `DECOUPLER-ON-ITS-SIDE`]
+  — the most agreed convention in every source, and the one that lets a
+  reader find the supply without tracing. Two exemptions with no "up" to get
+  right: a flying cap between two supplies (VBB↔VCP), and a rail pin whose
+  exit direction is fixed by a big IC's symbol.
+- **A net wholly inside one block is a WIRE, not two names** [`LOCAL-NET-UNWIRED`].
+  Nothing outside the block can explain the connection.
+- **A block is not a strip** [`PANCAKE`] — aspect beyond ~4.5:1 means the row
+  should wrap or the parallel devices should stack.
+
+Sources: Lathrop's schematic guide (positive up / ground down, inputs left,
+outputs right, and "common subcircuits drawn the same way every time so they
+pop out"); the layered-then-pattern-placement structure of the Weave
+netlist→schematic paper (arXiv 2607.03835), whose classification of rails as
+flags outside the layout graph plus special-cased placement patterns is the
+same split we use (`flag_kind` + templates); IEEE-315/IEC-60617 house style.
+
+## 5b. Orienting a part — the weighted-vote algorithm
+
+**Orientation is chosen before routing and largely determines how hard
+routing will be.** A pin that exits *away* from the thing it connects to
+cannot be reached with a straight run: the router must wrap around the part,
+a detour of roughly twice the part's span plus a clear lane. The longest,
+ugliest wires on a sheet are almost all of this kind. So orientation is not a
+styling step — it is the cheapest place to remove wire length.
+
+The mistake to avoid is treating it as a checklist of rules applied in order.
+The rules **disagree** constantly, and whichever is consulted first silently
+wins. Instead, collect the evidence and let it vote.
+
+### The algorithm (`schlayout._best_rot`)
+
+For each part, for each candidate transform T ∈ {0°, 90°, 180°, 270°} ×
+{unmirrored, mirrored}:
+
+```
+score(T) = Σ  weight(v) · [ exit_dir(pin, T) == wanted_dir(v) ]
+        over votes v on each wired pin
+```
+
+Take the highest score; break ties toward T = 0° / unmirrored.
+
+### The votes, and why they rank this way
+
+| Vote | Weight | Raised when |
+|---|---|---|
+| **PARTNER** | **10** | the pin's net has a partner in a known relative direction — the column neighbour above/below, the row neighbour left/right, the block's central IC |
+| **RAIL** | **3** | supply pin (wants up) or ground pin (wants down) |
+| **HOME** | **1** *(tie-break only)* | prefer 0° / unmirrored, so layouts stay stable and re-compiles diff small |
+
+**PARTNER must outrank RAIL.** Violating the rail convention costs a reader
+one glance; pointing a pin away from its partner costs a wire across the
+whole block, every time. They collided on R6 in the N600 FG tach buffer —
+*"face R7, which is above you"* vs *"VREG points up"* — both scored 1, and
+the tie fell to whichever rotation the loop tried first (90 before 270). It
+picked the convention, and FG then wrapped around the entire block. With
+weights, R6 flips 180°, FG becomes a straight vertical run, and VREG points
+down as the deliberate price.
+
+**HOME must be a tie-break, not a term.** As a weighted term it accumulates
+and can outvote real evidence on a part with few wired pins.
+
+### Two properties worth preserving
+
+- **The convention still wins when there is no wiring evidence** — which is
+  exactly the case it exists for. A decoupler with both pins on rails has no
+  PARTNER vote, so RAIL decides it: supply up, ground down, every time. That
+  is what makes a decoupling bank come out uniform.
+- **A trade must be recorded, not hidden.** When a PARTNER vote overrules
+  RAIL, schlayout marks the part `orient_partner` and `schreview` downgrades
+  the resulting `RAIL-DIRECTION` finding to `info` with the reason. A
+  deliberate trade scored as a defect is how a warning becomes permanent
+  noise on work that is correct.
+
+### Where this leaves the older rules
+
+`_chain_orient` (face your column neighbour), `_column_rot` (a signal into
+the IC lies horizontal) and `_rail_orient` (supply up, ground down) are no
+longer independent rules that can contradict each other — they are three
+*sources of votes* feeding one scorer. New evidence should be added as a new
+vote with a weight, never as another branch that runs first.
+
 ## 6. Junctions
 
 - **4-way junctions prohibited** — stagger into two T-junctions. (KiCad ERC

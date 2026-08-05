@@ -108,6 +108,21 @@ def validate(ir: dict) -> tuple[list[str], list[str]]:
             if known_pins and str(pin) not in known_pins:
                 errs.append(f"{pid}.{pin}: pin not on device {lcsc} "
                             f"(cache says {sorted(known_pins)})")
+        # A TWO-PIN part with an unconnected pin is never intentional -- it is
+        # a component in series with nothing. Caught on the N600: D1, the
+        # Zener that GENERATES the 10 V PWM rail by clamping, had its anode
+        # missing from GND, so PWM_IO would have sat at full VBB (16 V) and
+        # driven that straight out of the control connector. The spec drew it
+        # correctly; the netlist lost it in transcription, and every gate
+        # passed because each net still had >=2 pins.
+        # Multi-pin devices are exempt: unused/NC pins are normal there.
+        if known_pins and len(known_pins) == 2:
+            floating = sorted(known_pins - {str(k) for k in nets})
+            if floating:
+                errs.append(
+                    f"{pid}: 2-pin device with pin {','.join(floating)} on no "
+                    f"net -- in series with nothing. Connect it, or drop the "
+                    f"part.")
 
     for net, pins in sorted(net_pins.items()):
         if len(pins) < 2 and not net.upper().startswith("NC"):

@@ -208,6 +208,21 @@ def _candidates(ax: float, ay: float, bx: float, by: float,
     first, second = (axis, "v" if axis == "h" else "h")
     cands = [_elbow(ax, ay, bx, by, a) for a in (first, second)]
     if ax == bx or ay == by:
+        # COLLINEAR ends used to get the straight segment and nothing else,
+        # so anything standing between them had to be pierced -- there was no
+        # other candidate to cost. That is the common case for stacked
+        # parallel devices whose control pins all exit the same way: the gate
+        # bar joining Q7 to Q8 ran straight down through Q7's body.
+        # Offer sidestep U-detours as well and let _route_cost pick; a body
+        # costs BOX, which outweighs the detour's extra length.
+        for d in (40, 60, 80, 120):
+            for sgn in (-1, 1):
+                if ax == bx:
+                    lane = ax + sgn * d
+                    cands.append([ax, ay, lane, ay, lane, by, bx, by])
+                else:
+                    lane = ay + sgn * d
+                    cands.append([ax, ay, ax, lane, bx, lane, bx, by])
         return cands
     xs = sorted((ax, bx))
     ys = sorted((ay, by))
@@ -355,12 +370,20 @@ def _footprint(net: str, kind: str, horiz: bool) -> tuple[float, float]:
     return CHAR_W * len(net) + 8, LABEL_H          # captioned stub
 
 
+# A power/ground net touching at most this many blocks is a point-to-point
+# link, not a distribution network, and is wired like a signal. Measured over
+# both boards the two populations are disjoint -- local rails span 1-2 blocks
+# / 2-7 pins, distributed rails span 4-22 blocks / 11-106 pins -- so this
+# separates them with no annotation and a wide margin either side.
+RAIL_SPAN_BLOCKS = 2
+RAIL_SPAN_PINS = 8     # safety belt: a 2-block net with a huge fan-out
 TRUNK_GAP = 25         # spacing between parallel collector rails
 TRUNK_EXT = 20         # rail extension past its last tap, where the marker sits
 
 
 def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
-                      buses, xflags, xports, seg_obst, taken, trunk_pins):
+                      buses, xflags, xports, seg_obst, taken, trunk_pins,
+                      local_rail=frozenset()):
     """Collector rails (channel routing / left-edge, J1 fix 2026-08-02).
 
     EVERY same-net power/port pin on one side -- adjacent or not -- taps into
@@ -385,6 +408,13 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
         # that escapes past the outermost row like every other rail
         for n, es in by_net.items():
             if n in cand or len(es) != 1 or n not in flag_kind:
+                continue
+            # A LOCAL rail (a two-pin power link) must stay a plain
+            # stub so block-level grouping can WIRE it. Turning it
+            # into a 1-tap rail here consumes the pin (kind 'none')
+            # and emits a marker, so VBAT_RAW reached the grouping
+            # stage already spoken for and took a flag on both ends.
+            if n in local_rail:
                 continue
             pos = es[0][0]
             up = flag_kind[n] != "Ground"
@@ -565,6 +595,32 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
     jogs: dict = {}
     seg_obst: list[tuple] = []       # (net, segment) committed wire geometry
     taken: list[tuple] = []          # opaque boxes markers must clear
+    blk_of = {pid: (ir[pid] or {}).get("block") for pid in ir}
+    bus_blocks = {blk_of[pid] for pid in ir if (ir[pid] or {}).get("rail_bus")}
+    # A "rail" is two different things wearing one net class, and only one of
+    # them wants a symbol at every pin:
+    #   DISTRIBUTION network -- GND, VBB, +3V3: 4-22 blocks, 11-106 pins.
+    #     Wiring these would drag bus wires across the whole sheet.
+    #   POINT-TO-POINT power link -- VBAT_RAW (J1.1 -> L1.1, TWO pins),
+    #     GND_RAW, VCP, VBAT_F: 1-2 blocks, 2-7 pins. Drawing a 2-pin net as
+    #     a pair of facing flags is absurd; it is a wire.
+    # Measured on both boards the two classes do not overlap at all -- max
+    # local is 2 blocks, min distributed is 4 -- so block span separates them
+    # cleanly and needs no annotation. The pin cap is a safety belt for a
+    # future 2-block net with a huge fan-out.
+    nb: dict = {}
+    npn: dict = {}
+    for pid, part in ir.items():
+        for n in ((part or {}).get("nets") or {}).values():
+            nb.setdefault(n, set()).add(blk_of[pid])
+            npn[n] = npn.get(n, 0) + 1
+    local_rail = {n for n in flag_kind
+                  if len(nb.get(n, ())) <= RAIL_SPAN_BLOCKS
+                  and npn.get(n, 0) <= RAIL_SPAN_PINS}
+    # (net, block) pairs the TEMPLATE guarantees are a real interconnect
+    bus_nets = {(n, blk_of[pid]) for pid in ir
+                for n in ((ir[pid] or {}).get("bus_nets") or ())}
+
     pin_pts: list[tuple] = []        # (net, x, y) of every pin on the sheet
     trunk_pins: set = set()
 
@@ -600,7 +656,8 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
 
     for pid, pdir, lst in sides:                       # rule 1
         _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
-                          buses, xflags, xports, seg_obst, taken, trunk_pins)
+                          buses, xflags, xports, seg_obst, taken,
+                          trunk_pins, local_rail)
 
     pending: list[tuple] = []
     all_reps: list[tuple] = []
@@ -672,27 +729,89 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
     # not an interface (user 2026-08-02: "optimize ... the interconnects").
     # Nets already served by a collector rail in that block keep the rail's
     # marker and are left alone.
-    blk_of = {pid: (ir[pid] or {}).get("block") for pid in ir}
+    # blocks that opted into rail bussing (schlayout sets rail_bus on parts of
+    # a series-pass block, or any block whose plan says "rail_bus": true)
     grouped: set = set()
     ungrouped: set = set()
     if group_blocks:
         pts: dict = {}
         for pid, _pdir, _horiz, reps in all_reps:
             for _pos, _pin, net, px, py in reps:
-                pts.setdefault((net, blk_of.get(pid)), []).append((px, py))
-        railed = {(m["net"], blk_of.get(m.get("pid")))
-                  for m in list(xports) + list(xflags) if m.get("pid")}
+                # carry the pid: the wire-vs-ports decision now depends on how
+                # many pins the CONTRIBUTING PARTS have, not only on geometry
+                pts.setdefault((net, blk_of.get(pid)), []).append((px, py, pid))
+        # "Already served by a collector rail" must mean a REAL multi-tap
+        # rail -- a part with two or more pins of this net gathered onto one
+        # bar. _plan_side_trunks also emits a marker for a lone pin (it calls
+        # that a 1-tap rail), so deriving `railed` from the marker list alone
+        # marked EVERY rail in a block as railed and skipped block-level
+        # grouping entirely: VBAT_RAW, a two-pin net with one pin on each of
+        # two parts, could never be wired and took a flag on both ends.
+        railed = set()
+        for pid2, part2 in ir.items():
+            seen2: dict = {}
+            for _pin2, net2 in ((part2 or {}).get("nets") or {}).items():
+                seen2[net2] = seen2.get(net2, 0) + 1
+            for net2, cnt in seen2.items():
+                if cnt >= 2:
+                    railed.add((net2, blk_of.get(pid2)))
+        npins = _pin_counts(by_id)
         for k, ps in pts.items():
-            if len(ps) < 2 or k[0] in flag_kind or k in railed:
+            # Rails are NO LONGER excluded here. They used to be -- "power is
+            # never drawn as a routed rail" -- which meant every pin of a
+            # block-local supply got its own glyph: VPROT_S four times across
+            # four parallel FETs, VBB and GND six times each across a
+            # decoupling bank. That is not how a supply is drawn; a bank hangs
+            # off ONE bus bar with ONE symbol. The tidiness test still gates
+            # it, and `railed` still yields to a per-side collector rail, so
+            # the crowded-IC-column case is untouched.
+            if len(ps) < 2 or k in railed:
                 continue
-            (grouped if _clean_interconnect(ps) else ungrouped).add(k)
+            if k in bus_nets:
+                grouped.add(k)          # asserted by the template, not judged
+                continue
+            if k[0] in flag_kind:
+                # Rails bus up ONLY in a block that asks for it (plan
+                # `rail_bus`, implied by template series-pass), and only when
+                # their pins genuinely form a BAR -- the straight-run/tee
+                # test, not the relaxed two-pin rule signals get.
+                #
+                # Both limits are load-bearing. Bussing rails everywhere is
+                # what the blanket "power is never routed" exclusion existed
+                # to prevent: turned on globally it cost the verified
+                # Stratos-2 sheet six routed edges and put four glyphs on
+                # foreign wires. Parallel pass devices genuinely do share a
+                # terminal bar, so that block opts in; a general block does
+                # not, and pays one glyph per pin as before.
+                if k[0] in local_rail:
+                    # A LOCAL rail is a link, not a bar, so it gets the same
+                    # test a signal link gets -- elbows allowed when a
+                    # two-pin part joins it. Testing it with the BAR rule
+                    # (_clean_interconnect) was wrong: J1's 10-unit pin pitch
+                    # and L1's 40-unit winding pitch share TWO nets, so
+                    # aligning one necessarily misaligns the other and no
+                    # rotation makes both straight. Both then fell back to a
+                    # flag per pin -- VBAT_F twice, labels overlapping.
+                    ok = _wire_group_ok(ps, npins)
+                elif k[1] in bus_blocks:
+                    # A BAR really does need collinear pins: it is one
+                    # straight wire with taps, not a route.
+                    ok = _clean_interconnect(ps)
+                else:
+                    continue
+            else:
+                ok = _wire_group_ok(ps, npins)
+            (grouped if ok else ungrouped).add(k)
 
     for pid, pdir, horiz, reps in all_reps:
         for _pos, pin, net, px, py in reps:
-            if net in flag_kind:
+            if (net, blk_of.get(pid)) in grouped:
+                # checked BEFORE flag_kind: a grouped rail is wired and named
+                # once on its spur, so its pins must route, not each sprout a
+                # glyph. Testing flag first silently kept the old behaviour.
+                kind = "text"          # routes; the group gets one spur marker
+            elif net in flag_kind:
                 kind = "flag"
-            elif (net, blk_of.get(pid)) in grouped:
-                kind = "text"          # routes; the group gets one spur port
             elif (net, blk_of.get(pid)) in ungrouped:
                 # multi-pin here, but the interconnect would snake across the
                 # block (PPS_STACK, R_ARM->J1): ports, per the user's rule
@@ -790,8 +909,59 @@ GROUP_SPAN = 900   # longest trunk of an in-block interconnect worth drawing
 GROUP_TAP = 450    # longest perpendicular tap into that trunk
 
 
+SMALL_PART_PINS = 2   # "a two-pin component" -- passive, connector, diode
+GROUP_SPAN_SMALL = 2200  # a small-part group may span most of its block
+
+
+def _pin_counts(by_id: dict) -> dict:
+    """pid -> number of pins on its symbol, for the small-part rule."""
+    return {pid: len(pl.get("pins") or {}) for pid, pl in by_id.items()}
+
+
+def _wire_group_ok(ps: list[tuple], npins: dict) -> bool:
+    """Should this in-block net be WIRED together rather than split into ports?
+
+    `ps` is [(x, y, pid), ...] for one (net, block); `npins` maps pid -> pin
+    count.
+
+    User rule 2026-08-05, which SUPERSEDES the run/tee-only rule for groups
+    containing a small part: "all two-pin connectors within a particular
+    logical block can be interconnected directly or to other multi-pin
+    connectors with best effort... Components with more than three pins can be
+    separated with net classes, unless the other two-pin connectors can be
+    directly connected."
+
+    So the test is now about WHAT is in the group, not only its shape:
+
+      * any contributing part with <= SMALL_PART_PINS pins  -> WIRE it.
+        Two-pin parts are the ones a reader expects to see physically joined;
+        isolating an R from the C it feeds behind a pair of net ports is the
+        clutter, not the cure. Elbows are allowed here -- "best effort".
+      * otherwise (every contributor is a multi-pin device) -> fall back to
+        `_clean_interconnect`, i.e. only a straight run or a proper tee.
+        Big devices keep their ports, which is what stops IC-to-IC spaghetti.
+
+    "Best effort" is real, not aspirational: the MST router already drops any
+    edge it cannot route conflict-free and lets the net stay label-connected,
+    so marking a group wirable can never force a snaking wire -- it only lets
+    the router try. The span bound is the one remaining guard against joining
+    two parts at opposite ends of a very wide block.
+    """
+    pids = {p[2] for p in ps if len(p) > 2}
+    has_small = any(npins.get(pid, 99) <= SMALL_PART_PINS for pid in pids)
+    if has_small:
+        xs = [p[0] for p in ps]
+        ys = [p[1] for p in ps]
+        span = max(max(xs) - min(xs), max(ys) - min(ys))
+        return span <= GROUP_SPAN_SMALL
+    return _clean_interconnect(ps)
+
+
 def _clean_interconnect(ps: list[tuple]) -> bool:
     """Is wiring this group of pins together actually TIDIER than net ports?
+
+    The conservative shape test, still used for groups made ENTIRELY of
+    multi-pin devices (see `_wire_group_ok`, which is the entry point now).
 
     User rule 2026-08-02: "create an internal interconnect only if it can be
     added without cluttering the chart; otherwise keep components separate
@@ -1016,7 +1186,8 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
 SPUR = 40   # length of the spur that carries an intra-block node's one name
 
 
-def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds):
+def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
+                   flag_kind=None):
     """Hang an intra-block node's ONE net name on a spur off its own wiring.
 
     A node's pin stubs all point INWARD at the junction -- a split
@@ -1043,6 +1214,21 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds):
                 and bounds[1] <= min(sy0, sy1) and max(sy0, sy1) <= bounds[3]):
             continue      # the same net's wiring in ANOTHER block is not ours
         dirs = ((0, 1), (0, -1)) if horiz else ((-1, 0), (1, 0))
+        # A RAIL's spur is not free to point anywhere: standing convention is
+        # supplies up, grounds down, and a bus bar named from the wrong side
+        # reads as the other kind at a glance. Signals keep both options.
+        fk = (flag_kind or {}).get(net)
+        if fk:
+            # A rail glyph must stand UP (supply) or hang DOWN (ground), so
+            # its spur has to be VERTICAL -- which means spurring off a
+            # HORIZONTAL bar. Off a vertical bar the spur goes sideways and
+            # the glyph is drawn on its own name (VPROT_S, caught in the
+            # crop). Skip such segments rather than falling back to them:
+            # a sideways supply symbol is worse than a plain stub glyph.
+            dirs = tuple(d for d in dirs
+                         if (d[1] < 0 if fk == "Ground" else d[1] > 0))
+            if not dirs:
+                continue
         for t in (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9):
             px = round(sx0 + (sx1 - sx0) * t)
             py = round(sy0 + (sy1 - sy0) * t)
@@ -1053,10 +1239,17 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds):
                                        foreign_pins, bounds)
                     if cost >= MERGE_COST:
                         continue
-                    port = {"dir": "IN", "net": net,
-                            "x": line[2], "y": line[3],
-                            "rot": _PORT_ROT[(dx, dy)]}
-                    pb = marker_box(port, "port")
+                    if fk:
+                        port = {"kind": fk, "net": net,
+                                "x": line[2], "y": line[3],
+                                "rot": (_GND_ROT if fk == "Ground"
+                                        else _PWR_ROT)[(dx, dy)]}
+                        pb = marker_box(port, "flag")
+                    else:
+                        port = {"dir": "IN", "net": net,
+                                "x": line[2], "y": line[3],
+                                "rot": _PORT_ROT[(dx, dy)]}
+                        pb = marker_box(port, "port")
                     # the GLYPH's own box is a HARD constraint: a name sitting
                     # on a symbol or another net's wire is precisely the mess
                     # this pass exists to remove, so a dirty spot is rejected
@@ -1072,8 +1265,14 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds):
                     for onet, oseg in drawn:
                         if onet == net:
                             continue
-                        ox0, ox1 = sorted((oseg[0], oseg[2]))
-                        oy0, oy1 = sorted((oseg[1], oseg[3]))
+                        # inflate the segment exactly as schcheck's
+                        # MARKER-ON-WIRE does. Testing the raw bounds with
+                        # strict inequality let a glyph sit with its edge
+                        # exactly ON a wire: the placer said clean, the gate
+                        # said MARKER-ON-WIRE, and they were both right about
+                        # their own test. The placer must test what the
+                        # checker tests.
+                        ox0, oy0, ox1, oy1 = _fat_seg(oseg, 1)
                         if (pb[0] < ox1 and pb[2] > ox0
                                 and pb[1] < oy1 and pb[3] > oy0):
                             dirty = True
@@ -1141,23 +1340,27 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
                                 kinds.get((pid, str(pin_num)), "text"),
                                 flag_kind, ports, flags, labels, pid,
                                 jogs.get((pid, str(pin_num)), 0)):
-                if net in flag_kind:
-                    # dense power/ground pin: caption the stub -- a rail must
-                    # never be handed to the signal router (it would draw GND
-                    # bus wires across the whole sheet)
-                    labels.append({"net": net, "x": line[2], "y": line[3],
-                                   "dx": (line[2] > line[0]) - (line[2] < line[0]),
-                                   "dy": (line[3] > line[1]) - (line[3] < line[1]),
-                                   "pid": pid})
+                dx = (line[2] > line[0]) - (line[2] < line[0])
+                dy = (line[3] > line[1]) - (line[3] < line[1])
+                if net in flag_kind and (net, part.get("block")) not in grouped:
+                    # An UNGROUPED rail is still never handed to the signal
+                    # router -- it would draw GND bus wires across the sheet.
+                    # It gets its glyph here instead of a caption: this used
+                    # to caption, which only passed because no rail ever
+                    # reached this branch until rails became groupable.
+                    fk = flag_kind[net]
+                    m = {"kind": fk, "net": net, "pid": pid,
+                         "x": line[2], "y": line[3],
+                         "rot": (_GND_ROT if fk == "Ground"
+                                 else _PWR_ROT).get((dx, dy), 0)}
+                    flags.append(m)
                     continue
                 axis = "h" if line[3] == line[1] else "v"
                 # keyed by (net, BLOCK): a routable net lives in one block by
                 # construction, and grouping a cross-block net's same-block
                 # pins must never let the MST bridge two blocks
                 net_ends.setdefault((net, part.get("block")), []).append(
-                    (line[2], line[3], axis,
-                     (line[2] > line[0]) - (line[2] < line[0]),
-                     (line[3] > line[1]) - (line[3] < line[1]), pid))
+                    (line[2], line[3], axis, dx, dy, pid))
 
     # part boxes (pin cloud + margin): entering one is a soft penalty in the
     # route cost -- cosmetic, but it is what keeps the routed sheet readable
@@ -1185,7 +1388,39 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
             foreign_pins.setdefault(pnet, []).append(tuple(coord[:2]))
 
     def _label_end(net, end):
-        """Caption a stub end the router could not connect to anything."""
+        """Name a stub end the router could not connect to anything.
+
+        A RAIL gets a glyph, never a caption. "Power and ground are always
+        symbols" is an invariant, not a per-site concern, so it is enforced
+        at the one choke point every caption flows through -- there are three
+        such sites (lone end, skipped MST edge, failed spur) and patching
+        them individually is how two of them stayed broken.
+        """
+        if net in flag_kind:
+            fk = flag_kind[net]
+            dx, dy = end[3], end[4]
+            mx, my, rot = end[0], end[1], 0
+            if dx != 0:
+                # HORIZONTAL exit: bend clear of the pin row and stand the
+                # glyph upright, exactly as _stub_marker does. Dropping it at
+                # the raw stub end instead left a sideways supply symbol
+                # lying in the pin row, which then collided with the PGATE
+                # bar the moment the router started detouring around bodies.
+                my = end[1] + (-20 if fk == "Ground" else 20)
+                for w in wires:
+                    if (w.get("pid") == end[5] and w["net"] == net
+                            and abs(w["line"][-2] - end[0]) < .5
+                            and abs(w["line"][-1] - end[1]) < .5):
+                        w["line"] += [end[0], my]
+                        break
+            else:
+                rot = (_GND_ROT if fk == "Ground" else _PWR_ROT).get(
+                    (dx, dy), 0)
+            m = {"kind": fk, "net": net, "pid": end[5],
+                 "x": mx, "y": my, "rot": rot}
+            flags.append(m)
+            boxes.append(list(marker_box(m, "flag")))
+            return
         labels.append({"net": net, "x": end[0], "y": end[1],
                        "dx": end[3], "dy": end[4], "pid": end[5],
                        "free": True})
@@ -1262,22 +1497,35 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
         if not net_ends.get((net, blk)):
             continue
         got = _junction_port(net, wires, boxes, drawn, foreign_pins,
-                             blk_bounds.get(blk))
+                             blk_bounds.get(blk), flag_kind)
         if got:
             line, port = got
             wires.append({"line": line, "net": net})
             drawn += [(net, s) for s in _segs_of(line)]
-            ports.append(port)
-            boxes.append(list(marker_box(port, "port")))
+            # a rail's one name is a Power/Ground GLYPH, a signal's is a port
+            # (standing rule 1 / memory power-nets-take-flags-signals-take-
+            # ports) -- the two are indistinguishable in the netlist, so this
+            # has to be got right here or nothing downstream will catch it
+            if net in flag_kind:
+                flags.append(port)
+                boxes.append(list(marker_box(port, "flag")))
+            else:
+                ports.append(port)
+                boxes.append(list(marker_box(port, "port")))
             spurred += 1
         else:
-            _label_end(net, net_ends[(net, blk)][0])   # caption, not nothing
+            # _label_end gives a rail a glyph and a signal a caption -- either
+            # way the net keeps exactly one visible name. Grouping is only an
+            # optimisation, so failing to spur must fall back to the
+            # pre-grouping drawing, never to nothing.
+            _label_end(net, net_ends[(net, blk)][0])
             fell_back.append(f"{net}@{blk}")
     if spurred:
         print(f"  node ports: {spurred} junction spur(s)")
     if fell_back:
         print(f"  warn - {len(fell_back)} node(s) took a caption instead of a "
               f"port (no clear spur): {', '.join(fell_back)}")
+
 
     repair_markers(wires, ports, flags, flag_kind, by_id)
     repair_labels(parts, placed, wires, ports, flags)
@@ -1290,11 +1538,11 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
         if k not in seen:
             seen.add(k)
             uniq.append(lb)
-    _place_captions(uniq, placed, ports, flags, ir)
+    _place_captions(uniq, placed, ports, flags, ir, wires)
     return wires, ports, flags, uniq
 
 
-def _place_captions(labels, placed, ports, flags, parts_map=None):
+def _place_captions(labels, placed, ports, flags, parts_map=None, wires=None):
     """Nudge each caption perpendicular to its stub until it is clear.
 
     Captions are text, not geometry, so unlike a marker they can simply step
@@ -1314,14 +1562,50 @@ def _place_captions(labels, placed, ports, flags, parts_map=None):
         if lb:
             taken.append(lb[1])        # captions must clear part labels too
     for lb in labels:
-        dx, dy = lb.get("dx", 1), lb.get("dy", 0)
+        dx = lb.get("dx", 1)
         perp = (0, 1) if dx else (1, 0)
+        # FOREIGN WIRES ARE OBSTACLES TOO. They were missing from `taken`, so
+        # a caption could step aside from every glyph and land squarely on
+        # another net's wire -- where it reads as that wire's name. Harmless
+        # while captions were rare; the moment the interconnect rule let more
+        # groups route, GNSS_RF's caption sat on GNSS_ANT (2026-08-05).
+        # Its OWN net's wires are not obstacles: that is what it labels.
+        own_wires = [_fat_seg(s, 1)
+                     for w in (wires or []) if w["net"] != lb["net"]
+                     for s in _segs_of(w["line"])]
+        # 2D search: perpendicular ACROSS the stub, plus a push OUTWARD along
+        # it. Perpendicular alone has no clean slot when a glyph and a wire
+        # bracket the stub (GNSS_RF between the GNSS_ANT port and its wire),
+        # and stepping outward is free -- the caption just sits further from
+        # the pin, still unambiguously on its own stub.
+        dy = lb.get("dy", 0)
+        away = (dx, dy)
         box = None
-        for off in (0, 12, -12, 24, -24, 36, -36):
-            lb["ox"], lb["oy"] = perp[0] * off, perp[1] * off
-            box = marker_box(lb, "text")
-            if not any(_box_hit(box, t) for t in taken):
+        best = None
+        done = False
+        # outward range must be able to clear a WHOLE glyph, not just graze it:
+        # a net port is ~10 wide but a flag/port stem is up to 90 long, so a
+        # caption pinned between a port and a wire needs ~60+ to escape
+        # (GNSS_RF needed 56; a 42 cap left it clashing)
+        for out in (0, 14, 28, 42, 56, 70, 84):
+            for off in (0, 12, -12, 24, -24, 36, -36, 48, -48):
+                lb["ox"] = perp[0] * off + away[0] * out
+                lb["oy"] = perp[1] * off + away[1] * out
+                box = marker_box(lb, "text")
+                on_wire = any(_box_hit(box, s) for s in own_wires)
+                on_glyph = any(_box_hit(box, t) for t in taken)
+                if not on_wire and not on_glyph:
+                    done = True
+                    break
+                # least-bad: never prefer a wire hit over a glyph hit
+                rank = ((2 if on_wire else 0) + (1 if on_glyph else 0),
+                        abs(off) + out)
+                if best is None or rank < best[0]:
+                    best = (rank, lb["ox"], lb["oy"], box)
+            if done:
                 break
+        if not done and best:              # no clean slot -- take least-bad
+            _r, lb["ox"], lb["oy"], box = best
         taken.append(box)
 
 
@@ -1364,6 +1648,12 @@ def build_wires(parts, placed, auto_ports, auto_flags=None):
                                "dx": (line[2] > line[0]) - (line[2] < line[0]),
                                "dy": (line[3] > line[1]) - (line[3] < line[1]),
                                "pid": pid, "free": True})
+    # Rule 7 (a designator must never sit on a wire) is not conditional on
+    # routing. build_routed_wires has always repaired labels; this path did
+    # not, so an unrouted board kept whatever slot was guessed before the
+    # stubs existed -- and the previewer's lint, which reads the same
+    # pl["_label"], reported the resulting clash as unfixable.
+    repair_labels(parts, placed, wires, ports, flags)
     return wires, ports, flags, labels
 
 
@@ -1439,13 +1729,28 @@ def part_label_candidates(part: dict, pl: dict) -> list:
         order = [left] + [o for o in order if o is not left]
     # slid variants: on a part wired from all four sides (a QFN mid-block)
     # every home slot is occupied, so the label slides along its edge until
-    # it finds the gap between two wires (U2 IMU, 2026-08-02)
+    # it finds the gap between two wires (U2 IMU, 2026-08-02).
+    #
+    # The slide range must SCALE WITH THE PART, not be a fixed +-60: on the
+    # A89307 (28 pins, ~190 units of pin field on the y axis) every home slot
+    # and every +-60 slide still lands on a stub, so the label had nowhere to
+    # go and settled on the DIR wire. Step out to just past the half-span of
+    # the edge being slid along. Small parts are unaffected -- a 2-pin passive
+    # still yields exactly the old +-30/+-60 set.
+    span_x = max(xs) - min(xs)
+    span_y = max(ys) - min(ys)
     out = list(order)                     # every home slot first
-    for d in (30, -30, 60, -60):
-        for kind, b in order:
-            out.append((kind, (b[0] + d, b[1], b[2] + d, b[3]))
-                       if kind in ("above", "below")
-                       else (kind, (b[0], b[1] + d, b[2], b[3] + d)))
+    steps = max(2, int(max(span_x, span_y) / 60) + 1)
+    for i in range(1, steps + 1):         # nearest slides first
+        for sign in (1, -1):
+            d = i * 30 * sign
+            for kind, b in order:
+                span = span_x if kind in ("above", "below") else span_y
+                if abs(d) > span / 2 + 60:   # never slide clear of the part
+                    continue
+                out.append((kind, (b[0] + d, b[1], b[2] + d, b[3]))
+                           if kind in ("above", "below")
+                           else (kind, (b[0], b[1] + d, b[2], b[3] + d)))
     return out
 
 
@@ -1681,6 +1986,46 @@ def draw(wires: list[dict], ports: list[dict],
     return errs
 
 
+def create_markers_api(marks: list, chunk: int = 6) -> bool:
+    """Create net ports / flags one by one over the API, chunked by cost.
+
+    The fallback for a document-source write that will not persist. Chunked at
+    ~6 per call because each marker costs ~2 s and the gateway kills any call
+    at 30 s. Verified end to end: 120/120, 0 failures, 221 s.
+    """
+    items = [{"t": "f" if m.get("kind") in ("Ground", "Power",
+                                            "AnalogGround", "ProtectGround")
+              else "p",
+              "kind": m.get("kind"), "net": m["net"],
+              "x": m["x"], "y": m["y"], "rot": m.get("rot", 0)}
+             for m in marks]
+    made = 0
+    t0 = time.time()
+    for i in range(0, len(items), chunk):
+        batch = items[i:i + chunk]
+        js = (f"const B={json.dumps(batch)};const errs=[];let n=0;"
+              "for(let i=0;i<B.length;i++){const m=B[i];try{"
+              "  const r = m.t==='p'"
+              "    ? await eda.sch_PrimitiveComponent.createNetPort("
+              "        'IN', m.net, m.x, m.y, m.rot)"
+              "    : await eda.sch_PrimitiveComponent.createNetFlag("
+              "        m.kind, m.net, m.x, m.y, m.rot);"
+              "  if(r) n++; else errs.push(m.net);"
+              "}catch(e){errs.push(m.net+': '+e);}}"
+              "return JSON.stringify({n:n,errs:errs});")
+        try:
+            res = json.loads(ex(js, timeout=120))
+        except Exception as exc:                          # noqa: BLE001
+            print(f"  marker chunk {i // chunk} bridge error: {exc}")
+            continue
+        made += res["n"]
+        if res["errs"]:
+            print(f"  marker chunk {i // chunk}: {res['errs'][:2]}")
+    print(f"  API-created {made}/{len(items)} markers "
+          f"in {time.time() - t0:.0f}s")
+    return made == len(items)
+
+
 def _draw_chunk(chunk: list) -> list[str]:
     """Issue one chunk, then RETRY whatever the app refused.
 
@@ -1895,6 +2240,98 @@ def hide_wire_labels_api(keep_one: set | None = None) -> tuple[int, int]:
     return hidden, failed
 
 
+def count_hideable_wire_labels(keep_one: set | None = None) -> int:
+    """How many wire net-names are STILL visible that the hide pass wants gone.
+
+    Mirrors hide_wire_labels_api's predicate exactly (including keep_one's
+    "first one per net stays"), so it is a true convergence metric rather
+    than a rough count. Walks WIRES only, so component `={Value}` /
+    `={Manufacturer Part}` attributes -- which must stay visible -- are never
+    counted.
+    """
+    keep = sorted(set(keep_one or ()))
+    wids = json.loads(ex("return JSON.stringify("
+                         "await eda.sch_PrimitiveWire.getAllPrimitiveId());",
+                         timeout=90))
+    left = 0
+    seen: set[str] = set()
+    for k in range(0, len(wids), 40):
+        js = ("const W=" + json.dumps(wids[k:k + 40])
+              + "; const KEEP=" + json.dumps(keep) + ";"
+              "const out=[];"
+              "for(const w of W){"
+              " const aids=await eda.sch_PrimitiveAttribute"
+              "   .getAllPrimitiveId(w);"
+              " for(const a of (aids||[])){"
+              "  const at=await eda.sch_PrimitiveAttribute.get(a);"
+              "  if(!at||at.key!=='Name'||at.valueVisible!==true) continue;"
+              "  out.push(String(at.value==null?'':at.value)); } }"
+              "return JSON.stringify(out);")
+        for val in json.loads(ex(js, timeout=180)):
+            if val in keep and val not in seen:
+                seen.add(val)          # this one is deliberately kept
+                continue
+            left += 1
+    return left
+
+
+def hide_wire_labels_settled(keep_one: set | None = None,
+                             rounds: int = 5) -> tuple[int, int]:
+    """Hide the auto-painted net names, then RE-READ and repeat until settled.
+
+    One pass is not enough and never was: the app re-paints per-segment names
+    after our writes, so a single sweep of a 101-part sheet left 152 net
+    labels visible (661 -> 253 measured 2026-08-04, user-caught -- "the
+    labels are showing again"). modify() reporting valueVisible:false is not
+    evidence the label stayed hidden (memory
+    easyeda-writes-need-readback-not-return-value); only a later read is.
+
+    Loops while it makes progress, so a sheet that converges in one round
+    costs one extra read. Returns (total_hidden, still_visible).
+    """
+    total = 0
+    prev: int | None = None
+    left = 0
+    for _ in range(rounds):
+        hidden, _failed = hide_wire_labels_api(keep_one)
+        total += hidden
+        left = count_hideable_wire_labels(keep_one)
+        if left == 0:
+            break
+        if prev is not None and left >= prev:
+            break                      # stalled -- report honestly
+        prev = left
+    return total, left
+
+
+def finish_sheet(parts, placed, keep_one, rounds: int = 3) -> tuple[int, int]:
+    """Settle the two finishing steps AGAINST EACH OTHER, not just each alone.
+
+    They interfere in both directions, which is why settling them
+    individually is not enough (measured 2026-08-04: a full run whose label
+    sweep converged still ended with 412 net names painted):
+      * assigning designators makes the app re-paint per-segment net names,
+        undoing the label sweep that ran before it;
+      * the app's annotation pass overwrites designators for some seconds
+        after a redraw, which is why designators cannot simply run first.
+    So alternate hide -> designators and re-READ the labels afterwards,
+    repeating until a whole pass leaves nothing to do. Returns
+    (total_hidden, still_visible).
+    """
+    total = 0
+    for r in range(rounds):
+        hid, _left = hide_wire_labels_settled(keep_one)
+        total += hid
+        assign_designators_settled(parts, placed)
+        left = count_hideable_wire_labels(keep_one)   # AFTER the designators
+        if left == 0:
+            if r:
+                print(f"  finish settled after {r + 1} pass(es)")
+            return total, 0
+        print(f"  finish pass {r + 1}: {left} label(s) re-painted, retrying")
+    return total, count_hideable_wire_labels(keep_one)
+
+
 def _save_baseline(path: pathlib.Path) -> None:
     """Snapshot the finished sheet so the NEXT run can tell our work from the
     user's. Without this the co-editing guard has nothing to compare against
@@ -1936,10 +2373,9 @@ def repair_finish(ir: dict, base_path: pathlib.Path | None = None) -> int:
         if h.get("type") == "ATTR" and pay.get("key") == "Designator":
             have.add(pay.get("value"))
     del src, want, have          # only read to confirm the sheet is drawn
-    hidden, failed = hide_wire_labels_api(keep_one)
+    hidden, left = finish_sheet(parts, placed, keep_one)
     print(f"  hid {hidden} wire label(s)"
-          + (f", {failed} FAILED" if failed else ""))
-    assign_designators_settled(parts, placed)   # LAST -- see note in main()
+          + (f", {left} STILL VISIBLE" if left else " (settled: 0 left)"))
     if base_path is not None:
         _save_baseline(base_path)
     return 0
@@ -2073,13 +2509,23 @@ def main(argv: list[str]) -> int:
                       - {m["net"] for m in marks})
     if marks:
         import schsource
-        marked = {m["net"] for m in marks}
         keep_one = keep_one_final
-        if not schsource.add_markers(marks, keep_one):
-            print("BULK MARKER WRITE FAILED (setDocumentSource false)")
-            return 1
-        print(f"  bulk-wrote {len(marks)} markers "
-              f"({len(all_ports)} ports + {len(flags)} flags)")
+        if schsource.add_markers(marks, keep_one):
+            print(f"  bulk-wrote {len(marks)} markers "
+                  f"({len(all_ports)} ports + {len(flags)} flags)")
+        else:
+            # The document-source route can enter a refusing state that still
+            # returns True while dropping every appended record (N600,
+            # 2026-08-05 -- add_markers now catches that by read-back). The
+            # incremental API is unaffected, so fall back to it rather than
+            # abort a draw that is otherwise complete. Cost is MEASURED, not
+            # assumed: 120 markers took 221 s (~1.9 s each, flat) on a fully
+            # wired 47-part sheet, where the old note predicted ~148 s EACH.
+            print("  bulk marker write did not persist -- "
+                  "falling back to the incremental API")
+            if not create_markers_api(marks):
+                print("MARKER CREATION FAILED (both source write and API)")
+                return 1
 
     # designators AFTER the source write (see note above), and re-resolved
     # by POSITION: the write reloads the document, so the primitiveIds from
@@ -2088,14 +2534,13 @@ def main(argv: list[str]) -> int:
     # schsource's bulk write already tried during add_markers, but the app
     # re-paints them afterwards and a second source write is unreliable
     # (refusing state / clobbers designators) -- the attribute API is not.
-    _hid, _f = hide_wire_labels_api(keep_one_final)
-    print(f"  hid {_hid} wire label(s)" + (f", {_f} FAILED" if _f else ""))
+    # NOTE: finish_sheet does the designators too -- they must alternate.
 
-    # Designators go LAST of the MUTATIONS. The app's own annotation pass
-    # fires asynchronously some seconds after a redraw; running the settle
-    # loop before a ~2 min label sweep let annotation clobber all 77 of them
-    # afterwards (measured 2026-08-02). No further writes may follow.
-    assign_designators_settled(parts, placed)
+    # Designators and label-hiding UNDO EACH OTHER, so they are settled
+    # against each other rather than merely ordered (see finish_sheet).
+    _hid, _left = finish_sheet(parts, placed, keep_one_final)
+    print(f"  hid {_hid} wire label(s)"
+          + (f", {_left} STILL VISIBLE" if _left else " (settled: 0 left)"))
     _save_baseline(base_path)
 
     ex("return await eda.dmt_EditorControl.zoomToAllPrimitives();", timeout=15)

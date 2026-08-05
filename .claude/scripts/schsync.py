@@ -366,8 +366,21 @@ def changes_structured(base: dict, live: dict) -> list[dict]:
     Returns records, not prose, so the watcher can journal them, the panel
     can group them and a future delta-applier can consume them directly.
     """
-    b = {_key(p): p for p in base.get("parts", [])}
-    lv = {_key(p): p for p in live.get("parts", [])}
+    # Identity keying must be SYMMETRIC. _key falls back to the designator
+    # when uniqueId is missing, but applying that per-side compares
+    # "@U10" against "gge2" and reports every part as DELETED+ADDED -- 202
+    # phantom edits right after a clean schgen run, because schgen's baseline
+    # snapshot carries uniqueId "" while a watcher pull carries real ids.
+    # One side unable to speak about identity means BOTH sides key by
+    # designator (same principle as the field guard below).
+    def _usable_uids(parts):
+        return any((p.get("uniqueId") or "") for p in parts)
+
+    bparts, lparts = base.get("parts", []), live.get("parts", [])
+    key = _key if (_usable_uids(bparts) and _usable_uids(lparts)) \
+        else (lambda p: f"@{p.get('des')}")
+    b = {key(p): p for p in bparts}
+    lv = {key(p): p for p in lparts}
     out: list[dict] = []
 
     def rec(kind, des, text, **kw):

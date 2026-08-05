@@ -123,6 +123,30 @@ const GATE_LABEL: Record<string, string> = {
     'schematic-plan': 'Schematic plan',
 };
 
+/**
+ * Shows whether the panel is auto-following the board the agent is writing, or
+ * pinned to one the user chose. Clicking it toggles. Without this the follow
+ * behaviour is invisible: the board silently changing under you is confusing,
+ * and so is it NOT changing when you expected it to.
+ */
+function FollowChip({ pinned, onToggle }: { pinned: boolean; onToggle: (on: boolean) => void }) {
+    return (
+        <button
+            onClick={() => onToggle(!pinned)}
+            title={pinned
+                ? 'Pinned to this board — click to follow the board being generated'
+                : 'Following the most recently generated board — click to pin this one'}
+            style={{
+                background: pinned ? '#3a3f4b' : '#1f6f43',
+                color: pinned ? '#c8cdd8' : '#d6ffe6',
+                border: '1px solid ' + (pinned ? '#4a5060' : '#2c8f59'),
+                borderRadius: 4, fontSize: 11, padding: '3px 8px',
+                cursor: 'pointer', whiteSpace: 'nowrap',
+            }}
+        >{pinned ? '📌 pinned' : '⟳ following'}</button>
+    );
+}
+
 export function App() {
     const [raw, setRaw] = useState<RawPcb | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -145,6 +169,15 @@ export function App() {
     const [liveBoard, setLiveBoard] = useState<string>('');
     const [liveTs, setLiveTs] = useState(() => Date.now());
     const [absorbMsg, setAbsorbMsg] = useState<string>('');
+    // "pinned" = the user picked a board by hand, so stop auto-following the
+    // most recently written one. A ref as well as state because the fetch
+    // callbacks are memoised and must read the CURRENT value, not a closure.
+    const [pinned, setPinned] = useState(false);
+    const pinnedRef = useRef(false);
+    const pinBoard = useCallback((on: boolean) => {
+        pinnedRef.current = on;
+        setPinned(on);
+    }, []);
 
     const viewportRef = useRef<HTMLDivElement>(null);
     // per-tab pan/zoom so switching tabs never loses your place
@@ -185,11 +218,30 @@ export function App() {
     const fetchPlanBoards = useCallback(async () => {
         try {
             const res = await fetch('/api/plan/boards');
-            const body = await res.json() as { boards: string[]; live?: string[] };
+            const body = await res.json() as {
+                boards: string[]; live?: string[];
+                meta?: Record<string, { plan: number; live: number }>;
+                newest?: string;
+            };
             setPlanBoards(body.boards);
-            setPlanBoard(b => b || body.boards[0] || '');
             setLiveBoards(body.live || []);
-            setLiveBoard(b => b || (body.live || [])[0] || '');
+            // FOLLOW the board being worked on. The old code was
+            // `setPlanBoard(b => b || body.boards[0])`, and that `b ||` pinned
+            // whichever board was selected first — so a board created later in
+            // the session never showed up and the panel sat on stale content
+            // until a manual reload (user report 2026-08-05).
+            const freshest = (list: string[], key: 'plan' | 'live') => {
+                const m = body.meta || {};
+                return [...list].sort((a, b) => (m[b]?.[key] || 0) - (m[a]?.[key] || 0))[0] || '';
+            };
+            if (!pinnedRef.current) {
+                setPlanBoard(freshest(body.boards, 'plan') || body.boards[0] || '');
+                setLiveBoard(freshest(body.live || [], 'live') || (body.live || [])[0] || '');
+            } else {
+                // still recover if the pinned board disappeared
+                setPlanBoard(b => (b && body.boards.includes(b)) ? b : (body.boards[0] || ''));
+                setLiveBoard(b => (b && (body.live || []).includes(b)) ? b : ((body.live || [])[0] || ''));
+            }
         } catch { /* no boards yet */ }
     }, []);
 
@@ -250,6 +302,10 @@ export function App() {
                     if (msg.type === 'raw-updated') fetchRaw();
                     if (msg.type === 'state-updated') setGate(msg.state);
                     if (msg.type === 'plan-updated') {
+                        // jump to the board that actually changed — a generic
+                        // "something updated" only re-fetched the board already
+                        // selected, which is why a new board never appeared
+                        if (msg.board && !pinnedRef.current) setPlanBoard(msg.board);
                         setPlanTs(Date.now());
                         setPlanUpdatedAt(Date.now());
                         fetchPlanBoards();
@@ -257,6 +313,8 @@ export function App() {
                     if (msg.type === 'live-updated') {
                         setLiveState(msg.state || {});
                         if (msg.changes !== undefined) setLiveChanges(msg.changes);
+                        const b = msg.board || (msg.state && msg.state.board);
+                        if (b && !pinnedRef.current) setLiveBoard(b);
                         setLiveTs(Date.now());
                         fetchPlanBoards();
                     }
@@ -447,21 +505,23 @@ export function App() {
                     {liveBoards.length > 1 && (
                         <select
                             style={styles.select} value={liveBoard}
-                            onChange={e => { setLiveBoard(e.target.value); fetchLive(e.target.value); setLiveTs(Date.now()); }}
+                            onChange={e => { pinBoard(true); setLiveBoard(e.target.value); fetchLive(e.target.value); setLiveTs(Date.now()); }}
                         >
                             {liveBoards.map(b => <option key={b} value={b}>{b}</option>)}
                         </select>
                     )}
+                    {liveBoards.length > 1 && <FollowChip pinned={pinned} onToggle={pinBoard} />}
                     <span style={{ color: bridgeColour, fontSize: 12 }}>● {bridgeLabel}</span>
                 </>)}
-                {tab === 'plan' && planBoards.length > 1 && (
+                {tab === 'plan' && planBoards.length > 1 && (<>
                     <select
                         style={styles.select} value={planBoard}
-                        onChange={e => { setPlanBoard(e.target.value); setPlanTs(Date.now()); }}
+                        onChange={e => { pinBoard(true); setPlanBoard(e.target.value); setPlanTs(Date.now()); }}
                     >
                         {planBoards.map(b => <option key={b} value={b}>{b}</option>)}
                     </select>
-                )}
+                    <FollowChip pinned={pinned} onToggle={pinBoard} />
+                </>)}
 
                 <span style={{ flex: 1 }} />
                 <button style={styles.zoomBtn} title="zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
