@@ -1177,3 +1177,168 @@ directory holds one value that cannot be recomputed, the whole directory's
 "delete me freely" promise is false, and the failure is silent because deletion
 succeeds and the damage appears later somewhere else. Ask of anything in a
 scratch tree: if I delete this, is it recomputed — or merely re-guessed?
+
+## 31 — the tool was not missing a feature, it was pointing at a dead domain (2026-08-07)
+
+Asked to build a datasheet database for a board, I reached for the repo's own
+`datasheet.py fetch C####`, which is exactly what it is for. It failed with
+`URLError: getaddrinfo failed`. I read that as "no network in this environment",
+routed around it via the jlcpcb-parts MCP, and spent ~39 `get_component_details`
+calls — roughly 600 tokens each — to collect one URL field per part.
+
+Two things were wrong with that. `curl https://www.lcsc.com` returned 200 thirty
+seconds later, so the network diagnosis was refuted by evidence I already had.
+And the real cause was narrower and fixable: `resolve_lcsc()` queried
+`wwwapi.lcsc.com`, which **no longer resolves as a domain**. Because the failure
+was DNS rather than HTTP, the function's own "no pdfUrl — ask the MCP" fallback
+message never printed; the operator sees a traceback and invents a theory.
+
+The workaround then became the discovery. The MCP that answered those 39 calls
+keeps a ~2 GB SQLite mirror on this machine, keyed `C4153167` with a `datasheet`
+column. The lookup I was paying an LLM round-trip for was a local SELECT. The
+whole board now resolves in milliseconds with zero MCP calls, and `datasheet.py`
+has been repaired to read the same mirror — verified by re-running the exact
+command that failed at the start of the session.
+
+The build I shipped in between carried its own version of the same error. I
+deduped shared series datasheets by URL, which worked on the hand-collected
+`datasheet.lcsc.com` links (one hash per document) and silently failed on the
+mirror's `downloadByFileSystemAccessId/<id>` form, where **the id varies per LCSC
+code even when the PDF is byte-identical**. One board pulled a 7.6 MB Samsung
+datasheet three times and a resistor-series datasheet four times: 61 MB and about
+four minutes of conversion for 12 distinct documents. Only running it on a
+*second* board exposed it — the first board's URLs happened to be the shape my
+assumption held for. Now deduped on sha256 after download, before conversion.
+
+**Principle.** When a tool fails, localise the failure before designing around
+it. An error's *class* is a claim about the cause, and a DNS failure, an HTTP
+404, and an empty result mean three different repairs — only one of which is
+"stop using the tool". And when the workaround turns out to be cheaper or more
+reliable than the tool, that is not a reason to keep the workaround privately: it
+is the fix the tool was waiting for.
+
+**Corollary on identifiers.** A URL is a locator, not a content identity. Two
+URLs that differ may name the same bytes, and any dedup, cache key, or "already
+have it" check built on the locator is guessing. Hash the content. The version of
+this that bites is the one where the assumption holds on your first sample.
+
+## 32 — "no reference circuit found" was a statement about my regex (2026-08-07)
+
+Building the reference-circuits folder, I searched every datasheet for captions
+matching `typical application|connection diagram|schematic diagram|application
+example|reference design`. For the Pico 2 it returned nothing, and I wrote that
+down as a property of the document: no captioned application circuit, so the MCU
+block stays CONTRACT-tier with no vendor reference. The user asked where the MCU
+core reference was. It is §5.5 "Powering Pico 2", Figures 8 and 9, page 16.
+
+The regex was fine. The inference was not. A keyword search that returns nothing
+has told you about your keywords; it can only speak about the document once you
+have checked that the document uses your vocabulary. Vendors do not: Raspberry Pi
+writes "Powering Pico 2", Bosch "Connection diagram SPI", Maxim "Typical
+Operating Circuit". Listing the section headings — one grep I did not run — would
+have shown it immediately. The fix in the skill is now ordered: grep captions,
+then *always* list headings before concluding absence.
+
+The block was also mis-modelled, which is why the gap survived review. A module
+absorbs the crystal, regulator and boot flash, so I reasoned there was "no typical
+application schematic to copy" and stopped. But the block still has an electrical
+reference — the supply. §5.5 is precisely a circuit reference for how to feed
+VSYS, and reading it found a third defect: stack +5 V is hard-wired to VSYS with
+neither the Schottky (Fig 8) nor the P-FET (Fig 9) the datasheet recommends, so
+USB-flashing a mated stack back-feeds the whole +5 V rail.
+
+Two of the three defects this pass found came from comparing a figure against the
+netlist rather than from reading the spec. SN65HVD230 Figure 29 says 120 Ohm at
+each *end* of the bus; checking that against a mid-stack board is what exposed
+`dnp` being declared in `plan.json` and read by nothing — schlayout, schgen and
+schcheck all had zero mentions of it, so a do-not-populate terminator would have
+been fabricated. `schcheck.py` now asserts every plan-declared per-part flag
+survives into the IR, verified in both directions: it fires on the real drop and
+stays silent when the flag is carried.
+
+**Principle.** A negative search result is evidence about the search, not the
+corpus. Before reporting absence, establish that you and the source share a
+vocabulary — check the table of contents, the headings, the index. This is sharper
+than "search harder": the failure is that a bounded query got reported as an
+unbounded fact.
+
+**Corollary on abstractions.** "It is a module, so there is nothing to copy" was a
+category error that made the missing reference feel explained. When a component
+absorbs its own support circuitry, the design question moves rather than
+disappearing — usually to the supply and the interface. Ask what is left for the
+integrator to get wrong, and look for guidance *there*.
+
+## 33 — I verified it; the reader could not (2026-08-07)
+
+The reference-circuits folder shipped with tiers on every block: VERIFIED-FIG
+meant "vendor figure archived, read visually, board netlist compared against it".
+The user's response was a question I had no good answer to: *for me to validate, I
+don't know where this image came from.*
+
+Both statements were true at once. I had opened the DS3231 datasheet, found the
+Typical Operating Circuit on page 1, and checked it against `U10`'s pins. The
+folder contained the resulting PNG. Nothing in that folder let anyone else repeat
+any of it — not the document, not the revision, not the page. "VERIFIED" was a
+claim about my process, presented as a property of the artifact.
+
+The tell was visible and I walked past it. Some figures carried their origin in
+the filename (`ublox-UBX-15030289-fig26-...-p21.png` names document, figure and
+page); others did not (`ds3231-typical-operating-circuit-p1.png` gives a page but
+no revision, and revisions are exactly what moves figure numbers). Inconsistent
+provenance across a set is a signal that provenance was incidental rather than
+designed — it survived where the filename happened to be verbose.
+
+Fixed by making the artifact self-supporting: `refcite.py` copies the source PDF
+into each block folder beside its figure and writes `sources.json` (figure → pdf,
+page, document revision, sha256, URL), and each README grew a table saying "open
+this PDF at this page and check it yourself". `--check` fails on any figure with
+no declared source; verified by dropping an undeclared PNG into `rtc/` and
+confirming it was named and the run exited non-zero.
+
+**Principle.** Evidence has to travel with what a reader needs to falsify it.
+Verification *I* performed is not verification the reader can perform, and a
+confidence label attached to an unreproducible artifact converts my diligence
+into their trust — which is the opposite of what an evidence tier is for. Before
+labelling anything verified, ask: what would a skeptic need in their hands, and is
+it in their hands?
+
+**Corollary.** Provenance is a property to design, not a by-product to notice.
+When part of a set carries it and part does not, the part that does is an accident
+of formatting, and the whole set should be treated as unsourced until the record
+is explicit and mechanical.
+
+## 34 — the data was already on the sheet, and so was the field (2026-08-07)
+
+Asked to put LCSC datasheet links into EasyEDA's per-component Datasheet
+property, the obvious shape was: read `plan.json` for the LCSC codes, look up
+URLs, create a Datasheet attribute on each part, fill it. Two of those four steps
+were wrong, and checking beat assuming on both.
+
+`SCH_PrimitiveAttribute` has **no `create`** — only `get`/`getAll`/`modify`. Had I
+assumed a create-then-fill shape I would have hit a missing method and concluded
+the property was unwritable. Reading one live component instead showed the
+`Datasheet` attribute already exists on all 101 parts with an empty value and a
+stable primitiveId, so `modify` was always sufficient.
+
+The same read showed `Supplier Part` = `C1525` sitting on the component. The LCSC
+code did not need to come from `plan.json` at all. Sourcing it from the sheet
+makes the operation self-describing: the thing being modified is also the thing
+that says which part it holds, so the script cannot write a URL derived from a
+plan that has drifted from the board.
+
+The verification that mattered came after. `schwatch once` reported *in sync with
+baseline* despite 89 attributes having just changed — schsync does not model this
+attribute. That is convenient (no phantom co-editing edits, no blocked
+regenerate) and it is also the hazard: `schgen` has zero mentions of Datasheet,
+so a regenerate wipes the sheet and redraws it without the links, and **nothing
+would report their loss**. A silent non-difference is not the same as a
+non-change. Recorded on the script and in CLAUDE.md as "re-run after every
+regenerate", and `--apply` was made idempotent so that instruction is cheap to
+follow (second run: "already correct: 89, to set: 0").
+
+**Principle.** Before adding a field, check whether the system already has one;
+before importing a value, check whether the object already carries it. Systems
+that look like they need extending often need reading. The corollary is sharper:
+when a change does *not* show up in your differ, ask what else is blind to it —
+invisibility to the tracker usually means invisibility to the regenerator too,
+and that is where work goes missing without a single error.
