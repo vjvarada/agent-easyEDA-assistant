@@ -86,6 +86,47 @@ def _mirror_guard(parts, cache) -> list[str]:
     return fail
 
 
+def _plan_flags_survive(ir_path: pathlib.Path, ir: dict) -> list[str]:
+    """Every per-part flag the plan declares must reach the IR.
+
+    `plan.json` accepts `dnp` on a part. Nothing in schlayout/schgen reads it, so a
+    part the author marked do-not-populate is generated as an ordinary BOM
+    component and silently fabricated. Found on stratos2-avionics 2026-08-07: the
+    CAN split terminator (R_T1/R_T2/C_T) is `dnp` in the plan and absent from the
+    IR, which would put a third 120 Ohm terminator on a mid-stack bus.
+
+    A flag no tool reads is worse than no flag, because it reads as handled. This
+    fires until the flag is either implemented end-to-end or removed from the plan.
+    """
+    plan_path = ir_path.parent / "plan.json"
+    if not plan_path.exists():
+        return []
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+    FLAGS = ("dnp",)
+    declared: dict[str, list[str]] = {}
+    for block in plan.get("blocks", []):
+        for part in block.get("parts", []):
+            for flag in FLAGS:
+                if part.get(flag):
+                    declared.setdefault(flag, []).append(part.get("id", "?"))
+    if not declared:
+        return []
+
+    by_id = {p.get("id"): p for p in ir.get("parts", [])}
+    out = []
+    for flag, ids in declared.items():
+        lost = [i for i in ids if not by_id.get(i, {}).get(flag)]
+        if lost:
+            out.append(f"PLAN FLAG DROPPED: '{flag}' set on {len(lost)} part(s) in "
+                       f"plan.json but absent from ir.json: {', '.join(sorted(lost))}"
+                       f" - the generator will treat them as ordinary BOM parts")
+    return out
+
+
 def check(ir_path: pathlib.Path) -> list[str]:
     ir = json.loads(ir_path.read_text(encoding="utf-8"))
     cache = schpreview.load_cache()
@@ -96,6 +137,7 @@ def check(ir_path: pathlib.Path) -> list[str]:
     wires, ports, flags, labels = build(
         parts, placed, ir.get("auto_ports"), ir.get("auto_flags"))
     fail: list[str] = _mirror_guard(parts, cache)
+    fail += _plan_flags_survive(ir_path, ir)
 
     # 1. shorts
     for msg, _x, _y in schgen.wire_merge_lint(wires):
