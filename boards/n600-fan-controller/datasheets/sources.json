@@ -1,0 +1,135 @@
+{
+  "_note": "LCSC code -> [slug, part, datasheet URL]. sha256 pins the revision this board was designed against. Rebuild: dsdb.py build --board <name>",
+  "parts": {
+    "C474940": [
+      "kf128l-5.08-2p",
+      "KF128L-5.08-2P",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588888677334593536"
+    ],
+    "C9900012272": [
+      "c9900012272",
+      "C9900012272",
+      null
+    ],
+    "C138687": [
+      "cl32b106kbjnnne",
+      "CL32B106KBJNNNE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588899821826813952"
+    ],
+    "C7429006": [
+      "ipd90p04p4l-04-vb",
+      "IPD90P04P4L-04-VB",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8602997582260158464"
+    ],
+    "C25803": [
+      "0603waf1001t5e",
+      "0603WAF1003T5E",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706350726930432"
+    ],
+    "C15849": [
+      "cl10a105kb8nnnc",
+      "CL10A105KB8NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8556213788459761664"
+    ],
+    "C213127": [
+      "c213127",
+      "C213127",
+      null
+    ],
+    "C25804": [
+      "0603waf1001t5e",
+      "0603WAF1002T5E",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706381320323072"
+    ],
+    "C140800": [
+      "c140800",
+      "C140800",
+      null
+    ],
+    "C5263872": [
+      "vt470uf35v167rv0136",
+      "VT470UF35V167RV0136",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589838958264942592"
+    ],
+    "C3681173": [
+      "a89307ketsr-j",
+      "A89307KETSR-J",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589042173631746048"
+    ],
+    "C14663": [
+      "cc0603krx7r9bb104",
+      "CC0603KRX7R9BB104",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8667086713681608704"
+    ],
+    "C5378": [
+      "cl10a105kb8nnnc",
+      "CL21B224KBFNNNE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706836175675392"
+    ],
+    "C467944": [
+      "sir626dp-t1-re3",
+      "SIR626DP-T1-RE3",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588936105458061312"
+    ],
+    "C2903488": [
+      "hojlr2512-3w-3mr-1",
+      "HoJLR2512-3W-3mR-1%",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588945304682553344"
+    ],
+    "C21190": [
+      "0603waf1001t5e",
+      "0603WAF1001T5E",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706098733010944"
+    ],
+    "C707140": [
+      "bzt52c10",
+      "BZT52C10",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588907137157746688"
+    ],
+    "C23186": [
+      "0603waf1001t5e",
+      "0603WAF5101T5E",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706277024620544"
+    ],
+    "C14858": [
+      "cl10a105kb8nnnc",
+      "CL10C101JB8NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707092674142208"
+    ],
+    "C435879": [
+      "c435879",
+      "C435879",
+      null
+    ],
+    "C3015220": [
+      "bss138",
+      "BSS138",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8590233985336049664"
+    ],
+    "C474941": [
+      "kf128l-5.08-2p",
+      "KF128L-5.08-3P",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588888677296168960"
+    ],
+    "C9900009905": [
+      "c9900009905",
+      "C9900009905",
+      null
+    ]
+  },
+  "reference_docs": {},
+  "sha256": {
+    "0603waf1001t5e": "11cd644d5d8a34a6d12775afb80bf58d8fc11f0c3b700dbd0f7a59942ceaa5ef",
+    "a89307ketsr-j": "5dad4b6940ebb62a39b78e515a32d262087a2a76e0a29f54e22d3a1fe8dc7a7c",
+    "bss138": "9dc4bd36f7698a00bc0ac495ce8eea989f2b78df518ff37f4ace82bdf6bc170d",
+    "bzt52c10": "b465af4bea5245273c5fa979da9460feaa7ba0cb292333933b4c71ad592891af",
+    "cc0603krx7r9bb104": "61a606825ab314ea318cfb5362848a62fdffb851efa9818d642e9a541c56a648",
+    "cl10a105kb8nnnc": "96baebe4bd0ce363e87be28b5b003f511f1502e084a6fc4f02333ded56c808f6",
+    "cl32b106kbjnnne": "157111dc0e1c4767ae114c3f4976a31f10e41869d84b30ebe8b94c0ea68f1054",
+    "hojlr2512-3w-3mr-1": "3224518dbc8bdc858a96cfde88de2611494550f95406f6b65130c232cdfc93fb",
+    "ipd90p04p4l-04-vb": "b831b1cac3b638b1b6591d6106b9258ac61293fadae75247233c1a6fca92ea6e",
+    "kf128l-5.08-2p": "4c4a19a10fd398231064fb4f87f2276f223c3a104d42f7f2188947db971a2ae2",
+    "sir626dp-t1-re3": "87fa82e24e0224b9de809605cc266eeae9cd1362fde758aae79f455f20e13407",
+    "vt470uf35v167rv0136": "316bc904c0ae12f814192e85ea04c854851f95a32a09006a518e5f635b8857a1"
+  }
+}
