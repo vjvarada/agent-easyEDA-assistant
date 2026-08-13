@@ -39,7 +39,9 @@ import argparse
 import csv
 import json
 import math
+import os
 import re
+import sqlite3
 import sys
 import urllib.request
 from pathlib import Path
@@ -137,16 +139,40 @@ def http_get(url, timeout=60):
         return r.read()
 
 
+JLCPCB_DB = Path(os.environ.get(
+    "JLCPCB_DB",
+    Path(os.environ.get("LOCALAPPDATA", Path.home()))
+    / "fastmcp" / "jlcpcb-mcp" / "components.sqlite"))
+
+
 def resolve_lcsc(code):
-    """LCSC product code -> datasheet pdf URL via the public detail API."""
-    url = f"https://wwwapi.lcsc.com/v1/products/detail?product_code={code}"
-    data = json.loads(http_get(url, timeout=30))
-    pdf = (data or {}).get("pdfUrl") or (data or {}).get("dataManualUrl")
-    if not pdf:
-        sys.exit(f"no pdfUrl for {code} via wwwapi — ask the jlcpcb-parts MCP "
-                 f"(search_components '{code}') for the Datasheet link and "
-                 f"re-run: datasheet.py fetch <url> --name <name>")
-    return pdf
+    """LCSC product code -> datasheet pdf URL.
+
+    Reads the jlcpcb-parts MCP's local SQLite mirror (~2 GB, downloaded by that
+    server on first use; JLCPCB_DB overrides the path). Keys are `C4153167`-style
+    and the `datasheet` column holds the URL, so this is a local lookup with no
+    network round-trip and no MCP call.
+
+    This replaced `wwwapi.lcsc.com/v1/products/detail`, which **no longer resolves
+    as a domain** — every `fetch C####` had been failing with a DNS error, not an
+    HTTP one, so the old code's "no pdfUrl" message never even printed.
+    """
+    if not JLCPCB_DB.exists():
+        sys.exit(f"LCSC mirror not found at {JLCPCB_DB}.\n"
+                 f"Run any jlcpcb-parts MCP search once to download it, set JLCPCB_DB,\n"
+                 f"or pass an explicit URL: datasheet.py fetch <url> --name <name>")
+    con = sqlite3.connect(f"file:{JLCPCB_DB.as_posix()}?mode=ro", uri=True)
+    try:
+        row = con.execute(
+            "select datasheet from components where lcsc = ?", (code,)).fetchone()
+    finally:
+        con.close()
+    if not row or not row[0]:
+        sys.exit(f"{code} has no datasheet in the LCSC mirror (consigned modules and "
+                 f"JLC in-house parts often do not).\n"
+                 f"Pass the URL directly: datasheet.py fetch <url> --name <name>\n"
+                 f"For a whole board, use: .claude/scripts/dsdb.py build --board <name>")
+    return row[0]
 
 
 def doc_path(idx, name):
