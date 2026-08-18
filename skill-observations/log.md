@@ -1526,3 +1526,31 @@ and that is where work goes missing without a single error.
 **Suggested improvement:** Rename via anchored match (pin.startswith(DES + '.')), then assert every net ref resolves against the declared part set - both now demonstrated in-session. More generally: after ANY scripted plan edit, re-run the full offline gate set before proceeding; the gates are the only thing standing between a plausible-looking edit and a fabricated defect.
 
 **Principle:** String-level edits to structured data fail silently and plausibly; anchor edits to the token grammar and let the gates adjudicate every edit, not just the risky-looking ones.
+
+### Observation 52: Two live-session traps: mutations after the label sweep repaint the sheet, and openDocument lies about focus
+
+**Date:** 2026-08-18
+**Session context:** stratos2 full regenerate + PCB rebuild staging
+**Skill:** schematic-generation / easyeda-api
+**Type:** open-source
+**Phase/Area:** live-session orchestration
+
+**Issue:** (1) Running schdatasheet --apply AFTER schgen's finish pass repainted 212 per-segment net labels - the user saw a crowded sheet and had to ask for cleanup. Any post-finish modify() burst re-triggers the app's annotation; the label sweep must be the LAST mutation, so every schdatasheet/bulk-modify run now ends with schgen --repair. (2) After pcbmetrics bodies left 32 footprint tabs open, dmt_EditorControl.openDocument(uuid) returned true and getCurrentDocumentInfo reported the schematic active, while the sch_* API failed ("get primitive IDs failed") because the FOCUSED tab was still a footprint doc. Closing tabs steals focus again. The reliable recipe: getSplitScreenTree -> find tab by doctype -> activateDocument(tabId) -> settle -> probe getAllPrimitiveId before any batch.
+
+**Suggested improvement:** Applied to CLAUDE.md (schdatasheet row). Candidates for code: schdatasheet could invoke the hide loop itself; edabridge could grow an ensure_focused(doctype) helper that does the tree->activate->probe dance; pcbmetrics bodies should close its tabs and re-activate the original tab.
+
+**Principle:** In a lying-writes environment, sequence mutations so the cosmetic-critical pass runs last, and never trust a "current document" answer that wasn't proven by a successful domain API call.
+
+### Observation 53: V3 importChanges cannot express a device swap - the diff hides what it cannot do
+
+**Date:** 2026-08-18
+**Session context:** 4-pin umbilical change: schematic regenerated with XH-4AW J3 and R_SENSE deleted; PCB refused to follow
+**Skill:** pcb-part-swap / easyeda-api
+**Type:** open-source
+**Phase/Area:** schematic->PCB sync
+
+**Issue:** pcb_Document.importChanges() returned true five times while doing nothing visible. Root causes stacked: (1) on V3 it only OPENS a Confirm dialog - headless-apply was v2 behavior; (2) the first dialog was computed from the pre-save schematic (stale diff); (3) even the fresh dialog's change set contained only property updates - the J3 device change and R_SENSE deletion never entered the diff at all, because import matches by designator and treats an existing PCB part as the same part. Every failure mode LOOKED like success from the return value. The working path was the documented surgical recipe (delete + create + modify uniqueId to the schematic part's id + one reconciling import), proven by reading back the new J3's pad nets.
+
+**Suggested improvement:** Recorded as memory easyeda-importchanges-v3-needs-dialog-and-cant-swap; pcb-part-swap skill remains the canonical flow for ANY device change - never expect Update-PCB to carry it. A future syncpcb.py could wrap: save sch -> importChanges -> find dialog -> Apply -> verify by outcome, falling back to the surgical recipe per changed part.
+
+**Principle:** A sync API that cannot express a class of change will not error on it - it silently narrows your edit to what it CAN express. Verify sync by reading the intended end state, never by the sync's own report.
