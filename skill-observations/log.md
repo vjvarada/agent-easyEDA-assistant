@@ -1342,3 +1342,187 @@ that look like they need extending often need reading. The corollary is sharper:
 when a change does *not* show up in your differ, ask what else is blind to it —
 invisibility to the tracker usually means invisibility to the regenerator too,
 and that is where work goes missing without a single error.
+
+### Observation 39: schreview WIRED-NET-DOUBLE-NAMED fires on nets no plan knob can fix
+
+**Date:** 2026-08-05
+**Session context:** Stratos-2 avionics drafting-quality pass driven by schreview findings
+**Skill:** schematic-generation (schreview.py rule calibration)
+**Type:** internal
+**Phase/Area:** schreview rules / schgen marker planning
+
+**Issue:** WIRED-NET-DOUBLE-NAMED flagged 3V3_GNSS (4 names in gnss) and VBAT (2 names in stack_if). Investigation proved no plan knob can collapse them: when one part carries >=2 pins of the net in the block (U4.VCC+V_IO, J1's paired VBAT pins), schgen's `railed` path (schgen.py:750-757) short-circuits before `rail_bus`/`bus_nets` are consulted. Setting rail_bus on the block was verified to change nothing. The only "fixes" (dropping a pin, splitting the block) make the sheet electrically or visually worse.
+
+**Suggested improvement:** rule_wired_net_double_named should exempt (net, block) pairs that are in schgen's `railed` set - recompute the same condition (any part with >=2 pins of the net) and skip. Alternatively schgen could learn to merge a railed collector with the block's other markers, but that is a solver feature, not a lint fix.
+
+**Principle:** A review rule must not fire on states the toolchain cannot produce differently. Every finding should name a knob that fixes it; if no knob exists, the rule is scoring the solver, not the sheet, and the finding is permanent noise that erodes trust in the gate.
+
+### Observation 40: RAIL-DIRECTION on a two-pin far-apart rail: every candidate fix produced shorts
+
+**Date:** 2026-08-05
+**Session context:** Same session - tried to fix "VBAT_COIN bus bar runs below the parts it feeds" (gnss block)
+**Skill:** schematic-generation (schreview.py rule calibration)
+**Type:** internal
+**Phase/Area:** schreview rule_rail_direction (pid-less branch)
+
+**Issue:** VBAT_COIN in gnss has exactly two pins far apart (U4.6 at y=50, C_BCKP.1 at y=-180); the connecting wire's flag sits mid-wire, below the pin-cloud mean, so the rule warns. Every attempted fix collided: nudge [0,300] -> GND/VBAT_COIN short at (1275,120); [0,240] -> three shorts in C_GNSS2's zone; part reorder and side:below verified no-ops (explored earlier). The left column is fully booked; there is no legal position that satisfies the rule.
+
+**Suggested improvement:** For the pid-less branch, when the net has exactly 2 pins in the block and their y-span is large (say > 150), the "bar" is really a connecting wire, not a bus bar - downgrade to info or skip. Matches the calibrate-against-correct-work principle: the original drawing read fine to a human.
+
+**Principle:** When every reachable fix for a lint finding creates a strictly worse defect (a short beats a style warn every time), the finding is a calibration bug. Record the failed-fix evidence in the observation so the rule change is grounded in what was actually tried.
+
+### Observation 41: committed IRs go stale when the solver improves - schreview scores the IR, not the plan
+
+**Date:** 2026-08-05
+**Session context:** Same session - schreview scored stratos2 at 37; recompiling the UNCHANGED plan with today's schlayout cleared 9 of the findings (27/101 parts moved)
+**Skill:** schematic-generation (pipeline contract)
+**Type:** internal
+**Phase/Area:** schlayout/schreview/absorbed-geometry lifecycle
+
+**Issue:** ir.json, absorbed frames, and absorbed at/nudge values are all coupled to the solver version that produced them. Five solver commits landed after the last generate; the committed IR then scored 37 while the plan's true score was 16. Worse, the recompile invalidated six absorbed frames (15 straddle lint items) and re-exposed a cross-block port-lane collision (i2c_pullups stubs reaching into test_points) that needed floorplan re-anchoring, plus one marker-on-wire regression schcheck caught that the old solver never produced. Reviewing the stale IR produced 9 findings that were already fixed and hid 4 that were new.
+
+**Suggested improvement:** (a) schreview should warn when boards/<b>/ir.json is older than schlayout.py/schgen.py mtimes ("IR predates solver - recompile before trusting findings"); (b) after any solver change, recompile every board's plan and re-run schcheck/schpreview lint as part of schcheck's regression sweep, so absorbed-geometry breakage surfaces immediately, not at the next board session.
+
+**Principle:** Generated artifacts carry an implicit solver-version dependency. Any gate that reads a generated artifact without checking its freshness against the generator reports on the past. Make staleness visible at the point of read, not discoverable by manual diff.
+
+### Observation 42: block orientation is a first-class floorplan variable - rotating whole solved blocks cut ratsnest crossings 41%
+
+**Date:** 2026-08-17
+**Session context:** Relayout after a schematic pull (stratos2-avionics, 101 parts); user asked for a system that orients a multi-pin IC holistically so the overall rat's nest untangles
+**Skill:** pcb placement pipeline (pcbfloor.py)
+**Type:** internal
+**Phase/Area:** pcbfloor orientation pass (stage 4)
+
+**Issue:** The rigid-translation floorplan kept every block at its solved orientation, so an IC whose pins happened to face away from its partner blocks forced every external net to wrap around it - the user read this directly off the rat's nest as avoidable crossings.
+
+**What worked:** Treat rotation as a per-block rigid variable (0/90/180/270 about the block centre; members rotate with it, so verified intra-block geometry survives byte-exact - the fitted math_ccw top-layer transform makes pad sets rotate as R(delta), no cache lookups needed, just rotate the snapshot pin coordinates). Greedy per-block search, largest pin count first, scoring EXTERNAL nets only: per-net MST length + 10 mm per proper edge crossing + a connector-inward penalty for edge-pinned blocks. Alternate orient<->legalize because 90/270 swap the block's w/h. On stratos2: 290 -> 170 external crossings (-41%), external MST 2986 -> 2741 mm, total-board crossings 519 -> 459, HPWL 8163 -> 4960 mm, still 0 courtyard overlaps.
+
+**Traps:** (a) ties must prefer delta=0 or the search churns; (b) shared-endpoint edges are NOT crossings - count only proper X intersections or every star net drowns the signal; (c) internal (single-block) nets are rotation-invariant - scoring them wastes 80% of the eval; (d) a bottom-layer member must lock its block at 0 until the mirror composition is proven; (e) snap the rigid-motion OFFSET once per block, never per member - members are on-grid and R maps the square grid to itself, so one snapped offset keeps rigidity and grid both.
+
+**Principle:** After intra-block solve, orientation freedom lives at the block level and is nearly free to exploit: whole-block rotation changes no verified internal relationship, so the search needs no re-solve, only a cheap external-ratsnest score. Any floorplanner that only translates rigid blocks leaves the largest untangling lever unused.
+
+### Observation 43: holistic placement terms must not outrank the decoupler's one job - two calibration bugs found by measuring, not by the render
+
+**Date:** 2026-08-17
+**Session context:** Added crossing + escape-corridor terms and a fixed-point sweep to pcblayout (user: "orient the IC so the overall rat's nest cleans up")
+**Skill:** pcb placement pipeline (pcblayout.py)
+**Type:** internal
+**Phase/Area:** pcblayout holistic cost terms
+
+**Issue:** The upgrade worked at block level (intra-block crossings 213->194, board 459->362 after floorplan) but the decoupling gate regressed 8/27 -> 12/27, and the offenders were first-tier decouplers: C_VSYS ended 6.25 mm from U1.39. Two separate causes: (a) the escape-corridor penalty punishes exactly where a decoupler must stand - hugging its pin unavoidably blocks the neighbouring pins' corridors; (b) worse, the anchor-net term pulled toward the NEAREST same-net pad, so during the sweep a sibling cap on the same rail became the nearest partner and the decoupler drifted off its IC pin while scoring "close".
+
+**Fix:** (a) parts directly serving the block anchor are exempt from the escape penalty - the SOP ranks mounting inductance above escape convenience, chained parts still yield; (b) the served net now pulls toward the SERVED PIN coordinate, never the nearest pad. After both: decoupling back to 8/27 (all remaining are cross-block structural), crossings kept (362), all five recovered caps re-verified <= 2.9 mm.
+
+**Principle:** Every new solver objective competes with the domain rule the part exists to satisfy, and the gate that catches the conflict is a MEASURED domain check, not the picture - the v4 render looked fine while four decouplers sat 2x too far. Also: "nearest partner on the net" is not "the pin the plan says to serve"; under iteration the two diverge exactly when siblings share the rail.
+
+### Observation 44: pcb_PrimitiveArc.create returns a full object then silently reverts; and the lock contract as the human/solver boundary
+
+**Date:** 2026-08-17
+**Session context:** Implementing the collaborative placement flow (human outline + locked connectors -> solver arranges the rest)
+**Skill:** pcb placement pipeline (outlinegen.py, lock contract)
+**Type:** external + internal
+**Phase/Area:** EasyEDA Pro V3.2.149 API; pcbplace/pcblayout/pcbfloor contracts
+
+**Issue:** `pcb_PrimitiveArc.create('',11,...)` returned `{ok:true, id:'da787...'}` with every field populated -- and `pcb_PrimitiveArc.get(id)` returned an empty object, `getAll()` count 0. The write silently reverts, same class as createNetClass. A board-outline generator that trusted the return value would ship rectangles believing they had radiused corners. Fallback: 8-segment polyline corners (lines persist and read back exactly); NPTH pad create with `['ROUND', d]` hole verified exact on position, hole size, metallization and lock.
+
+**Lock contract (the collaboration boundary, now enforced in three places):** `primitiveLock` = human placement. pcbplace skips locked parts even when a plan asks; pcblayout keeps a locked satellite as a collision obstacle + ratsnest member and arranges the rest around it; pcbfloor pins any block containing a locked member (no translate/rotate), uses a drawn BOARD_OUTLINE as the real envelope, treats locked loose parts as keep-outs, and never "parks" a locked stray (a mounting hole is a datum, not a stray).
+
+**Principle:** The severity ladder of EasyEDA write APIs is now three rungs: works, throws, and LIES (returns success + a populated object, then reverts). Only read-back distinguishes rung 1 from rung 3, so every creator must verify by re-query -- a returned primitiveId proves nothing.
+
+### Observation 45: the ARC opcode's angle parsed as a coordinate -- a fabricated body that was wrong in BOTH axes, caught by the user's eye in-app
+
+**Date:** 2026-08-17
+**Session context:** User: "the component shape layer is actually much larger than the box we have drawn" (CR2032 holder)
+**Skill:** pcb placement pipeline (pcbmetrics bodies parser)
+**Type:** internal
+**Phase/Area:** footprint-document path grammar
+
+**Issue:** Layer-48 paths carry `"ARC", angle, endX, endY`. The parser treated "ARC" as a bare separator, so the ANGLE (-319.8) paired with the next x-coordinate (325.4) as a bogus point. For the CR2032 holder that fabricated a 19.6 x 12.1 mm "body" -- both dimensions produced by the angle value, neither real -- while the true shape is a -319.8 deg arc: a 21.6 x 22.2 mm ring (24.7 x 22.2 with the tab). The wrong body then hid two real courtyard overlaps (RP_SDA and D_RF sat under the holder) that scored 0 because the box lied. Only 2 of 31 footprints used ARC in paths, which is why every other check stayed green.
+
+**Fix:** consume `(angle, endX, endY)`, reconstruct the arc from chord+angle (the preview renderer's construction), sample 33 points for the bbox, track the current point through the path. Re-extract, re-solve, re-floorplan: 0 overlaps at the TRUE body, crossings 362 -> 350.
+
+**Principle:** In a mixed opcode/coordinate stream, skipping an unknown opcode without consuming its ARGUMENTS is worse than failing -- the arguments masquerade as geometry and produce a plausible wrong answer. Parse every opcode's arity or reject the path. And a human looking at the real artwork remains a gate no offline check replaces: the fabricated box was self-consistent across solver, scorer and preview, all reading the same wrong cache.
+
+### Observation 46: silhouette masks + connectivity-ordered growth beat box packing by 3x -- and the two bugs a numeric check and a trace caught
+
+**Date:** 2026-08-17
+**Session context:** User: "you can't have just a box around the subsystem" -- bbox packing wasted the stack header's dead space and cost +100% crossings
+**Skill:** pcb placement pipeline (pcbfloor mask_place)
+**Type:** internal
+**Phase/Area:** floorplan legalization/optimization
+
+**What worked:** occupancy-grid placement at 0.5 mm: each block's mask is the union of its MEMBER outline boxes dilated by gap/2 (a bbox only where the parts actually are), board pre-painted with hole/corner/edge keep-outs, greedy placement in connectivity order (ties to already-placed first, area breaks ties), each block tried at 4 rotations x grid positions minimizing pull toward already-placed net centroids, one refinement pass, strays via the same mechanism. Same 85x85 board vs the box packer: HPWL 4667 -> 1803 mm (-61%), MST 3994 -> 1622 mm, crossings 709 -> 224 (-68%), still 0 overlaps / 0 outside / 0 edge violations. Blocks visibly interleave: small blocks nest in the Pico<->header gap.
+
+**Two traps:** (a) np.rot90(m, 1) on [y,x] y-up masks is CLOCKWISE; math-CCW needs k=3 -- caught by a numeric L-shape check written BEFORE first use, the first guess was indeed wrong; (b) seeding growth at the board CENTRE clumps radially and slices the leftover area into strips -- rtc (4th largest, 900 mm2) found no fit at 65% free. Corner-seeded compactness (cost += 0.02*(x+y)) keeps free space contiguous, packer-style, while attractors still dominate. Also: blockframes' id-tracked deletion leaked 627 ghost lines after one crash-before-save; layer-wide clear replaced it (frames are the only thing drawn on layer 13).
+
+**Principle:** For dense boards the packing representation IS the optimization headroom: boxes forfeit exactly the space a silhouette keeps, and at 77% box-occupancy that forfeit is the difference between "does not fit" and -61% wirelength. And any greedy spatial growth needs a corner/edge seed -- centre seeds fragment by construction.
+
+### Observation 47: A detector without an enforcer ships the defect it documents
+
+**Date:** 2026-08-18
+**Session context:** Building the circuit-support-rules knowledge base + circuitcheck.py; schcheck's PLAN-FLAG-DROPPED gate had been failing on stratos2 since 2026-08-07
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** plan→IR→sheet flag pipeline
+
+**Issue:** The dnp-flag drop was FOUND on 2026-08-07 and a schcheck gate was built to detect it — but the carry itself (schlayout emitting `dnp`, schgen acting on it) was never implemented. The gate then failed red for 11 days while the sheet kept the CAN terminators as ordinary BOM parts; the failure was even documented in CLAUDE.md as "the true state, not a regression", i.e. institutionalized. A permanently-red gate is indistinguishable from a broken gate and trains everyone to ignore the tool that carries it.
+
+**Suggested improvement:** When a gate is added for a defect that cannot be fixed in the same session, file the fix as a tracked next action (spec.md open-items or a TODO the session-start check surfaces), and never write a knowingly-failing gate into the docs as an accepted state without a remove-by condition. Fixed today: schlayout carries dnp, schgen passes addIntoBom=false at create and read-back-settles it (enforce_dnp, also in --repair).
+
+**Principle:** A red gate is a work item, not a status. If it stays red past one session, either the fix or the gate is missing its owner.
+
+### Observation 48: Never "just recompile" a shipped IR to add a metadata flag
+
+**Date:** 2026-08-18
+**Session context:** Carrying the dnp flag into stratos2's ir.json after fixing schlayout
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** plan→IR compile reproducibility
+
+**Issue:** To add 4 dnp flags to ir.json I recompiled plan.resolved.json (byte-identical to the committed input) with the current schlayout — and got ~30 parts moved/rotated (orient_partner-era solver changes) while the frames stayed identical. The committed IR predates the current solver; mtimes lied (they were git-pull checkout times, not compile times). Swapping in the recompile would have made every sheet↔IR comparison report phantom moves. The right move was surgical: restore the shipped IR and patch only the flag fields.
+
+**Suggested improvement:** In schlayout/schgen docs: an IR regenerated with a newer solver is a REDRAW decision, not a metadata update; to change metadata on a shipped IR, patch the fields. Verify any "should be identical" recompile with a field-level diff before trusting it.
+
+**Principle:** Generated artifacts are versioned by the generator that made them. A byte-identical input does not guarantee a byte-identical output across solver versions — diff before you swap.
+
+### Observation 49: A review gate needs a rulebook with machine-checkable IDs, calibrated against correct work
+
+**Date:** 2026-08-18
+**Session context:** User asked for an internal knowledge base of industry-standard support circuits (CAN termination, I2C pull-ups, ESD, reverse polarity...) enforceable at execution time, then a review of stratos2
+**Skill:** New skill candidate: schematic-review (or fold into schematic-generation)
+**Type:** open-source
+**Phase/Area:** design-completeness review
+
+**Issue:** Interface support-set completeness ("does every I2C bus have exactly one pull-up pair at the right rail?") was previously prose knowledge spread across SOPs — not enforceable, so reviews were vibes. Built knowledge/circuit-support-rules.md (rule IDs + APPLIES-WHEN + severity + myth guards) with .claude/scripts/circuitcheck.py enforcing the auto subset from plan.json + the JLCPCB SQLite mirror. First calibration run on a board built to the SOPs produced only 5 false fires (classification order: "Battery Connector" matched connector before battery; CAN xcvr D/R pins matched the UART TX/RX regex; an IC power OUTPUT pin counted as a rail consumer) — all rule bugs, zero rule myths, fixed same session. MANUAL rows list instances instead of silently skipping unverifiable rules.
+
+**Suggested improvement:** Pattern for any completeness checker: (1) rules as data with stable IDs mirroring a knowledge doc, (2) classify parts from a vendor DB not designator prefixes, (3) DNP = footprint present/electrically absent, (4) every non-auto rule still EMITS a manual row naming the instance, (5) calibrate on a known-good board and adjudicate every firing before first real use.
+
+**Principle:** A checklist the executor cannot run is documentation; a checker that fires on good work is noise. The deliverable is the pair: rulebook with IDs + enforcer calibrated to silence on correct designs.
+
+### Observation 50: A back-feed warning can invert into a bench-power requirement
+
+**Date:** 2026-08-18
+**Session context:** stratos2 support-circuit review follow-up; user: "USB should power the board alone during testing, never connected in production"
+**Skill:** New skill candidate: schematic-review / circuit-support-rules
+**Type:** open-source
+**Phase/Area:** PWR-BACKFEED rule resolution
+
+**Issue:** The reviewer's instinct for a dual-supply meet point (module USB + system rail) is to BLOCK the back-feed (Schottky into VSYS). The user's actual requirement was the inverse: USB must be a first-class bench supply. Blocking would have killed it, and merely accepting back-feed wouldn't achieve it either — the system 3V3 rail is generated on another board, so USB-alone left every sensor dead. The correct fix was a diode FROM the module regulator's output INTO the system 3V3 rail (reverse-biased in production, rail at ~VDD−Vf on bench), plus a min-voltage sweep of every load at the diode-dropped level (found the CAN transceiver at its exact 3.0 V minimum → "CAN tests need stack power" written into the spec). Also caught: the obvious designator D2 had been used and removed earlier — reuse would have poisoned design archaeology; renamed D_BENCH.
+
+**Suggested improvement:** Applied to circuit-support-rules.md PWR-BACKFEED. General reviewer step for any dual-supply finding: ask which direction the requirement points (block, accept, or ENABLE), and when a diode-drop rail results, sweep every load's min operating voltage at the dropped level before calling it done. Never reuse a designator that appears in the design-decision ledger, even for a removed part.
+
+**Principle:** A protection finding is a question, not an answer — the fix direction comes from the operational requirement, and any voltage-dropping fix must be re-verified against every load it feeds.
+
+### Observation 51: Designator renames must be token-anchored, and the gate re-run is what catches the slip
+
+**Date:** 2026-08-18
+**Session context:** stratos2 support-circuit changes: renaming D2 to D_BENCH in plan.json nets, then the XH-6AW/SS54/TP-pad live regenerate
+**Skill:** schematic-generation
+**Type:** open-source
+**Phase/Area:** plan editing hygiene
+
+**Issue:** A rename done with substring replace ('D2.' -> 'D_BENCH.') silently mangled unrelated pin refs that CONTAIN the token (C_SD2.1 -> C_SD_BENCH.1, R_SDD2.2 -> R_SDD_BENCH.2). Nothing crashed - the plan stayed valid JSON with plausible-looking refs. It surfaced only because circuitcheck was re-run immediately after the edit (SD decap/pull-up rules went red on parts that had vanished from their nets). Same session, the pipeline's loud-failure design paid off twice more: resolve_pins refused J3.7/J3.8 (the old GH connector's shield pads do not exist on the 6-pin XH), and schcheck caught a port pennant landing on the I2C1_SCL wire after the TP symbol swap changed row geometry.
+
+**Suggested improvement:** Rename via anchored match (pin.startswith(DES + '.')), then assert every net ref resolves against the declared part set - both now demonstrated in-session. More generally: after ANY scripted plan edit, re-run the full offline gate set before proceeding; the gates are the only thing standing between a plausible-looking edit and a fabricated defect.
+
+**Principle:** String-level edits to structured data fail silently and plausibly; anchor edits to the token grammar and let the gates adjudicate every edit, not just the risky-looking ones.

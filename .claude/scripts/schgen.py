@@ -137,7 +137,8 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
     if wipe:
         wipe_sheet()
     spec = [{"id": p["id"], "lcsc": p["lcsc"], "x": p["x"], "y": p["y"],
-             "rot": p.get("rot", 0), "mir": bool(p.get("mirror", False))}
+             "rot": p.get("rot", 0), "mir": bool(p.get("mirror", False)),
+             "bom": not p.get("dnp", False)}
             for p in parts]
     placed: list[dict] = []
     for k in range(0, len(spec), CHUNK):
@@ -148,7 +149,7 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
             "  const devs = await eda.lib_Device.getByLcscIds([s.lcsc]);"
             "  if (!devs || !devs[0]) { res.push({id:s.id, err:'no device '+s.lcsc}); continue; }"
             "  const c = await eda.sch_PrimitiveComponent.create("
-            "    devs[0], s.x, s.y, undefined, s.rot, s.mir, true, true);"
+            "    devs[0], s.x, s.y, undefined, s.rot, s.mir, s.bom, true);"
             "  if (!c) { res.push({id:s.id, err:'create returned null'}); continue; }"
             "  const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(c.primitiveId);"
             "  const pm = {}; for (const p of (pins||[])) pm[String(p.pinNumber)] = [p.x, p.y, p.rotation];"
@@ -2304,6 +2305,56 @@ def hide_wire_labels_settled(keep_one: set | None = None,
     return total, left
 
 
+def enforce_dnp(dnp_ids: set[str], rounds: int = 3) -> int:
+    """Make every IR part flagged `dnp` read back addIntoBom == false.
+
+    The DNP contract (knowledge/circuit-support-rules.md): footprint stays on
+    the PCB (addIntoPcb true -- fitted-but-DNP, e.g. the mid-stack CAN
+    terminator), but the part must NOT reach the BOM, or assembly populates
+    it. create() already passes addIntoBom=false; this settles it against the
+    app's own post-redraw passes the same way designators need settling --
+    the write is not evidence, only a later read is
+    (memory: easyeda-writes-need-readback-not-return-value). TRAP: modify()
+    clobbers supplierId unless passed back. Returns the number of parts still
+    reading addIntoBom=true after settling (0 = good).
+    """
+    if not dnp_ids:
+        return 0
+    ids_js = json.dumps(sorted(dnp_ids))
+    read = (
+        "const want = new Set(" + ids_js + "); const out = [];"
+        "const ids = await eda.sch_PrimitiveComponent.getAllPrimitiveId();"
+        "for (const i of ids) {"
+        "  const c = await eda.sch_PrimitiveComponent.get(i);"
+        "  if (c && want.has(c.designator) && c.addIntoBom !== false)"
+        "    out.push([i, c.designator]);"
+        "}"
+        "return JSON.stringify(out);")
+    wrong: list = []
+    for r in range(rounds):
+        wrong = json.loads(ex(read, timeout=120))
+        if not wrong:
+            break
+        fix = (
+            "const bad = " + json.dumps([w[0] for w in wrong]) + ";"
+            "for (const i of bad) {"
+            "  const c = await eda.sch_PrimitiveComponent.get(i);"
+            "  if (c) await eda.sch_PrimitiveComponent.modify(i,"
+            "    {addIntoBom: false, supplierId: c.supplierId});"
+            "}"
+            "return true;")
+        ex(fix, timeout=120)
+        time.sleep(1.5)
+    left = json.loads(ex(read, timeout=120))
+    if left:
+        print(f"  warn - DNP NOT holding on: "
+              f"{', '.join(d for _, d in left)} -- BOM will include them")
+    else:
+        print(f"  dnp: {len(dnp_ids)} part(s) verified out of the BOM "
+              f"({', '.join(sorted(dnp_ids))})")
+    return len(left)
+
+
 def finish_sheet(parts, placed, keep_one, rounds: int = 3) -> tuple[int, int]:
     """Settle the two finishing steps AGAINST EACH OTHER, not just each alone.
 
@@ -2376,6 +2427,7 @@ def repair_finish(ir: dict, base_path: pathlib.Path | None = None) -> int:
     hidden, left = finish_sheet(parts, placed, keep_one)
     print(f"  hid {hidden} wire label(s)"
           + (f", {left} STILL VISIBLE" if left else " (settled: 0 left)"))
+    enforce_dnp({p["id"] for p in parts if p.get("dnp")})
     if base_path is not None:
         _save_baseline(base_path)
     return 0
@@ -2541,6 +2593,7 @@ def main(argv: list[str]) -> int:
     _hid, _left = finish_sheet(parts, placed, keep_one_final)
     print(f"  hid {_hid} wire label(s)"
           + (f", {_left} STILL VISIBLE" if _left else " (settled: 0 left)"))
+    enforce_dnp({p["id"] for p in parts if p.get("dnp")})
     _save_baseline(base_path)
 
     ex("return await eda.dmt_EditorControl.zoomToAllPrimitives();", timeout=15)

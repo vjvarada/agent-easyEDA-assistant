@@ -1309,6 +1309,11 @@ def compile_plan(plan: dict, cache: dict) -> dict:
                  "block": p.get("_block", "?")}
         if p.get("mirror"):
             entry["mirror"] = True
+        if p.get("dnp"):
+            # carry the do-not-populate flag so schgen can keep the part out
+            # of the BOM; dropping it here fabricates DNP parts (schcheck
+            # PLAN FLAG DROPPED -- the stratos2 mid-stack CAN terminator)
+            entry["dnp"] = True
         if p.get("_rail_bus"):
             entry["rail_bus"] = True
         if p.get("_bus_nets"):
