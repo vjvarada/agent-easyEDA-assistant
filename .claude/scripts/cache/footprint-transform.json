@@ -1,0 +1,60 @@
+{
+  "probes": [
+    {
+      "fitted": {
+        "axis": "y",
+        "order": "before",
+        "sense": "math_ccw"
+      },
+      "max_residual_mm": 0.00287,
+      "tolerance_mm": 0.008,
+      "probed_with": {
+        "designator": "U12",
+        "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+        "footprint_uuid": "7941f89d85e6fabe",
+        "pads": 6
+      },
+      "doc": {
+        "uuid": "8c2df986414225b8",
+        "name": null
+      },
+      "origin_drift_mm": 0.0,
+      "runner_up": {
+        "transform": "mirror-y-after/ydown_cw",
+        "max_residual_mm": 3.30291
+      },
+      "coppergen_convention": "mirror-x-before/ydown_cw"
+    },
+    {
+      "fitted": {
+        "axis": "y",
+        "order": "before",
+        "sense": "math_ccw"
+      },
+      "max_residual_mm": 0.00258,
+      "tolerance_mm": 0.008,
+      "probed_with": {
+        "designator": "U4",
+        "footprint": "SMD-18_L10.1-W9.7-P1.10-TL_SKG09F",
+        "footprint_uuid": "f34a2a414e4f65e5",
+        "pads": 18
+      },
+      "doc": {
+        "uuid": "8c2df986414225b8",
+        "name": null
+      },
+      "origin_drift_mm": 0.0,
+      "runner_up": {
+        "transform": "mirror-y-after/ydown_cw",
+        "max_residual_mm": 13.02359
+      },
+      "coppergen_convention": "mirror-x-before/ydown_cw"
+    }
+  ],
+  "fitted": {
+    "axis": "y",
+    "order": "before",
+    "sense": "math_ccw"
+  },
+  "max_residual_mm": 0.00258
+}

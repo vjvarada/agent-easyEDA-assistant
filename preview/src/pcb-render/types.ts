@@ -30,6 +30,28 @@ export interface RawPcbComponent {
     rotate: number;
     layer: PcbLayerName;
     bbox?: RawPcbBox;
+    /** Footprint uuid (cache key into .claude/scripts/cache/footprint-metrics.json). */
+    footprint?: string;
+}
+
+/**
+ * True occupancy outline of one component: the copper-extent UNION measured
+ * body box (pcbmetrics outline_local, margin 0), rotated with the FITTED
+ * transform. `source` records where the box came from so a fallback renders
+ * visibly different from a measured body.
+ */
+export interface RawPcbOutline {
+    designator: string;
+    layer: PcbLayerName;
+    points: PcbPoint[];           // 4 corners, board frame, mm
+    source: 'measured' | 'api-bbox';
+}
+
+/** Subsystem block frame: bbox of the members' occupancy outlines, mm. */
+export interface RawPcbBlock {
+    name: string;
+    bbox: [number, number, number, number];   // x0, y0, x1, y1 (y-up)
+    members: number;                          // how many members were found
 }
 
 export type PadShapeToken = number | string | Array<number | string> | Array<Array<number | string>>;
@@ -97,6 +119,8 @@ export interface RawPcb {
     arcs: RawPcbArc[];
     vias: RawPcbVia[];
     polygons: RawPcbPolygon[];
+    outlines?: RawPcbOutline[];
+    blocks?: RawPcbBlock[];
 }
 
 export interface BboxMm {
@@ -130,6 +154,8 @@ export interface PreviewShowOptions {
     polygons?: boolean;
     components?: boolean;
     netLabels?: boolean;
+    outlines?: boolean;
+    blocks?: boolean;
 }
 
 export interface PreviewOptions {

@@ -1,0 +1,724 @@
+#!/usr/bin/env python3
+"""placescore.py -- score a PCB placement: is it legal, and is it routable?
+
+Step 2 of knowledge/pcb-placement-pipeline.md Part 7, and the regression
+harness every later step is judged by. Two kinds of number, kept apart because
+they mean different things:
+
+  HARD   courtyard overlap, parts outside the outline, edge clearance,
+         locked-anchor displacement. Target is exactly 0; anything else is a
+         defect, not a preference. Non-zero => exit 1.
+
+  COST   HPWL, rat's-nest MST, net crossings, RUDY congestion, and the
+         NET-SEPARATION MARGIN. Lower/higher is better, nothing is a failure.
+
+The margin term is the one that matters most and the one the repo did not
+have. NS-Place (Cheng/Ho/Holtz, UCSD, arXiv 2210.14259) measured, over 14 real
+boards and an open-source router, that maximising the margin between the
+CONVEX HULLS of different nets beat both manual and wirelength-minimal
+placement by -79% DRVs, -50% vias and -25% routed length. Their Fig. 2 is the
+point: rectilinear density metrics (RUDY and friends) are pessimistic, while
+the hull-to-hull margin is a much better model of whether a router can get
+through. So: **never rank a placement by HPWL alone** -- pure wirelength
+minimisation is actively harmful on PCBs.
+
+Ground and other plane nets are EXCLUDED from HPWL/MST/crossings/margin by
+default. They are poured, not routed, so counting their ratlines drowns every
+signal metric in noise. Detection is by name plus pin-count share; override
+with --plane-net / --no-auto-plane, and the report always lists what it
+excluded.
+
+Usage:
+    python .claude/scripts/placescore.py                       # live board
+    python .claude/scripts/placescore.py --board n600-fan-controller --save
+    python .claude/scripts/placescore.py --from snapshot.json  # offline
+    python .claude/scripts/placescore.py --json
+
+Reading the live board needs the bridge and an active PCB document; --from
+needs nothing, which is what makes this usable as an offline regression test
+over saved snapshots (the pcbcheck.py role).
+
+Courtyards come from cache/footprint-metrics.json when pcbmetrics.py has
+measured them, and fall back to the part's pad extent plus --courtyard-margin
+otherwise. The report says which source was used for how many parts, because a
+guessed courtyard turns "zero overlap" into an unearned pass.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import pathlib
+import sys
+import time
+
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+
+MM = 0.0254                 # API is mil; everything below is mm
+BOARD_OUTLINE_LAYER = 11    # EPCB_LayerId.BOARD_OUTLINE (/execute has no enums)
+BOTTOM = 2
+CACHE = HERE / "cache" / "footprint-metrics.json"
+
+GROUND_HINTS = ("GND", "AGND", "DGND", "PGND", "VSS", "EARTH", "SGND")
+
+
+# --------------------------------------------------------------------------
+# geometry
+# --------------------------------------------------------------------------
+def hull(pts):
+    """Andrew monotone chain. Returns CCW hull; 1-2 point inputs pass through."""
+    pts = sorted(set(pts))
+    if len(pts) <= 2:
+        return pts
+    def cross(o, a, b):
+        return ((a[0] - o[0]) * (b[1] - o[1])
+                - (a[1] - o[1]) * (b[0] - o[0]))
+    lo = []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    up = []
+    for p in reversed(pts):
+        while len(up) >= 2 and cross(up[-2], up[-1], p) <= 0:
+            up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]
+
+
+def _seg_pt(a, b, p):
+    """Distance from point p to segment ab."""
+    ax, ay = a
+    bx, by = b
+    px, py = p
+    dx, dy = bx - ax, by - ay
+    if dx == 0 and dy == 0:
+        return math.dist(a, p)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return math.dist(p, (ax + t * dx, ay + t * dy))
+
+
+def _seg_seg(a, b, c, d):
+    if _intersects(a, b, c, d):
+        return 0.0
+    return min(_seg_pt(a, b, c), _seg_pt(a, b, d),
+               _seg_pt(c, d, a), _seg_pt(c, d, b))
+
+
+def _orient(a, b, c):
+    v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return 0 if abs(v) < 1e-12 else (1 if v > 0 else -1)
+
+
+def _on(a, b, p):
+    return (min(a[0], b[0]) - 1e-12 <= p[0] <= max(a[0], b[0]) + 1e-12
+            and min(a[1], b[1]) - 1e-12 <= p[1] <= max(a[1], b[1]) + 1e-12)
+
+
+def _intersects(a, b, c, d):
+    o1, o2, o3, o4 = (_orient(a, b, c), _orient(a, b, d),
+                      _orient(c, d, a), _orient(c, d, b))
+    if o1 != o2 and o3 != o4:
+        return True
+    return ((o1 == 0 and _on(a, b, c)) or (o2 == 0 and _on(a, b, d))
+            or (o3 == 0 and _on(c, d, a)) or (o4 == 0 and _on(c, d, b)))
+
+
+def _inside(poly, p):
+    if len(poly) < 3:
+        return False
+    inside = False
+    for i in range(len(poly)):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % len(poly)]
+        if (y1 > p[1]) != (y2 > p[1]):
+            xin = x1 + (p[1] - y1) * (x2 - x1) / (y2 - y1)
+            if p[0] < xin:
+                inside = not inside
+    return inside
+
+
+def hull_gap(A, B):
+    """Minimum distance between two convex hulls; 0 if they touch/overlap.
+
+    For separable point sets this IS the max-margin separator's margin (the
+    SVM dual), which is the quantity NS-Place maximises -- so it needs no
+    solver, just exact geometry on very small polygons.
+    """
+    if not A or not B:
+        return None
+    if len(A) == 1 and len(B) == 1:
+        return math.dist(A[0], B[0])
+    if len(A) >= 3 and any(_inside(A, p) for p in B):
+        return 0.0
+    if len(B) >= 3 and any(_inside(B, p) for p in A):
+        return 0.0
+    ea = [(A[i], A[(i + 1) % len(A)]) for i in range(len(A))] if len(A) > 1 \
+        else [(A[0], A[0])]
+    eb = [(B[i], B[(i + 1) % len(B)]) for i in range(len(B))] if len(B) > 1 \
+        else [(B[0], B[0])]
+    return min(_seg_seg(a1, a2, b1, b2) for a1, a2 in ea for b1, b2 in eb)
+
+
+def mst_edges(pts):
+    """Prim over pin coordinates -> [(i, j, length)] for the rat's nest."""
+    n = len(pts)
+    if n < 2:
+        return []
+    seen, out = {0}, []
+    best = {i: (math.dist(pts[0], pts[i]), 0) for i in range(1, n)}
+    while len(seen) < n:
+        j = min(best, key=lambda k: best[k][0])
+        d, i = best.pop(j)
+        out.append((i, j, d))
+        seen.add(j)
+        for k in list(best):
+            dk = math.dist(pts[j], pts[k])
+            if dk < best[k][0]:
+                best[k] = (dk, j)
+    return out
+
+
+def rect_overlap(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    return w * h if w > 0 and h > 0 else 0.0
+
+
+def rect_gap(a, b):
+    dx = max(a[0] - b[2], b[0] - a[2], 0.0)
+    dy = max(a[1] - b[3], b[1] - a[3], 0.0)
+    return math.hypot(dx, dy)
+
+
+# --------------------------------------------------------------------------
+# snapshot: read the live board (P0) or load one from disk
+# --------------------------------------------------------------------------
+def read_live():
+    from edabridge import ex, exj, preflight, DOC_PCB
+    preflight()
+    # getCurrentDocumentInfo() returns documentType/uuid/tabId/
+    # parentProjectUuid and NO name (verified 2026-08-16) -- do not ask for
+    # one and print "?" when it comes back undefined.
+    doc = ex("const i = await eda.dmt_SelectControl.getCurrentDocumentInfo();"
+             " return i ? {type: i.documentType, uuid: i.uuid,"
+             " project: i.parentProjectUuid} : null;")
+    if not doc or doc.get("type") != DOC_PCB:
+        sys.exit("active document is not a PCB -- activate the PCB tab first")
+
+    comps = exj("""
+const ids = await eda.pcb_PrimitiveComponent.getAllPrimitiveId();
+const out = [];
+for (const id of ids) {
+  const c = await eda.pcb_PrimitiveComponent.get(id);
+  if (!c || !c.designator) continue;
+  const fp = c.footprint || {};
+  out.push({id, des: c.designator, x: c.x, y: c.y, rot: c.rotation || 0,
+            layer: (c.layerId ?? c.layer), lock: !!c.primitiveLock,
+            fp: fp.uuid || fp.name || null, fpName: fp.name || null});
+}
+return out;""", timeout=180) or []
+
+    pads = {}
+    ids = [c["id"] for c in comps]
+    for i in range(0, len(ids), 25):
+        chunk = json.dumps(ids[i:i + 25])
+        pads.update(exj(f"""
+const ids = {chunk};
+const out = {{}};
+for (const id of ids) {{
+  const ps = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(id);
+  // p.pad is an ARRAY [shape, width, height, ...] in mil -- verified live
+  // 2026-08-16 (["RECT", 19.7, 21.3, 0] on a 0402), NOT an object with
+  // .width/.height. Reading it as an object silently yields 0x0 pads, which
+  // turns every courtyard into a pad-CENTRE box and every overlap check
+  // into a lie that reports zero.
+  out[id] = (ps || []).map(p => {{
+    const a = Array.isArray(p.pad) ? p.pad : [];
+    return {{n: p.padNumber, x: p.x, y: p.y, net: p.net || "",
+             shape: a[0] ?? null,
+             w: typeof a[1] === "number" ? a[1] : 0,
+             h: typeof a[2] === "number" ? a[2] : 0}};
+  }});
+}}
+return out;""", timeout=120) or {})
+
+    outline = exj(f"""
+const ls = await eda.pcb_PrimitiveLine.getAll(undefined, {BOARD_OUTLINE_LAYER});
+return (ls || []).map(l => [l.startX, l.startY, l.endX, l.endY]);""",
+                  timeout=60) or []
+
+    snap = {"doc": doc, "captured": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "components": [], "outline_segments_mm": [
+                [round(v * MM, 4) for v in seg] for seg in outline]}
+    for c in comps:
+        snap["components"].append({
+            "des": c["des"], "at_mm": [round(c["x"] * MM, 4),
+                                       round(c["y"] * MM, 4)],
+            "rot": c["rot"], "layer": c["layer"], "lock": c["lock"],
+            "footprint": c["fp"], "footprint_name": c["fpName"],
+            "pads": [{"n": p["n"], "net": p["net"],
+                      "at_mm": [round(p["x"] * MM, 4), round(p["y"] * MM, 4)],
+                      "w_mm": round(p["w"] * MM, 4),
+                      "h_mm": round(p["h"] * MM, 4)}
+                     for p in pads.get(c["id"], [])]})
+    return snap
+
+
+def outline_polygon(segments):
+    """Chain outline segments into a closed ring; None if they do not close."""
+    if not segments:
+        return None
+    segs = [((round(s[0], 3), round(s[1], 3)),
+             (round(s[2], 3), round(s[3], 3))) for s in segments]
+    ring = [segs[0][0], segs[0][1]]
+    used = {0}
+    while len(used) < len(segs):
+        tail = ring[-1]
+        for i, (a, b) in enumerate(segs):
+            if i in used:
+                continue
+            if math.dist(a, tail) < 0.01:
+                ring.append(b)
+                used.add(i)
+                break
+            if math.dist(b, tail) < 0.01:
+                ring.append(a)
+                used.add(i)
+                break
+        else:
+            return None
+    if math.dist(ring[0], ring[-1]) < 0.01:
+        ring.pop()
+    return ring if len(ring) >= 3 else None
+
+
+# --------------------------------------------------------------------------
+# scoring
+# --------------------------------------------------------------------------
+def courtyards(snap, margin):
+    """{designator: ([x0,y0,x1,y1], source)} -- absolute, axis-aligned, mm."""
+    cache = {}
+    if CACHE.exists():
+        cache = json.loads(CACHE.read_text(encoding="utf-8")).get(
+            "footprints", {})
+    import pcbmetrics as _pm
+    out, sources = {}, {"measured": 0, "pad-extent": 0, "none": 0}
+    for c in snap["components"]:
+        entry = cache.get(c.get("footprint") or "")
+        local = None
+        # `pad` is the margin still owed AFTER building the local box. The
+        # measured branch folds the IPC excess in via outline_local, so it
+        # owes nothing more; the fallback branch has to add it itself. This
+        # must stay a per-part variable -- zeroing the shared `margin` here
+        # silently un-margined every part processed after the first.
+        pad = margin
+        if entry:
+            # copper+IPC excess UNION body. Neither half alone is right:
+            # copper misses a CR2032 holder's 12.7x body, and the body bbox
+            # (which carries silk) misses that U4's pads reach past its
+            # package. See pcbmetrics.outline_local.
+            local = _pm.outline_local(entry, margin)
+            pad = 0.0
+        if local is None:
+            if not c["pads"]:
+                sources["none"] += 1
+                continue
+            xs = [p["at_mm"][0] for p in c["pads"]]
+            ys = [p["at_mm"][1] for p in c["pads"]]
+            hw = [p["w_mm"] / 2 for p in c["pads"]]
+            hh = [p["h_mm"] / 2 for p in c["pads"]]
+            out[c["des"]] = ([min(x - w for x, w in zip(xs, hw)) - pad,
+                              min(y - h for y, h in zip(ys, hh)) - pad,
+                              max(x + w for x, w in zip(xs, hw)) + pad,
+                              max(y + h for y, h in zip(ys, hh)) + pad],
+                             "pad-extent")
+            sources["pad-extent"] += 1
+            continue
+        # Rotate with the FITTED transform (pcbmetrics probe), never a
+        # hand-written one: this block previously used the coppergen
+        # y-down/x-mirror convention, which disagrees with the measured
+        # mirror-y-before/math_ccw at 90/270 -- BT1's asymmetric body then
+        # scored a 3.9 mm2 phantom overlap against a placement whose solver
+        # boxes were provably 0.59 mm clear.
+        cand = _pm.fitted_transform()
+        cx, cy = c["at_mm"]
+        pts = []
+        for lx, ly in ((local[0], local[1]), (local[0], local[3]),
+                       (local[2], local[1]), (local[2], local[3])):
+            rx, ry = _pm.apply_transform((lx, ly), c["rot"],
+                                         c["layer"] == BOTTOM, cand)
+            pts.append((cx + rx, cy + ry))
+        out[c["des"]] = ([min(p[0] for p in pts) - pad,
+                          min(p[1] for p in pts) - pad,
+                          max(p[0] for p in pts) + pad,
+                          max(p[1] for p in pts) + pad], "measured")
+        sources["measured"] += 1
+    return out, sources
+
+
+def collect_nets(snap):
+    nets = {}
+    for c in snap["components"]:
+        for p in c["pads"]:
+            if p["net"]:
+                nets.setdefault(p["net"], []).append(
+                    {"des": c["des"], "pad": p["n"], "at": tuple(p["at_mm"])})
+    return nets
+
+
+def classify_planes(nets, explicit, auto):
+    total = sum(len(v) for v in nets.values()) or 1
+    planes = set(explicit)
+    if auto:
+        for name, pins in nets.items():
+            up = name.upper().lstrip("+")
+            if any(up == g or up.startswith(g + "_") or up.endswith("_" + g)
+                   for g in GROUND_HINTS):
+                planes.add(name)
+            elif len(pins) / total >= 0.15 and len(pins) >= 8:
+                planes.add(name)
+    return planes
+
+
+def score(snap, args):
+    rep = {"doc": snap.get("doc"), "captured": snap.get("captured"),
+           "hard": {}, "cost": {}, "domain": {}, "notes": []}
+    comps = snap["components"]
+    cys, sources = courtyards(snap, args.courtyard_margin)
+    rep["notes"].append(
+        f"courtyard source: {sources['measured']} measured, "
+        f"{sources['pad-extent']} from pad extent +{args.courtyard_margin} mm, "
+        f"{sources['none']} unknown")
+    if sources["pad-extent"] and not sources["measured"]:
+        rep["notes"].append(
+            "NO measured courtyards -- run pcbmetrics.py measure. Overlap "
+            "results below are estimates from copper extent, not courtyards.")
+
+    # ---- HARD -----------------------------------------------------------
+    overlaps = []
+    names = sorted(cys)
+    for i in range(len(names)):
+        for j in range(i + 1, len(names)):
+            a, b = cys[names[i]][0], cys[names[j]][0]
+            ov = rect_overlap(a, b)
+            if ov > 1e-6:
+                overlaps.append({"pair": [names[i], names[j]],
+                                 "area_mm2": round(ov, 4)})
+    overlaps.sort(key=lambda o: -o["area_mm2"])
+    rep["hard"]["courtyard_overlaps"] = {
+        "count": len(overlaps), "total_area_mm2": round(
+            sum(o["area_mm2"] for o in overlaps), 4), "worst": overlaps[:10]}
+
+    poly = outline_polygon(snap.get("outline_segments_mm") or [])
+    if poly:
+        outside, close = [], []
+        for des, (bb, _s) in cys.items():
+            corners = [(bb[0], bb[1]), (bb[0], bb[3]),
+                       (bb[2], bb[1]), (bb[2], bb[3])]
+            if not all(_inside(poly, p) for p in corners):
+                outside.append(des)
+                continue
+            edges = [(poly[k], poly[(k + 1) % len(poly)])
+                     for k in range(len(poly))]
+            d = min(_seg_pt(a, b, p) for a, b in edges for p in corners)
+            if d < args.edge_clearance:
+                close.append({"des": des, "clearance_mm": round(d, 3)})
+        close.sort(key=lambda c: c["clearance_mm"])
+        rep["hard"]["outside_outline"] = sorted(outside)
+        rep["hard"]["edge_clearance"] = {
+            "threshold_mm": args.edge_clearance, "violations": close[:15],
+            "count": len(close)}
+    else:
+        # "no outline" and "outline has a gap" are different states that lead
+        # to different actions (draw one vs repair one), so do not report them
+        # with the same sentence.
+        rep["notes"].append(
+            ("this board has NO outline primitives on the board-outline layer "
+             "-- there is nothing to be inside of"
+             if not snap.get("outline_segments_mm") else
+             "board outline did not close into a ring (gap, or arc/polyline "
+             "segments this reader does not chain yet)")
+            + " -- containment and edge clearance were SKIPPED; they are "
+              "unmeasured, not passing")
+        rep["hard"]["outside_outline"] = None
+        rep["hard"]["edge_clearance"] = None
+
+    # ---- COST -----------------------------------------------------------
+    nets = collect_nets(snap)
+    planes = classify_planes(nets, args.plane_net, not args.no_auto_plane)
+    signal = {n: v for n, v in nets.items()
+              if n not in planes and len(v) >= 2}
+    rep["notes"].append(
+        f"{len(signal)} signal net(s) scored; {len(planes)} plane/power net(s) "
+        f"excluded ({', '.join(sorted(planes)[:8])}"
+        f"{'...' if len(planes) > 8 else ''})")
+
+    hpwl = mst_total = 0.0
+    per_net_mst = {}
+    for name, pins in signal.items():
+        xs = [p["at"][0] for p in pins]
+        ys = [p["at"][1] for p in pins]
+        hpwl += (max(xs) - min(xs)) + (max(ys) - min(ys))
+        pts = [p["at"] for p in pins]
+        edges = mst_edges(pts)
+        per_net_mst[name] = [(pts[i], pts[j]) for i, j, _d in edges]
+        mst_total += sum(d for _i, _j, d in edges)
+    rep["cost"]["hpwl_mm"] = round(hpwl, 2)
+    rep["cost"]["mst_mm"] = round(mst_total, 2)
+
+    crossings = 0
+    flat = [(n, e) for n, es in per_net_mst.items() for e in es]
+    for i in range(len(flat)):
+        n1, (a, b) = flat[i]
+        for j in range(i + 1, len(flat)):
+            n2, (c, d) = flat[j]
+            if n1 == n2:
+                continue
+            if _intersects(a, b, c, d):
+                crossings += 1
+    rep["cost"]["mst_crossings"] = crossings
+
+    # net-separation margin (NS-Place)
+    hulls = {n: hull([p["at"] for p in pins]) for n, pins in signal.items()}
+    bboxes = {n: (min(p[0] for p in h), min(p[1] for p in h),
+                  max(p[0] for p in h), max(p[1] for p in h))
+              for n, h in hulls.items() if h}
+    pairs = []
+    keys = sorted(hulls)
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            a, b = keys[i], keys[j]
+            if rect_gap(bboxes[a], bboxes[b]) > args.margin_window:
+                continue
+            g = hull_gap(hulls[a], hulls[b])
+            if g is not None:
+                pairs.append({"nets": [a, b], "margin_mm": round(g, 4)})
+    pairs.sort(key=lambda p: p["margin_mm"])
+    tangled = [p for p in pairs if p["margin_mm"] <= 0.0]
+    rep["cost"]["net_separation"] = {
+        "pairs_evaluated": len(pairs),
+        "interpenetrating": len(tangled),
+        "min_margin_mm": pairs[0]["margin_mm"] if pairs else None,
+        "mean_margin_mm": (round(sum(p["margin_mm"] for p in pairs)
+                                 / len(pairs), 4) if pairs else None),
+        "worst": pairs[:15]}
+
+    # RUDY
+    if cys:
+        allb = [bb for bb, _s in cys.values()]
+        x0 = min(b[0] for b in allb)
+        y0 = min(b[1] for b in allb)
+        x1 = max(b[2] for b in allb)
+        y1 = max(b[3] for b in allb)
+        n = max(1, args.rudy_grid)
+        cw, ch = (x1 - x0) / n or 1, (y1 - y0) / n or 1
+        grid = [[0.0] * n for _ in range(n)]
+        for name, pins in signal.items():
+            xs = [p["at"][0] for p in pins]
+            ys = [p["at"][1] for p in pins]
+            # A net smaller than one grid cell occupies one cell -- clamping to
+            # a tiny epsilon instead makes (w+h)/(w*h) explode: a net whose
+            # pins coincide scored 2001 against a board mean of 3.7 and buried
+            # every real hot cell under one degenerate one.
+            w = max(max(xs) - min(xs), cw)
+            h = max(max(ys) - min(ys), ch)
+            dens = (w + h) / (w * h)
+            ci0 = max(0, min(n - 1, int((min(xs) - x0) / cw)))
+            ci1 = max(0, min(n - 1, int((max(xs) - x0) / cw)))
+            cj0 = max(0, min(n - 1, int((min(ys) - y0) / ch)))
+            cj1 = max(0, min(n - 1, int((max(ys) - y0) / ch)))
+            for ci in range(ci0, ci1 + 1):
+                for cj in range(cj0, cj1 + 1):
+                    grid[cj][ci] += dens
+        flat_g = [v for row in grid for v in row]
+        rep["cost"]["rudy"] = {
+            "grid": n, "max_cell": round(max(flat_g), 3),
+            "mean_cell": round(sum(flat_g) / len(flat_g), 3)}
+
+    # ---- DOMAIN: decoupling ---------------------------------------------
+    pad_index = {}
+    for c in comps:
+        for p in c["pads"]:
+            if p["net"]:
+                pad_index.setdefault(p["net"], []).append(
+                    (c["des"], len(c["pads"]), tuple(p["at_mm"])))
+    decouplers = []
+    for c in comps:
+        if not c["des"].upper().startswith("C") or len(c["pads"]) != 2:
+            continue
+        nets2 = [p["net"] for p in c["pads"] if p["net"]]
+        if len(nets2) != 2:
+            continue
+        rail = [n for n in nets2 if n not in planes]
+        if len(rail) != 1:
+            continue
+        rail = rail[0]
+        here = [tuple(p["at_mm"]) for p in c["pads"] if p["net"] == rail]
+        best = None
+        for des, npads, at in pad_index.get(rail, []):
+            if des == c["des"] or npads < 4:
+                continue
+            d = min(math.dist(at, h) for h in here)
+            if best is None or d < best[1]:
+                best = (des, d)
+        if best:
+            decouplers.append({"cap": c["des"], "rail": rail, "ic": best[0],
+                               "distance_mm": round(best[1], 3)})
+    decouplers.sort(key=lambda d: -d["distance_mm"])
+    far = [d for d in decouplers if d["distance_mm"] > args.decouple_max]
+    rep["domain"]["decoupling"] = {
+        "threshold_mm": args.decouple_max, "evaluated": len(decouplers),
+        "over_threshold": len(far), "worst": decouplers[:10]}
+
+    locked = [c["des"] for c in comps if c.get("lock")]
+    rep["hard"]["locked_parts"] = locked
+    return rep
+
+
+def print_report(rep, args):
+    h, c, d = rep["hard"], rep["cost"], rep["domain"]
+    doc = rep.get("doc") or {}
+    print(f"placement score -- doc {doc.get('uuid') or 'offline snapshot'} "
+          f"({rep.get('captured') or 'unknown capture time'})")
+    for n in rep["notes"]:
+        print(f"  note: {n}")
+
+    print("\nHARD (target 0)")
+    ov = h["courtyard_overlaps"]
+    print(f"  courtyard overlaps       {ov['count']:5}  "
+          f"total {ov['total_area_mm2']} mm2")
+    for o in ov["worst"][:5]:
+        print(f"      {o['pair'][0]} <-> {o['pair'][1]}  {o['area_mm2']} mm2")
+    if h["outside_outline"] is None:
+        print("  outside outline            n/a  (see note above)")
+        print("  edge clearance             n/a")
+    else:
+        print(f"  outside outline          {len(h['outside_outline']):5}"
+              f"  {', '.join(h['outside_outline'][:8])}")
+        ec = h["edge_clearance"]
+        print(f"  edge clearance <{ec['threshold_mm']} mm    "
+              f"{ec['count']:5}")
+        for v in ec["violations"][:5]:
+            print(f"      {v['des']}  {v['clearance_mm']} mm")
+    print(f"  locked parts             {len(h['locked_parts']):5}  "
+          f"{', '.join(h['locked_parts'][:8])}")
+
+    print("\nCOST (rank, never gate)")
+    print(f"  HPWL                     {c['hpwl_mm']:10.2f} mm")
+    print(f"  rat's-nest MST           {c['mst_mm']:10.2f} mm")
+    print(f"  MST crossings            {c['mst_crossings']:10}")
+    ns = c["net_separation"]
+    print(f"  net-separation margin    min {ns['min_margin_mm']} mm, "
+          f"mean {ns['mean_margin_mm']} mm over {ns['pairs_evaluated']} pair(s)")
+    print(f"      interpenetrating nets  {ns['interpenetrating']}  "
+          f"(hulls overlap -- the router must cross them)")
+    for p in ns["worst"][:8]:
+        print(f"      {p['nets'][0]:>14} <-> {p['nets'][1]:<14} "
+              f"{p['margin_mm']:8.3f} mm")
+    if "rudy" in c:
+        print(f"  RUDY {c['rudy']['grid']}x{c['rudy']['grid']} grid       "
+              f"max {c['rudy']['max_cell']}, mean {c['rudy']['mean_cell']}")
+
+    dc = d["decoupling"]
+    print(f"\nDOMAIN\n  decoupling: {dc['over_threshold']}/{dc['evaluated']} "
+          f"cap(s) further than {dc['threshold_mm']} mm from their IC pin")
+    for x in dc["worst"][:6]:
+        print(f"      {x['cap']:>6} -> {x['ic']:<6} on {x['rail']:<10} "
+              f"{x['distance_mm']:6.2f} mm")
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--from", dest="src", help="score a saved snapshot (no bridge)")
+    p.add_argument("--board", help="board name; defaults --save/--from to "
+                                   "boards/<board>/pcb-live.json")
+    p.add_argument("--save", nargs="?", const=True,
+                   help="write the snapshot (path, or bare with --board)")
+    p.add_argument("--json", action="store_true", help="machine-readable report")
+    p.add_argument("--courtyard-margin", type=float, default=0.25,
+                   help="mm added around copper when no measured courtyard "
+                        "exists (IPC-7351 density B excess; default 0.25)")
+    p.add_argument("--edge-clearance", type=float, default=0.5,
+                   help="mm; SOP wants body >=2.5 mm from the edge for JLC "
+                        "assembly -- raise this for an assembled board")
+    p.add_argument("--decouple-max", type=float, default=3.0,
+                   help="mm; SOP: <=1-2 ideal, <3-5 acceptable")
+    p.add_argument("--margin-window", type=float, default=10.0,
+                   help="mm; only net pairs whose hulls are within this "
+                        "distance are evaluated for separation")
+    p.add_argument("--rudy-grid", type=int, default=24)
+    p.add_argument("--plane-net", action="append", default=[],
+                   help="force a net to be treated as a plane (repeatable)")
+    p.add_argument("--no-auto-plane", action="store_true",
+                   help="do not auto-detect ground/plane nets by name or share")
+    args = p.parse_args(argv)
+
+    src = args.src
+    if not src and args.board and not args.save:
+        cand = ROOT / "boards" / args.board / "pcb-live.json"
+        if cand.exists():
+            src = str(cand)
+
+    if src:
+        path = pathlib.Path(src)
+        snap = json.loads(path.read_text(encoding="utf-8"))
+        if path.stat().st_mtime < pathlib.Path(__file__).stat().st_mtime:
+            print("WARNING: this snapshot predates placescore.py -- it may "
+                  "have been captured before the current metrics existed. "
+                  "Re-capture before trusting a comparison.\n",
+                  file=sys.stderr)
+    else:
+        snap = read_live()
+        if args.save:
+            out = (ROOT / "boards" / args.board / "pcb-live.json"
+                   if args.save is True else pathlib.Path(args.save))
+            if args.save is True and not args.board:
+                sys.exit("--save with no path needs --board")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(snap, indent=2), encoding="utf-8")
+            print(f"snapshot -> {out}", file=sys.stderr)
+
+    if not snap.get("components"):
+        sys.exit("snapshot has no components")
+
+    rep = score(snap, args)
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        print_report(rep, args)
+
+    hard = rep["hard"]
+    fails = hard["courtyard_overlaps"]["count"]
+    unmeasured = []
+    if hard["outside_outline"] is None:
+        unmeasured.append("containment")
+    else:
+        fails += len(hard["outside_outline"])
+    if hard["edge_clearance"] is None:
+        unmeasured.append("edge clearance")
+    else:
+        fails += hard["edge_clearance"]["count"]
+    if not CACHE.exists():
+        unmeasured.append("real courtyards")
+    rep["hard"]["unmeasured"] = unmeasured
+
+    if not args.json:
+        # A bare PASS over checks that never ran is the failure mode this
+        # whole pipeline exists to avoid -- an unmeasured check is not a
+        # passing one, so the verdict has to carry what it could not see.
+        verdict = "PASS" if not fails else f"{fails} hard violation(s)"
+        if unmeasured:
+            verdict += f" -- but {len(unmeasured)} check(s) UNMEASURED: " \
+                       f"{', '.join(unmeasured)}"
+        print(f"\nVERDICT: {verdict}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -49,7 +49,8 @@ const out = {};
 for (const id of ids) {
   const c = await eda.pcb_PrimitiveComponent.get(id);
   if (c && c.designator) out[c.designator] =
-    {id, x: c.x, y: c.y, rot: c.rotation || 0, layer: c.layerId ?? c.layer};
+    {id, x: c.x, y: c.y, rot: c.rotation || 0, layer: c.layerId ?? c.layer,
+     lock: !!c.primitiveLock};
 }
 return out;"""
     return exj(js, timeout=120)
@@ -87,10 +88,19 @@ def main():
     moves = []  # (designator, primId, {x?, y?, rotation?, layer?})
     # simulate as we go so relative_to sees post-move positions
     state = {d: dict(c) for d, c in comps.items()}
+    skipped_locked = []
     for item in plan.get("placements", []):
         des = item["designator"]
         if des not in state:
             sys.exit(f"'{des}' not found on the PCB")
+        # THE LOCK CONTRACT: a locked part is the human's placement decision
+        # (outline-relative connectors, mounting holes, committed ICs). This
+        # tool never moves one -- not even when a plan asks -- so a stale
+        # solver output can never undo a hand placement. Unlock in EasyEDA to
+        # hand the part back to the solvers.
+        if state[des].get("lock"):
+            skipped_locked.append(des)
+            continue
         prop = {}
         if "at" in item:
             if item.get("relative_to"):
@@ -125,6 +135,9 @@ def main():
         if "layer" in prop:
             bits.append("BOTTOM" if prop["layer"] == 2 else "TOP")
         print(f"{des:8} {' '.join(bits)}")
+    if skipped_locked:
+        print(f"LOCKED (untouched, human placement wins): "
+              + ", ".join(skipped_locked))
     if not moves:
         sys.exit("plan contains no effective moves")
     if not args.apply:

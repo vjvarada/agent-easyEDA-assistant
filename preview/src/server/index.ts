@@ -608,7 +608,10 @@ setInterval(async () => {
                         ? { mode: 'net', net: url.searchParams.get('zoomNet')! }
                         : { mode: 'full' },
                 paddingMm: Number(url.searchParams.get('pad') || 2),
-                show: {},
+                show: {
+                    outlines: url.searchParams.get('outlines') !== '0',
+                    blocks: url.searchParams.get('blocks') !== '0',
+                },
                 widthPx: Number(url.searchParams.get('width') || 1600),
             };
             const { pngBuffer } = await renderPcbPreview(raw, options);

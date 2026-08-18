@@ -11,17 +11,165 @@
  * getPrimitivesBBox (mil). Local fixes vs upstream: bbox right=maxX (upstream
  * had maxY), hole offsets converted to mm.
  */
+import { readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ex, ensurePcbDoc } from './bridge.ts';
 import { parsePolygonSource } from './pcb-render/parser.ts';
 import { polygonArea } from './pcb-render/geometry.ts';
 import type {
-    PcbPoint, PolygonSource, RawPcb, RawPcbArc, RawPcbComponent, RawPcbPad,
-    RawPcbPolygon, RawPcbTrack, RawPcbVia,
+    PcbPoint, PolygonSource, RawPcb, RawPcbArc, RawPcbBlock, RawPcbComponent,
+    RawPcbOutline, RawPcbPad, RawPcbPolygon, RawPcbTrack, RawPcbVia,
 } from './pcb-render/types.ts';
 
 const round = (v: number, d = 10000) => Math.round(v * d) / d;
 const milToMm = (v: number) => round(v * 0.0254);
 const copperGridToMm = (v: number) => round(v * 0.254);
+
+/* ------------------------------------------------------------------ */
+/* Component occupancy outlines (port of pcbmetrics outline_local)     */
+/* ------------------------------------------------------------------ */
+
+// The same boxes pcblayout/placescore enforce: copper extent UNION the
+// measured layer-48 body, rotated with the FITTED transform
+// (mirror-y-before/math_ccw -- probed at 0.0029 mm residual; the hand-written
+// coppergen convention disagrees at 90/270 and once scored a 3.9 mm2 phantom
+// overlap). Cache files are produced by `pcbmetrics.py measure/bodies/probe`.
+const SCRIPTS_CACHE = join(
+    dirname(fileURLToPath(import.meta.url)), '..', '..',
+    '.claude', 'scripts', 'cache');
+
+interface FpEntry {
+    pad_extent_mm: [number, number, number, number];
+    api_bbox_mm?: [number, number, number, number];
+    body_mm?: [number, number, number, number];
+}
+
+let fpCache: { at: number; entries: Record<string, FpEntry> } | null = null;
+
+function footprintEntries(): Record<string, FpEntry> {
+    const file = join(SCRIPTS_CACHE, 'footprint-metrics.json');
+    try {
+        const mtime = statSync(file).mtimeMs;
+        if (!fpCache || fpCache.at !== mtime) {
+            fpCache = {
+                at: mtime,
+                entries: JSON.parse(readFileSync(file, 'utf-8')).footprints ?? {},
+            };
+        }
+        return fpCache.entries;
+    } catch {
+        return {};
+    }
+}
+
+/** outline_local(entry, 0): copper UNION body; api_bbox only when it dwarfs
+ *  the copper (>1.5x area -- silk is not a keep-out, TH bodies are). */
+function outlineLocal(e: FpEntry): { box: [number, number, number, number]; source: RawPcbOutline['source'] } {
+    const cu = e.pad_extent_mm;
+    let box: [number, number, number, number] = [...cu];
+    let body = e.body_mm ?? null;
+    let source: RawPcbOutline['source'] = 'measured';
+    if (!body && e.api_bbox_mm) {
+        const aBox = (box[2] - box[0]) * (box[3] - box[1]);
+        const cand = e.api_bbox_mm;
+        const aCand = (cand[2] - cand[0]) * (cand[3] - cand[1]);
+        if (aBox > 0 && aCand / aBox > 1.5) {
+            body = cand;
+            source = 'api-bbox';
+        }
+    }
+    if (body) {
+        box = [Math.min(box[0], body[0]), Math.min(box[1], body[1]),
+               Math.max(box[2], body[2]), Math.max(box[3], body[3])];
+    }
+    return { box, source };
+}
+
+/** Fitted transform: BOTTOM mirrors local y BEFORE a standard-CCW rotation. */
+function applyFitted(lx: number, ly: number, rotDeg: number, mirrored: boolean): [number, number] {
+    if (mirrored) ly = -ly;
+    const th = rotDeg * Math.PI / 180;
+    const c = Math.cos(th), s = Math.sin(th);
+    return [lx * c - ly * s, lx * s + ly * c];
+}
+
+/* ------------------------------------------------------------------ */
+/* Subsystem block frames                                              */
+/* ------------------------------------------------------------------ */
+
+// Block MEMBERSHIP comes from .tmp/pcb-blocks.json (written by pcbfloor.py on
+// every run); the frame GEOMETRY is recomputed here from the members' live
+// outlines, so frames track the board as parts move and never go stale with
+// the plan file. Missing file = no frames, never an error.
+const REPO_TMP = join(
+    dirname(fileURLToPath(import.meta.url)), '..', '..', '.tmp');
+
+const BLOCK_FRAME_MARGIN_MM = 0.7;
+
+function computeBlockFrames(
+    components: RawPcbComponent[], outlines: RawPcbOutline[],
+): RawPcbBlock[] {
+    let plan: { blocks?: Array<{ name: string; members: string[] }> };
+    try {
+        plan = JSON.parse(readFileSync(join(REPO_TMP, 'pcb-blocks.json'), 'utf-8'));
+    } catch {
+        return [];
+    }
+    const byDes = new Map(outlines.map(o => [o.designator, o]));
+    const compByDes = new Map(components.map(c => [c.designator, c]));
+    const frames: RawPcbBlock[] = [];
+    for (const b of plan.blocks ?? []) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        let found = 0;
+        for (const des of b.members ?? []) {
+            const pts = byDes.get(des)?.points
+                ?? (compByDes.has(des)
+                    ? [{ x: compByDes.get(des)!.x, y: compByDes.get(des)!.y }]
+                    : null);
+            if (!pts) continue;
+            found++;
+            for (const p of pts) {
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.y > maxY) maxY = p.y;
+            }
+        }
+        if (found < 1) continue;
+        frames.push({
+            name: b.name,
+            members: found,
+            bbox: [round(minX - BLOCK_FRAME_MARGIN_MM), round(minY - BLOCK_FRAME_MARGIN_MM),
+                   round(maxX + BLOCK_FRAME_MARGIN_MM), round(maxY + BLOCK_FRAME_MARGIN_MM)],
+        });
+    }
+    return frames;
+}
+
+function computeOutlines(components: RawPcbComponent[]): RawPcbOutline[] {
+    const entries = footprintEntries();
+    const out: RawPcbOutline[] = [];
+    for (const comp of components) {
+        const e = comp.footprint ? entries[comp.footprint] : undefined;
+        if (!e) continue;
+        const { box, source } = outlineLocal(e);
+        const mirrored = comp.layer === 'BOTTOM';
+        const corners: Array<[number, number]> = [
+            [box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]],
+        ];
+        out.push({
+            designator: comp.designator,
+            layer: comp.layer,
+            source,
+            points: corners.map(([lx, ly]) => {
+                const [rx, ry] = applyFitted(lx, ly, comp.rotate, mirrored);
+                return { x: round(comp.x + rx), y: round(comp.y + ry) };
+            }),
+        });
+    }
+    return out;
+}
 
 /* ------------------------------------------------------------------ */
 /* Source-array unit conversion (port of upstream convertSourceArray)  */
@@ -135,16 +283,23 @@ const out = [];
 const comps = await eda.pcb_PrimitiveComponent.getAll().catch(() => []);
 for (const c of comps) {
   let bbox = null;
+  let fp = null;
   try {
     const b = await eda.pcb_Primitive.getPrimitivesBBox([c.getState_PrimitiveId()]);
     if (b) bbox = [b.minX, b.minY, b.maxX, b.maxY];
+  } catch (e) {}
+  try {
+    // footprint uuid keys the metrics cache the body outlines come from
+    const g = await eda.pcb_PrimitiveComponent.get(c.getState_PrimitiveId());
+    if (g && g.footprint) fp = g.footprint.uuid || g.footprint.name || null;
   } catch (e) {}
   out.push({
     d: c.getState_Designator() || '',
     x: c.getState_X(), y: c.getState_Y(),
     r: c.getState_Rotation(),
     l: LNAME(c.getState_Layer()),
-    b: bbox
+    b: bbox,
+    fp: fp
   });
 }
 return out;`;
@@ -312,7 +467,12 @@ function resolveOutline(
         }
     }
 
-    // Winner: largest area whose bbox contains >= 70% of pads.
+    // Winner: largest area whose bbox contains >= 70% of pads. Fallback:
+    // during the collaborative flow the outline is drawn BEFORE the parts
+    // move in, so a freshly drawn board legitimately contains almost no
+    // pads -- take the largest closed ring rather than pretending there is
+    // no outline at all (rejecting it also un-clips the render and hides
+    // the board from pcbfloor's envelope detection).
     candidates.sort((a, b) => polygonArea(b) - polygonArea(a));
     for (const ring of candidates) {
         if (!pads.length) return ring;
@@ -326,7 +486,7 @@ function resolveOutline(
         const inside = pads.filter(p => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY).length;
         if (inside / pads.length >= 0.7) return ring;
     }
-    return undefined;
+    return candidates[0];
 }
 
 /* ------------------------------------------------------------------ */
@@ -336,7 +496,7 @@ function resolveOutline(
 export async function extractRawPcb(): Promise<RawPcb> {
     await ensurePcbDoc();
 
-    type RawComp = { d: string; x: number; y: number; r: number; l: string; b: number[] | null };
+    type RawComp = { d: string; x: number; y: number; r: number; l: string; b: number[] | null; fp: string | null };
     type RawPad = {
         x: number; y: number; n: string; pn: string; l: string;
         s: unknown; r: number;
@@ -367,6 +527,7 @@ export async function extractRawPcb(): Promise<RawPcb> {
             right: milToMm(c.b[2]),
             top: milToMm(c.b[3]),
         } : undefined,
+        footprint: c.fp ?? undefined,
     }));
 
     const pads: RawPcbPad[] = padsRaw.map(p => ({
@@ -416,6 +577,7 @@ export async function extractRawPcb(): Promise<RawPcb> {
     }
 
     const outline = resolveOutline(outlineSources, tracks, arcs, pads);
+    const occupancy = computeOutlines(components);
 
     return {
         board: outline ? { polygon: outline } : undefined,
@@ -425,5 +587,7 @@ export async function extractRawPcb(): Promise<RawPcb> {
         arcs: arcs.filter(a => a.layer !== 'BOARD_OUTLINE'),
         vias,
         polygons,
+        outlines: occupancy,
+        blocks: computeBlockFrames(components, occupancy),
     };
 }

@@ -10,7 +10,7 @@ import { boxFromPoints, cleanPolygonRings, expandBox, pointInRing, ringBounds, s
 import { polygonRings, type PolygonDiagnostics } from './parser.ts';
 import type {
     PcbLayerName, PcbPoint, PreviewOptions, RawPcb, RawPcbArc, RawPcbComponent,
-    RawPcbPad, RawPcbPolygon, RawPcbTrack, RawPcbVia, ZoomTarget,
+    RawPcbOutline, RawPcbPad, RawPcbPolygon, RawPcbTrack, RawPcbVia, ZoomTarget,
 } from './types.ts';
 
 export { LAYER_ORDER };
@@ -389,6 +389,95 @@ function renderPad(pad: RawPcbPad, options: PreviewOptions): string {
     return `<g transform="translate(${x} ${svgY(y)}) rotate(${rot})">${shapeSvg}${holeSvg}</g>`;
 }
 
+/* ------------------------------------------------------------------ */
+/* Component occupancy outlines (computed server-side in extract.ts)   */
+/* ------------------------------------------------------------------ */
+
+/** Convex polygon intersection via separating-axis test (outlines are quads). */
+function polysIntersect(a: PcbPoint[], b: PcbPoint[]): boolean {
+    for (const poly of [a, b]) {
+        for (let i = 0; i < poly.length; i++) {
+            const p = poly[i];
+            const q = poly[(i + 1) % poly.length];
+            const nx = q.y - p.y;
+            const ny = p.x - q.x;
+            let aMin = Infinity, aMax = -Infinity, bMin = Infinity, bMax = -Infinity;
+            for (const v of a) {
+                const d = v.x * nx + v.y * ny;
+                if (d < aMin) aMin = d;
+                if (d > aMax) aMax = d;
+            }
+            for (const v of b) {
+                const d = v.x * nx + v.y * ny;
+                if (d < bMin) bMin = d;
+                if (d > bMax) bMax = d;
+            }
+            // strict separation with a hair of tolerance: block-gap layouts
+            // legitimately place outlines edge-to-edge on the same grid line
+            if (aMax <= bMin + 1e-6 || bMax <= aMin + 1e-6) return false;
+        }
+    }
+    return true;
+}
+
+const OUTLINE_COLORS: Record<string, string> = { TOP: '#9ad1ff', BOTTOM: '#66aaff' };
+const OUTLINE_CLASH_COLOR = '#ff3b30';
+
+function renderOutlines(data: RawPcb, options: PreviewOptions): string {
+    if (options.show.outlines === false) return '';
+    const outlines = (data.outlines || []).filter(
+        o => o.points?.length >= 3 && isLayerSelected(o.layer, options.layers));
+    if (!outlines.length) return '';
+
+    // A clash is only real on the same side of the board.
+    const clashing = new Set<number>();
+    for (let i = 0; i < outlines.length; i++) {
+        for (let j = i + 1; j < outlines.length; j++) {
+            if (outlines[i].layer !== outlines[j].layer) continue;
+            if (polysIntersect(outlines[i].points, outlines[j].points)) {
+                clashing.add(i);
+                clashing.add(j);
+            }
+        }
+    }
+
+    const parts: string[] = [];
+    outlines.forEach((o, i) => {
+        const clash = clashing.has(i);
+        const color = clash
+            ? OUTLINE_CLASH_COLOR
+            : (OUTLINE_COLORS[o.layer] || '#9ad1ff');
+        // measured body = dashed; api-bbox fallback = dotted (silk-inflated,
+        // trust it less)
+        const dash = o.source === 'measured' ? '0.5 0.3' : '0.12 0.2';
+        const width = clash ? 0.16 : 0.08;
+        const d = pointsToPath(o.points);
+        parts.push(`<path d="${d}" fill="${clash ? color : 'none'}" fill-opacity="${clash ? 0.12 : 0}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dash}" stroke-opacity="${clash ? 0.95 : 0.55}"><title>${escapeXml(o.designator)} (${o.source}${clash ? ', CLASH' : ''})</title></path>`);
+    });
+    return `<g data-layer="outlines">${parts.join('')}</g>`;
+}
+
+const BLOCK_FRAME_COLOR = '#ffd166';
+
+function renderBlockFrames(data: RawPcb, options: PreviewOptions): string {
+    if (options.show.blocks === false) return '';
+    const blocks = data.blocks || [];
+    if (!blocks.length) return '';
+    const parts: string[] = [];
+    for (const b of blocks) {
+        const [x0, y0, x1, y1] = b.bbox;
+        const w = x1 - x0;
+        const h = y1 - y0;
+        if (w <= 0 || h <= 0) continue;
+        const fontSize = Math.max(0.9, Math.min(1.6, w * 0.08));
+        parts.push(
+            `<rect x="${x0.toFixed(4)}" y="${svgY(y1).toFixed(4)}" width="${w.toFixed(4)}" height="${h.toFixed(4)}" rx="0.4" fill="none" stroke="${BLOCK_FRAME_COLOR}" stroke-width="0.12" stroke-dasharray="1.2 0.6" stroke-opacity="0.65" />`,
+            `<text x="${(x0 + 0.5).toFixed(4)}" y="${(svgY(y1) - 0.35).toFixed(4)}" font-size="${fontSize.toFixed(2)}" font-family="sans-serif" font-weight="bold" fill="${BLOCK_FRAME_COLOR}" fill-opacity="0.85">${escapeXml(b.name)}</text>`,
+        );
+    }
+    return `<g data-layer="block-frames">${parts.join('')}</g>`;
+}
+
 function renderComponent(comp: RawPcbComponent, options: PreviewOptions, data: RawPcb): string {
     if (options.show.components === false) return '';
     const highlightColor = componentHighlightColor(comp.designator, options);
@@ -608,6 +697,11 @@ export function renderPcbToSvg(data: RawPcb, options: PreviewOptions) {
     } else {
         parts.push('</g>');
     }
+
+    // outside the board clip on purpose: an occupancy box hanging past the
+    // outline is a clash the user must SEE, not have clipped away
+    parts.push(renderBlockFrames(data, options));
+    parts.push(renderOutlines(data, options));
 
     const heightPx = Math.round(options.widthPx * (vbHeight / vbWidth));
 
