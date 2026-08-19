@@ -48,6 +48,13 @@ scratch-server.log
 # project + docs). Tooling paths are unchanged; git tracking happens there.
 #   target: ../Constellation-Aerospace/Stratos-2-hab-avionics-stack/hardware/design/stratos2-avionics
 /boards/stratos2-avionics/
+# Each Stratos-2 stack board is its own repository, junctioned in here so the
+# toolchain sees its expected path while the board is tracked once, beside the
+# documentation that justifies it.
+#   boards/stratos2-pdb    -> Stratos-2-hab-PDB/hardware/design/stratos2-pdb
+#   boards/stratos2-comms  -> Stratos-2-hab-Comms/hardware/design/stratos2-comms
+/boards/stratos2-pdb/
+/boards/stratos2-comms/
 
 # --- datasheet databases (.claude/scripts/dsdb.py) ---
 # The converted markdown, index.md and sources.json ARE tracked: they are the
