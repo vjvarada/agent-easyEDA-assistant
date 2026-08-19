@@ -121,6 +121,17 @@ def classify(part):
     s = (part.subcat or "").lower()
     d = norm(part.desc)
     q = (part.query or "").lower()
+    # LCSC files some parts under a SOURCING bucket rather than a component
+    # class -- "Global Sourcing Parts" carries no type information at all.
+    # Every branch below keys on the subcategory, so such a part fell through
+    # to the catch-all and was classified IC: C138687, a plain 10 uF 1210
+    # MLCC, came out as an IC with no value, which silently removed three
+    # 10 uF caps from the VBAT bulk check and raised a bogus
+    # "no bulk cap >=4.7uF" on a rail that has 30 uF on it. The description
+    # says "Multilayer Ceramic Capacitors MLCC" perfectly clearly, so fall
+    # back to it when the subcategory is a bucket rather than a class.
+    if not s or "sourcing" in s or "uncategor" in s:
+        s = d.lower()
     # letters only: 'TP_SDA' -> 'TP', 'R_UTX' -> 'R', 'D_RF' -> 'D'
     des = re.match(r"[A-Za-z]+", part.id).group(0).upper()
     if des == "TP":
@@ -164,7 +175,14 @@ def classify(part):
         part.cls = "LED"
     elif "diode" in s or "schottky" in s:
         part.cls = "D"
-    elif "battery" in s:
+    elif "battery" in s and not re.search(
+            r"ics?|manage|charg|protect|gauge|monitor|fuel|balanc", s):
+        # A "Battery Management IC" is not a battery. LCSC files the TPS25942
+        # eFuse under that subcategory, which classified all three PDB eFuses
+        # as BAT -- and PWR-COIN-NOCHARGE then read each one's current-sense
+        # shunt as a charging resistor into a coin cell that does not exist.
+        # Three ERRORs on a correct board, and a checker that fires on good
+        # work is a checker people learn to ignore.
         part.cls = "BAT"
     elif "wire to board" in s:
         part.cls = "CONN"
@@ -178,8 +196,6 @@ def classify(part):
     elif "header" in s or "ffc" in s or "connector" in s:
         part.cls = "CONN"
         part.tags.add("header")
-    elif "battery" in s:
-        part.cls = "BAT"
     elif "test point" in q or des == "TP":
         part.cls = "TP"
     elif s or des == "U":
