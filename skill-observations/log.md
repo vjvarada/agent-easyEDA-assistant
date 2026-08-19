@@ -1582,3 +1582,31 @@ and that is where work goes missing without a single error.
 **Suggested improvement:** `edacheck` should report the easyeda-pro process count alongside the gateway check, so "not running" and "running but disconnected" are never the same line — they have completely different fixes (relaunch vs. reconnect/re-tick the permission). A restart helper should verify the process is up after launch rather than assuming `Start-Process` succeeded. Worth noting the work was never at risk: the `.eprj2` had already grown 372 KB -> 1.18 MB, so the draw was on disk before the disconnect.
 
 **Principle:** When a status field has more than one cause, diagnose by the evidence that DISCRIMINATES between them, not by the most familiar cause. And after killing a process to restart it, prove it came back before interpreting anything downstream.
+
+### Observation 56: Two classifier defects that made a correct board look wrong — and why the second hid behind the first
+
+**Date:** 2026-08-20
+**Session context:** stratos2-pdb netlist authoring; circuitcheck reported 3 errors on a board that was right
+**Skill:** circuit-support-rules / circuitcheck
+**Type:** open-source
+**Phase/Area:** design-intent verification
+
+**Issue:** `circuitcheck` classifies parts from the LCSC **subcategory**, and two subcategories are not component classes at all. (1) The TPS25942 eFuse is filed under **"Battery Management ICs"**, so all three PDB eFuses classified as `BAT`; `PWR-COIN-NOCHARGE` then read each one's 10 mOhm current-sense shunt as a charging resistor into a coin cell the board does not have — three confident ERRORs on correct work. (2) C138687, a plain 10 uF 1210 MLCC, is filed under **"Global Sourcing Parts"** — a *sourcing bucket* — so it fell through every subcategory branch to the `IC` catch-all with `value=None`, silently removing three 10 uF caps from the bulk check and raising "VBAT: no bulk cap >=4.7uF" on a rail carrying 30 uF. Its DESCRIPTION says "Multilayer Ceramic Capacitors MLCC" outright. Fixing (1) also exposed a latent trap: there were **two identical `elif "battery" in s` branches**, and the second was not dead code — guarding the first just dropped the part through to the unguarded one, so the fix appeared to do nothing until the duplicate was removed.
+
+**Suggested improvement:** Applied — guard the BAT branch on management/charger/gauge/monitor/protection/IC tokens, delete the duplicate branch, and fall back to the description when the subcategory is a bucket ("sourcing", "uncategor", empty). Candidate: classify() should prefer the description generally and use subcategory only to disambiguate, since the description is written about the part and the subcategory is written about where to buy it. A regression fixture of (lcsc, expected cls) across the four boards would have caught both.
+
+**Principle:** A vendor taxonomy describes commerce, not electronics — "Battery Management IC" and "Global Sourcing Parts" are answers to *where does this sit in the catalogue*, not *what is it*. Classify from the field that describes the part. And when a guard appears to have no effect, check for a second unguarded branch downstream before concluding the guard is wrong.
+
+### Observation 57: Symbol native orientation is per-package and must be found empirically, not reasoned from the rule text
+
+**Date:** 2026-08-20
+**Session context:** driving schreview 71 -> 36 on stratos2-pdb after doing the same 18 -> 8 on stratos2-comms
+**Skill:** schematic-generation / schreview
+**Type:** open-source
+**Phase/Area:** offline schematic review
+
+**Issue:** `DECOUPLER-ON-ITS-SIDE` names its own remedy — "drop the `rot` — this symbol is natively vertical; 90 lays it down". That text is correct for the PDB's 1210/1206 bulk caps and **exactly wrong** for the comms board's 0402s, where 90 is what stands them up. On comms the fix was rot 90 (and 270 for one part in a central-ic below-row); on the PDB the same rule on the same class of part needed rot 180 — 90 left them horizontal, 0 made them vertical but inverted (rail below, ground above, which scored *worse*: 71 -> 95), 180 was right. Four rotations, three distinct outcomes, and the only reliable way through was to apply, recompile, re-score, and read.
+
+**Suggested improvement:** The metrics cache already knows each symbol's pin geometry, so `schlayout` could derive the rotation that puts a 2-pin part's rail pin uppermost instead of applying a template default and leaving the author to discover it. Failing that, `schreview` should print the rotation it computed as correct rather than a generic hint — it has the pin coordinates to do so. Until then, treat the hint as "this part is mis-oriented", never as "apply 90".
+
+**Principle:** A remedy embedded in a lint message is a hypothesis about the common case, not a fact about this instance. When the fix is a discrete parameter with few values, sweeping it and re-scoring is faster and more reliable than reasoning about the convention — and the score is the arbiter.

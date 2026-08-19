@@ -182,6 +182,26 @@ that ships (it reported "exact" while the shipped IR was 32/93 off). The panel's
 **Absorb into plan** button runs the whole chain (`POST /api/live/absorb`).
 `--absorb` also: `block["at"]` (floorplan origin, shelf packer bypassed) + `part["nudge"]` (deliberate deviation from the template). **`sheet.grid` is the snap — MEASURE it (gcd of the live part coords), never assume**; it is 5 here, matching `schlint.GRID`, and `schgen.GRID` uses the same value for router midpoints. Compiling on a coarser grid than the user works on cannot reproduce their positions (10 vs 5 put 47/83 parts half a step off). Verified: 0/83 deviation after absorbing. Otherwise **no hand coordinates**; Block-level plan (blocks/templates/nets) → schgen IR, with every x/y computed from the **symbol-metrics cache** (`--measure` measures unknown LCSC ids live on a scratch sheet: place, read bbox+pins, delete, cache — bbox is BODY-only, pins get unioned in). Templates: central-ic, power-chain, passive-row, connector-column, divider, **series-tap** (series pair + perpendicular branch off the midpoint — the shape a node needs so it draws as a real TEE instead of a daisy-chain; see the CAN split termination). Verified end-to-end on the 555. Plan example: `.claude/scripts/examples/555-astable.plan.json`. |
 
+### Two traps when bringing up a board (verified 2026-08-19/20 on comms + PDB)
+
+**A schgen run that exits 0 has not necessarily finished.** The PDB draw put all
+280 objects and 264 wires down, then was cut off before assigning designators —
+the sheet read `U?`/`C?`/`Q?` throughout — and still exited **0 with empty
+output**. The comms draw died at its final `zoomToAllPrimitives` after the work
+was done but before `baseline.json` was written. In both cases the exit status
+said nothing useful and only reading the live sheet caught it. **Verify a draw by
+reading back the sheet (`sch_PrimitiveComponent.getAll()` + `schlint`), never by
+the exit code**; `schgen <ir> --repair` re-runs designators + DNP + the label
+hide idempotently and writes the baseline.
+
+**`DECOUPLER-ON-ITS-SIDE`'s remedy text is a hypothesis, not a fact.** It says
+"this symbol is natively vertical; 90 lays it down" — true for 1210/1206 bulk
+caps, and exactly backwards for 0402s, where 90 is what stands them up. Comms
+needed rot 90 (270 for one part in a central-ic below-row); the PDB needed 180
+on the same class of part (90 = still horizontal, 0 = vertical but inverted and
+scored *worse*). Sweep the four rotations and re-score rather than reasoning
+from the hint — `schreview`'s score is the arbiter.
+
 ### Keeping output small (measured on this repo, not assumed)
 
 **Shape bridge results in the JS you send.** This is the single biggest lever in the live loop — a
