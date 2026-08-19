@@ -1554,3 +1554,31 @@ and that is where work goes missing without a single error.
 **Suggested improvement:** Recorded as memory easyeda-importchanges-v3-needs-dialog-and-cant-swap; pcb-part-swap skill remains the canonical flow for ANY device change - never expect Update-PCB to carry it. A future syncpcb.py could wrap: save sch -> importChanges -> find dialog -> Apply -> verify by outcome, falling back to the surgical recipe per changed part.
 
 **Principle:** A sync API that cannot express a class of change will not error on it - it silently narrows your edit to what it CAN express. Verify sync by reading the intended end state, never by the sync's own report.
+
+### Observation 54: Bringing up a SECOND board — four gaps that only appear when the pipeline is not being re-run on an existing board
+
+**Date:** 2026-08-19
+**Session context:** stratos2-comms first draw, from a plan-only scaffold to a verified sheet
+**Skill:** schematic-generation / easyeda-api
+**Type:** open-source
+**Phase/Area:** new-board bring-up
+
+**Issue:** Every step of the plan->sheet pipeline is documented and works, but four of them had only ever run against a board that already existed, so they silently assumed prior state. (1) `pinmap.json` had NO generator — avionics' was made ad hoc, so a name-ref plan on a new board was simply unbuildable; and cache entries written before pin-name capture carry `pinnames: {}`, which degrades to `name == number` and reports the baffling "have: 1=1, 2=2" instead of naming the real cause. (2) `dmt_Project.createProject` returns `undefined` in local-projects mode for every argument combination, including a directory that IS scanned; the UI route works, but its New Project path field is `readOnly` (native picker only), so the project is created in whatever directory the CURRENT project lives in — it landed in the avionics repo, untracked and NOT gitignored. (3) A fresh project already contains Board1; `createSchematic`+`createPcb`+`createBoard` makes a SECOND one, and after deleting the duplicate the ACTIVE document silently remained the deleted board's orphaned page — `edacheck`'s board-identity check caught it before anything destructive ran. (4) The JLC assembly mirror and the EasyEDA library are different catalogues in BOTH directions: the two consigned modules are absent from the mirror but present in the library (C7279189, C124276), while C3015765 is present in the mirror with no library device.
+
+**Suggested improvement:** Applied: `.claude/scripts/pinmap.py` (cache -> pinmap, no bridge), stale entries re-measured. Candidates: `pinmap.py` should refuse to emit an entry whose `pinnames` is empty rather than emitting number==name; a `newboard.py` could script project->board->page->board.json in one gated command, asserting exactly one board and that the active page belongs to it; `schplan --live` should resolve against `lib_Device.getByLcscIds` in ONE batched call (28 sequential lookups exceeded 2 minutes; one array call is instant) and report library-vs-mirror gaps as a distinct class from "no such part".
+
+**Principle:** A pipeline validated only by re-running it on an existing board has never been tested against the state it assumes. The second instance is where "already there" turns into "silently wrong" — and the failures surface as confusing data (number==name, a stale active tab, a part that exists in one catalogue), not as errors.
+
+### Observation 55: `edaConnected:false` has two causes and the process count separates them in one command
+
+**Date:** 2026-08-19
+**Session context:** gateway dropped mid-draw during the 59-part comms generate
+**Skill:** easyeda-api
+**Type:** open-source
+**Phase/Area:** live-session orchestration
+
+**Issue:** schgen finished the draw, designators and DNP enforcement, then died at the final `zoomToAllPrimitives` because the gateway's socket dropped — so `baseline.json` was never written even though the sheet was complete (`--repair` later reported 0 designators and 0 labels needing work, confirming only the last call was lost). I restarted EasyEDA; the `Stop-Process`/`Start-Process` pair raced and left **zero** processes running, and I then spent several minutes polling for a reconnect from an app that did not exist. The health endpoint said `edaConnected:false, edaWindowCount:0` — identical to "app running, extension not connected", which is what I assumed. The distinguishing evidence was one `Get-Process` call away the whole time.
+
+**Suggested improvement:** `edacheck` should report the easyeda-pro process count alongside the gateway check, so "not running" and "running but disconnected" are never the same line — they have completely different fixes (relaunch vs. reconnect/re-tick the permission). A restart helper should verify the process is up after launch rather than assuming `Start-Process` succeeded. Worth noting the work was never at risk: the `.eprj2` had already grown 372 KB -> 1.18 MB, so the draw was on disk before the disconnect.
+
+**Principle:** When a status field has more than one cause, diagnose by the evidence that DISCRIMINATES between them, not by the most familiar cause. And after killing a process to restart it, prove it came back before interpreting anything downstream.
