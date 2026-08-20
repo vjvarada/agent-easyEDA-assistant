@@ -605,3 +605,63 @@ vacuously — it is now bound at import.
 - `knowledge/auto-design-philosophy.md` — solver spec, placement pipeline
 - `knowledge/sop-schematic-style.md` — drafting conventions, review checklist
 - `.claude/scripts/schcheck.py` — regression test; run after ANY solver edit
+
+## Multi-page schematics (verified live 2026-08-19)
+
+Declared in plan.json — `"pages": [{"key","title"},...]` + per-block
+`"page": key` — and the whole chain is page-aware end to end:
+
+- **schlayout** packs each page as its own canvas (coordinates restart at the
+  origin per page; schplan's duplicate-position check is page-scoped), tags
+  every part/frame with its page, and carries `pages` into the IR.
+- **schgen** `ensure_pages()` creates/renames live pages to match the manifest
+  (`dmt_Schematic.createSchematicPage` works headlessly and returns a BARE
+  uuid string — not JSON); generation and `--repair` loop pages, activating
+  each with read-back verification (openDocument returns truthy while focus
+  lags). Netlist verification is whole-schematic — the PADS export covers all
+  pages, so cross-page connectivity via named ports needs NO extra work.
+- **schcheck** builds wires and runs every geometric gate PER PAGE (one
+  canvas's coordinates mean nothing on another); netlist-level checks
+  aggregate.
+- **schwatch** accepts any page of the bound schematic (sibling-page check)
+  and keeps a baseline PER PAGE (`baseline.json` = bound page 1,
+  `baseline-<uuid8>.json` for siblings). `sync-pages --board <b>` mirrors
+  every page into per-page caches (`live-<u8>.json`, `live-preview-<u8>.svg`,
+  `changes-<u8>.json`) that the hub's page switcher serves instantly.
+  ⚠️ The watch DAEMON still fingerprints only the active page.
+
+## Readability rules that gate every draw (2026-08-19)
+
+- **Ports over convoluted wires (user directive):** connectivity is
+  name-driven, so a port costs nothing — if an in-block wire needs elbows
+  across the block, wraps a body, or fails to route, emit ports instead of
+  forcing it. (Solver backlog: automatic fallback in build_routed_wires.)
+- **WIRE-THROUGH-BODY is a hard schcheck gate on ALL bodies** — own-net parts
+  included; the only excused contact is a segment terminating on that part's
+  own pin. The foreign-net-only version called a page clean while SD_DAT2
+  wrapped around the whole SD socket.
+- **FRAME-GAP validator:** any two frames closer than 60 units is a named
+  compile finding — including `at`-pinned blocks, which bypass the shelf
+  packer. BLOCK_PAD is 150 (stub 30 + port pennant ~70 eats 90 of air).
+- **Unknown `side:` values are a hard error** — they used to silently DROP
+  the part from the sheet (two pull-ups vanished; caught only by counting
+  103 vs 101 placed).
+- **Identical repeated blocks get identical plan entries** (Jones's
+  sore-thumb rule): temp_ch2/ch3 with different nudges than temp_ch1 routed
+  their tee trunks through their own parts; making them byte-identical to
+  the clean instance fixed both.
+
+## Live-run resilience (2026-08-19)
+
+- Place chunks are IDEMPOTENT: identity (designator = IR id) is stamped at
+  create, and a retried chunk skips designators already on the sheet — so a
+  mid-chunk window drop costs one reconnect-wait, not the run. `ex_retry`
+  polls `/health` for `edaConnected` (the app's websocket drops under
+  sustained bulk-create load and self-heals with a NEW window id).
+- If a single `sch_PrimitiveComponent.create` canary hangs while reads work,
+  the editor is in the refusing state: restart EasyEDA (WMI
+  `Win32_Process.Create`; gateway auto-connects at boot) and re-run — the
+  redraw is idempotent from the IR.
+- When sync-class APIs (getNetlistFile, importChanges) hang while primitive
+  APIs answer: enumerate ALL `.lc_modal_dialog_box_5wCN6` nodes (hidden ones
+  included) and close them before diagnosing anything else.

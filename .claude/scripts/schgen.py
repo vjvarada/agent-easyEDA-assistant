@@ -48,6 +48,10 @@ import sys
 import pathlib
 import time
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from edabridge import ex, preflight  # noqa: E402
@@ -75,21 +79,51 @@ _PWR_ROT = {(0, 1): 0, (0, -1): 180, (-1, 0): 90, (1, 0): 270}
 CHUNK = 8  # parts per /execute call -- the bridge kills any call at 30 s
 
 
+def _wait_reconnect(max_s: int = 90) -> bool:
+    """Poll bridge /health until the EDA window is connected again.
+
+    The app's websocket drops under sustained bulk-create load (verified
+    2026-08-19: three consecutive redraws died at random chunks, each time
+    the window auto-reconnected seconds later with a new window id)."""
+    import urllib.request
+    deadline = time.time() + max_s
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(
+                    "http://localhost:49620/health", timeout=5) as r:
+                if b'"edaConnected":true' in r.read():
+                    time.sleep(3)   # let the fresh window settle
+                    return True
+        except OSError:
+            pass
+        time.sleep(3)
+    return False
+
+
 def ex_retry(code: str, tag: str):
-    """ex() with one retry after a cooldown on a gateway 30 s timeout.
+    """ex() with retries: cooldown on a gateway timeout, reconnect-wait on a
+    window drop.
 
     On a populated sheet (75 parts, Stratos-2 avionics, 2026-08-02) individual
     creates/deletes slow down enough that a chunk occasionally busts the
-    gateway's fixed window; a single retry after the app catches its breath
-    has been sufficient."""
-    try:
-        return ex(code, timeout=60)
-    except Exception as e:
-        if "timed out" not in str(e):
-            raise
-        print(f"  {tag}: chunk timed out; retrying after cooldown...")
-        time.sleep(8)
-        return ex(code, timeout=90)
+    gateway's fixed window. Window drops mid-run recover on their own --
+    retrying is only safe because the place chunks are IDEMPOTENT (they skip
+    parts whose designator already exists on the sheet)."""
+    for attempt in range(3):
+        try:
+            return ex(code, timeout=60 if attempt == 0 else 90)
+        except Exception as e:
+            s = str(e)
+            if "disconnected" in s or "not running" in s:
+                print(f"  {tag}: window dropped; waiting for reconnect...")
+                if not _wait_reconnect():
+                    raise
+            elif "timed out" in s:
+                print(f"  {tag}: chunk timed out; retrying after cooldown...")
+                time.sleep(8)
+            else:
+                raise
+    return ex(code, timeout=120)
 
 
 def wipe_sheet() -> None:
@@ -145,19 +179,53 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
         code = (
             "const spec = " + json.dumps(spec[k:k + CHUNK]) + ";"
             "const res = [];"
+            # IDEMPOTENCY: identity is stamped at create (designator = IR id),
+            # and each chunk first collects the designators already on the
+            # sheet -- so a chunk retried after a mid-call window drop skips
+            # whatever half of it already applied instead of duplicating it
+            # (verified need 2026-08-19: three redraws died at random chunks).
+            "const have = {};"
+            "for (const id of await eda.sch_PrimitiveComponent.getAllPrimitiveId()) {"
+            "  const c = await eda.sch_PrimitiveComponent.get(id);"
+            "  if (c && c.designator) have[c.designator] = id;"
+            "}"
             "for (const s of spec) {"
-            "  const devs = await eda.lib_Device.getByLcscIds([s.lcsc]);"
-            "  if (!devs || !devs[0]) { res.push({id:s.id, err:'no device '+s.lcsc}); continue; }"
+            "  if (have[s.id]) {"
+            "    const pid = have[s.id];"
+            "    const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(pid);"
+            "    const pm = {}; for (const p of (pins||[])) pm[String(p.pinNumber)] = [p.x, p.y, p.rotation];"
+            "    res.push({id:s.id, des:s.id, pid, cx:s.x, cy:s.y, pins:pm, skipped:true});"
+            "    continue;"
+            "  }"
+            # 'SYS:<deviceUuid>@<libraryUuid>' = system-library device with no
+            # LCSC id (e.g. the Place->Test Point part); anything else is LCSC
+            "  let dev;"
+            "  if (s.lcsc.startsWith('SYS:')) {"
+            "    const [u, l] = s.lcsc.slice(4).split('@');"
+            "    dev = await eda.lib_Device.get(u, l);"
+            "  } else {"
+            "    const devs = await eda.lib_Device.getByLcscIds([s.lcsc]);"
+            "    dev = devs && devs[0];"
+            "  }"
+            "  if (!dev) { res.push({id:s.id, err:'no device '+s.lcsc}); continue; }"
             "  const c = await eda.sch_PrimitiveComponent.create("
-            "    devs[0], s.x, s.y, undefined, s.rot, s.mir, s.bom, true);"
+            "    dev, s.x, s.y, undefined, s.rot, s.mir, s.bom, true);"
             "  if (!c) { res.push({id:s.id, err:'create returned null'}); continue; }"
+            # stamp identity NOW (supplierId passed back or v3 clobbers it);
+            # the later settle pass still verifies and re-applies as needed
+            "  await eda.sch_PrimitiveComponent.modify(c.primitiveId,"
+            "    {designator: s.id, supplierId: c.supplierId});"
             "  const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(c.primitiveId);"
             "  const pm = {}; for (const p of (pins||[])) pm[String(p.pinNumber)] = [p.x, p.y, p.rotation];"
-            "  res.push({id:s.id, des:c.designator, pid:c.primitiveId, cx:s.x, cy:s.y, pins:pm});"
+            "  res.push({id:s.id, des:s.id, pid:c.primitiveId, cx:s.x, cy:s.y, pins:pm});"
             "}"
             "return JSON.stringify(res);"
         )
-        placed += json.loads(ex_retry(code, "place"))
+        got = json.loads(ex_retry(code, "place"))
+        skipped = sum(1 for g in got if g.get("skipped"))
+        if skipped:
+            print(f"  place: {skipped} part(s) already on sheet, skipped")
+        placed += got
     bad = [p for p in placed if p.get("err")]
     if bad:
         raise SystemExit("placement failed: "
@@ -2397,7 +2465,30 @@ def _save_baseline(path: pathlib.Path) -> None:
 
 
 def repair_finish(ir: dict, base_path: pathlib.Path | None = None) -> int:
-    """Re-apply label thinning + designators on an already-drawn sheet."""
+    """Re-apply label thinning + designators on an already-drawn sheet.
+
+    Multi-page IRs repair every page in manifest order (each page is its
+    own canvas; finish_sheet/enforce_dnp act on the ACTIVE page only)."""
+    pages = ir.get("pages")
+    if pages:
+        page_map = ensure_pages(pages)
+        rc = 0
+        for pg in pages:
+            pparts = [p for p in ir["parts"]
+                      if (p.get("page") or pages[0]["key"]) == pg["key"]]
+            if not pparts:
+                continue
+            print(f"=== repair page {pg['title']} ({len(pparts)} parts) ===")
+            activate_page(page_map[pg["key"]])
+            sub = dict(ir)
+            sub["parts"] = pparts
+            sub.pop("pages", None)
+            rc |= repair_finish(sub, None)
+        activate_page(page_map[pages[0]["key"]])
+        if base_path is not None:
+            print("  note - baseline covers page 1 only (multi-page)")
+        return rc
+
     import schsource
     import schpreview
 
@@ -2431,6 +2522,91 @@ def repair_finish(ir: dict, base_path: pathlib.Path | None = None) -> int:
     if base_path is not None:
         _save_baseline(base_path)
     return 0
+
+
+def ensure_pages(pages: list[dict]) -> dict[str, str]:
+    """Map plan page keys -> live schematic-page uuids, creating and renaming
+    pages so the schematic matches the manifest order. Page 1 reuses the
+    schematic's existing first page (the board binding points at its uuid).
+    Extra live pages beyond the manifest are left alone, loudly."""
+    import json as _json
+    sch = ex("return JSON.stringify(await "
+             "eda.dmt_Schematic.getCurrentSchematicInfo());", timeout=30)
+    sch = _json.loads(sch)
+    existing = sch.get("page") or []
+    page_map: dict[str, str] = {}
+    for i, pg in enumerate(pages):
+        if i < len(existing):
+            uuid = existing[i]["uuid"]
+        else:
+            uuid = ex("return await eda.dmt_Schematic.createSchematicPage("
+                      f"'{sch['uuid']}');", timeout=60)
+            if not uuid:
+                raise SystemExit("createSchematicPage returned nothing")
+            time.sleep(1)
+        if (existing[i]["name"] if i < len(existing) else "") != pg["title"]:
+            ex("return await eda.dmt_Schematic.modifySchematicPageName("
+               f"'{uuid}', {_json.dumps(pg['title'])});", timeout=30)
+        page_map[pg["key"]] = uuid
+    if len(existing) > len(pages):
+        print(f"  note - schematic has {len(existing) - len(pages)} page(s) "
+              "beyond the manifest; left untouched")
+    return page_map
+
+
+def activate_page(uuid: str) -> None:
+    """Open + settle a schematic page; verify by read-back (openDocument
+    returns truthy while focus can lag -- the tab-race lesson)."""
+    for _ in range(3):
+        ex(f"return await eda.dmt_EditorControl.openDocument('{uuid}');",
+           timeout=45)
+        time.sleep(3)
+        cur = ex("const i = await eda.dmt_SelectControl"
+                 ".getCurrentDocumentInfo(); return i && i.uuid;", timeout=30)
+        if cur == uuid:
+            return
+    raise SystemExit(f"could not activate page {uuid}")
+
+
+def _draw_pass(ir: dict, parts: list[dict], frames: list[dict],
+               argv: list[str]) -> list[dict]:
+    """Place + wire + draw + markers + finish for ONE canvas (the active
+    page). Exactly the classic single-sheet flow, scoped to `parts`."""
+    placed = place_parts(parts, ir.get("wipe", True))
+    print(f"placed {len(placed)} parts: "
+          + ", ".join(f"{p['id']}->{p['des']}" for p in placed[:12])
+          + ("..." if len(placed) > 12 else ""))
+    auto_ports = ir.get("auto_ports") or []
+    auto_flags = ir.get("auto_flags") or {}
+    wires, extra_ports, flags, labels = build_routed_wires(
+        parts, placed, auto_ports, auto_flags)
+    print(f"auto-route mode: {len(wires)} wires (stubs + MST), "
+          f"{len(extra_ports)} ports, {len(flags)} net flags, "
+          f"{len(labels)} captions")
+    errs = draw(wires, extra_ports, flags, labels)
+    if frames:
+        fr = fit_frames(frames, parts, placed, wires,
+                        extra_ports, flags, labels)
+        errs += draw_frames(fr)
+        print(f"drew {len(fr)} block frames")
+    if errs:
+        raise SystemExit(f"DRAW ERRORS: {errs}")
+    marks = ([{"kind": "Port", "net": p["net"], "x": p["x"], "y": p["y"],
+               "rot": p.get("rot", 0)} for p in extra_ports]
+             + [{"kind": f["kind"], "net": f["net"], "x": f["x"],
+                 "y": f["y"], "rot": f.get("rot", 0)} for f in flags])
+    keep_one_final = {w["net"] for w in wires} - {m["net"] for m in marks}
+    if marks:
+        import schsource
+        if schsource.add_markers(marks, keep_one_final):
+            print(f"  bulk-wrote {len(marks)} markers")
+        elif not create_markers_api(marks):
+            raise SystemExit("MARKER CREATION FAILED (source write and API)")
+    _hid, _left = finish_sheet(parts, placed, keep_one_final)
+    print(f"  hid {_hid} wire label(s)"
+          + (f", {_left} STILL VISIBLE" if _left else " (settled: 0 left)"))
+    enforce_dnp({p["id"] for p in parts if p.get("dnp")})
+    return placed
 
 
 def main(argv: list[str]) -> int:
@@ -2496,6 +2672,22 @@ def main(argv: list[str]) -> int:
                 print("live vs IR (no baseline yet):")
                 drift = schsync.report(schsync.diff(ir, live))
         except Exception as exc:                       # noqa: BLE001
+            # A read failure here is almost always the WRONG TAB (sch_* on a
+            # PCB doc returns []/nulls) or a dead gateway -- both mean the run
+            # would wipe blind. Fail fast; --force is the deliberate override.
+            try:
+                info = json.loads(ex(
+                    "const i = await eda.dmt_SelectControl"
+                    ".getCurrentDocumentInfo();"
+                    " return JSON.stringify({t:i&&i.documentType});"))
+                if info.get("t") != 1:
+                    print(f"  ERROR: active document is type {info.get('t')}"
+                          " (not a schematic) -- activate the sheet and"
+                          " re-run. Refusing to draw without the"
+                          " co-editing guard.")
+                    return 1
+            except Exception:                          # noqa: BLE001
+                pass
             print(f"  warn - could not read the live sheet back ({exc});"
                   " proceeding WITHOUT the co-editing guard")
             drift = 0
@@ -2505,6 +2697,33 @@ def main(argv: list[str]) -> int:
                   "'Co-editing the sheet'),\n  or re-run with --force to "
                   "overwrite them deliberately.")
             return 1
+
+    pages = ir.get("pages")
+    if pages:
+        # MULTI-PAGE: each page is an independent canvas drawn by the same
+        # single-sheet flow, scoped to its parts/frames. Requires auto_route
+        # (routed/fast modes carry explicit coordinates that assume one
+        # canvas). Baseline/watcher stay bound to page 1 -- printed below.
+        if not ir.get("auto_route"):
+            print("multi-page IRs require auto_route mode")
+            return 1
+        page_map = ensure_pages(pages)
+        placed = []
+        for pg in pages:
+            pparts = [p for p in parts
+                      if (p.get("page") or pages[0]["key"]) == pg["key"]]
+            if not pparts:
+                continue
+            print(f"\n=== page {pg['title']} ({len(pparts)} parts) ===")
+            activate_page(page_map[pg["key"]])
+            pframes = [f for f in (ir.get("frames") or [])
+                       if f.get("page") == pg["key"]]
+            placed += _draw_pass(ir, pparts, pframes, argv)
+        activate_page(page_map[pages[0]["key"]])
+        print("\n  note - baseline.json/schwatch remain bound to page 1; "
+              "the co-editing guard does not yet see hand edits on other "
+              "pages")
+        return _verify_netlist(ir, parts, placed, ir_path)
 
     placed = place_parts(parts, ir.get("wipe", True))
     print(f"placed {len(placed)} parts: "
@@ -2598,6 +2817,11 @@ def main(argv: list[str]) -> int:
 
     ex("return await eda.dmt_EditorControl.zoomToAllPrimitives();", timeout=15)
 
+    return _verify_netlist(ir, parts, placed, ir_path)
+
+
+def _verify_netlist(ir, parts, placed, ir_path) -> int:
+    """Whole-schematic netlist verification (PADS export covers every page)."""
     expected = expected_netlist(parts, placed)
     try:
         live = schlint.live_netlist()

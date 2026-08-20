@@ -406,9 +406,26 @@ def main():
         raw = json.loads(pm_path.read_text())
         pin_names = {cid: {p[0]: p[1] for p in v.get("pins", [])}
                      for cid, v in raw.items() if isinstance(v, dict)}
-    svg = render(ir, cache, pin_names)
     out = pathlib.Path(a.out) if a.out \
         else ir_path.parent / "layout-preview.svg"
+    pages = ir.get("pages")
+    if pages:
+        # per-page renders (pages restart at the origin, so one combined
+        # canvas would stack them on top of each other); the plain -o path
+        # gets page 1 so the panel's /plan view keeps working.
+        for i, pg in enumerate(pages):
+            sub = dict(ir)
+            sub["parts"] = [p for p in ir["parts"]
+                            if (p.get("page") or pages[0]["key"]) == pg["key"]]
+            sub["frames"] = [f for f in ir.get("frames") or []
+                             if f.get("page") == pg["key"]]
+            svg = render(sub, cache, pin_names)
+            dest = out if i == 0 else out.with_name(
+                f"{out.stem}-{pg['key']}{out.suffix}")
+            dest.write_text(svg, encoding="utf-8")
+            print(f"wrote {dest}  [{pg['title']}]")
+        return
+    svg = render(ir, cache, pin_names)
     out.write_text(svg, encoding="utf-8")
     print("wrote", out)
 

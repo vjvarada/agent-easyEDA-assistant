@@ -99,11 +99,13 @@ async function readLiveState(): Promise<Record<string, any>> {
 }
 
 /** boards/<board>/changes.json — the live sheet vs the last baseline. */
-async function readChanges(board: string): Promise<Record<string, any> | null> {
+async function readChanges(board: string, page = ''): Promise<Record<string, any> | null> {
     const safe = board.replace(/[^a-z0-9_-]/gi, '');
     if (!safe) return null;
+    const p = page.replace(/[^a-z0-9]/gi, '').slice(0, 8);
+    const name = p ? `changes-${p}.json` : 'changes.json';
     try {
-        return JSON.parse(await readFile(join(ROOT, '..', 'boards', safe, 'changes.json'), 'utf8'));
+        return JSON.parse(await readFile(join(ROOT, '..', 'boards', safe, name), 'utf8'));
     } catch {
         return null;
     }
@@ -411,11 +413,62 @@ const server = createServer(async (req, res) => {
         if (url.pathname === '/api/plan.svg') {
             const board = (url.searchParams.get('board')
                 || await newestBoard('layout-preview.svg')).replace(/[^a-z0-9_-]/gi, '');
-            const svgPath = join(ROOT, '..', 'boards', board, 'layout-preview.svg');
-            if (!existsSync(svgPath)) { sendJson(res, 404, { error: `no layout-preview.svg for board "${board}"` }); return; }
+            // multi-page plans render one SVG per page: layout-preview.svg is
+            // page 1, layout-preview-<key>.svg the rest (schpreview.py)
+            const page = (url.searchParams.get('page') || '').replace(/[^a-z0-9_-]/gi, '');
+            const name = page ? `layout-preview-${page}.svg` : 'layout-preview.svg';
+            const svgPath = join(ROOT, '..', 'boards', board, name);
+            if (!existsSync(svgPath)) { sendJson(res, 404, { error: `no ${name} for board "${board}"` }); return; }
             const svg = await readFile(svgPath);
             res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
             res.end(svg);
+            return;
+        }
+        // Schematic pages: the plan's manifest (keys/titles, page 1 first)
+        // plus, best-effort, the LIVE page uuids so the panel can flip the
+        // app to a page before a capture or a live check.
+        if (url.pathname === '/api/sch/pages') {
+            const board = (url.searchParams.get('board') || '').replace(/[^a-z0-9_-]/gi, '');
+            if (!board) { sendJson(res, 400, { error: 'board required' }); return; }
+            const planPath = join(ROOT, '..', 'boards', board, 'plan.json');
+            let pages: { key: string; title: string; uuid?: string }[] = [];
+            try {
+                const plan = JSON.parse(await readFile(planPath, 'utf8'));
+                pages = (plan.pages || []).map((p: { key: string; title: string }) =>
+                    ({ key: p.key, title: p.title }));
+            } catch { /* no plan or no pages -> single-sheet board */ }
+            if (pages.length) {
+                try {
+                    const r = await fetch('http://localhost:49620/execute', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: 'return JSON.stringify(await eda.dmt_Schematic.getCurrentSchematicInfo());' }),
+                    });
+                    const body = await r.json() as { success?: boolean; result?: string };
+                    const live = body.success && body.result ? JSON.parse(body.result) : null;
+                    (live?.page || []).forEach((lp: { uuid: string }, i: number) => {
+                        if (pages[i]) pages[i].uuid = lp.uuid;
+                    });
+                } catch { /* bridge down -> uuids omitted, plan tab still works */ }
+            }
+            sendJson(res, 200, { pages });
+            return;
+        }
+        // Flip the live app to a schematic page (user-initiated from the
+        // panel; the app's visible tab follows deliberately).
+        if (url.pathname === '/api/sch/activate' && req.method === 'POST') {
+            const body = JSON.parse(await readBody(req) || '{}') as { uuid?: string };
+            const uuid = (body.uuid || '').replace(/[^a-z0-9-]/gi, '');
+            if (!uuid) { sendJson(res, 400, { error: 'uuid required' }); return; }
+            try {
+                const r = await fetch('http://localhost:49620/execute', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: `return await eda.dmt_EditorControl.openDocument('${uuid}');` }),
+                });
+                const out = await r.json() as { success?: boolean };
+                sendJson(res, 200, { ok: !!out.success });
+            } catch (e) {
+                sendJson(res, 502, { error: String(e) });
+            }
             return;
         }
         // Per-subsystem review contact sheet (schreview.py): one cropped,
@@ -489,7 +542,8 @@ setInterval(async () => {
             }
             const state = await readLiveState();
             const board = (url.searchParams.get('board') || state.board || '') as string;
-            sendJson(res, 200, { state, board, changes: board ? await readChanges(board) : null });
+            const page = url.searchParams.get('page') || '';
+            sendJson(res, 200, { state, board, changes: board ? await readChanges(board, page) : null });
             return;
         }
         // "Check now" — run one watcher cycle on demand, so the panel is
@@ -566,14 +620,41 @@ setInterval(async () => {
         }
         if (url.pathname === '/api/live.svg') {
             const board = (url.searchParams.get('board') || '').replace(/[^a-z0-9_-]/gi, '');
-            const svgPath = join(ROOT, '..', 'boards', board, 'live-preview.svg');
+            // page = first 8 chars of the page uuid -> the cached per-page
+            // mirror (written by schwatch on every sync of that page)
+            const page = (url.searchParams.get('page') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+            const name = page ? `live-preview-${page}.svg` : 'live-preview.svg';
+            const svgPath = join(ROOT, '..', 'boards', board, name);
             if (!board || !existsSync(svgPath)) {
-                sendJson(res, 404, { error: `no live-preview.svg for board "${board}" — run: python .claude/scripts/schwatch.py once --board ${board || '<board>'}` });
+                sendJson(res, 404, { error: `no ${name} for board "${board}" — run: python .claude/scripts/schwatch.py ${page ? 'sync-pages' : 'once'} --board ${board || '<board>'}` });
                 return;
             }
             const svg = await readFile(svgPath);
             res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
             res.end(svg);
+            return;
+        }
+        // Sync every page of the bound schematic into the per-page cache in
+        // one pass (the app's tab cycles; user-initiated only).
+        if (url.pathname === '/api/live/sync-pages' && req.method === 'POST') {
+            const body = JSON.parse(await readBody(req) || '{}') as { board?: string };
+            const board = (body.board || '').replace(/[^a-z0-9_-]/gi, '');
+            if (!board) { sendJson(res, 400, { error: 'board required' }); return; }
+            const { spawn } = await import('node:child_process');
+            const repo = join(ROOT, '..');
+            const done = await new Promise<{ code: number | null; out: string }>(resolve => {
+                const child = spawn(process.platform === 'win32' ? 'python' : 'python3',
+                    ['.claude/scripts/schwatch.py', 'sync-pages', '--board', board],
+                    { cwd: repo, windowsHide: true });
+                let out = '';
+                child.stdout.on('data', d => { out += d; });
+                child.stderr.on('data', d => { out += d; });
+                child.on('error', err => resolve({ code: -1, out: String(err) }));
+                child.on('close', code => resolve({ code, out }));
+            });
+            const state = await readLiveState();
+            broadcast({ type: 'live-updated', state, changes: await readChanges(board) });
+            sendJson(res, 200, { ok: done.code === 0 || done.code === 1, log: done.out.trim() });
             return;
         }
         if (url.pathname === '/live') {

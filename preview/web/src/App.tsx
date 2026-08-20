@@ -168,6 +168,12 @@ export function App() {
     const [liveBoards, setLiveBoards] = useState<string[]>([]);
     const [liveBoard, setLiveBoard] = useState<string>('');
     const [liveTs, setLiveTs] = useState(() => Date.now());
+    // schematic pages (multi-page plans): keys/titles from plan.json, live
+    // uuids best-effort from the bridge. '' = page 1 (plain layout-preview).
+    const [schPages, setSchPages] = useState<{ key: string; title: string; uuid?: string }[]>([]);
+    const [planPage, setPlanPage] = useState('');
+    const [schPage, setSchPage] = useState(0);   // index into schPages
+    const [livePage, setLivePage] = useState('');  // '' = bound page 1, else uuid8
     const [absorbMsg, setAbsorbMsg] = useState<string>('');
     // "pinned" = the user picked a board by hand, so stop auto-following the
     // most recently written one. A ref as well as state because the fetch
@@ -245,9 +251,10 @@ export function App() {
         } catch { /* no boards yet */ }
     }, []);
 
-    const fetchLive = useCallback(async (board?: string) => {
+    const fetchLive = useCallback(async (board?: string, page?: string) => {
         try {
-            const res = await fetch(`/api/live${board ? `?board=${board}` : ''}`);
+            const q = board ? `?board=${board}${page ? `&page=${page}` : ''}` : '';
+            const res = await fetch(`/api/live${q}`);
             const body = await res.json() as { state: LiveState; board: string; changes: LiveChanges | null };
             setLiveState(body.state || {});
             setLiveChanges(body.changes);
@@ -282,6 +289,15 @@ export function App() {
             setAbsorbMsg(`failed: ${e}`);
         } finally { setLoading(false); }
     }, [fetchLive]);
+
+    // schematic page manifest for the Plan/Live/Schematic page switcher
+    useEffect(() => {
+        const b = planBoard || liveBoard;
+        if (!b) { setSchPages([]); return; }
+        fetch(`/api/sch/pages?board=${b}`).then(r => r.json())
+            .then(body => setSchPages((body as { pages?: { key: string; title: string; uuid?: string }[] }).pages || []))
+            .catch(() => setSchPages([]));
+    }, [planBoard, liveBoard]);
 
     useEffect(() => {
         fetchRaw();
@@ -523,6 +539,48 @@ export function App() {
                     <FollowChip pinned={pinned} onToggle={pinBoard} />
                 </>)}
 
+                {(tab === 'plan' || tab === 'live' || tab === 'sch') && schPages.length > 1 && (
+                    <span style={{ display: 'inline-flex', gap: 4 }}>
+                        {schPages.map((pg, i) => {
+                            const active = tab === 'plan'
+                                ? (planPage === (i === 0 ? '' : pg.key))
+                                : schPage === i;
+                            return (
+                                <button
+                                    key={pg.key}
+                                    style={{ ...styles.chip, ...(active ? { background: '#2e6bb8', color: '#fff' } : {}), ...(loading ? { opacity: 0.5 } : {}) }}
+                                    disabled={loading}
+                                    title={pg.title}
+                                    onClick={async () => {
+                                        if (tab === 'plan') { setPlanPage(i === 0 ? '' : pg.key); setPlanTs(Date.now()); return; }
+                                        if (tab === 'live') {
+                                            // instant: serve the cached per-page mirror; "Sync pages"
+                                            // refreshes the cache when it goes stale
+                                            const p = i === 0 ? '' : (pg.uuid || '').slice(0, 8);
+                                            setLivePage(p);
+                                            setSchPage(i);
+                                            await fetchLive(liveBoard, p);
+                                            setLiveTs(Date.now());
+                                            return;
+                                        }
+                                        // sch: flip the app to that page (deliberate, user-initiated
+                                        // -- the EasyEDA tab follows), then re-capture.
+                                        if (!pg.uuid) return;
+                                        setLoading(true);
+                                        try {
+                                            await fetch('/api/sch/activate', {
+                                                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ uuid: pg.uuid }),
+                                            });
+                                            setSchPage(i);
+                                            setSchState('loading'); setSchTs(Date.now());
+                                        } finally { setLoading(false); }
+                                    }}
+                                >{i + 1}</button>
+                            );
+                        })}
+                    </span>
+                )}
                 <span style={{ flex: 1 }} />
                 <button style={styles.zoomBtn} title="zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
                 <span style={{ color: '#8a919e', fontSize: 11, minWidth: 42, textAlign: 'center' }}>{Math.round(view.scale * 100)}%</span>
@@ -537,12 +595,21 @@ export function App() {
                         if (tab === 'live') {
                             setLoading(true);
                             try {
+                                // refresh the SELECTED page: flip the app to it
+                                // first so `schwatch once` mirrors that page
+                                const sel = schPages[schPage];
+                                if (livePage && sel?.uuid) {
+                                    await fetch('/api/sch/activate', {
+                                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ uuid: sel.uuid }),
+                                    });
+                                }
                                 await fetch('/api/live/check', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ board: liveBoard }),
                                 });
-                                await fetchLive(liveBoard);
+                                await fetchLive(liveBoard, livePage);
                                 setLiveTs(Date.now());
                             } finally { setLoading(false); }
                             return;
@@ -557,6 +624,24 @@ export function App() {
                         title="Fold the live positions into plan.json and re-render the Plan tab"
                         onClick={() => absorbIntoPlan(liveBoard)}
                     >Absorb into plan</button>
+                )}
+                {tab === 'live' && schPages.length > 1 && (
+                    <button
+                        style={{ ...styles.chip, ...(loading || !liveBoard ? { opacity: 0.5 } : {}) }}
+                        disabled={loading || !liveBoard}
+                        title="Mirror every page into the cache (the EasyEDA tab cycles once); page buttons then switch instantly"
+                        onClick={async () => {
+                            setLoading(true);
+                            try {
+                                await fetch('/api/live/sync-pages', {
+                                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ board: liveBoard }),
+                                });
+                                await fetchLive(liveBoard, livePage);
+                                setLiveTs(Date.now());
+                            } finally { setLoading(false); }
+                        }}
+                    >Sync pages</button>
                 )}
                 {tab === 'live' && absorbMsg && (
                     <span style={{ fontSize: 11, opacity: 0.8, marginLeft: 6 }}>{absorbMsg}</span>
@@ -609,7 +694,7 @@ export function App() {
                     liveBoard ? (<>
                         <div style={transformStyle}>
                             <img
-                                src={`/api/live.svg?board=${liveBoard}&t=${liveTs}`}
+                                src={`/api/live.svg?board=${liveBoard}&page=${livePage}&t=${liveTs}`}
                                 style={{ maxWidth: '100%', maxHeight: '100%' }}
                                 alt={`Live mirror of the EasyEDA sheet: ${liveBoard}`}
                             />
@@ -647,7 +732,7 @@ export function App() {
                     planBoard ? (
                         <div style={transformStyle}>
                             <img
-                                src={`/api/plan.svg?board=${planBoard}&t=${planTs}`}
+                                src={`/api/plan.svg?board=${planBoard}&page=${planPage}&t=${planTs}`}
                                 style={{ maxWidth: '100%', maxHeight: '100%' }}
                                 alt={`Planned schematic layout: ${planBoard}`}
                             />

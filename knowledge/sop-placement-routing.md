@@ -177,3 +177,78 @@ layout app note, NXP AH1014, Toshiba TVS chapters, SiLabs AN0046, STM32
 AN4879, TMC5160A datasheet, IPC-2152/7351 summaries, JLCPCB assembly &
 panelization docs, Signal Integrity Journal (3-cap myth, split planes), NWES
 corner-myth, Altium/Sierra checklists, Sachs (embeddedrelated ADC/thermistor).
+
+---
+
+## Addendum 2026-08-19 — sourced placement rules (online research pass)
+
+Verified against primary app notes (TI/NXP/ST/ADI/IPC/Jones); each rule carries
+its source. These extend, and in two places refine, the sections above.
+
+### Flow ordering — refinements
+- **ESD is a RATIO, not a radius** (TI SLVA680A): place the TVS as close to
+  the connector as rules allow, AND the protected IC *much farther from the
+  TVS than the TVS is from the connector* ("near the middle of the PCB").
+  Score `d(IC,TVS)/d(TVS,conn)` — a tight connector+TVS+IC cluster violates
+  the rule even though every pairwise distance looks "good".
+- **Connector→TVS corridor is a keep-out** (SLVA680A §2.2): no unprotected
+  traces or third-party parts between the connector pads and the TVS — the
+  ESD edge couples into anything there. Also: no via between connector and
+  TVS if avoidable; TVS ground stitches with an immediately-adjacent via.
+- **Per-element anchors in interface chains** (NXP AH1014/AH1021): in
+  connector→ESD→choke→transceiver, ESD anchors to the CONNECTOR, the
+  common-mode choke anchors to the TRANSCEIVER bus pins. CANH/CANL PCB run
+  ≤10 cm, symmetric. USB order: ESD (≤~1 mm of shell) → choke → series R →
+  PHY as close to the connector as possible (stub <200 mil, TI SPRAAR7A).
+- **Proximity budget scales with edge rate, not protocol name**
+  (TI SLLA272D): stub ≤ t_rise·v/10 — RS-485 at 500 ns tolerates ~38 ft, so
+  "transceiver near connector" is a hard rule only for fast edges (USB HS)
+  and a soft one for CAN (10 cm) / slow RS-485. Read the edge rate before
+  spending placement freedom on it.
+- **Class-level repulsion is documented, not folklore** (TI SPRAAR7A):
+  switching regulators keep away from diff pairs, crystals, and PHYs — a
+  pairwise keep-AWAY with no attraction counterpart. Scorers that only have
+  attraction + clearance cannot express it.
+
+### Ground/plane era — what drives placement
+- **GND is a via/pour problem, not a placement problem** (ADI Porley; every
+  major tool documents hiding the GND ratsnest during placement). Exclude
+  GND and plane-fed rails from placement net cost; assert per-pin
+  via-reachability to the pour instead. (Implemented: `classify_planes` +
+  `plane_nets` in the blocks file; placescore excludes GND.)
+- **Decap quality = mounting inductance, not xy distance** (LearnEMC/ADI):
+  the real metrics are pad-to-via distance (<0.5 mm), via-pair spacing
+  (~10 mil), and mounting face nearest the plane pair. A 5 mm cap with
+  via-in-pad beats a 1 mm cap with a long trace to its via. The ≤3 mm gate
+  is necessary, not sufficient.
+- **Bulk caps are a separate placement class** (ADI): ceramic HF decaps "as
+  close as physically possible"; electrolytic/bulk 10–100 µF get a ≤1 inch
+  (25.4 mm) budget. Do not spend prime pin-adjacent space on bulk parts —
+  and do not flag a bulk cap at 10 mm as a decoupling violation.
+  *(placescore backlog: split the 3 mm DOMAIN gate into HF vs bulk tiers.)*
+
+### Neatness — with its documented precedence
+- Line parts up: ICs same direction, resistors in columns, polarized parts
+  one way, connectors on edges (Jones, PCB Design Tutorial). Same
+  orientation aids pick-and-place, AOI, and rework (IPC-CM-770E §8.1.2).
+- **Precedence is explicit: "Electrical parameters should always take
+  precedence over nicely lined up components" (Jones).** Alignment is a
+  low-weight cost tier that must never outbid an electrical term.
+  (Implemented: `pcbneat.py` only moves a part if courtyard/outline/keep-out
+  stay legal — worst case is "no change".)
+- **Identical repeated blocks get identical layouts** (Jones's "sore thumb"
+  rule): solve one instance, replicate the geometry (the temp_ch1/2/3
+  pattern). A per-instance re-solve that lands differently is a defect.
+- Named anti-pattern (Jones): uniform even spreading of parts with traces
+  crisscrossing everywhere — compact functional blocks with deliberate
+  inter-block gaps is the documented good pattern (corroborates block-based
+  placement + NS-Place margin objective over raw HPWL; no source found that
+  advocates wirelength-minimal placement).
+
+### Placement order — protection is anchor-tier
+- Canonical sequence (Sierra/Altium): fixed mechanical + connectors →
+  **ESD/protection at their connectors** → power entry conditioning → main
+  ICs (large ICs central for thermals, ADI) → per-IC satellites → the rest.
+  Protection places SECOND, with the connectors — pin connector+protection
+  as one rigid edge assembly before arranging blocks, rather than letting a
+  TVS ride as an interior block member.

@@ -1,0 +1,3185 @@
+{
+ "generated": "2026-08-19",
+ "rules": [
+  {
+   "id": "PWR-DECAP-IC",
+   "domain": "power",
+   "rule": "Give every IC power-pin group at least one local 100 nF-class X7R cap on that rail, in the same block as the IC.",
+   "applies_when": "every IC power-pin group",
+   "numbers": "≥1 cap, 10n–470n (100 nF-class), X7R",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "PWR-BULK-RAIL",
+   "domain": "power",
+   "rule": "Every power rail with consumers carries at least one bulk capacitor somewhere on the rail.",
+   "applies_when": "every power rail with consumers",
+   "numbers": "≥4.7 µF",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "PWR-EN-DEFINED",
+   "domain": "power",
+   "rule": "Tie or drive every regulator/IC EN, PS, or mode strap — never leave it floating.",
+   "applies_when": "any regulator/IC EN, PS, mode strap",
+   "numbers": "",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-INPUT-RPP",
+   "domain": "power",
+   "rule": "Put reverse-polarity protection on every external user-connectable supply input: series Schottky (low current) or high-side P-FET; a P-FET at ≥20 V input needs a gate-source Zener.",
+   "applies_when": "external user-connectable supply input (battery, barrel, screw terminal)",
+   "numbers": "P-FET VGS(max) ±20 V ⇒ gate-source Zener required at ≥20 V input",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-INPUT-TVS",
+   "domain": "power",
+   "rule": "Fit a TVS on the supply input rated above operating voltage and below downstream abs-max.",
+   "applies_when": "external user-connectable supply input",
+   "numbers": "standoff > Vop, clamp < downstream abs-max",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-INPUT-FUSE",
+   "domain": "power",
+   "rule": "Fit a fuse/polyfuse on the supply input, or document the upstream one.",
+   "applies_when": "external user-connectable supply input",
+   "numbers": "",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-BACKFEED",
+   "domain": "power",
+   "rule": "Where two supplies can meet on one rail, diode-OR or P-FET ideal-diode them so neither back-drives the other; if USB alone must power the board in test, use a Schottky from the module regulator OUTPUT into the system 3V3 rail plus a written ops rule.",
+   "applies_when": "two supplies can meet on one rail (USB + external; module VBUS diode + stack rail)",
+   "numbers": "bench rail ≈ VDD−0.3 V via Schottky — check every load's min-V",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-COIN-NOCHARGE",
+   "domain": "power",
+   "rule": "No charging path to a primary lithium coin cell: no passive/diode bridging any rail to the coin net (UL1642); ICs on it must be charge-free — beware trickle-charge RTCs.",
+   "applies_when": "primary lithium coin cell (CR2032) present",
+   "numbers": "",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "PWR-ANALOG-SEP",
+   "domain": "power",
+   "rule": "Feed a precision analog zone from a named analog rail via ferrite bead or RC, with its own bulk + HF caps.",
+   "applies_when": "precision analog zone shares a digital rail",
+   "numbers": "",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "PWR-LDO-CAPS",
+   "domain": "power",
+   "rule": "Give every discrete LDO its input and output caps per datasheet, including the stability chemistry/ESR requirement.",
+   "applies_when": "discrete LDO",
+   "numbers": "",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-BUCK-SET",
+   "domain": "power",
+   "rule": "A discrete buck needs: input cap hard against VIN/GND (hot loop), bootstrap cap, correct FB divider values, catch diode/sync rating, and inductor Isat > Ipk.",
+   "applies_when": "discrete buck converter",
+   "numbers": "Isat > Ipk",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-OUT-PIN",
+   "domain": "power",
+   "rule": "Decouple power-SOURCING IC pins (VCC_RF, VREG, 3V3_OUT) per datasheet only — do not demand a standard decap, and never treat them as supply inputs.",
+   "applies_when": "IC pins that source power",
+   "numbers": "",
+   "source": "circuit-support-rules.md#1. Power & decoupling (PWR-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "I2C-PU-PRESENT",
+   "domain": "circuit",
+   "rule": "Each I²C bus gets exactly ONE populated pull-up per line (SDA and SCL each): zero = dead bus; more than one pair = combined R too strong.",
+   "applies_when": "every I²C bus with ≥1 real device",
+   "numbers": "exactly 1 pull-up per line",
+   "source": "circuit-support-rules.md#2. I²C (I2C-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "I2C-PU-VALUE",
+   "domain": "circuit",
+   "rule": "I²C pull-up value 1 k–10 k: 2.2 k–4.7 k typical at 3.3 V / ≤400 kHz; go low for heavy bus capacitance, high only for light single-device buses.",
+   "applies_when": "every I²C bus with ≥1 real device",
+   "numbers": "1 k–10 k; 2.2 k–4.7 k typical @3.3 V ≤400 kHz; 1–2.2 k heavy C; 10 k light",
+   "source": "circuit-support-rules.md#2. I²C (I2C-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "I2C-PU-RAIL",
+   "domain": "circuit",
+   "rule": "Pull-up rail = IO rail of the LOWEST-voltage device on the bus; same nominal voltage on a different net (behind a ferrite) is acceptable with the back-power path noted.",
+   "applies_when": "every I²C bus",
+   "numbers": "",
+   "source": "circuit-support-rules.md#2. I²C (I2C-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "I2C-ADDR-UNIQUE",
+   "domain": "circuit",
+   "rule": "All 7-bit I²C addresses on one bus distinct, including strap-pin settings.",
+   "applies_when": "≥2 devices on one I²C bus",
+   "numbers": "",
+   "source": "circuit-support-rules.md#2. I²C (I2C-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "I2C-LEVEL",
+   "domain": "circuit",
+   "rule": "Devices on different IO voltages sharing an I²C bus need a level shifter (BSS138 pair or IC).",
+   "applies_when": "devices on different IO voltages share a bus",
+   "numbers": "",
+   "source": "circuit-support-rules.md#2. I²C (I2C-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "I2C-STUB-BUS",
+   "domain": "circuit",
+   "rule": "Pass-through/test I²C bus nets carrying no IC are exempt from pull-up rules; termination lives at the real bus ends.",
+   "applies_when": "bus nets exist but carry no IC",
+   "numbers": "",
+   "source": "circuit-support-rules.md#2. I²C (I2C-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SPI-CS-DEFINED",
+   "domain": "circuit",
+   "rule": "Every SPI slave CS has a defined inactive level before host GPIO init: external pull-up, verified internal pull-up (BMI088 CSB has one; MS5611 does not), or slave provably harmless when floated.",
+   "applies_when": "every SPI slave CS; ERROR for SD/flash, verify-internal for sensors",
+   "numbers": "",
+   "source": "circuit-support-rules.md#3. SPI (SPI-*)",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SPI-MISO-SHARE",
+   "domain": "circuit",
+   "rule": "When >1 slave shares MISO, all slaves must tristate MISO when deselected; a non-tristating device needs a buffer.",
+   "applies_when": ">1 slave shares MISO",
+   "numbers": "",
+   "source": "circuit-support-rules.md#3. SPI (SPI-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SPI-SERIES-TERM",
+   "domain": "routing",
+   "rule": "Add 22–33 Ω series source termination at the DRIVER pin when the SPI trace exceeds critical length for the edge rate, clock ≥25–50 MHz, or overshoot/double-clocking appears; on printer boards a 22–33 Ω footprint on SCK is cheap insurance.",
+   "applies_when": "trace > critical length for the edge rate, clock ≥25–50 MHz, or observed overshoot",
+   "numbers": "22–33 Ω at driver pin",
+   "source": "sop-interconnect-highspeed.md#5. SPI / fast single-ended",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "CAN-XCVR",
+   "domain": "circuit",
+   "rule": "CANH/CANL nets are driven by a transceiver, never MCU pins.",
+   "applies_when": "CANH/CANL nets exist",
+   "numbers": "",
+   "source": "circuit-support-rules.md#4. CAN (CAN-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "CAN-TERM-120",
+   "domain": "circuit",
+   "rule": "Exactly two 120 Ω terminations per CAN bus, one at each PHYSICAL end (bus reads ~60 Ω); every node carries the termination FOOTPRINT (split preferred: 2×59–62 Ω + 4.7 nF to GND for EMC) and populates it ONLY if the node is a bus end — mid-bus fitted-but-DNP is the CORRECT state.",
+   "applies_when": "every CAN bus; populate decision = installation topology",
+   "numbers": "2× 120 Ω; ~60 Ω measured; split 2×59–62 Ω + 4.7 nF",
+   "source": "circuit-support-rules.md#4. CAN (CAN-*)",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "CAN-ESD",
+   "domain": "circuit",
+   "rule": "A CAN bus that leaves the board gets a CAN-rated TVS (PESD1CAN class) at the connector entry.",
+   "applies_when": "bus leaves the board",
+   "numbers": "",
+   "source": "circuit-support-rules.md#4. CAN (CAN-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "CAN-RS-MODE",
+   "domain": "circuit",
+   "rule": "Explicitly tie the transceiver RS/S/STB/SILENT pin: 0 Ω/strong pull-down = high-speed, 10 k–100 k = slope control, never floating.",
+   "applies_when": "transceiver has RS/S/STB/SILENT pin",
+   "numbers": "0 Ω or 10 k–100 k",
+   "source": "circuit-support-rules.md#4. CAN (CAN-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "CAN-VIO",
+   "domain": "circuit",
+   "rule": "Check TXD/RXD level compatibility between a 5 V transceiver and a 3.3 V MCU: MCP2551-class needs a divider on RXD; 3.3 V parts (SN65HVD230/MCP2562FD) avoid it.",
+   "applies_when": "5 V transceiver with 3.3 V MCU",
+   "numbers": "",
+   "source": "circuit-support-rules.md#4. CAN (CAN-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "CAN-CMC",
+   "domain": "circuit",
+   "rule": "Do NOT require a common-mode choke on CAN by default — it is a fix for a known EMC failure and can ring/transient; absence is not a finding.",
+   "applies_when": "known EMC failure only",
+   "numbers": "",
+   "source": "circuit-support-rules.md#4. CAN (CAN-*)",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "UART-OFFBOARD",
+   "domain": "circuit",
+   "rule": "UART TX/RX leaving the board on a harness get series 22–100 Ω per line (damping + first-line ESD) and/or an ESD array at the connector.",
+   "applies_when": "TX/RX leave the board on a harness",
+   "numbers": "22–100 Ω per line",
+   "source": "circuit-support-rules.md#5. UART / RS-485 (UART-*, RS485-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "UART-CROSS",
+   "domain": "circuit",
+   "rule": "Verify the UART TX→RX crossover against BOTH datasheets; name both nets from ONE side's perspective and document it.",
+   "applies_when": "any UART link",
+   "numbers": "",
+   "source": "circuit-support-rules.md#5. UART / RS-485 (UART-*, RS485-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RS485-TERM",
+   "domain": "circuit",
+   "rule": "RS-485: 120 Ω termination at both physical ends only — a topology rule, not impedance-controlled routing; see the electrically-short exemption in the interconnect SOP.",
+   "applies_when": "RS-485 bus (exempt when electrically short — see sop-interconnect-highspeed:rs485-omit-when-short)",
+   "numbers": "120 Ω × 2 at cable ends",
+   "source": "circuit-support-rules.md#5. UART / RS-485 (UART-*, RS485-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "RS485-BIAS",
+   "domain": "circuit",
+   "rule": "Fail-safe bias at ONE point per RS-485 bus (at the master): ~560–680 Ω A→VCC and B→GND; 560 Ω at 5 V with both terminators fitted, 1.1 kΩ if single-terminated; none needed when every transceiver is true fail-safe (THVD14xx).",
+   "applies_when": "RS-485 bus, unless every xcvr is true fail-safe",
+   "numbers": "~560–680 Ω; 560 Ω @5 V both-terminated; 1.1 kΩ single-terminated",
+   "source": "circuit-support-rules.md#5. UART / RS-485 (UART-*, RS485-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "RS485-DIR",
+   "domain": "circuit",
+   "rule": "Half-duplex DE/RE pulled to RECEIVE at boot.",
+   "applies_when": "half-duplex RS-485 with DE/RE",
+   "numbers": "",
+   "source": "circuit-support-rules.md#5. UART / RS-485 (UART-*, RS485-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "RS485-PROT",
+   "domain": "circuit",
+   "rule": "An RS-485 bus leaving the enclosure gets a TVS and a GND reference wire in the cable.",
+   "applies_when": "bus leaves enclosure",
+   "numbers": "",
+   "source": "circuit-support-rules.md#5. UART / RS-485 (UART-*, RS485-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "USB-SERIES-R",
+   "domain": "circuit",
+   "rule": "Fit per-datasheet series resistors at the USB PHY pins only when the controller requires external termination (RP2040/RP2350 discrete: 27 Ω ±1% each line); many MCUs integrate it.",
+   "applies_when": "controller datasheet requires external termination",
+   "numbers": "RP2040/RP2350: 27 Ω ±1% per line",
+   "source": "circuit-support-rules.md#6. USB (USB-*)",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "USB-ESD",
+   "domain": "circuit",
+   "rule": "User-pluggable USB connectors get an ESD array: ultra-low-cap mandatory for HS480; any TVS array fine for FS.",
+   "applies_when": "connector is user-pluggable",
+   "numbers": "<1 pF for HS480",
+   "source": "circuit-support-rules.md#6. USB (USB-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "USB-CC-PD",
+   "domain": "circuit",
+   "rule": "A USB-C device port needs 5.1 k Rd on EACH CC pin (else no power from C-to-C cables); a deliberate A-to-C-only waiver must be written down (TD Toolboard precedent).",
+   "applies_when": "USB-C device port",
+   "numbers": "5.1 kΩ Rd × 2",
+   "source": "circuit-support-rules.md#6. USB (USB-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "USB-VBUS-CAP",
+   "domain": "circuit",
+   "rule": "Device-port VBUS decoupling at the connector: ≤10 µF total (USB inrush spec) plus 100 nF; interconnect SOP: device-side VBUS capacitance 1–10 µF max.",
+   "applies_when": "USB device port",
+   "numbers": "≤10 µF + 100 nF; 1–10 µF max device-side",
+   "source": "circuit-support-rules.md#6. USB (USB-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "USB-VBUS-PROT",
+   "domain": "circuit",
+   "rule": "A host/OTG port sourcing VBUS needs a current limit / power switch plus TVS.",
+   "applies_when": "host/OTG port sourcing VBUS",
+   "numbers": "",
+   "source": "circuit-support-rules.md#6. USB (USB-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "USB-DIFF-90",
+   "domain": "routing",
+   "rule": "USB HS (480 Mbps) requires 90 Ω ±15% differential routing; on JLC7628 L1/L2-GND use w=0.21 mm, gap=0.127 mm (re-run the JLCPCB impedance calculator for other stackups); intra-pair skew ≤150 mil (TI: ≤100 mil); ≤2 vias per side, equal on both members.",
+   "applies_when": "USB HS480 only — FS on short runs is topology-only",
+   "numbers": "90 Ω ±15%; w=0.21 mm gap=0.127 mm (JLC7628); skew ≤150 mil (TI ≤100 mil); ≤2 vias/side",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "ESD-CONN-GND",
+   "domain": "circuit",
+   "rule": "Every connector has ≥1 GND return pin (an RF shield counts).",
+   "applies_when": "every connector",
+   "numbers": "≥1 GND pin",
+   "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "ESD-OFFBOARD",
+   "domain": "circuit",
+   "rule": "Every signal on a harness connector gets at least one of series R/FB, RC, or TVS between connector and silicon; board-to-board stack and debug headers are exempt (note the system-level owner).",
+   "applies_when": "every signal leaving the board/enclosure on a harness connector",
+   "numbers": "",
+   "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "ESD-HUMAN",
+   "domain": "circuit",
+   "rule": "User-touchable connectors (USB, SD slot, buttons, exposed headers) get a dedicated ESD array or a documented enclosure mitigation.",
+   "applies_when": "user-touchable connectors",
+   "numbers": "",
+   "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "ESD-RF",
+   "domain": "rf",
+   "rule": "Antenna/RF connectors get ultra-low-capacitance shunt ESD at the RF pin per the radio's app note — never a generic TVS (capacitance detunes).",
+   "applies_when": "antenna/RF connectors",
+   "numbers": "≤0.5–0.9 pF",
+   "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "ESD-GPIO-EDGE",
+   "domain": "circuit",
+   "rule": "Plain GPIO to the outside world gets series 100 Ω minimum; use an open-drain FET stage when the far side is a different voltage domain (camera XVS pattern).",
+   "applies_when": "plain GPIO leaving the board",
+   "numbers": "≥100 Ω series",
+   "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "DRV-GATE-DEFINED",
+   "domain": "circuit",
+   "rule": "Every FET gate driven by an MCU/logic pin gets a pull to the OFF state so the load stays off while the GPIO floats at reset/boot: N-FET low-side 10 k–100 k to GND; P-FET high-side to source.",
+   "applies_when": "every FET gate driven by an MCU/logic pin",
+   "numbers": "10 k–100 k",
+   "source": "circuit-support-rules.md#8. Discrete drive: FETs, open-drain, straps (DRV-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "DRV-GATE-SERIES",
+   "domain": "circuit",
+   "rule": "Power FETs on PWM with large gate charge get a series gate resistor sized for the driver current; signal FETs (2N7002) exempt.",
+   "applies_when": "large gate charge power FETs on PWM",
+   "numbers": "",
+   "source": "circuit-support-rules.md#8. Discrete drive: FETs, open-drain, straps (DRV-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DRV-FLYBACK",
+   "domain": "circuit",
+   "rule": "Every inductive load (relay, solenoid, motor winding) gets a flyback diode or TVS across the load.",
+   "applies_when": "inductive load",
+   "numbers": "",
+   "source": "circuit-support-rules.md#8. Discrete drive: FETs, open-drain, straps (DRV-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DRV-OD-PULLUP",
+   "domain": "circuit",
+   "rule": "Every open-drain net (interrupts, resets, fault lines) has exactly one pull-up somewhere — internal (verified) or on another board (document WHERE).",
+   "applies_when": "open-drain net",
+   "numbers": "exactly 1 pull-up",
+   "source": "circuit-support-rules.md#8. Discrete drive: FETs, open-drain, straps (DRV-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "DRV-STRAP",
+   "domain": "circuit",
+   "rule": "MCU boot straps (BOOT0/IO0/BOOTSEL...) defined per datasheet; modules that handle it on-module are exempt.",
+   "applies_when": "MCU boot straps",
+   "numbers": "",
+   "source": "circuit-support-rules.md#8. Discrete drive: FETs, open-drain, straps (DRV-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DRV-RESET",
+   "domain": "circuit",
+   "rule": "On reset nets with multiple potential drivers, all drivers must be open-drain/open-collector — a push-pull driver on a shared reset fights the others.",
+   "applies_when": "reset nets with multiple potential drivers",
+   "numbers": "",
+   "source": "circuit-support-rules.md#8. Discrete drive: FETs, open-drain, straps (DRV-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "ADC-RC",
+   "domain": "circuit",
+   "rule": "Every used ADC input gets series R + shunt C (anti-alias + charge-kickback reservoir); keep the R OUT of the measurement path for ratiometric sensing.",
+   "applies_when": "every used ADC input",
+   "numbers": "",
+   "source": "circuit-support-rules.md#9. Analog / ADC (ADC-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "ADC-RANGE",
+   "domain": "circuit",
+   "rule": "Where an input node can exceed the ADC range, add a divider/clamp so the worst case fits (ADS1115: AIN ≤ VDD regardless of PGA).",
+   "applies_when": "input node can exceed the ADC range",
+   "numbers": "",
+   "source": "circuit-support-rules.md#9. Analog / ADC (ADC-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "ADC-RATIO",
+   "domain": "circuit",
+   "rule": "RTD/bridge sensing: excitation and reference from the same source so drift cancels; matched-tempco resistors.",
+   "applies_when": "RTD/bridge sensing",
+   "numbers": "",
+   "source": "circuit-support-rules.md#9. Analog / ADC (ADC-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "THERM-STD",
+   "domain": "circuit",
+   "rule": "3D-printer thermistor input = 100 k NTC + 4.7 k pull-up to a clean rail + RC filter, referenced to quiet analog ground.",
+   "applies_when": "3D-printer thermistor input (domain boards)",
+   "numbers": "100 kΩ NTC; 4.7 kΩ pull-up",
+   "source": "circuit-support-rules.md#9. Analog / ADC (ADC-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SENSE-KELVIN",
+   "domain": "routing",
+   "rule": "Current shunts are kelvin-connected always: 4-terminal part when <5 mΩ; on 2-terminal parts sense traces leave from INSIDE the pad edges as a tight diff pair with zero shared segment with the power path; multiple shunts into one amp/mux get series R ≥100× Rshunt in the sense lines.",
+   "applies_when": "every current shunt",
+   "numbers": "4-terminal when <5 mΩ; series R ≥100× Rshunt for shared amp/mux",
+   "source": "sop-interconnect-highspeed.md#8. ADC front-ends & shunts",
+   "enforcement": "tracegen.py",
+   "myth": false
+  },
+  {
+   "id": "CLK-XTAL-CAPS",
+   "domain": "circuit",
+   "rule": "A discrete crystal gets two load caps ≈ 2·CL − C_stray; modules and integrated-resonator ICs (Pico, DS3231SN) exempt.",
+   "applies_when": "discrete crystal present",
+   "numbers": "2 caps ≈ 2·CL − C_stray, typ 10–22 pF",
+   "source": "circuit-support-rules.md#10. Clocks & timing (CLK-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "CLK-XTAL-DRIVE",
+   "domain": "circuit",
+   "rule": "Fit a series drive-limit resistor on the crystal when the datasheet asks for one.",
+   "applies_when": "datasheet asks",
+   "numbers": "",
+   "source": "circuit-support-rules.md#10. Clocks & timing (CLK-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "CLK-PPS-FANOUT",
+   "domain": "circuit",
+   "rule": "Buffer a timing pin that doubles as a strap (MAX-M10S TIMEPULSE↔SAFEBOOT_N) before any off-board load can hold it at power-up.",
+   "applies_when": "a timing pin doubles as a boot strap",
+   "numbers": "",
+   "source": "circuit-support-rules.md#10. Clocks & timing (CLK-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "LED-SERIES-R",
+   "domain": "circuit",
+   "rule": "Every plain LED gets a series resistor sized for its If.",
+   "applies_when": "every plain LED",
+   "numbers": "",
+   "source": "circuit-support-rules.md#11. LEDs & indicators (LED-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "LED-WS2812",
+   "domain": "circuit",
+   "rule": "Addressable LEDs get 100 nF per LED + bulk for the burst + a series R on the first LED's DIN for harness/hot-plug protection (short on-board runs INFO only).",
+   "applies_when": "addressable LED (WS2812 class)",
+   "numbers": "100 nF/LED; ~60 mA/LED burst; DIN series R 33–500 Ω",
+   "source": "circuit-support-rules.md#11. LEDs & indicators (LED-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "LED-WS2812-VIH",
+   "domain": "circuit",
+   "rule": "When LED data is driven from a lower rail than LED VDD, take VIH from the ACTUAL part revision's datasheet (WS2812B-B/T V5: VIH = 2.7 V abs, so 3.3 V drive on 5 V VDD is in spec; older revisions are not).",
+   "applies_when": "data driven from a lower rail than LED VDD",
+   "numbers": "WS2812B-B/T V5 VIH = 2.7 V abs",
+   "source": "circuit-support-rules.md#11. LEDs & indicators (LED-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SD-PULLUPS",
+   "domain": "circuit",
+   "rule": "microSD in SPI mode: pull-ups on CS/DAT3 (deselect before host boots), DAT1, DAT2 — unused pins must not float (current draw + bus errors).",
+   "applies_when": "microSD in SPI mode",
+   "numbers": "10 k–100 k",
+   "source": "circuit-support-rules.md#12. Storage & cards (SD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SD-DECAP",
+   "domain": "circuit",
+   "rule": "Any SD/microSD slot gets 100 nF + ≥10 µF at the socket VDD (card inrush).",
+   "applies_when": "any SD/microSD slot",
+   "numbers": "100 nF + ≥10 µF",
+   "source": "circuit-support-rules.md#12. Storage & cards (SD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SD-CMD-PU",
+   "domain": "circuit",
+   "rule": "4-bit SD mode: CMD pull-up 10 k–100 k.",
+   "applies_when": "4-bit SD mode",
+   "numbers": "10 k–100 k",
+   "source": "circuit-support-rules.md#12. Storage & cards (SD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SD-ESD",
+   "domain": "circuit",
+   "rule": "A field-accessible card slot needs ESD consideration on the card lines (array or documented enclosure argument).",
+   "applies_when": "card slot user-accessible in the field",
+   "numbers": "",
+   "source": "circuit-support-rules.md#12. Storage & cards (SD-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "RF-DCBLOCK",
+   "domain": "rf",
+   "rule": "With an active-antenna bias present, put a series DC block between the bias node and the receiver RF input.",
+   "applies_when": "antenna bias (active antenna) present",
+   "numbers": "tens of pF, C0G",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "RF-BIAS-T",
+   "domain": "rf",
+   "rule": "Active antenna bias-T: choke(s) + bypass at the midpoint, fed from the radio's antenna-supply pin (u-blox: VCC_RF).",
+   "applies_when": "active antenna",
+   "numbers": "~27 nH class choke; VCC_RF ≤50 mA; ext gain ≤30 dB default mode",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "RF-ANT-ACTIVE",
+   "domain": "rf",
+   "rule": "RF cable longer than ~10 cm requires an active antenna with the bias POPULATED (not DNP) — u-blox app note.",
+   "applies_when": "RF cable > ~10 cm",
+   "numbers": "~10 cm threshold",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-50R",
+   "domain": "rf",
+   "rule": "RF traces are 50 Ω microstrip with a ground keep-out at the feed (layout stage).",
+   "applies_when": "RF trace",
+   "numbers": "50 Ω",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SYS-TP",
+   "domain": "circuit",
+   "rule": "Any board going to bring-up gets test points on every rail + GND + key buses.",
+   "applies_when": "any board going to bring-up",
+   "numbers": "",
+   "source": "circuit-support-rules.md#14. System/board-level (SYS-*)",
+   "enforcement": "circuitcheck.py",
+   "myth": false
+  },
+  {
+   "id": "SYS-ICD-LEDGER",
+   "domain": "circuit",
+   "rule": "On multi-board stacks, every shared net's pull-up/termination/driver OWNER is written in the ICD; a net pulled up 'on some other board' with no ledger entry is a latent float.",
+   "applies_when": "multi-board stack/bus signals",
+   "numbers": "",
+   "source": "circuit-support-rules.md#14. System/board-level (SYS-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SYS-MAINS",
+   "domain": "circuit",
+   "rule": "AC anywhere on the board: ≥3–4 mm creepage + isolation slot, SSR/opto isolation; EasyEDA has no creepage DRC, so net-class clearance enforces it.",
+   "applies_when": "AC anywhere on the board",
+   "numbers": "≥3–4 mm creepage",
+   "source": "circuit-support-rules.md#14. System/board-level (SYS-*)",
+   "enforcement": "netclass.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SYS-HEATER",
+   "domain": "circuit",
+   "rule": "Heater/fan MOSFETs (printer domain): gate pulldown (DRV-GATE-DEFINED) + flyback for inductive loads + trace/pour ampacity (a 15 A bed is not a trace).",
+   "applies_when": "heater/fan MOSFET, printer domain",
+   "numbers": "",
+   "source": "circuit-support-rules.md#14. System/board-level (SYS-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SYS-STEPPER",
+   "domain": "circuit",
+   "rule": "Every stepper driver gets a VM bulk cap + TVS; NEVER hot-plug motors (document on silk/docs).",
+   "applies_when": "stepper driver",
+   "numbers": "",
+   "source": "circuit-support-rules.md#14. System/board-level (SYS-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "circuit-support-rules:dnp-semantics",
+   "domain": "circuit",
+   "rule": "Treat a dnp:true part as electrically ABSENT — a DNP pull-up is a missing pull-up; the one rule that WANTS fitted-but-DNP is CAN termination on a non-terminal node.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Circuit Support-System Rules — the per-interface completeness contract",
+   "enforcement": "circuitcheck.py + schcheck.py",
+   "myth": false
+  },
+  {
+   "id": "circuit-support-rules:myth-usb-22r",
+   "domain": "circuit",
+   "rule": "Do NOT blanket-add 22 Ω series resistors on every USB pair — only when the PHY datasheet asks; integrated termination is common.",
+   "applies_when": "always",
+   "numbers": "22 Ω",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "circuitcheck.py",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-impedance-fs-can-rs485",
+   "domain": "routing",
+   "rule": "Do NOT require impedance control for USB-FS, CAN, or RS-485 — topology rules only (stub limits, termination placement, return paths, ESD order).",
+   "applies_when": "USB FS, CAN, RS-485 (per-interface table in sop-interconnect-highspeed.md §1)",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "circuitcheck.py",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-i2c-pu-per-device",
+   "domain": "circuit",
+   "rule": "Do NOT add I²C pull-ups per device — one pair per bus.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "circuitcheck.py",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-ws2812-vih",
+   "domain": "circuit",
+   "rule": "Do NOT apply the 0.7·VDD VIH folklore to WS2812 — read the actual revision's datasheet.",
+   "applies_when": "WS2812-class LEDs",
+   "numbers": "0.7·VDD (the folklore value)",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-spi-cs-external-pu",
+   "domain": "circuit",
+   "rule": "Do NOT demand an external pull-up on every SPI CS — verified internal pull-ups count (BMI088); demand evidence, not a resistor.",
+   "applies_when": "SPI CS lines",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "circuitcheck.py",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-3v3-5v-level-shifter",
+   "domain": "circuit",
+   "rule": "Do NOT reflexively add a series diode/level shifter for 3.3 V→5 V logic — check the receiver's real VIH first.",
+   "applies_when": "3.3 V driving 5 V logic",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-esd-board-to-board",
+   "domain": "circuit",
+   "rule": "Do NOT demand ESD arrays on board-to-board keyed connectors — a system-level concern owned by the stack/backplane (but see SYS-ICD-LEDGER).",
+   "applies_when": "board-to-board keyed connectors",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "circuitcheck.py",
+   "myth": true
+  },
+  {
+   "id": "circuit-support-rules:myth-cap-on-noisy-net",
+   "domain": "circuit",
+   "rule": "Do NOT put a cap on every net that looks noisy — caps on comms lines (CAN, USB, UART) outside a datasheet-specified filter break edges.",
+   "applies_when": "comms lines",
+   "numbers": "",
+   "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:lock-mechanical-first",
+   "domain": "placement",
+   "rule": "Place mechanically constrained parts first (connectors, mounting holes, switches, LEDs — enclosure-dictated, on edges), then LOCK them.",
+   "applies_when": "always, first placement step",
+   "numbers": "",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "pcbplace.py (lock contract)",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:floorplan-by-function",
+   "domain": "placement",
+   "rule": "Floorplan by function before placing anything (power entry / SMPS / MCU+digital / analog front-end / motor power / connector-ESD zones); signals must not cross unrelated zones.",
+   "applies_when": "always, before any part placement",
+   "numbers": "",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "pcbfloor.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:ic-io-faces-zone",
+   "domain": "placement",
+   "rule": "Orient main ICs so their I/O faces its zone/connector.",
+   "applies_when": "main ICs",
+   "numbers": "",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "pcblayout.py + pcbfloor.py (orient pass)",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:satellites-with-ic",
+   "domain": "placement",
+   "rule": "Place satellites WITH their IC, not later: crystal, decoupling, bootstrap caps.",
+   "applies_when": "every IC with support passives",
+   "numbers": "",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:power-stage-as-unit",
+   "domain": "placement",
+   "rule": "Place power-stage clusters as a unit (input cap + FETs + inductor + output cap) before general fill.",
+   "applies_when": "any power stage",
+   "numbers": "",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:dfa-spacing",
+   "domain": "dfm",
+   "rule": "Design-for-assembly spacing: part-to-part ≥0.5 mm (0.8 mm dense), 1.0–1.5 mm for rework access, body ≥2.5 mm from board edge (JLCPCB); IPC-7351 courtyards touching is the designed minimum.",
+   "applies_when": "always",
+   "numbers": "≥0.5 mm part-to-part (0.8 mm dense); 1.0–1.5 mm rework; body ≥2.5 mm from edge",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:panelization",
+   "domain": "dfm",
+   "rule": "Panelization: 5 mm rails, 1 mm fiducials, 2 mm tooling holes.",
+   "applies_when": "panelized assembly",
+   "numbers": "5 mm rails; 1 mm fiducials; 2 mm tooling holes",
+   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:decap-per-pin",
+   "domain": "placement",
+   "rule": "One ~100 nF X5R/X7R per power pin, ≤1–2 mm from the pin — each mm of thin trace ≈ 0.7–1 nH.",
+   "applies_when": "every IC power pin (HF ceramic class; bulk caps have their own budget)",
+   "numbers": "100 nF; ≤1–2 mm; ~0.7–1 nH/mm; placescore gate ≤1–2 mm ideal, <3–5 mm accept",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:decap-vias-at-pads",
+   "domain": "placement",
+   "rule": "Put decoupling-cap vias directly at the pads, never at the end of a stub — the metric is MOUNTING INDUCTANCE, not distance; far-side through-pad vias beat same-side 5 mm away.",
+   "applies_when": "every decoupling cap on a plane net",
+   "numbers": "0.3 mm via ≈ 0.3–0.5 nH",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:decap-net-order",
+   "domain": "routing",
+   "rule": "Order on the net: pin → cap → plane — current must cross the cap terminals.",
+   "applies_when": "every decoupling cap",
+   "numbers": "",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:single-value-decoupling",
+   "domain": "power",
+   "rule": "One decoupling value per pin is fine for ≤50 MHz MCUs; add one 1–10 µF bulk per IC/rail region — parallel values >1 decade apart cause anti-resonance.",
+   "applies_when": "≤50 MHz MCU-class digital",
+   "numbers": "1–10 µF bulk per IC/rail region; >1 decade spread = anti-resonance",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:datasheet-special-networks",
+   "domain": "power",
+   "rule": "ALWAYS honor datasheet-special decoupling networks (VDDA, VREF+, VCAP).",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:vdda-filter",
+   "domain": "power",
+   "rule": "Analog rail: ferrite bead + 1 µF ‖ 10 nF into VDDA.",
+   "applies_when": "MCU with VDDA",
+   "numbers": "1 µF ‖ 10 nF + ferrite bead",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:buck-hot-loop",
+   "domain": "placement",
+   "rule": "Place the buck hot loop first: input ceramic → HS FET → LS FET → input-cap GND is the di/dt loop; the input ceramic is the closest part of all, same layer as the IC, GND terminal adjacent to PGND — loop AREA is the EMI metric.",
+   "applies_when": "every buck converter",
+   "numbers": "",
+   "source": "sop-placement-routing.md#3. Buck converter cluster",
+   "enforcement": "pcblayout.py (template) + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:sw-node-minimal-area",
+   "domain": "routing",
+   "rule": "SW node: wide enough for current, minimum AREA; nothing sensitive under or parallel to it.",
+   "applies_when": "every buck converter",
+   "numbers": "",
+   "source": "sop-placement-routing.md#3. Buck converter cluster",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:inductor-dot-to-sw",
+   "domain": "placement",
+   "rule": "Inductor at the SW pin with the dot/start-of-winding terminal to SW (outer windings self-shield at Vout potential); never route FB under any inductor.",
+   "applies_when": "every buck converter",
+   "numbers": "",
+   "source": "sop-placement-routing.md#3. Buck converter cluster",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:fb-divider-at-pin",
+   "domain": "placement",
+   "rule": "FB divider at the FB pin (not at Vout); FB route short and away from SW.",
+   "applies_when": "every regulator with FB",
+   "numbers": "",
+   "source": "sop-placement-routing.md#3. Buck converter cluster",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:buck-gnd-cluster",
+   "domain": "placement",
+   "rule": "All buck power GNDs (Cin, Cout, PGND) cluster tight under the device with multiple vias — a local cluster, not a separate ground.",
+   "applies_when": "every buck converter",
+   "numbers": "",
+   "source": "sop-placement-routing.md#3. Buck converter cluster",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:crystal-placement",
+   "domain": "placement",
+   "rule": "Crystal close to the MCU with short straight symmetric tracks; load-cap grounds to a local clean plane connection; solid plane directly beneath; no switching signals under or parallel.",
+   "applies_when": "every discrete crystal",
+   "numbers": "",
+   "source": "sop-placement-routing.md#4. Crystal",
+   "enforcement": "pcblayout.py (template) + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:crystal-guard-tie",
+   "domain": "placement",
+   "rule": "A crystal guard ring is OK but must tie to the MAIN plane with many vias — the floating/split crystal ground island is an outdated misreading of ST AN2867.",
+   "applies_when": "crystal guard ring used",
+   "numbers": "",
+   "source": "sop-placement-routing.md#4. Crystal",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:no-plane-split",
+   "domain": "routing",
+   "rule": "Never split the ground plane — partition by PLACEMENT: analog region over the same continuous plane, digital/switching traffic physically elsewhere so return currents don't flow under analog parts.",
+   "applies_when": "mixed-signal boards ≤50 MHz",
+   "numbers": "",
+   "source": "sop-placement-routing.md#5. Analog partitioning",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:agnd-tie-at-chip",
+   "domain": "routing",
+   "rule": "AGND/DGND pins tie together at the chip, shortest path to the one plane.",
+   "applies_when": "ICs with separate AGND/DGND pins",
+   "numbers": "",
+   "source": "sop-placement-routing.md#5. Analog partitioning",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:tvs-order-law",
+   "domain": "placement",
+   "rule": "Order on the trace is law: connector pad → TVS → series element → IC; TVS in the through-path (never a stub), <10 mm from the connector, GND return via on the shortest path.",
+   "applies_when": "every protected connector line",
+   "numbers": "TVS <10 mm from connector",
+   "source": "sop-placement-routing.md#6. Connector / ESD edge zone",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:edge-zone-separation",
+   "domain": "placement",
+   "rule": "Shunt dirty transient current in the connector edge zone before it enters the interior; protected and unprotected segments never run parallel.",
+   "applies_when": "every connector-ESD zone",
+   "numbers": "",
+   "source": "sop-placement-routing.md#6. Connector / ESD edge zone",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:power-dissipation-polygon",
+   "domain": "power",
+   "rule": "Anything dissipating ≳1–2 W gets the widest polygon the net allows plus a stitched equal polygon below.",
+   "applies_when": "parts dissipating ≳1–2 W",
+   "numbers": "≳1–2 W threshold",
+   "source": "sop-placement-routing.md#7. Thermal / high current",
+   "enforcement": "coppergen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:motor-driver-loop",
+   "domain": "placement",
+   "rule": "Motor drivers: 100 nF at each VM pin + bulk per driver placed to minimize the H-bridge loop; gate traces <15 mm.",
+   "applies_when": "every motor driver",
+   "numbers": "100 nF per VM pin; ≥10 µF bulk (interconnect SOP: ≥100 µF low-ESR); gate traces <15 mm",
+   "source": "sop-placement-routing.md#7. Thermal / high current",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:tmc-sense-ground",
+   "domain": "routing",
+   "rule": "TMC2209-class sense-resistor ground = short fat dedicated path (mΩ = current error); TMC5160-class: kelvin-route the differential sense pins to the resistor pads.",
+   "applies_when": "TMC2209/TMC5160-class stepper drivers",
+   "numbers": "",
+   "source": "sop-placement-routing.md#7. Thermal / high current",
+   "enforcement": "tracegen.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:rule-zero-return-plane",
+   "domain": "routing",
+   "rule": "Rule zero: every signal keeps an unbroken reference plane under its whole run — review return paths, not trace paths.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:2layer-bottom-gnd",
+   "domain": "routing",
+   "rule": "2-layer: bottom = maximally continuous ground; short perpendicular bottom jogs only; below ~10 MHz a ≤0.5 inch ground grid is an acceptable fallback.",
+   "applies_when": "2-layer boards",
+   "numbers": "≤0.5\" grid fallback below ~10 MHz",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:4layer-stackup",
+   "domain": "routing",
+   "rule": "4-layer verdict: SIG–GND–GND–SIG with routed power rails; SIG–GND–PWR–SIG only if bottom signals never cross power splits.",
+   "applies_when": "4-layer boards",
+   "numbers": "",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:critical-via-budget",
+   "domain": "routing",
+   "rule": "≤2 vias per critical signal (USB/CAN/clock); with a GND–GND core put a ground via within 0.5–1 mm of every critical-signal via — the return must change planes too.",
+   "applies_when": "critical signals: USB, CAN, clocks",
+   "numbers": "≤2 vias; GND via within 0.5–1 mm",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:no-routing-over-splits",
+   "domain": "routing",
+   "rule": "Never route over plane splits/slots; watch for accidental slots from connector pin fields and via rows — check pours after routing.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:3w-selective",
+   "domain": "routing",
+   "rule": "Apply 3W spacing SELECTIVELY — clock/crystal/FB/analog vs switching aggressors; 1.5–2W is fine for generic logic over a close plane.",
+   "applies_when": "aggressor/victim pairs only",
+   "numbers": "3W victim spacing; 1.5–2W generic",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:diffpair-discipline",
+   "domain": "routing",
+   "rule": "Diff pairs: route coupled, symmetric vias, and cross unavoidable splits at one point together.",
+   "applies_when": "every differential pair",
+   "numbers": "",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:high-current-return",
+   "domain": "routing",
+   "rule": "High-current paths: polygons, kept out of the analog zone, and the RETURN path routed just as deliberately as the feed.",
+   "applies_when": "high-current nets",
+   "numbers": "",
+   "source": "sop-placement-routing.md#8. Routing discipline",
+   "enforcement": "tracegen.py + coppergen.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:one-plane-wins",
+   "domain": "routing",
+   "rule": "One continuous ground plane wins; star grounds and split analog islands are legacy for ≤50 MHz mixed-signal — separation comes from placement, not cuts.",
+   "applies_when": "≤50 MHz mixed-signal boards",
+   "numbers": "",
+   "source": "sop-placement-routing.md#9. Grounding (modern verdict)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:barrier-exceptions",
+   "domain": "routing",
+   "rule": "The only legitimate plane splits are mains/safety creepage barriers and true galvanic isolation — BARRIERS, crossed only by isolators.",
+   "applies_when": "mains / galvanic isolation present",
+   "numbers": "",
+   "source": "sop-placement-routing.md#9. Grounding (modern verdict)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:stitch-lambda20",
+   "domain": "routing",
+   "rule": "Stitch ground pours on a λ/20 grid (~15 mm covers to ~1 GHz); every pour fragment stitched or deleted — floating copper is worse than none.",
+   "applies_when": "every board with pours",
+   "numbers": "λ/20 grid ≈ 15 mm to ~1 GHz",
+   "source": "sop-placement-routing.md#9. Grounding (modern verdict)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:prefab-sync-routed",
+   "domain": "dfm",
+   "rule": "Before every export: schematic↔PCB sync clean, 100% routed, no orphan nets.",
+   "applies_when": "before every export",
+   "numbers": "100% routed",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:drc-fab-numbers",
+   "domain": "fab",
+   "rule": "Run DRC against the fab's REAL numbers — configured before layout, verified after.",
+   "applies_when": "before every export",
+   "numbers": "JLCPCB 5/5 mil; 0.3 mm via; annular ≥3 mil; copper-to-edge ≥0.2 mm",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "pcb_Drc.check + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:return-path-walk",
+   "domain": "routing",
+   "rule": "Return-path walk of every clock/USB/CAN/FB net; pour check for slots and floating islands.",
+   "applies_when": "before every export",
+   "numbers": "",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:silkscreen-review",
+   "domain": "dfm",
+   "rule": "Silkscreen: nothing on pads, ≥25 mil text, polarity + pin-1 marks, revision printed.",
+   "applies_when": "before every export",
+   "numbers": "≥25 mil text",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:mechanical-check",
+   "domain": "dfm",
+   "rule": "Mechanical review: holes vs enclosure, connector orientation, tall parts vs lid, courtyard overlaps = 0.",
+   "applies_when": "before every export",
+   "numbers": "courtyard overlaps = 0",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "placescore.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:outline-closed-fiducials",
+   "domain": "dfm",
+   "rule": "Board outline is a single closed contour; fiducials present for SMT.",
+   "applies_when": "before every export",
+   "numbers": "",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "outlinegen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:inspect-gerbers",
+   "domain": "dfm",
+   "rule": "Fresh-eyes pass: 3D view + 1:1 print + inspect the GERBERS, not the CAD.",
+   "applies_when": "before every export",
+   "numbers": "",
+   "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:myth-45-degree",
+   "domain": "routing",
+   "rule": "Do NOT enforce mandatory 45° corners / '90° corners are harmful' — myth below RF (~20 fF effect).",
+   "applies_when": "below RF",
+   "numbers": "~20 fF effect",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:myth-cap-ladder",
+   "domain": "power",
+   "rule": "Do NOT enforce smallest-cap-closest 3-decade capacitor ladders — legacy; mounting inductance rules, and decade spreads cause anti-resonance (also: no 12-value ladders for PDN).",
+   "applies_when": "≤50 MHz digital boards",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:myth-split-agnd",
+   "domain": "routing",
+   "rule": "Do NOT enforce split AGND/DGND planes — legacy; single plane + placement partitioning.",
+   "applies_when": "≤50 MHz mixed-signal",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:myth-crystal-island",
+   "domain": "placement",
+   "rule": "Do NOT enforce a crystal on an isolated ground island — misreading of AN2867; the guard ties to the main plane.",
+   "applies_when": "crystal layout",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:myth-20h-pullback",
+   "domain": "routing",
+   "rule": "Do NOT enforce 20H power-plane pullback — no measurable benefit at ≤4 layers.",
+   "applies_when": "≤4 layer boards",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:myth-blanket-3w",
+   "domain": "routing",
+   "rule": "Do NOT enforce blanket 3W spacing — aggressor/victim pairs only.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:myth-star-ground",
+   "domain": "routing",
+   "rule": "Do NOT enforce star grounding on digital boards — pre-plane era; plane + discipline wins above 100 kHz.",
+   "applies_when": "digital boards >100 kHz",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-placement-routing:esd-ratio",
+   "domain": "placement",
+   "rule": "ESD placement is a RATIO, not a radius: TVS as close to the connector as rules allow AND the protected IC much farther from the TVS than the TVS is from the connector — score d(IC,TVS)/d(TVS,conn); a tight connector+TVS+IC cluster violates the rule even when every pairwise distance looks good (TI SLVA680A).",
+   "applies_when": "every TVS-protected interface",
+   "numbers": "d(IC,TVS)/d(TVS,conn) ≫ 1",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:connector-tvs-corridor",
+   "domain": "placement",
+   "rule": "The connector→TVS corridor is a keep-out: no unprotected traces or third-party parts between the connector pads and the TVS; no via between connector and TVS if avoidable; the TVS ground stitches with an immediately-adjacent via (SLVA680A §2.2).",
+   "applies_when": "every TVS-protected connector",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:interface-chain-anchors",
+   "domain": "placement",
+   "rule": "In connector→ESD→choke→transceiver chains, each element anchors per NXP AH1014/AH1021: ESD anchors to the CONNECTOR, the common-mode choke anchors to the TRANSCEIVER bus pins; CANH/CANL PCB run ≤10 cm and symmetric.",
+   "applies_when": "interface chains (CAN, USB, RS-485)",
+   "numbers": "CANH/CANL ≤10 cm",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:proximity-scales-edge-rate",
+   "domain": "placement",
+   "rule": "Proximity budgets scale with edge rate, not protocol name: stub ≤ t_rise·v/10 — 'transceiver near connector' is hard only for fast edges (USB HS), soft for CAN (10 cm) and slow RS-485 (~38 ft at 500 ns); read the edge rate before spending placement freedom.",
+   "applies_when": "transceiver/connector proximity decisions",
+   "numbers": "stub ≤ t_rise·v/10; RS-485 @500 ns ≈ 38 ft",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:switcher-repulsion",
+   "domain": "placement",
+   "rule": "Switching regulators keep away from diff pairs, crystals, and PHYs — a documented pairwise keep-AWAY with no attraction counterpart (TI SPRAAR7A); scorers with only attraction + clearance cannot express it.",
+   "applies_when": "boards with switching regulators",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:gnd-not-placement",
+   "domain": "placement",
+   "rule": "GND is a via/pour problem, not a placement problem: exclude GND and plane-fed rails from placement net cost; assert per-pin via-reachability to the pour instead.",
+   "applies_when": "boards with a ground plane/pour",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:mounting-inductance-metrics",
+   "domain": "placement",
+   "rule": "Decap quality = mounting inductance, not xy distance: pad-to-via distance <0.5 mm, via-pair spacing ~10 mil, mounting face nearest the plane pair — a 5 mm cap with via-in-pad beats a 1 mm cap with a long trace to its via; the ≤3 mm gate is necessary, not sufficient.",
+   "applies_when": "every HF decoupling cap",
+   "numbers": "pad-to-via <0.5 mm; via-pair spacing ~10 mil",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:bulk-caps-separate-class",
+   "domain": "placement",
+   "rule": "Bulk caps are a separate placement class: ceramic HF decaps as close as physically possible; electrolytic/bulk 10–100 µF get a ≤1 inch (25.4 mm) budget — do not spend prime pin-adjacent space on bulk parts, and do not flag a bulk cap at 10 mm as a decoupling violation.",
+   "applies_when": "bulk (10–100 µF) capacitors",
+   "numbers": "bulk budget ≤1 inch (25.4 mm)",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "placescore.py (backlog: split HF vs bulk tiers)",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:line-parts-up",
+   "domain": "dfm",
+   "rule": "Line parts up: ICs same direction, resistors in columns, polarized parts one way, connectors on edges — aids pick-and-place, AOI, and rework (IPC-CM-770E §8.1.2).",
+   "applies_when": "always, as a low-weight preference",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "pcbneat.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:electrical-over-alignment",
+   "domain": "dfm",
+   "rule": "Electrical parameters ALWAYS take precedence over nicely lined up components (Jones) — alignment is a low-weight cost tier that must never outbid an electrical term.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "pcbneat.py (legality-preserving moves only)",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:identical-blocks-identical-layouts",
+   "domain": "placement",
+   "rule": "Identical repeated blocks get identical layouts (Jones's 'sore thumb' rule): solve one instance, replicate the geometry; a per-instance re-solve that lands differently is a defect.",
+   "applies_when": "repeated subcircuit instances",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:no-uniform-spreading",
+   "domain": "placement",
+   "rule": "Do not spread parts uniformly with traces crisscrossing everywhere — compact functional blocks with deliberate inter-block gaps is the documented good pattern; no source advocates wirelength-minimal placement.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "pcbfloor.py",
+   "myth": false
+  },
+  {
+   "id": "sop-placement-routing:protection-places-second",
+   "domain": "placement",
+   "rule": "Canonical placement sequence: fixed mechanical + connectors → ESD/protection AT their connectors → power entry conditioning → main ICs (large ICs central for thermals) → per-IC satellites → the rest; pin connector+protection as one rigid edge assembly before arranging blocks.",
+   "applies_when": "always",
+   "numbers": "",
+   "source": "sop-placement-routing.md#Addendum 2026-08-19 — sourced placement rules (online research pass)",
+   "enforcement": "pcbfloor.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:critical-length",
+   "domain": "routing",
+   "rule": "An interconnect is transparent if length(in) < rise-time(ns) and needs controlled-Z + termination if length(in) > 2× rise-time(ns) — EDGE RATE, not clock frequency, is the variable.",
+   "applies_when": "always — the qualifier table for every termination/impedance decision",
+   "numbers": "20 ns edge → 500 mm transparent; 10 ns → 250/500 mm; 4 ns → 100/200 mm; 2 ns → 50/100 mm; 1 ns → 25/50 mm; 500 ps (USB HS) → 12/25 mm",
+   "source": "sop-interconnect-highspeed.md#0. The one table that decides everything — edge rate → critical length",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:only-usbhs-impedance",
+   "domain": "routing",
+   "rule": "On this board class only USB HS (480 Mbps) earns true controlled-impedance treatment; USB FS, CAN, RS-485, ≤10 MHz SPI need TOPOLOGY discipline (stub limits, termination placement, return paths, ESD order) but NOT impedance control or length tuning.",
+   "applies_when": "3D-printer-class electronics, ≤50 MHz digital",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#0. The one table that decides everything — edge rate → critical length",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:slew-cheapest-fix",
+   "domain": "routing",
+   "rule": "Slowing MCU GPIO slew (STM32 OSPEEDR low) legitimately relaxes every SI constraint — the cheapest SI fix.",
+   "applies_when": "MCU GPIO with configurable slew",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#0. The one table that decides everything — edge rate → critical length",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:usbfs-topology-only",
+   "domain": "routing",
+   "rule": "USB FS (12 Mbps): route as a side-by-side pair and keep <150 mm — done; skew ≤1–5 mm is politeness, not compliance; short stubs (<10 mm) harmless; impedance control is cargo cult when the trace is <150 mm.",
+   "applies_when": "USB FS with trace <150 mm",
+   "numbers": "<150 mm run; skew ≤1–5 mm; stubs <10 mm harmless",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:can-stub-limit",
+   "domain": "routing",
+   "rule": "The CAN PCB run is a STUB (the 120 Ω lives in the cable + terminators): limit it to ⅓ critical length — ISO 11898 @1 Mbps allows 0.3 m, so a 50 mm PCB stub is 6× under; CAN-FD 5 Mbps: keep <100 mm; still no on-board impedance control.",
+   "applies_when": "CAN / CAN-FD on-board runs",
+   "numbers": "≤⅓ critical length; ISO 11898 @1 Mbps: 0.3 m stub; CAN-FD 5 M: <100 mm",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:myth-can-length-match",
+   "domain": "routing",
+   "rule": "Do NOT enforce CANH/CANL length matching — cosmetic against a µs-scale timing budget.",
+   "applies_when": "CAN routing",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-interconnect:rs485-impedance",
+   "domain": "routing",
+   "rule": "RS-485: route ~120 Ω if free, non-critical at ≤1 Mbps; same stub math as CAN; node drop <30 cm at 10 Mbps.",
+   "applies_when": "RS-485",
+   "numbers": "~120 Ω; node drop <30 cm @10 Mbps",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:no-usbhs-on-2layer",
+   "domain": "routing",
+   "rule": "Do not put USB HS on 2-layer 1.6 mm: 90 Ω needs ~0.9 mm traces and JLCPCB offers no 2-layer impedance control — go 4-layer, or accept risk with coplanar GND pour + <30 mm run; USB FS on 2-layer needs no action.",
+   "applies_when": "USB HS on a 2-layer 1.6 mm board",
+   "numbers": "~0.9 mm trace needed; risk fallback <30 mm run",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:pair-keepaway",
+   "domain": "routing",
+   "rule": "Diff-pair keep-away: pair-internal 3W; 5× trace width to any OTHER signal for USB HS and for any pair running parallel >10 mm to stepper outputs / SW nodes.",
+   "applies_when": "USB HS pairs; any pair parallel >10 mm to switching aggressors",
+   "numbers": "3W internal; 5× width external; >10 mm parallel threshold",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:hs-pair-splits",
+   "domain": "routing",
+   "rule": "Never cross a plane split with a high-speed pair; if unavoidable cross perpendicular with a stitching via/cap within ~5 mm — for CAN/RS-485/FS it is an EMC nicety, not functional.",
+   "applies_when": "USB HS (hard); CAN/RS-485/FS (nicety)",
+   "numbers": "stitching via/cap within ~5 mm",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:usb-port-order",
+   "domain": "circuit",
+   "rule": "USB port component order is law: Connector → ESD array → CM choke (if any) → series/AC elements → MCU, with the ESD clamp CLOSER to the connector than the choke; addendum: ESD ≤~1 mm of the shell, PHY as close to the connector as possible, stub <200 mil.",
+   "applies_when": "every USB port",
+   "numbers": "ESD ≤~1 mm of shell; stub <200 mil",
+   "source": "sop-interconnect-highspeed.md#2. USB port topology (order is law)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:usb-tvs-proximity",
+   "domain": "routing",
+   "rule": "USB TVS within ≤10 mm of the connector pins (ideal ~1 mm), FLOW-THROUGH routing (pad in-line, never a T-stub); line capacitance ≤5 pF for HS, 20–50 pF tolerable for FS.",
+   "applies_when": "every USB port with ESD protection",
+   "numbers": "≤10 mm (ideal ~1 mm); ≤5 pF HS / 20–50 pF FS",
+   "source": "sop-interconnect-highspeed.md#2. USB port topology (order is law)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:no-stubs-hs",
+   "domain": "routing",
+   "rule": "No stubs on D+/D− at USB HS — including test points and unstuffed footprints.",
+   "applies_when": "USB HS480",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#2. USB port topology (order is law)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:usb-cmc",
+   "domain": "circuit",
+   "rule": "USB common-mode choke: 90 Ω @100 MHz common-mode (Murata DLW21SN900 / Würth 744233900) — HS only, and only if EMC demands; a CMC on FS is usually cargo cult.",
+   "applies_when": "USB HS with an EMC-driven need only",
+   "numbers": "90 Ω @100 MHz",
+   "source": "sop-interconnect-highspeed.md#2. USB port topology (order is law)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:usb-shield",
+   "domain": "circuit",
+   "rule": "USB shield (device side, pick one): (a) direct to GND (metal chassis / self-powered); (b) RC 330 Ω ‖ 100 nF (Microchip) or 1 MΩ ‖ 4.7 nF (Atmel); (c) ferrite bead — never floating; reserve the footprint with 0 Ω default.",
+   "applies_when": "USB device port shield termination",
+   "numbers": "330 Ω ‖ 100 nF or 1 MΩ ‖ 4.7 nF; 0 Ω default",
+   "source": "sop-interconnect-highspeed.md#2. USB port topology (order is law)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:usb-crystal-ppm",
+   "domain": "circuit",
+   "rule": "USB clock accuracy: HS needs ±500 ppm; FS ±0.25% suffices.",
+   "applies_when": "USB device clock source",
+   "numbers": "±500 ppm HS; ±0.25% FS",
+   "source": "sop-interconnect-highspeed.md#2. USB port topology (order is law)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:can-component-order",
+   "domain": "circuit",
+   "rule": "CAN component order (NXP/TI convention): transceiver → CM choke (51–100 µH, e.g. TDK ZJYS81RS-2PL51) → split termination → TVS → connector; choke at the transceiver bus pins, termination on the cable side of the choke, ESD nearest the connector.",
+   "applies_when": "CAN interface with choke/termination fitted",
+   "numbers": "choke 51–100 µH",
+   "source": "sop-interconnect-highspeed.md#3. CAN topology",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:can-choke-when",
+   "domain": "circuit",
+   "rule": "Fit the CAN common-mode choke for >1 m unshielded umbilicals in a PWM-noisy frame (toolhead cables: usually yes), skip otherwise — SLLA271: chokes can generate overvoltage transients on open-circuit faults.",
+   "applies_when": ">1 m unshielded umbilical in a PWM-noisy frame",
+   "numbers": ">1 m threshold",
+   "source": "sop-interconnect-highspeed.md#3. CAN topology",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:can-tvs-24v",
+   "domain": "circuit",
+   "rule": "On 24 V systems the CAN TVS must be 24 V-tolerant working voltage (PESD1CAN-class / NUP2105).",
+   "applies_when": "CAN on 24 V systems",
+   "numbers": "24 V working voltage",
+   "source": "sop-interconnect-highspeed.md#3. CAN topology",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:can-slope-control",
+   "domain": "circuit",
+   "rule": "CAN slope control raises stub tolerance (SN65HVD230: 10 kΩ on Rs → 160 ns transition → 5.3 m stub limit).",
+   "applies_when": "CAN transceivers with an Rs slope pin, long stubs",
+   "numbers": "10 kΩ on Rs → 160 ns → 5.3 m stub",
+   "source": "sop-interconnect-highspeed.md#3. CAN topology",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:rs485-omit-when-short",
+   "domain": "routing",
+   "rule": "Omit RS-485 termination entirely when the link is electrically short (one-way delay < 1/10 bit time — at 115.2 kbps that is ~100 m); a terminated 1 m 2-node link is cargo cult.",
+   "applies_when": "electrically short RS-485 links",
+   "numbers": "one-way delay < 1/10 bit time; ~100 m @115.2 kbps",
+   "source": "sop-interconnect-highspeed.md#4. RS-485",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:myth-spi-impedance",
+   "domain": "routing",
+   "rule": "Do NOT 50 Ω-route a slow SPI bus — SPI has no impedance spec; 50 Ω routing of a 4 MHz TMC bus is cargo cult (a continuous GND return under SCK is NOT).",
+   "applies_when": "hobby-rate SPI",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#5. SPI / fast single-ended",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-interconnect:spi-gnd-return",
+   "domain": "routing",
+   "rule": "Keep a continuous GND return under SCK — this part of SPI discipline is real even when impedance control is not.",
+   "applies_when": "every SPI bus",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#5. SPI / fast single-ended",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:spi-run-limits",
+   "domain": "routing",
+   "rule": "Practical SPI runs at 2 ns edges: transparent <50 mm; termination advisable >100 mm; max run with source termination + solid return ≈ 500 mm at 10 MHz, 200 mm at 25 MHz, 100 mm at 50 MHz.",
+   "applies_when": "SPI routing length decisions",
+   "numbers": "<50 mm transparent; >100 mm terminate; 10 MHz ≈500 mm / 25 MHz ≈200 mm / 50 MHz ≈100 mm",
+   "source": "sop-interconnect-highspeed.md#5. SPI / fast single-ended",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:signal-width-floor",
+   "domain": "fab",
+   "rule": "Prefer 6–10 mil signal traces even where 3.5 mil is legal (yield/cost); never design at the fab floor.",
+   "applies_when": "all signal traces",
+   "numbers": "6–10 mil preferred vs 3.5 mil legal",
+   "source": "sop-interconnect-highspeed.md#6. Trace & via sizing beyond ampacity",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:neckdown",
+   "domain": "routing",
+   "rule": "Neckdown into fine pitch: ≤ pad width, narrow segment <0.5 mm, flare back; teardrops 1.5–2× trace width (mainly for <8 mil traces and drilled pads); no acute-angle junctions (acid traps).",
+   "applies_when": "fine-pitch entries and <8 mil traces",
+   "numbers": "neck <0.5 mm long, ≤ pad width; teardrops 1.5–2× width",
+   "source": "sop-interconnect-highspeed.md#6. Trace & via sizing beyond ampacity",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:power-transition-2vias",
+   "domain": "power",
+   "rule": "Power-net layer transitions get a minimum of 2 vias, always.",
+   "applies_when": "every power-net layer transition",
+   "numbers": "≥2 vias",
+   "source": "sop-interconnect-highspeed.md#6. Trace & via sizing beyond ampacity",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:pdn-target",
+   "domain": "power",
+   "rule": "PDN target impedance Zt = (Vrail × 5%) / (0.5 × Imax) — a 3.3 V/0.5 A MCU rail needs 660 mΩ, trivially met; printer boards do NOT need PDN sculpting.",
+   "applies_when": "printer-class boards",
+   "numbers": "Zt = (Vrail×5%)/(0.5×Imax); example 660 mΩ @3.3 V/0.5 A",
+   "source": "sop-interconnect-highspeed.md#7. PDN reality check",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:per-rail-caps",
+   "domain": "power",
+   "rule": "Per rail: 100 nF X7R per VDD pin (≤2 mm, via straight to plane) + 1–10 µF per IC + 10–47 µF bulk per regulator; mind DC-bias derating (an 0402 100 nF at 3.3 V loses 30–40%).",
+   "applies_when": "every power rail",
+   "numbers": "100 nF/pin ≤2 mm; 1–10 µF/IC; 10–47 µF/regulator; 0402 derating 30–40% @3.3 V",
+   "source": "sop-interconnect-highspeed.md#7. PDN reality check",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:stepper-vm-bulk",
+   "domain": "power",
+   "rule": "Stepper drivers: ≥100 µF low-ESR bulk per driver at VM + 100 nF ceramic.",
+   "applies_when": "every stepper driver",
+   "numbers": "≥100 µF low-ESR + 100 nF per driver",
+   "source": "sop-interconnect-highspeed.md#7. PDN reality check",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:vm-pour",
+   "domain": "power",
+   "rule": "Any rail carrying >2–3 A, and any VM rail, gets a polygon pour.",
+   "applies_when": ">2–3 A or VM rails",
+   "numbers": ">2–3 A threshold",
+   "source": "sop-interconnect-highspeed.md#7. PDN reality check",
+   "enforcement": "coppergen.py",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:myth-star-power",
+   "domain": "power",
+   "rule": "Do NOT star-route high-current VM — it adds inductance and is harmful; one solid pour + local bulk per driver; star/kelvin is for SENSE and analog, not power.",
+   "applies_when": "high-current VM distribution",
+   "numbers": "",
+   "source": "sop-interconnect-highspeed.md#7. PDN reality check",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "sop-interconnect:adc-source-impedance",
+   "domain": "circuit",
+   "rule": "ADC source impedance: STM32 (AN2834) ≤10 kΩ with a long sample time (max cycles ~50 kΩ; min cycles only 100s of Ω); RP2040 well below 100 kΩ safe; the 4.7 kΩ thermistor pull-up qualifies on both.",
+   "applies_when": "every ADC input source",
+   "numbers": "STM32 ≤10 kΩ (≤~50 kΩ max-cycles); RP2040 <100 kΩ",
+   "source": "sop-interconnect-highspeed.md#8. ADC front-ends & shunts",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:adc-rc-at-pin",
+   "domain": "circuit",
+   "rule": "RC at the ADC pin: 100 Ω–1 kΩ series + 100 nF shunt (cap ≥1000× sample cap = charge reservoir), with the CAPACITOR at the ADC pin; cap ground to quiet analog ground, single-point tie; series R < 1 kΩ to limit gain error.",
+   "applies_when": "every used ADC input",
+   "numbers": "100 Ω–1 kΩ + 100 nF; cap ≥1000× sample cap; R < 1 kΩ",
+   "source": "sop-interconnect-highspeed.md#8. ADC front-ends & shunts",
+   "enforcement": "circuitcheck.py (ADC-RC) + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-interconnect:24v-48v-clearance",
+   "domain": "fab",
+   "rule": "Net-class clearance for voltage: 24 V nets ≥0.3 mm to signals; 48 V ≥0.6 mm (IPC-2221 external uncoated 31–100 V → 0.6 mm; internal 0.05–0.1 mm).",
+   "applies_when": "24 V / 48 V nets",
+   "numbers": "24 V ≥0.3 mm; 48 V ≥0.6 mm",
+   "source": "sop-interconnect-highspeed.md#9. Voltage clearance (functional, not safety)",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:flow-left-right",
+   "domain": "schematic",
+   "rule": "Signal flows left→right (inputs/sensors left, processing center, outputs/drivers right); voltage stacks vertically (high rails top, ground bottom); a block whose input and output nets are not separated along x is a parts list, not a schematic — declare the path with flow.",
+   "applies_when": "every sheet/block",
+   "numbers": "",
+   "source": "sop-schematic-style.md#1. Flow",
+   "enforcement": "schreview.py (FLOW-REVERSED, FLOW-MIXED)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:feedback-right-left",
+   "domain": "schematic",
+   "rule": "Feedback paths flow right→left, routed visually distinct (above/below the forward path) — the sanctioned exception to left→right flow.",
+   "applies_when": "feedback paths",
+   "numbers": "",
+   "source": "sop-schematic-style.md#1. Flow",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:wires-cardinal",
+   "domain": "schematic",
+   "rule": "Wires cardinal H/V only; exit a pin straight ≥2 grid units before turning; one diagonal exception: short 45° jogs crossing a bus bundle.",
+   "applies_when": "every wire",
+   "numbers": "≥2 grid units straight exit",
+   "source": "sop-schematic-style.md#1. Flow",
+   "enforcement": "schlint.py --geom",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:on-grid",
+   "domain": "schematic",
+   "rule": "Everything on grid; never join pin-tip-to-pin-tip — always via a wire segment.",
+   "applies_when": "every wire and pin",
+   "numbers": "",
+   "source": "sop-schematic-style.md#1. Flow",
+   "enforcement": "schlint.py --geom",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:power-ports-per-consumer",
+   "domain": "schematic",
+   "rule": "Per-instance power ports at every consumer — never a rail wire snaking across the sheet (the #1 clutter source).",
+   "applies_when": "every rail consumer",
+   "numbers": "",
+   "source": "sop-schematic-style.md#2. Power & ground symbols",
+   "enforcement": "schlayout.py (auto_flags)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:rails-up-grounds-down",
+   "domain": "schematic",
+   "rule": "Positive rails point UP, grounds point DOWN — orientation is information; two exemptions: a flying cap between two supplies (VBB↔VCP), and a rail pin whose exit is fixed by a big IC's symbol.",
+   "applies_when": "every power/ground symbol and supply pin",
+   "numbers": "",
+   "source": "sop-schematic-style.md#2. Power & ground symbols",
+   "enforcement": "schreview.py (RAIL-DIRECTION, DECOUPLER-ON-ITS-SIDE)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:ground-types-distinct",
+   "domain": "schematic",
+   "rule": "Distinct symbols + net names per ground type (GND / AGND / PGND / earth); the AGND↔GND single-point tie drawn as an explicit net-tie COMPONENT with a note — never implicit.",
+   "applies_when": "multiple ground domains",
+   "numbers": "",
+   "source": "sop-schematic-style.md#2. Power & ground symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:power-tree-sheet",
+   "domain": "schematic",
+   "rule": "Power tree (source → protection → regulators → rails) on a dedicated sheet, first after the cover.",
+   "applies_when": "multi-sheet designs",
+   "numbers": "",
+   "source": "sop-schematic-style.md#2. Power & ground symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:flag-vs-port",
+   "domain": "schematic",
+   "rule": "NORMATIVE: a power/ground net gets a net FLAG (ground glyph below its anchor / power glyph above); a signal net gets a directional net PORT — never the reverse; binds hand edits exactly as much as generated ones; when patching live, copy the convention off a neighbouring instance.",
+   "applies_when": "every net marker, generated or hand-drawn",
+   "numbers": "",
+   "source": "sop-schematic-style.md#2. Power & ground symbols",
+   "enforcement": "schlayout.py (flag_kind) + schcheck.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:name-every-net",
+   "domain": "schematic",
+   "rule": "Name every net a human will probe; never ship auto-names; every net carries exactly one visible name.",
+   "applies_when": "every net",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "schcheck.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:rail-naming",
+   "domain": "schematic",
+   "rule": "Rails named +3V3, +1V8, VBUS; domain-qualified when needed (VDD_ANA, +3V3_SB); letter-as-decimal (3V3) survives print.",
+   "applies_when": "every rail net",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "schlint.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:active-low-suffix",
+   "domain": "schematic",
+   "rule": "Active-low nets take a _N suffix (one convention repo-wide); the name states the asserted action (RESET_N, CS_N).",
+   "applies_when": "every active-low net",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:bus-naming",
+   "domain": "schematic",
+   "rule": "Buses named DATA[0..7]; group members share a prefix (SPI1_MOSI).",
+   "applies_when": "every bus",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:casing-lint",
+   "domain": "schematic",
+   "rule": "One casing convention (UPPER_SNAKE), linted — inconsistent case = silent net splits; case/whitespace collisions are errors, +3V3 vs 3V3 near-duplicates warn.",
+   "applies_when": "every net name",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "schlint.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:wires-in-blocks-labels-between",
+   "domain": "schematic",
+   "rule": "Real drawn wires WITHIN a functional block (topology visible at a glance — dividers, feedback, filters); net labels BETWEEN blocks/sheets; never a sea of two-pin stubs; block templates still draw real wires inside blocks even though EasyEDA is structurally label-driven.",
+   "applies_when": "every schematic",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "schcheck.py (interconnect wiring rule)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:nc-flags",
+   "domain": "schematic",
+   "rule": "NC flags on every intentionally-unused pin; a bare unconnected pin is an ERROR, and an NC flag on a must-tie pin is also an ERROR.",
+   "applies_when": "every unused pin",
+   "numbers": "",
+   "source": "sop-schematic-style.md#3. Net naming",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:designator-classes",
+   "domain": "schematic",
+   "rule": "Designator classes per IEEE 315 (R C L D Q U J P K F FB Y SW TP X), sequential, no gaps, never '?'.",
+   "applies_when": "every component",
+   "numbers": "",
+   "source": "sop-schematic-style.md#4. Annotation",
+   "enforcement": "schgen.py (designator = IR id)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:value-format",
+   "domain": "schematic",
+   "rule": "Pick ONE value format repo-wide — RKM (4k7, 0R15) preferred for print survivability, or explicit 4.7k; caps always with units (100nF, never .1); voltage rating stated when derating matters (>25 V rails, bulk); dielectric when load-bearing (C0G filters, X7R decoupling).",
+   "applies_when": "every passive value",
+   "numbers": ">25 V rails state voltage rating",
+   "source": "sop-schematic-style.md#4. Annotation",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:tolerance-non-default",
+   "domain": "schematic",
+   "rule": "Show tolerance only when non-default (1% dividers, 0.1% references).",
+   "applies_when": "non-default tolerances",
+   "numbers": "1% dividers; 0.1% references",
+   "source": "sop-schematic-style.md#4. Annotation",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:dnp-marking",
+   "domain": "schematic",
+   "rule": "DNP: one term repo-wide, visible mark on schematic AND a BOM column; every plan-declared dnp flag must survive into the IR and read back addIntoBom=false.",
+   "applies_when": "every DNP part",
+   "numbers": "",
+   "source": "sop-schematic-style.md#4. Annotation",
+   "enforcement": "schcheck.py + schgen.py (enforce_dnp)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:text-horizontal",
+   "domain": "schematic",
+   "rule": "Text horizontal only, never overlapping wires; designator above/left, value below/right.",
+   "applies_when": "every annotation",
+   "numbers": "",
+   "source": "sop-schematic-style.md#4. Annotation",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:pins-by-function",
+   "domain": "schematic",
+   "rule": "IC symbol pins grouped BY FUNCTION (inputs left, outputs right, power top, GND bottom, interfaces clustered per port — KLC S4.2); exception: connectors stay in physical pin order (read against the mating cable).",
+   "applies_when": "every IC symbol; connectors exempt",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5. Symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:split-subunits",
+   "domain": "schematic",
+   "rule": "High-pin-count parts split into functional sub-units (core+power, per-port); duals/quads as A/B units + power unit.",
+   "applies_when": "high-pin-count parts",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5. Symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:power-pins-visible",
+   "domain": "schematic",
+   "rule": "Power pins always visible (invisible-VCC is rejected practice) — dedicated power sub-unit drawn beside its decoupling caps.",
+   "applies_when": "every IC symbol",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5. Symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:decoupling-cluster",
+   "domain": "schematic",
+   "rule": "Decoupling drawn as a cluster adjacent to its IC's power unit — cap farms hide missing caps and destroy the schematic→layout proximity hint (farms tolerated only for dense BGAs with per-pin notes).",
+   "applies_when": "every IC's decoupling",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5. Symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:canonical-shapes",
+   "domain": "schematic",
+   "rule": "Canonical shapes over generic boxes where they exist (opamp triangle, FET with body diode).",
+   "applies_when": "symbols with canonical forms",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5. Symbols",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:parallel-stack-across-flow",
+   "domain": "schematic",
+   "rule": "Parallel multi-terminal devices STACK across the flow — two parallel FETs drawn side by side read as a series chain; restricted to ≥3-pin parts (a ROW of parallel 2-pin parts between two rails is the correct decoupling-bank drawing).",
+   "applies_when": "≥3-pin parallel devices",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5a. Topology shapes — draw the circuit, not the parts list",
+   "enforcement": "schreview.py (PARALLEL-INLINE, PARALLEL-SCATTERED)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:bank-one-bar-one-symbol",
+   "domain": "schematic",
+   "rule": "A bank hangs off ONE bar with ONE symbol — supply bar above, ground bar below, parts standing between; only when the pins are genuinely collinear (decouplers in two side columns of a central-ic correctly repeat the symbol).",
+   "applies_when": "banks with genuinely collinear pins",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5a. Topology shapes — draw the circuit, not the parts list",
+   "enforcement": "schreview.py (DUPLICATE-MARKER)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:local-net-wired",
+   "domain": "schematic",
+   "rule": "A net wholly inside one block is a WIRE, not two labels — nothing outside the block can explain the connection.",
+   "applies_when": "nets contained in one block",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5a. Topology shapes — draw the circuit, not the parts list",
+   "enforcement": "schreview.py (LOCAL-NET-UNWIRED)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:no-pancake",
+   "domain": "schematic",
+   "rule": "A block is not a strip — aspect beyond ~4.5:1 means the row should wrap or the parallel devices should stack.",
+   "applies_when": "every block",
+   "numbers": "~4.5:1 aspect limit",
+   "source": "sop-schematic-style.md#5a. Topology shapes — draw the circuit, not the parts list",
+   "enforcement": "schreview.py (PANCAKE)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:orientation-votes",
+   "domain": "schematic",
+   "rule": "Orient each part by weighted vote over candidate transforms (0/90/180/270 × mirror): PARTNER (pin's net has a partner in a known direction) weight 10; RAIL (supply up / ground down) weight 3; HOME (0°/unmirrored) tie-break only — take the highest score, ties toward 0°/unmirrored.",
+   "applies_when": "every part orientation, before routing",
+   "numbers": "PARTNER=10; RAIL=3; HOME=1 (tie-break)",
+   "source": "sop-schematic-style.md#5b. Orienting a part — the weighted-vote algorithm",
+   "enforcement": "schlayout.py (_best_rot)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:partner-outranks-rail",
+   "domain": "schematic",
+   "rule": "PARTNER must outrank RAIL: violating the rail convention costs a reader one glance; pointing a pin away from its partner costs a wire across the whole block, every time.",
+   "applies_when": "orientation vote conflicts",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5b. Orienting a part — the weighted-vote algorithm",
+   "enforcement": "schlayout.py (_best_rot)",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:record-orientation-trade",
+   "domain": "schematic",
+   "rule": "When a PARTNER vote overrules RAIL, mark the part orient_partner so schreview downgrades the resulting RAIL-DIRECTION finding to info — a deliberate trade scored as a defect becomes permanent noise; new orientation evidence is added as a weighted vote, never as another branch that runs first.",
+   "applies_when": "every deliberate orientation trade",
+   "numbers": "",
+   "source": "sop-schematic-style.md#5b. Orienting a part — the weighted-vote algorithm",
+   "enforcement": "schlayout.py + schreview.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:no-4way-junctions",
+   "domain": "schematic",
+   "rule": "4-way junctions prohibited — stagger into two T-junctions; for GENERATED output this is an ERROR, not a warn.",
+   "applies_when": "every junction (error when generated)",
+   "numbers": "",
+   "source": "sop-schematic-style.md#6. Junctions",
+   "enforcement": "schlint.py --generated",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:junction-dots",
+   "domain": "schematic",
+   "rule": "Dot at every T; no-dot crossing = not connected; minimize crossings structurally before reaching for labels.",
+   "applies_when": "every junction/crossing",
+   "numbers": "",
+   "source": "sop-schematic-style.md#6. Junctions",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:one-block-per-sheet",
+   "domain": "schematic",
+   "rule": "One functional block per sheet/region; never split a function mid-circuit.",
+   "applies_when": "every sheet",
+   "numbers": "",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:sheet-order",
+   "domain": "schematic",
+   "rule": "Sheet order: (1) cover/block diagram + rev table, (2) power, (3) MCU core, (4) peripherals, (5) connectors/mechanical.",
+   "applies_when": "multi-sheet designs",
+   "numbers": "",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:flat-vs-hierarchical",
+   "domain": "schematic",
+   "rule": "Flat for ≲4 sheets; hierarchical when many/reused/multi-engineer.",
+   "applies_when": "sheet organization",
+   "numbers": "≲4 sheets flat",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:cross-sheet-ports",
+   "domain": "schematic",
+   "rule": "Cross-sheet signals via explicit ports with cross-references — never a bare label silently continuing elsewhere.",
+   "applies_when": "every cross-sheet signal",
+   "numbers": "",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:title-block",
+   "domain": "schematic",
+   "rule": "Title block on every sheet (project, title, n/N, rev, date); rev history on sheet 1.",
+   "applies_when": "every sheet",
+   "numbers": "",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:design-intent-notes",
+   "domain": "schematic",
+   "rule": "Design-intent notes ON the sheet: expected rail voltages at test points, divider math, pull-up rationale, current budgets, strapping constraints, layout imperatives ('keep <5 mm from U3') — the schematic is the design record.",
+   "applies_when": "every design decision worth recording",
+   "numbers": "",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:tp-labeled",
+   "domain": "schematic",
+   "rule": "Every test point: designator + labeled expected value.",
+   "applies_when": "every test point",
+   "numbers": "",
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:review-power",
+   "domain": "schematic",
+   "rule": "Power review: every IC power pin on the right rail; decoupling per pin + bulk per region; regulator support passives per datasheet (ESR type!); enable pins tied/driven; sequencing; protection at every external connector; current budget vs regulator rating.",
+   "applies_when": "every schematic review",
+   "numbers": "",
+   "source": "sop-schematic-style.md#8. Review checklist (priority order)",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:review-pins-config",
+   "domain": "schematic",
+   "rule": "Pins/config review: reset pull + RC; boot/strap pins correct at power-up and not loaded by peripherals; enables/CS defined during MCU reset; pull-up on every open-drain line; unused inputs tied per datasheet; crystal load caps computed; full GPIO map audit.",
+   "applies_when": "every schematic review",
+   "numbers": "",
+   "source": "sop-schematic-style.md#8. Review checklist (priority order)",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:review-interfaces",
+   "domain": "schematic",
+   "rule": "Interface review: UART TX→RX crossover checked against BOTH datasheets; I2C address collisions; SPI CS per device; termination present and only where it belongs; level shifting verified, not assumed.",
+   "applies_when": "every schematic review",
+   "numbers": "",
+   "source": "sop-schematic-style.md#8. Review checklist (priority order)",
+   "enforcement": "circuitcheck.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:review-footprint-integrity",
+   "domain": "schematic",
+   "rule": "Symbol/footprint integrity (the respin killers): pin numbers vs datasheet; footprint pin 1 vs symbol pin 1; pad count = pin count; connector pinout vs mating side; polarized part orientation; every net ≥2 pins; no two outputs on one net; no near-duplicate net names (3V3 vs +3V3); ERC to zero with documented waivers.",
+   "applies_when": "every schematic review",
+   "numbers": "every net ≥2 pins",
+   "source": "sop-schematic-style.md#8. Review checklist (priority order)",
+   "enforcement": "schlint.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic:review-debug-mfg",
+   "domain": "schematic",
+   "rule": "Debug/mfg review: SWD header, test points on all rails/buses/analog nodes, DNP coherence, BOM orderability (jlcpcb-parts MCP).",
+   "applies_when": "every schematic review",
+   "numbers": "",
+   "source": "sop-schematic-style.md#8. Review checklist (priority order)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:jlc-trace-space",
+   "domain": "fab",
+   "rule": "Use JLCPCB's RECOMMENDED trace/space in DRC, not the absolute minimums: 1 oz outer 0.15 mm (6 mil); 1 oz inner 0.10 mm; 2 oz 0.20 mm — heavier copper forces wider min trace (etch undercut); track width tolerance ±20%.",
+   "applies_when": "JLCPCB fabrication",
+   "numbers": "1 oz outer 0.15 mm (cap. 0.10/0.10); 1 oz inner 0.10 mm (cap. 0.09); 2 oz 0.20 mm (cap. 0.15–0.16); tol ±20%",
+   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
+   "enforcement": "pcb_Drc.check + netclass.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:jlc-via-limits",
+   "domain": "fab",
+   "rule": "Via/hole limits: min via drill 0.15 mm (economic 0.20 mm); min via pad 0.25 mm (0.30 mm+ recommended); PTH annular ring ≥0.20 mm (rec. 0.25 mm); aspect ratio ≤10:1; hole position tolerance ±0.05 mm.",
+   "applies_when": "JLCPCB fabrication",
+   "numbers": "drill ≥0.15 (econ 0.20); pad ≥0.25 (rec 0.30+); annular ≥0.20 (rec 0.25); aspect ≤10:1; ±0.05 mm",
+   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
+   "enforcement": "pcb_Drc.check",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:jlc-silkscreen",
+   "domain": "fab",
+   "rule": "Silkscreen limits: min line 0.15 mm; min text height 1.0 mm; pad-to-silk ≥0.15 mm; mask dam 0.10 mm (1 oz).",
+   "applies_when": "JLCPCB fabrication",
+   "numbers": "line ≥0.15 mm; text ≥1.0 mm; pad-to-silk ≥0.15 mm; mask dam 0.10 mm",
+   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
+   "enforcement": "pcb-bulk-select skill + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:impedance-stackup",
+   "domain": "fab",
+   "rule": "Controlled impedance needs 4-layer+ (±10%, free with a defined stackup); standard 1.6 mm 4-layer = JLC04161H-7628: 0.035 top → prepreg 7628 0.2104 mm (Dk 4.4) → core 1.065 mm (Dk 4.6); use the JLCPCB impedance calculator with the exact stackup; for 2.0 mm 4-layer JLC7628 is the only stackup.",
+   "applies_when": "any controlled-impedance requirement",
+   "numbers": "±10%; prepreg 0.2104 mm Dk 4.4; core 1.065 mm Dk 4.6",
+   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:layer-count",
+   "domain": "fab",
+   "rule": "4-layer for any board with a 100 MHz+ MCU, USB, CAN, and multiple stepper drivers (solid ground plane + controlled impedance); 2-layer only for simple MOSFET/expansion boards.",
+   "applies_when": "layer-count decision",
+   "numbers": "100 MHz+ MCU threshold",
+   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:ipc2221-widths",
+   "domain": "power",
+   "rule": "Size trace width for current from IPC-2221: I = k·ΔT^0.44·A^0.725 (k = 0.048 external, 0.024 internal; internal ≈ external × 2.6); use IPC-2221 as the DRC floor; IPC-2152 (trace over/near a plane) permits ~30–50% narrower when copper is adjacent.",
+   "applies_when": "every current-carrying net",
+   "numbers": "external 1 oz @10°C: 1 A→0.30 mm, 3 A→1.37 mm, 5 A→2.77 mm, 10 A→7.2 mm, 15 A→12.6 mm; quick form W(mil)≈10.5×I^1.378; 1 oz = 1.378 mil, 2 oz = 2.756 mil",
+   "source": "pcb-design-rules.md#2. Trace width vs current (IPC-2221)",
+   "enforcement": "netclass.py + tracegen.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:15a-bed-pour",
+   "domain": "power",
+   "rule": "A 15 A heated-bed rail cannot be a trace (needs 12.6 mm on 1 oz) — high-current rails are copper pours/planes, or an external MOSFET module, never traces.",
+   "applies_when": "heated-bed / ≥15 A rails",
+   "numbers": "15 A → 12.6 mm on 1 oz @10°C",
+   "source": "pcb-design-rules.md#2. Trace width vs current (IPC-2221)",
+   "enforcement": "coppergen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:thermal-vias",
+   "domain": "power",
+   "rule": "Thermal vias under MOSFET/driver exposed pads (QFN/DFN/DPAK): drill 0.2–0.3 mm in a grid under the thermal pad, tied to a large plane (≥10× pad area); prefer filled via-in-pad for ≥1.6 mm boards / high power.",
+   "applies_when": "QFN/DFN/DPAK power parts",
+   "numbers": "drill 0.2–0.3 mm; pitch 0.5–1.0 mm (SOP: ~1–1.2 mm); QFN 9–25 vias 3×3–5×5 (SOP: 4–9); DPAK 6–16; plane ≥10× pad; 0.3 mm via ≈ 40–90 K/W; 3×3 ≈ 5–10 K/W; paste 50–80% windowpane",
+   "source": "pcb-design-rules.md#3. Thermal management",
+   "enforcement": "coppergen.py (via_arrays)",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:mosfet-loss-limit",
+   "domain": "power",
+   "rule": "Keep on-board MOSFET steady-state loss below ~1–2 W without a heatsink.",
+   "applies_when": "on-board MOSFETs without heatsink",
+   "numbers": "< ~1–2 W",
+   "source": "pcb-design-rules.md#3. Thermal management",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:5a-pour",
+   "domain": "power",
+   "rule": "≥ ~5 A → pour/plane, not a trace; use 2 oz for motor/heater boards; on 4-layer keep the highest current on OUTER layers (inner ampacity is ×2.6 penalized); 15–20 A bed on 2-layer: big top+bottom pours stitched with vias, or off-board MOSFET module (25–30 A).",
+   "applies_when": "≥ ~5 A rails",
+   "numbers": "≥5 A threshold; inner ×2.6 penalty; off-board module 25–30 A",
+   "source": "pcb-design-rules.md#4. High-current design (bed / VM rails)",
+   "enforcement": "coppergen.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:via-current",
+   "domain": "power",
+   "rule": "Via ampacity: one 0.3 mm PTH via ≈ 1.0–1.9 A (vias run hot; derate 20–30%); 10 A → 10–13× 0.3 mm vias plus 50% margin (parallel vias don't share equally); 15–20 A → field of 20–30× 0.4–0.5 mm vias; interconnect SOP planning number: 0.3 mm ≈ 1 A, derate ~25% when packed.",
+   "applies_when": "high-current layer transitions",
+   "numbers": "0.3 mm ≈ 1.0–1.9 A; derate 20–30%; 10 A → 10–13× 0.3 mm (+50% margin) or 5–7× 0.5 mm; 15–20 A → 20–30× 0.4–0.5 mm",
+   "source": "pcb-design-rules.md#4. High-current design (bed / VM rails)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:connector-ratings",
+   "domain": "power",
+   "rule": "Spec connectors on the schematic by rating: JST-XH 2.5 mm ~3 A/pin (fans, endstops); JST-VH ~10 A/pin (motor VM); 5.08 mm screw 10–16 A (bed/PSU); XT30/XT60 15/30–60 A; onboard bed connectors are often only ~15 A — for beds >15 A use XT60 or an external MOSFET; derate to ~70%.",
+   "applies_when": "every power connector",
+   "numbers": "JST-XH ~3 A; JST-VH ~10 A; screw 10–16 A; XT30 15 A / XT60 30–60 A; derate ~70%",
+   "source": "pcb-design-rules.md#4. High-current design (bed / VM rails)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:ipc2221-clearance",
+   "domain": "fab",
+   "rule": "IPC-2221 conductor spacing by peak voltage: 0–30 V → 0.10 mm external uncoated / 0.05 coated; 31–100 V → 0.60 / 0.13; 101–300 V → 1.25 / 0.40; 301–500 V → 2.50 / 0.80.",
+   "applies_when": "clearance by working voltage",
+   "numbers": "0–30 V: 0.10/0.05 mm; 31–100 V: 0.60/0.13; 101–300 V: 1.25/0.40; 301–500 V: 2.50/0.80",
+   "source": "pcb-design-rules.md#5. Creepage / clearance",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:mains-barrier",
+   "domain": "fab",
+   "rule": "Design mains (230 VAC → 325 V peak; 120 VAC → 170 V) for the 301–500 V row; use ≥3.0–4.0 mm creepage L-N and L-to-lowV; add a milled isolation slot under the SSR/opto; NO copper pour, vias, or silkscreen across the barrier; IPC-2221 is not a safety-agency clearance — IEC 62368 reinforced isolation wants ≥6.4 mm at 250 V working.",
+   "applies_when": "mains AC on board (SSR bed etc.)",
+   "numbers": "≥3.0–4.0 mm creepage; IEC 62368 reinforced ≥6.4 mm @250 V; 230 VAC = 325 V peak",
+   "source": "pcb-design-rules.md#5. Creepage / clearance",
+   "enforcement": "netclass.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:lv-manufacturing-min",
+   "domain": "fab",
+   "rule": "For low-voltage logic (3.3/5/24 V) use the MANUFACTURING minimum clearance (0.15 mm), not the tiny electrical minimum.",
+   "applies_when": "3.3/5/24 V logic nets",
+   "numbers": "0.15 mm",
+   "source": "pcb-design-rules.md#5. Creepage / clearance",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:thermistor-traces",
+   "domain": "routing",
+   "rule": "Join analog ground (thermistor/ADC) to main GND at ONE point near the ADC reference; keep thermistor traces off motor/switch-node copper — the cause of jumpy temperature reads.",
+   "applies_when": "thermistor/ADC front-ends",
+   "numbers": "",
+   "source": "pcb-design-rules.md#6. EMC / signal integrity",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:vref-decouple",
+   "domain": "power",
+   "rule": "Stepper-driver VREF decoupled 0.1 µF to analog GND; short wide motor-phase traces kept off analog GND.",
+   "applies_when": "stepper drivers with VREF",
+   "numbers": "0.1 µF",
+   "source": "pcb-design-rules.md#6. EMC / signal integrity",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:easyeda-drc-gaps",
+   "domain": "fab",
+   "rule": "EasyEDA Pro has NO creepage-voltage DRC and NO annular-ring DRC — enforce annular ring by via OD ≥ drill + 0.5 mm; enforce mains creepage via a high-voltage net-class or Region rule with a large clearance.",
+   "applies_when": "every EasyEDA Pro board",
+   "numbers": "via OD ≥ drill + 0.5 mm",
+   "source": "pcb-design-rules.md#7. EasyEDA Pro DRC & the net-class template",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:netclass-template",
+   "domain": "fab",
+   "rule": "Apply the net-class/DRC template (1 oz / 2-layer JLCPCB economic floor): Signal & MCU 0.15 clearance / 0.15-0.20 track / 0.3-0.45 via; USB pair per-impedance ~0.2 mm, avoid vias; CAN pair per-impedance, term at ends; Analog 0.20/0.20/0.3 isolated from switch node; VM (24 V ~5 A) 0.30 clearance / 1.5-2.0 mm track (2 oz) / ≥0.5 mm paralleled vias, pour where possible; Bed (15–20 A) 0.40 clearance, pour only ~6 mm+, via field 0.4–0.5 mm ×20+; Mains AC ≥3.0 mm clearance, ≥1.0 mm track, no vias across the barrier.",
+   "applies_when": "every printer-domain board at layout start",
+   "numbers": "see per-class values in rule text",
+   "source": "pcb-design-rules.md#7. EasyEDA Pro DRC & the net-class template",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-design-rules:drc-floor",
+   "domain": "fab",
+   "rule": "Global DRC floor (1 oz / 2-layer): clearance 0.15 mm, track 0.15 mm, via drill 0.3 / dia 0.45 mm, annular 0.15 mm, silk ≥0.15 mm line / ≥1 mm text; if ordering 2 oz, raise clearance/track to 0.20 mm.",
+   "applies_when": "1 oz 2-layer JLCPCB boards; 2 oz raises to 0.20 mm",
+   "numbers": "clearance 0.15; track 0.15; via 0.3/0.45; annular 0.15; silk 0.15/1.0 mm; 2 oz → 0.20 mm",
+   "source": "pcb-design-rules.md#7. EasyEDA Pro DRC & the net-class template",
+   "enforcement": "pcb_Drc.check + netclass.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:precedence",
+   "domain": "fab",
+   "rule": "Rule precedence: fab limits (pcb-design-rules.md) are physics and always bind; Fracktal house rules sit ABOVE the fab minimum and below a board-specific rule; a board may go tighter than house with a recorded reason, never below the fab limit.",
+   "applies_when": "Fracktal boards",
+   "numbers": "",
+   "source": "house-rules-fracktal.md#Fracktal Works — house PCB rules",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:stackup-6layer",
+   "domain": "fab",
+   "rule": "House standard 6-layer stackup: TOP (signal+parts) / L2GND plane / L3IN1 / L4IN2 / L5GND1 plane / BOTTOM (signal+parts); board 1.6 mm, outer 1 oz, inner 0.5 oz; keep L2 continuous under every high-speed trace on L1.",
+   "applies_when": "Fracktal 6-layer boards",
+   "numbers": "1.6 mm; outer 1 oz (35 µm); inner 0.5 oz",
+   "source": "house-rules-fracktal.md#Standard stackup (6-layer)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:default-trace-24mil",
+   "domain": "fab",
+   "rule": "House default trace width 24 mil (0.61 mm) for signal / GND / 24 V — a DEFAULT net-class width for rework accessibility and manufacturing margin, NOT a floor: fine-pitch escape (0.5 mm BGA/QFN breakout, 0402 fields) drops to the board's fine-pitch class with the fab minimum as the floor; record the exception in the board's net-class table.",
+   "applies_when": "Fracktal 6-layer baseboards as the default net-class width; NOT enforced on fine-pitch escape routing",
+   "numbers": "24 mil (0.61 mm); 6.8× JLCPCB 3.5 mil min",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:testpoint-stubs",
+   "domain": "fab",
+   "rule": "Test-point stubs at 16 mil (0.41 mm).",
+   "applies_when": "Fracktal boards",
+   "numbers": "16 mil (0.41 mm)",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:heater-trace",
+   "domain": "power",
+   "rule": "Heater H+/H− at 100 mil (2.54 mm) with 3 parallel vias.",
+   "applies_when": "Fracktal boards with heater outputs",
+   "numbers": "100 mil (2.54 mm) + 3 parallel vias",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "netclass.py + tracegen.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:clearance-8mil",
+   "domain": "fab",
+   "rule": "House clearance 8 mil (0.20 mm) wire–wire and wire–pad.",
+   "applies_when": "Fracktal boards",
+   "numbers": "8 mil (0.20 mm); 2.2× JLCPCB min",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:copper-edge-30mil",
+   "domain": "fab",
+   "rule": "Copper to board edge ≥30 mil (0.76 mm).",
+   "applies_when": "Fracktal boards",
+   "numbers": "30 mil (0.76 mm); JLCPCB min 0.30 mm",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "placescore.py (edge gate) + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:thermal-gap",
+   "domain": "fab",
+   "rule": "Thermal isolation gap 10 mil (0.25 mm).",
+   "applies_when": "Fracktal boards",
+   "numbers": "10 mil (0.25 mm)",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:via-020-040",
+   "domain": "fab",
+   "rule": "House via: drill 0.20 mm / OD 0.40 mm — aspect ratio 8.0:1 at 1.6 mm, inside JLCPCB's 10:1.",
+   "applies_when": "Fracktal boards",
+   "numbers": "0.20 / 0.40 mm; aspect 8.0:1",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:min-drill-035",
+   "domain": "fab",
+   "rule": "Min drill 0.35 mm is the LionCircuits DRU floor; 0.20 mm vias are JLCPCB-legal — which floor binds is set by the board's chosen fab: state the fab in the board spec and take that fab's floor.",
+   "applies_when": "per the board's chosen fab (LionCircuits vs JLCPCB)",
+   "numbers": "0.35 mm (LionCircuits) vs 0.15 mm (JLCPCB)",
+   "source": "house-rules-fracktal.md#Conflicts with this repo's existing knowledge — resolve before enforcing",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:annular",
+   "domain": "fab",
+   "rule": "Annular ring: 25% of drill, min 10 mil, max 20 mil.",
+   "applies_when": "Fracktal boards",
+   "numbers": "25% of drill; min 10 mil; max 20 mil",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:mask",
+   "domain": "fab",
+   "rule": "Soldermask expansion / min bridge 4 mil (0.10 mm).",
+   "applies_when": "Fracktal boards",
+   "numbers": "4 mil (0.10 mm)",
+   "source": "house-rules-fracktal.md#Trace / clearance / via defaults",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:mipi-skew",
+   "domain": "routing",
+   "rule": "MIPI CSI pairs: intra-pair length matched with a ±0.1 mm skew budget.",
+   "applies_when": "MIPI CSI pairs (SoM carriers)",
+   "numbers": "±0.1 mm skew",
+   "source": "house-rules-fracktal.md#Signal integrity (house)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:pcie-match",
+   "domain": "routing",
+   "rule": "PCIe pairs: intra-pair length matched.",
+   "applies_when": "PCIe pairs (SoM carriers)",
+   "numbers": "",
+   "source": "house-rules-fracktal.md#Signal integrity (house)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:usb3-90ohm",
+   "domain": "routing",
+   "rule": "USB 3.x pairs: length matched, 90 Ω differential (JLCPCB 6-layer stackup).",
+   "applies_when": "USB 3.x pairs",
+   "numbers": "90 Ω differential",
+   "source": "house-rules-fracktal.md#Signal integrity (house)",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:decap-dedicated-via",
+   "domain": "placement",
+   "rule": "Decoupling on L1/L6 as close as possible to the IC power pin with a DEDICATED via per cap — consistent with the SOP's mounting-inductance numbers (the SOP has the quantitative version; use it).",
+   "applies_when": "Fracktal 6-layer boards",
+   "numbers": "",
+   "source": "house-rules-fracktal.md#Signal integrity (house)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:zero-drc-before-gerbers",
+   "domain": "dfm",
+   "rule": "Run DRC to completion with ZERO violations before releasing Gerbers — the Raptor+ R10 tape-out shipped with DRC status 'out of date'; this rule exists to prevent that.",
+   "applies_when": "every Gerber release",
+   "numbers": "0 violations",
+   "source": "house-rules-fracktal.md#Process discipline",
+   "enforcement": "pcb_Drc.check + mfgexport.py",
+   "myth": false
+  },
+  {
+   "id": "house-fracktal:myth-keep-orphans",
+   "domain": "routing",
+   "rule": "Do NOT adopt 'keep orphan GND pour fragments' as a pour rule — it contradicts the stitch-or-delete gate (floating copper is worse than none) and most likely encodes an Eagle DRU Orphans:On setting; keeping orphans is a per-board exception with a recorded reason, never a house default.",
+   "applies_when": "pour hygiene on any board",
+   "numbers": "",
+   "source": "house-rules-fracktal.md#Conflicts with this repo's existing knowledge — resolve before enforcing",
+   "enforcement": "MANUAL",
+   "myth": true
+  },
+  {
+   "id": "pcb-placement-pipeline:measure-geometry",
+   "domain": "placement",
+   "rule": "Measure footprint geometry live, never assume it: cache per footprint uuid (several LCSC codes share one footprint) with courtyard bbox, per-pad offsets in the part's own frame, and pin-1 identity — bboxes exclude what you did not union in.",
+   "applies_when": "before any placement math",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 0 — What transfers from the schematic pipeline, and what must not",
+   "enforcement": "pcbmetrics.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:plan-coordinate-free",
+   "domain": "placement",
+   "rule": "The placement plan carries NO coordinates — blocks, zones, constraints, intents only; the compiler derives x/y/rot; the LLM never authors x/y except inside anchors (mechanically dictated) and absorbed nudges.",
+   "applies_when": "every pcbplan",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 2 — The plan schema (coordinate-free)",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:validator-gates-mutation",
+   "domain": "placement",
+   "rule": "A validator gates the mutation, not the review: refuse to move anything unless every designator exists, every footprint is measured, every anchor is inside the outline, and the plan's doc.uuid matches the open document.",
+   "applies_when": "before every pcbplace --apply",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 0 — What transfers from the schematic pipeline, and what must not",
+   "enforcement": "edacheck.py (board identity); pcbplan.py planned",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:no-wipe-redraw",
+   "domain": "placement",
+   "rule": "PCB geometry IS the design (hot-loop area, creepage, clearance, thermal spread) — there is no wipe-and-redraw mode; placement is always incremental, always checkpointed, and always read-back verified.",
+   "applies_when": "every board mutation",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 0 — What transfers from the schematic pipeline, and what must not",
+   "enforcement": "pcbplace.py (checkpoint + read-back verify)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:measure-before-compile",
+   "domain": "placement",
+   "rule": "Measure before compile: the no-overlap-by-construction property rests on real bboxes; a guessed courtyard passes every offline gate and collides on the board.",
+   "applies_when": "pipeline ordering (P1 before P4–P6)",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 1 — The pipeline",
+   "enforcement": "pcbmetrics.py + pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:anchors-templates-before-optimize",
+   "domain": "placement",
+   "rule": "Anchors and datasheet templates come BEFORE optimisation; templates are IMMOVABLE macros, not weighted preferences — legalisation must never shove a hot loop apart.",
+   "applies_when": "pipeline ordering (P3, P5 before P6)",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 1 — The pipeline",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:score-review-before-apply",
+   "domain": "placement",
+   "rule": "Score and review before apply: drive the offline score to zero, THEN touch the app.",
+   "applies_when": "pipeline ordering (P7, P8 before P9)",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 1 — The pipeline",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:anchors-locked",
+   "domain": "placement",
+   "rule": "Anchors (outline, holes, edge connectors) are placed inside the outline and then locked (primitiveLock: true); a locked part is a human/mechanical decision the solver may never move.",
+   "applies_when": "P3 anchor stage",
+   "numbers": "locked displacement = exactly 0",
+   "source": "pcb-placement-pipeline.md#Part 1 — The pipeline",
+   "enforcement": "pcbplace.py (lock contract) + placescore.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:flags-survive",
+   "domain": "placement",
+   "rule": "Every plan-declared flag (locked, side: bottom, dnp) must survive into the compiled placement artifact, asserted in both directions — a plan key nothing reads is worse than a rejected one because it reads as handled.",
+   "applies_when": "every plan flag",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 2 — The plan schema (coordinate-free)",
+   "enforcement": "MANUAL (pcbcheck.py planned; schcheck.py is the schematic analogue)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:measure-rotation-transform",
+   "domain": "placement",
+   "rule": "Run the rotation/mirror transform experiment per footprint class BEFORE writing any packer — place at 0/90/180/270 on TOP and BOTTOM, read pads back, fit pad_abs = origin + R(rot)·M(side)·pad_offset, record which mirror matrix and order EasyEDA uses, and golden-file it; until then no orientation code is trustworthy.",
+   "applies_when": "before any orientation/packing code; re-run on any metrics-cache or compiler change",
+   "numbers": "fitted here: mirror-y-before/math_ccw at 0.0029 mm residual",
+   "source": "pcb-placement-pipeline.md#Part 3 — Orientation: the semantics contract",
+   "enforcement": "pcbmetrics.py probe",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:pad-hole-accessor",
+   "domain": "placement",
+   "rule": "getAllPinsByPrimitiveId reports pad HOLE size 10× too small — use pcb_PrimitivePad.get() for hole/plating data in the metrics cache.",
+   "applies_when": "reading pad holes over the API",
+   "numbers": "10× error",
+   "source": "pcb-placement-pipeline.md#Part 3 — Orientation: the semantics contract",
+   "enforcement": "pcbmetrics.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:orientation-decision-order",
+   "domain": "placement",
+   "rule": "Orientation decision order: (1) anchor rotation, (2) datasheet template geometry (cap terminal toward pin, inductor dot to SW, RSENSE across bridge pins, crystal at OSC), (3) polarity/thermal/height-zone effects — all HARD FILTERS; then (4) facing as cost, (5) uniformity as tie-break only, (6) residual 4-rotation lowest packing cost; hard constraints are not weighted, they filter.",
+   "applies_when": "every part orientation",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 3 — Orientation: the semantics contract",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:uniformity-tiebreak",
+   "domain": "dfm",
+   "rule": "Uniform orientation for same-type discretes (pick-and-place, AOI, wave-solder) is encoded as a TIE-BREAK with a cost ceiling — adopt the uniform rotation only when it costs less than a threshold of the facing/packing objective, and report every part where uniformity was overridden.",
+   "applies_when": "same-type discretes; must never fight facing",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 3 — Orientation: the semantics contract",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:facing",
+   "domain": "placement",
+   "rule": "Facing is the largest routability lever before any optimiser: pick the big IC's rotation minimising, over all declared facings, the angle between (pin-group centroid − IC centre) and (target block centre − IC centre) — fanout only works when each ring's nets already point the right way.",
+   "applies_when": "every multi-face IC with declared facings",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 3 — Orientation: the semantics contract",
+   "enforcement": "pcblayout.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:ns-margin-objective",
+   "domain": "placement",
+   "rule": "Never rank placement by HPWL/wirelength alone — include the NS-Place net-separation margin objective (max-margin separating hyperplane between net convex hulls): it is the term that predicts DRVs, and rectilinear density metrics (RUDY) are pessimistic by comparison.",
+   "applies_when": "every placement scoring/optimisation run",
+   "numbers": "NS-Place vs manual and wirelength-minimal: −79% DRVs, −50% vias, up to 25% better routed wirelength (14 real designs)",
+   "source": "pcb-placement-pipeline.md#Part 4 — What \"easy to route\" means numerically",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:hard-gates-zero",
+   "domain": "placement",
+   "rule": "Hard placement gates are exactly zero: courtyard overlap area, parts outside outline, hole/edge clearance violations, locked-anchor displacement, template-macro internal deviation; hot-loop polygon area and decoupler distance are hard-ish (minimise / threshold); margin, RUDY, crossings, HPWL are costs.",
+   "applies_when": "every placement candidate",
+   "numbers": "hard gates = 0; decoupler ≤1–2 mm ideal, <3–5 mm accept",
+   "source": "pcb-placement-pipeline.md#Part 4 — What \"easy to route\" means numerically",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:route-oracle",
+   "domain": "placement",
+   "rule": "Close the place→route→score loop: rank 3–5 placement candidates by ACTUALLY routing them headless (Freerouting ≥2.1 score JSON: completion %, total trace length, via count) — the one signal that cannot be argued with.",
+   "applies_when": "ranking placement candidates",
+   "numbers": "3–5 candidates; seconds per route at this board scale",
+   "source": "pcb-placement-pipeline.md#Part 4 — What \"easy to route\" means numerically",
+   "enforcement": "MANUAL (DSN loop planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:calibrate-review-rules",
+   "domain": "placement",
+   "rule": "Review-rule discipline: calibrate every rule against correctly-done work, not only the motivating defect; every finding must name the plan knob that fixes it (else it scores the solver and becomes permanent noise); if every reachable fix creates a strictly worse defect, the finding is a calibration bug.",
+   "applies_when": "every review/scoring rule added",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 5 — The gates",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:stale-place-json",
+   "domain": "placement",
+   "rule": "place.json is coupled to the solver version that produced it — warn when place.json is older than pcblayout.py, or the review reports on the past.",
+   "applies_when": "every score/review run",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 5 — The gates",
+   "enforcement": "placescore.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:absorb-fixed-point",
+   "domain": "placement",
+   "rule": "One absorb pass of hand edits is only an estimate (a nudge moves the frame it was measured against): refine as a FIXED POINT, print exact N/N, exit non-zero on any deviation; compare with a tolerance, not float equality; and ALWAYS rebaseline after absorbing or the 'N local edits' banner persists forever.",
+   "applies_when": "absorbing hand-moved parts into the plan",
+   "numbers": "schematic precedent: 32/93 parts off after one pass; 2.3e-13 residuals must not fail the gate",
+   "source": "pcb-placement-pipeline.md#Part 6 — The co-editing loop (the part that decides whether this survives contact)",
+   "enforcement": "schlayout.py --absorb (schematic); pcblayout.py --absorb planned",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:doc-uuid-binding",
+   "domain": "placement",
+   "rule": "Nothing may mirror the wrong document into a board: place.json carries doc.uuid and the pipeline refuses on mismatch — the one error class that costs another board's work.",
+   "applies_when": "every apply/sync",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#Part 6 — The co-editing loop (the part that decides whether this survives contact)",
+   "enforcement": "edacheck.py (board identity)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:dont-build",
+   "domain": "placement",
+   "rule": "Do NOT build: RL placement (data/compute/generalisation wrong-sized), analytical/GPU placers (built for 10⁵+ cells), a MILP legaliser (greedy shove on a 0.5 mm grid suffices); and never have the model emit coordinates directly (OmniLayout).",
+   "applies_when": "placement-engine development",
+   "numbers": "greedy shove grid 0.5 mm",
+   "source": "pcb-placement-pipeline.md#Part 4 — What \"easy to route\" means numerically",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:rules-before-geometry",
+   "domain": "routing",
+   "rule": "Rules and net classes FIRST, before any geometry — retro-fit DRC finds violations after you have routed around them.",
+   "applies_when": "layout stage 0, every board",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#0. The layout state machine",
+   "enforcement": "netclass.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:deliberate-before-autoroute",
+   "domain": "routing",
+   "rule": "Deliberate routes before autoroute: the autorouter must route AROUND the intent nets, never the reverse.",
+   "applies_when": "layout stages 5–6 ordering",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#0. The layout state machine",
+   "enforcement": "tracegen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:pours-after-routing",
+   "domain": "routing",
+   "rule": "Copper pours AFTER routing — pours flow around what exists; pour first and every later trace edit invalidates the fill.",
+   "applies_when": "layout stage 7 ordering",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#0. The layout state machine",
+   "enforcement": "coppergen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:net-class-strategy",
+   "domain": "routing",
+   "rule": "Classify nets, then route by intent class: hot loop = a placement + pour problem (loop area is the metric, not a trace); kelvin sense = tight pair from inside pad edges, zero shared segment with power; crystal = short symmetric pair over local plane; FB = at the pin, short, away from SW; diff pairs = USB HS only; power feeds = derived widths, polygon where ≥2–3 A, return routed deliberately; everything else = autoroute.",
+   "applies_when": "every net at routing time",
+   "numbers": "polygon where ≥2–3 A",
+   "source": "pcb-layout-methodology.md#2. Wiring strategy — classify nets, then route in intent order",
+   "enforcement": "tracegen.py + coppergen.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:stage5-order",
+   "domain": "routing",
+   "rule": "Deliberate-routing order within stage 5: kelvin → crystal → FB → diff pairs → power feeds — the earlier a net routes, the more freedom it gets, and the intent nets cannot absorb detours.",
+   "applies_when": "stage-5 deliberate routing",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#2. Wiring strategy — classify nets, then route in intent order",
+   "enforcement": "tracegen.py (plan order)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:lock-before-freerouting",
+   "domain": "routing",
+   "rule": "Lock every deliberate trace in EasyEDA before invoking the official Freerouting extension — it CLEARS all unlocked traces/vias each run; in the headless DSN flow exclude whole intent classes with -inc.",
+   "applies_when": "before any autoroute run",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#2. Wiring strategy — classify nets, then route in intent order",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:corner-45",
+   "domain": "routing",
+   "rule": "Pick 45° corners for autoroute compatibility and neckdown behavior, not physics — 45° vs 90° is EMI-irrelevant below RF.",
+   "applies_when": "corner-style choice",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#2. Wiring strategy — classify nets, then route in intent order",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:declare-current-not-width",
+   "domain": "routing",
+   "rule": "Declare CURRENT, not width, in design intent (per-net amps or interface type, voltage class riding along for clearance); derive width from IPC-2221 (IPC-2152 relaxation only when copper-adjacent); bind as named rules + per-trace widths — width becomes automatic instead of folklore.",
+   "applies_when": "every power-carrying net",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#3. Trace width selection — declaration → derivation → binding",
+   "enforcement": "netclass.py + tracegen.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:preferred-direction",
+   "domain": "routing",
+   "rule": "Preferred-direction H/V discipline is ASIC-derived dogma at ≤100 mm board scale: DO feed it to the autorouter (it reduces same-layer crossing conflicts in the residual soup); DON'T apply it to stage-5 intent nets.",
+   "applies_when": "≤100 mm boards with a continuous plane",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#4. Layer strategy & cross-layer interconnect (delta only)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:2layer-via-cost",
+   "domain": "routing",
+   "rule": "On 2-layer, a signal via is also a bottom-plane WOUND — treat via count as a first-class cost and raise Freerouting via_costs from 50 to 100+ to prefer top-layer detours.",
+   "applies_when": "2-layer boards",
+   "numbers": "via_costs 50 → 100+",
+   "source": "pcb-layout-methodology.md#6. Autorouting — the local Freerouting recipe",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:escape-dogbone",
+   "domain": "routing",
+   "rule": "QFN/TSSOP at 0.5 mm pitch escape fine on 2-layer with dog-bones (via in the dumbbell, NOT the pad); QFN thermal pad wants filled via-in-pad on ≥1.6 mm boards; fan out decoupling and thermal vias at the placement stage (per-cap/per-pad) — do NOT rely on an autorouter fanout pass, which is not mounting-inductance-aware.",
+   "applies_when": "0.5 mm pitch escape and QFN thermal pads",
+   "numbers": "0.5 mm pitch; ≥1.6 mm board for via-in-pad",
+   "source": "pcb-layout-methodology.md#4. Layer strategy & cross-layer interconnect (delta only)",
+   "enforcement": "coppergen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:2layer-pour-strategy",
+   "domain": "routing",
+   "rule": "2-layer pours: bottom = ONE maximally continuous GND pour, drawn LAST, over a layer kept empty of routing except short perpendicular jogs; top GND pour in the gaps ONLY if stitched into the bottom plane on a λ/20 grid — an unstitched top pour is antenna fragments; power distribution on top as wide traces/small pours.",
+   "applies_when": "2-layer boards",
+   "numbers": "λ/20 stitch grid",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "coppergen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:4layer-outer-pours",
+   "domain": "routing",
+   "rule": "On 4-layer SIG–GND–GND–SIG the inner planes ARE the design; outer GND pours are optional — add for thermal spreading and current capacity, not EMC, and only where they fill as solid regions (a sliver-ridden outer pour is negative value); high-current rails go on outer-layer pours (inner ampacity ×2.6 penalized).",
+   "applies_when": "4-layer boards",
+   "numbers": "inner ampacity ×2.6 penalty",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "coppergen.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:pour-priority",
+   "domain": "routing",
+   "rule": "When nets compete for one layer, the SMALLER, MANDATORY copper wins pour priority — thermal/hot-loop/VM islands higher, the GND pour lowest, so GND flows around them.",
+   "applies_when": "overlapping pours on one layer",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "coppergen.py (priority per pour)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:thermal-relief-policy",
+   "domain": "power",
+   "rule": "Thermal relief vs solid, per pad not globally: reflow SMD on plane nets = relief (spoke ≥ min track, 4 spokes preferred / ≥2 acceptable, gap ≈ clearance); hand-soldered THT = relief MANDATORY (solid THT-to-plane is unsolderable); high-current pads (FET tabs, shunts, VM, connector power) = SOLID (a 0.4 mm spoke is a ~1 A fuse); QFN/DPAK exposed pad = solid + via array; vias in pour = solid — default relief, promote to solid on the current rule.",
+   "applies_when": "every pad on a plane net, decided per pad",
+   "numbers": "spoke 0.3–0.5 mm typical, ≥ min track; 4 preferred / ≥2 acceptable; 0.4 mm spoke ≈ ~1 A",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "coppergen.py (per-pad connect style)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:island-rule",
+   "domain": "routing",
+   "rule": "Island rule: every pour fragment either stitched to its net (≥1 via) or deleted — floating copper is worse than none; if keeping islands by threshold, min island area ≈ 25–100 mm².",
+   "applies_when": "every pour after fill",
+   "numbers": "≥1 stitch via; min island 25–100 mm² if kept",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "MANUAL (pourlint planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:sliver-rule",
+   "domain": "routing",
+   "rule": "Sliver/neck rule: no pour region narrower than 2× min-width may survive; necks carrying current get the width-vs-current math applied to the NECK.",
+   "applies_when": "every pour after fill",
+   "numbers": "≥2× min-width",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "MANUAL (pourlint planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:slot-rule",
+   "domain": "routing",
+   "rule": "Accidental-slot rule (the return-path walk made mechanical): walk every critical net (clock/USB/CAN/FB) and verify its projection onto the reference plane crosses no void wider than ~2× the dielectric height — connector pin fields and via rows create slots.",
+   "applies_when": "every critical net after routing and pours",
+   "numbers": "void ≤ ~2× dielectric height",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "MANUAL (pourlint planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:pour-edge-clearance",
+   "domain": "fab",
+   "rule": "Pour edge clearance: pour-to-outline ≥0.3 mm (JLC min 0.2 mm), ≥1 mm at mounting holes.",
+   "applies_when": "every pour",
+   "numbers": "≥0.3 mm outline; ≥1 mm at mounting holes",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "MANUAL (pourlint planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:spoke-count",
+   "domain": "routing",
+   "rule": "Every relief-connected pad on a plane net has ≥2 spokes (KiCad's 'incomplete thermal' check is the pattern to port).",
+   "applies_when": "every relief-connected pad",
+   "numbers": "≥2 spokes",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "MANUAL (pourlint planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:stitchgen-recipe",
+   "domain": "routing",
+   "rule": "Stitching-via generation: grid candidates at λ/20 pitch inside the pour intersection → reject clearance violations → drop points within 2 mm of an existing same-net via → emit → REPOUR and re-run the island check (a via that landed on a since-removed island is a false stitch); return-via placement is separate and not grid-based — one GND via within 0.5–1 mm of each critical-signal transition via, placed with the signal via.",
+   "applies_when": "stitching-via generation",
+   "numbers": "λ/20 pitch; 2 mm dedupe radius; return via within 0.5–1 mm",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "enforcement": "coppergen.py (via_arrays) + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:freerouting-steering",
+   "domain": "routing",
+   "rule": "Freerouting steering recipe: stage-5 deliberate routes first and locked; 2-layer raise via_costs (50→100+); 4-layer default via costs + preferred directions H/V on L1/L4; exclude intent classes with -inc; after SES import run pcb_Drc.check then the slot check — autorouters consider vias free of return-path cost.",
+   "applies_when": "every autoroute run",
+   "numbers": "via_costs 50 default / plane_via_costs 5; preferred/undesired trace cost 1.0/2.5; -mp 100 passes; fanout_max_passes 20",
+   "source": "pcb-layout-methodology.md#6. Autorouting — the local Freerouting recipe",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:iterate-placement-not-router",
+   "domain": "routing",
+   "rule": "When completion <100% or the route score is poor, iterate PLACEMENT, not router settings — a router fighting placement is the placement's fault.",
+   "applies_when": "autoroute completion <100% or poor score",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#6. Autorouting — the local Freerouting recipe",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:no-local-router",
+   "domain": "routing",
+   "rule": "Build NO local router — Freerouting + deliberate-first covers this domain; local effort goes to placement, pour hygiene, and verification.",
+   "applies_when": "tooling development",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#6. Autorouting — the local Freerouting recipe",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:rules-as-code",
+   "domain": "fab",
+   "rule": "Rules-as-code on EasyEDA (no rule DSL; class/rule-item creation no-ops via API on V3.2.149): source of truth = version-controlled plan JSON in boards/<name>/; binding = one-time UI creation of named rule items + netclass.py apply; enforcement = Python validators reading live geometry over the bridge for what EasyEDA's DRC cannot express (width-vs-current, clearance-by-voltage, TVS-order walk, pour checks).",
+   "applies_when": "every EasyEDA board's rule system",
+   "numbers": "",
+   "source": "pcb-layout-methodology.md#7. Rules-as-code",
+   "enforcement": "netclass.py + MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:interface-typed-intent",
+   "domain": "circuit",
+   "rule": "Declare design intent as TYPED interfaces (usb2_hs: z_diff 90, skew_mm 0.5, max_vias 2, esd_order; power: amps/volts; kelvin: shunt) — one declaration expands into net-class entries, deliberate-routing obligations, and lint checks.",
+   "applies_when": "every board plan's interfaces",
+   "numbers": "usb2_hs example: z_diff 90 Ω, skew 0.5 mm, max_vias 2",
+   "source": "pcb-layout-methodology.md#7. Rules-as-code",
+   "enforcement": "MANUAL (intentc planned)",
+   "myth": false
+  },
+  {
+   "id": "pcb-layout-methodology:packaging-anchors",
+   "domain": "placement",
+   "rule": "Packaging constraints (outline, mounting holes with copper/part keepouts, edge parts, height zones) are ANCHORS or KEEPOUTS, never optimization variables; connector blocks are hard-RESTRICTED to their edge in the floorplan (restriction, not penalty); parts ≥2.5 mm body from edge, copper ≥0.3 mm from edge, 5 mm panel rails / fiducials at export.",
+   "applies_when": "layout stage 1, every board",
+   "numbers": "body ≥2.5 mm from edge; copper ≥0.3 mm; 5 mm rails",
+   "source": "pcb-layout-methodology.md#8. Packaging constraints — the input schema",
+   "enforcement": "outlinegen.py + pcbfloor.py + placescore.py",
+   "myth": false
+  },
+  {
+   "id": "sop-schematic-style:sheets-net-class-closure",
+   "domain": "schematic",
+   "rule": "A signal net class (bus + all endpoints: SPI/I2C/UART/CAN/SD/PPS/triggers) lives WHOLE on one sheet; only power/GND cross sheets. Partition sheets by the connected components of blocks linked by signal nets; a hub-MCU board therefore gets ONE sheet, and fewer sheets beats a tidy functional split.",
+   "applies_when": "any multi-sheet schematic split is being considered",
+   "numbers": null,
+   "source": "sop-schematic-style.md#7. Sheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  }
+ ]
+}

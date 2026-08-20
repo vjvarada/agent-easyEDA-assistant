@@ -49,7 +49,7 @@
         11.262
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00053
     },
     "44a029019063ff82": {
@@ -93,7 +93,7 @@
       ],
       "measured_from": "C_5V",
       "pad_count": 2,
-      "instances": 47,
+      "instances": 71,
       "max_instance_deviation_mm": 0.003,
       "body_mm": [
         -0.5,
@@ -144,7 +144,7 @@
       ],
       "measured_from": "C_GNSS2",
       "pad_count": 2,
-      "instances": 12,
+      "instances": 18,
       "max_instance_deviation_mm": 0.00304,
       "body_mm": [
         -0.799,
@@ -202,7 +202,7 @@
         0.625
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00177
     },
     "e65d44d0064f6b21": {
@@ -264,8 +264,8 @@
         0.65
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.0015
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00157
     },
     "42d50fbfd3370072": {
       "name": "SOD-923_L0.8-W0.6-LS1.0-RD",
@@ -315,7 +315,7 @@
         0.301
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00224
     },
     "1eb98b2d9ca81ff7": {
@@ -359,7 +359,7 @@
       ],
       "measured_from": "FB1",
       "pad_count": 2,
-      "instances": 4,
+      "instances": 6,
       "max_instance_deviation_mm": 0.00254,
       "body_mm": [
         -0.8,
@@ -835,8 +835,8 @@
         2.499
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.0011
+      "instances": 3,
+      "max_instance_deviation_mm": 0.0014
     },
     "1093005786cc5f6e": {
       "name": "TF-SMD_TF-PUSH",
@@ -1007,7 +1007,7 @@
         4.806
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00245
     },
     "dc6fb140f913de88": {
@@ -1166,7 +1166,7 @@
       ],
       "measured_from": "J4",
       "pad_count": 2,
-      "instances": 10,
+      "instances": 15,
       "max_instance_deviation_mm": 0.00212,
       "body_mm": [
         -3.75,
@@ -1235,8 +1235,8 @@
         2.312
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.00042
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00245
     },
     "0b4d3cc2fec46983": {
       "name": "HDR-SMD_10P-P1.27-V-F-R2-C5-S1.27-LS4.8",
@@ -1374,8 +1374,8 @@
         1.55
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.00153
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00184
     },
     "4fabae9f3cafedd1": {
       "name": "LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B",
@@ -1447,7 +1447,7 @@
         2.5
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00264
     },
     "083eea3fa74e1299": {
@@ -1491,7 +1491,7 @@
       ],
       "measured_from": "L_B1",
       "pad_count": 2,
-      "instances": 4,
+      "instances": 6,
       "max_instance_deviation_mm": 0.00228,
       "body_mm": [
         -0.5,
@@ -1553,7 +1553,7 @@
       ],
       "measured_from": "Q1",
       "pad_count": 3,
-      "instances": 6,
+      "instances": 9,
       "max_instance_deviation_mm": 0.00214,
       "body_mm": [
         -0.65,
@@ -1604,8 +1604,8 @@
       ],
       "measured_from": "RP_SCL",
       "pad_count": 2,
-      "instances": 42,
-      "max_instance_deviation_mm": 0.00237,
+      "instances": 63,
+      "max_instance_deviation_mm": 0.00254,
       "body_mm": [
         -0.5,
         -0.25,
@@ -1655,7 +1655,7 @@
       ],
       "measured_from": "R_EX1",
       "pad_count": 2,
-      "instances": 10,
+      "instances": 15,
       "max_instance_deviation_mm": 0.00229,
       "body_mm": [
         -1.0,
@@ -1706,7 +1706,7 @@
       ],
       "measured_from": "R_T1",
       "pad_count": 2,
-      "instances": 4,
+      "instances": 6,
       "max_instance_deviation_mm": 0.00131,
       "body_mm": [
         -0.8,
@@ -2321,7 +2321,7 @@
         10.501
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00226
     },
     "d19dd32703039a23": {
@@ -2526,7 +2526,7 @@
         2.25
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00267
     },
     "df591ffa73aef5e4": {
@@ -2731,7 +2731,7 @@
         1.5
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00221
     },
     "f34a2a414e4f65e5": {
@@ -2958,7 +2958,7 @@
         5.05
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00176
     },
     "9ed82183cb6cfc62": {
@@ -3075,8 +3075,8 @@
         1.5
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.00031
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00079
     },
     "09914570c67953df": {
       "name": "DFN-8_L2.5-W2.5-P0.50-BL-EP",
@@ -3203,7 +3203,7 @@
         1.25
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00252
     },
     "b47c7c46ea3147b2": {
@@ -3309,8 +3309,8 @@
         0.999
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.00103
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00182
     },
     "b5c9f92632035bf6": {
       "name": "MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL",
@@ -3448,7 +3448,7 @@
         1.5
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00183
     },
     "34a1f8e4f1df0abe": {
@@ -3653,8 +3653,8 @@
         3.75
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.00041
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00215
     },
     "d8130cdc256e9abd": {
       "name": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
@@ -3770,8 +3770,8 @@
         1.95
       ],
       "body_source": "shape",
-      "instances": 2,
-      "max_instance_deviation_mm": 0.00017
+      "instances": 3,
+      "max_instance_deviation_mm": 0.00135
     },
     "7941f89d85e6fabe": {
       "name": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
@@ -3865,7 +3865,7 @@
         1.449
       ],
       "body_source": "shape",
-      "instances": 2,
+      "instances": 3,
       "max_instance_deviation_mm": 0.00246
     },
     "a439b9ea04d4fded": {
@@ -3915,7 +3915,9 @@
         2.569,
         1.279
       ],
-      "body_source": "shape"
+      "body_source": "shape",
+      "instances": 2,
+      "max_instance_deviation_mm": 0.0024
     },
     "e9a89c109b144d7c": {
       "name": "TESTPOINT-SMD_BD2.0-D0.7",
@@ -4082,6 +4084,103 @@
         -0.39
       ],
       "body_source": "shape"
+    },
+    "efebf81a643f2067": {
+      "name": "CONN-TH_XH-4AW",
+      "uuid": "efebf81a643f2067",
+      "pads": [
+        {
+          "n": "1",
+          "at_mm": [
+            -3.81,
+            -0.0
+          ],
+          "w_mm": 1.75006,
+          "h_mm": 1.75006,
+          "shape": "ELLIPSE",
+          "hole_mm_unverified": 0.11
+        },
+        {
+          "n": "2",
+          "at_mm": [
+            -1.27,
+            -0.0
+          ],
+          "w_mm": 1.75006,
+          "h_mm": 1.75006,
+          "shape": "ELLIPSE",
+          "hole_mm_unverified": 0.11
+        },
+        {
+          "n": "3",
+          "at_mm": [
+            1.27,
+            0.0
+          ],
+          "w_mm": 1.75006,
+          "h_mm": 1.75006,
+          "shape": "ELLIPSE",
+          "hole_mm_unverified": 0.11
+        },
+        {
+          "n": "4",
+          "at_mm": [
+            3.81,
+            0.0
+          ],
+          "w_mm": 1.75006,
+          "h_mm": 1.75006,
+          "shape": "ELLIPSE",
+          "hole_mm_unverified": 0.11
+        }
+      ],
+      "pad_extent_mm": [
+        -4.685,
+        -0.875,
+        4.685,
+        0.875
+      ],
+      "api_bbox_mm": [
+        -6.4272,
+        -7.527,
+        6.4268,
+        1.3001
+      ],
+      "measured_from": "J3",
+      "pad_count": 4
+    },
+    "fea2e8b3e1ce2a0a": {
+      "name": "Test-Point-0.5mm",
+      "uuid": "fea2e8b3e1ce2a0a",
+      "pads": [
+        {
+          "n": "1",
+          "at_mm": [
+            -0.0001,
+            0.00092
+          ],
+          "w_mm": 0.50038,
+          "h_mm": 0.50038,
+          "shape": "ELLIPSE",
+          "hole_mm_unverified": null
+        }
+      ],
+      "pad_extent_mm": [
+        -0.2503,
+        -0.2493,
+        0.2501,
+        0.2511
+      ],
+      "api_bbox_mm": [
+        -0.25,
+        -0.25,
+        0.25,
+        0.25
+      ],
+      "measured_from": "TP_3V3",
+      "pad_count": 1,
+      "instances": 12,
+      "max_instance_deviation_mm": 0.00218
     }
   },
   "doc": {

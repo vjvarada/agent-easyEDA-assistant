@@ -1554,3 +1554,187 @@ and that is where work goes missing without a single error.
 **Suggested improvement:** Recorded as memory easyeda-importchanges-v3-needs-dialog-and-cant-swap; pcb-part-swap skill remains the canonical flow for ANY device change - never expect Update-PCB to carry it. A future syncpcb.py could wrap: save sch -> importChanges -> find dialog -> Apply -> verify by outcome, falling back to the surgical recipe per changed part.
 
 **Principle:** A sync API that cannot express a class of change will not error on it - it silently narrows your edit to what it CAN express. Verify sync by reading the intended end state, never by the sync's own report.
+
+### Observation 54: A live redraw shares the app with a human - tab focus is a race, and a crashed run's chaos propagates to the PCB
+
+**Date:** 2026-08-18
+**Session context:** BD1.5 test-pad regenerate crashed mid-run when the user clicked to the PCB tab; the app then auto-synced the half-annotated sheet onto the PCB, wholesale-renaming 104 footprints (CN4/R18/CARD1...)
+**Skill:** schematic-generation / easyeda-api
+**Type:** open-source
+**Phase/Area:** live-run orchestration + failure recovery
+
+**Issue:** sch_* calls follow the FOCUSED tab, so a user clicking to the PCB mid-redraw kills the generator (the get-primitive-IDs error). Worse, the background task's log lost its buffered stdout, so the crash looked like it died at call 1 when it had actually redrawn the sheet and died during designator settling - the sheet was left auto-annotated, and the app propagated those generic names onto the PCB's entire component set. Recovery that worked, in order: (1) trust direct reads over the crash log (netlist diff revealed the true state); (2) schgen --repair fixed sheet designators/labels/dnp idempotently; (3) one importChanges+Apply re-flowed the corrected designators to the PCB (property updates are the one thing V3 import CAN do); (4) verify by outcome - every TP pad's net read back correct. The swap script's found-0-TPs guard prevented deleting mystery components mid-chaos.
+
+**Suggested improvement:** Before any multi-minute live run: tell the user hands-off, and have schgen re-assert its tab (activateDocument by tabId from getSplitScreenTree) on every retry, not just at start - an ensure_focused(doctype) helper in edabridge. Run background Python with -u so crash logs keep their history. Guards that refuse to mutate when the pre-state is not the expected one are what kept this recoverable.
+
+**Principle:** In a shared live app, every long run is a race against the human; write each stage to re-assert its context, log unbuffered, and gate every destructive step on the pre-state it expects - then a crash is an inconvenience instead of a loss.
+
+### Observation 55: The user's example placement is a readable spec - and system-library parts needed a pseudo-id to flow through an LCSC-keyed pipeline
+
+**Date:** 2026-08-19
+**Session context:** User: "use the inbuilt test point placement of EasyEDA, like I have placed TP1" - the Place->Test Point menu part is far smaller than any LCSC test-point device we had tried
+**Skill:** schematic-generation / easyeda-api
+**Type:** open-source
+**Phase/Area:** device sourcing + pipeline plumbing
+
+**Issue:** Two unknowns resolved by reading the placed object instead of guessing: (1) Place->Test Point(T) looks like a special primitive (it sits among the flag/marker menu entries and interactively snaps onto a wire, inheriting its net) but what it drops is an ORDINARY component - system-library device 'Test-Point', footprint Test-Point-0.5mm, one pin, normal designator - so sch_PrimitiveComponent.get on the user's TP1 plus one lib_Device.search recovered everything needed to place it programmatically. (2) The whole pipeline (plan.json, symbol-metrics cache, schplan validation, schlayout --measure, schgen create) was keyed on LCSC 'C####' ids, and this device has none. Fix: a `SYS:<deviceUuid>@<libraryUuid>` pseudo-id that flows through every cache/IR key untouched; only the three resolution sites branch (lib_Device.get(uuid, lib) instead of getByLcscIds - both sch and pcb create() accept a raw {libraryUuid, uuid}).
+
+**Suggested improvement:** When a user says "like I placed X", first read X's guts (subPartName, footprint, then search the library for the device uuid) - the example IS the spec, and one get() beats any amount of menu archaeology. The SYS: convention is now the standard route for any system-library part (net flags aside); schplan/schlayout/schgen all speak it.
+
+**Principle:** An interactive placement mode and the object it places are different things - automate the object, not the mode; and when a pipeline is keyed on an external catalog id, give non-catalog parts a first-class pseudo-id instead of a parallel path.
+
+### Observation 56: An open modal silently blocks EasyEDA's sync-class APIs - and edabridge reports every timeout as "bridge not running"
+
+**Date:** 2026-08-19
+**Session context:** Post-regenerate verification: getNetlistFile hung 240+s and importChanges hung 300s while `return 1+1` and every pcb_PrimitiveComponent call worked; two dialogs were later found STACKED (a hidden Device/Reuse Block panel over a Confirm-import dialog); closing both instantly cured every hang
+**Skill:** easyeda-api / easyeda-ui-dom
+**Type:** open-source
+**Phase/Area:** live-run diagnosis
+
+**Issue:** Manufacture/sync APIs (sch_ManufactureData.getNetlistFile, pcb_Document.importChanges) queue behind open modal dialogs, while primitive APIs keep answering - so the failure signature is "some calls hang forever, others fine", which reads as an app wedge or bridge death. Compounding it, edabridge.ex wraps EVERY URLError/OSError - including a client-side socket timeout on a call the app is still processing - as BridgeDisconnected("bridge server is not running"), so three different states (bridge dead, gateway dropped, call slow/blocked) print the same wrong fix. A second trap the same hour: `nohup node bridge &` from the sandboxed Bash tool dies with the shell; Start-Process (or the tool's run_in_background) is the way to detach on Windows - and the bridge itself refuses to double-bind, printing "already running" (the port was never free; the original instance had survived).
+
+**Suggested improvement:** (1) When sync-class calls hang but simple executes answer: FIRST enumerate `document.querySelectorAll('.lc_modal_dialog_box_5wCN6')` including hidden ones and close strays - check ALL of them, the visible one may not be the blocker. (2) edabridge.ex should probe /health on URLError before choosing its message: distinguish timeout-while-connected ("call still running or blocked by a modal/dialog - check the app") from connection-refused ("start the bridge"). (3) The poll-for-dialog-then-click-Apply pattern (fire importChanges with a short client timeout, expect it, then poll the DOM) beats one long blocking call.
+
+**Principle:** In a UI-hosted API, "hangs" are often a modal waiting for a human; diagnose by what still answers, enumerate dialogs before restarting anything, and never let an error wrapper collapse distinct failure states into one message.
+
+### Observation 57: The Freerouting oracle is live - getDsnFile is dead on V3.2.149, and a one-image DSN sidesteps every transform
+
+**Date:** 2026-08-19
+**Session context:** First place->route->score run on stratos2: user approved routing-as-placement-judge over more ratsnest polishing
+**Skill:** easyeda-api / pcb-layout-methodology
+**Type:** open-source
+**Phase/Area:** routing oracle bring-up
+
+**Issue:** Three findings. (1) `pcb_ManufactureData.getDsnFile()` silently returns undefined on V3.2.149 while getBomFile works in the same call - the "EasyEDA Pro natively exports Specctra DSN" claim in auto-placement-research.md does not hold headlessly; add it to the liar ledger. (2) A DSN needs no component/rotation math at all: emit ONE image placed at the origin whose pins are every pad at ABSOLUTE canvas coords (mil x 0.0254 = mm exactly, same origin as component x/y) - dsngen.py builds a router-ready file in ~15 s from one chunked pcb_PrimitivePad scan + BOARD_OUTLINE lines. (3) Specctra pin references are <placed-instance>-<pin> (B1-P12), NOT <image-name>-<pin> - the wrong form parses fine and routes ZERO items ("347 netless pins"), a silent total failure; grep the log for "netless" before trusting any run. Modelling: GND omitted from the network (ships as plane/pour), NPTH holes as keepouts, drilled pads on both layers, rails in a 0.5 mm class. First real run (2 signal layers, 200um clearance): 84% completion, failures clustered at fine-pitch U4/U3 escapes - re-ran at 150um to split rule artifact from true congestion.
+
+**Suggested improvement:** dsngen.py is now the permanent DSN path (.claude/scripts/). Freerouting 2.3.0 needs Java 25 (class file 69); portable Temurin JRE + jar live in %LOCALAPPDATA%\freerouting. The pad-pad "violations" count is noise from the mega-image (intra-footprint spacings); judge runs by completion % + via count, never the violation count.
+
+**Principle:** When a vendor export API lies, check whether you already hold the data it would have given you - a file format is often easier to write than the API is to fix; and validate a generated interchange file by whether the consumer BINDS the data (netless pin count), not by whether it parses.
+
+### Observation 58: The oracle loop converged to 100% - and every "placement problem" but one was the model lying
+
+**Date:** 2026-08-19
+**Session context:** Seven Freerouting runs on stratos2: 84% -> 88% -> 88% -> 92% -> 91% -> (radians fix) -> 99% -> 100%/0 violations in 27 s
+**Skill:** pcb-layout-methodology / easyeda-api
+**Type:** open-source
+**Phase/Area:** place->route->score loop
+
+**Issue:** The stubborn unroutable nets survived rule changes, stackup changes, and placement fixes because the model itself was wrong twice: (1) netless decoration pads stacked on real pads (Pico castellations, connector anchors) became foreign obstacles trapping their own pins - fixed by net inheritance; (2) the big one: pcb_PrimitivePad.rotation is ABSOLUTE and in RADIANS, so a degree-modulo never fired and every rotated part's pads lay 90 deg wrong - 97 phantom pad-pair violations that exactly equaled Freerouting's constant "violations" count. The diagnostic that cracked both: recompute pad-pair violations OFFLINE from the DSN and check whether unroutable nets have a pin inside one; when the count matches the router's report, the router is complaining about YOUR model, not the placement. After the fix the identical placement went from "14 impossible connections" to 100% complete, 0 violations, 71 vias, in 27 seconds - the only true placement defect all along was one hand-placed resistor (R_ARM) wedged against J1's TH wall.
+
+**Suggested improvement:** dsngen.py now carries both fixes and a --planes flag (pour-intent modeling). Standing checks for any future oracle run: violations equal across runs = model artifact; grep "netless" after every DSN change; and the offline violation-attribution script is the first diagnostic, not the router log.
+
+**Principle:** When an optimizer's failures are invariant under every knob you turn, stop turning knobs - the failures are baked into the input; validate the model against a truth you can compute independently before believing anything it says about your design.
+
+### Observation 59: Multi-page schematics landed in one pass - because connectivity was never geometric
+
+**Date:** 2026-08-19
+**Session context:** User asked for page separation; the whole pipeline (plan->compile->validate->check->preview->generate->repair) went page-aware and the first live 4-page draw netlist-verified end to end
+**Skill:** schematic-generation / easyeda-api
+**Type:** open-source
+**Phase/Area:** pipeline architecture
+
+**Issue:** Splitting 22 blocks across 4 pages (power_mcu/sensors/gnss/io) needed no connectivity work at all: wires are cosmetic and nets are name-driven, so a net spanning pages simply carries its named port on each page - the PADS netlist export covers the whole schematic and PASSED unchanged. What DID need work: every geometric assumption. Pages restart at the sheet origin, so (a) schplan's duplicate-position check needed page-scoping, (b) schcheck must build and geometry-check wires PER PAGE or phantom cross-page collisions appear, (c) schpreview renders per page. Verified live: dmt_Schematic.createSchematicPage/modifySchematicPageName/deleteSchematicPage all work headlessly (create returns a BARE uuid string, not JSON); sch_* APIs are strictly active-page-scoped, so designators/labels/dnp settle per page. Two open gaps, printed loudly by the tools: schwatch/baseline still bind page 1 only (hand edits on pages 2-4 are invisible to the co-editing guard), and page 4's Datasheet-attribute writes silently revert (modify ok=17, read-back 0/17, survives save+round-trip - refusing-state family, retry later).
+
+**Suggested improvement:** Pages are declared in plan.json ({"pages":[{key,title}], block.page: key}); schgen.ensure_pages() creates/renames live pages to match the manifest and both generate and --repair loop pages. Next: multi-page schwatch fingerprint (iterate getAllSchematicPagesInfo), and diagnose the per-page attribute-write revert.
+
+**Principle:** A pipeline whose correctness lives in NAMES (nets, designators) and not coordinates can re-shard its geometry freely - the cost of a big structural feature concentrates exactly where hidden geometric assumptions live, so grep for every place a coordinate is treated as unique before assuming the feature is big.
+
+### Observation 60: The hub grew page switching - and the baseline had to become per-page or the edit banner lies
+
+**Date:** 2026-08-19
+**Session context:** User: the plan/live/schematic hub shows only one sheet; make pages switchable
+**Skill:** preview-panel / schematic-generation
+**Type:** open-source
+**Phase/Area:** co-editing surface
+
+**Issue:** Three surfaces, three different fixes. Plan tab: trivial (per-page SVGs already existed; a page query param). Schematic tab: page buttons POST an activate endpoint that flips the live app's tab - acceptable ONLY because it is user-initiated. Live tab was the real work: (1) schwatch's board binding pins ONE page uuid, so sibling pages were refused as foreign documents - fixed with a sibling-page check against getCurrentSchematicInfo's page list (false on any doubt; a wrong True mirrors a foreign sheet); (2) first test showed 297 phantom "local edits" - the mirror of page 2 was being diffed against page 1's baseline. Baselines are now per page (baseline.json = bound page for compat, baseline-<uuid8>.json for siblings), selected by live.json's doc stamp, and rebaseline writes to the page the mirror came from.
+
+**Suggested improvement:** The watcher DAEMON still fingerprints only the active page - background edit detection on non-active pages remains open (needs a page-iterating fingerprint). The page-4 Datasheet-attribute revert from obs 59 is still unexplained.
+
+**Principle:** When a mirror becomes many mirrors, every comparison in the system must re-anchor to WHICH mirror - any diff that keeps a fixed reference file will confidently report the difference between two things that were never supposed to match.
+
+### Observation 61: The knowledge base got a query layer - 317 rules compiled into an index because prose is write-optimised, not read-optimised
+
+**Date:** 2026-08-19
+**Session context:** User: "anneal the documentation... placement rules stored so they can be easily retrieved; a local database or graph if you want"; also pointed at vjvarada/coding-agent-setup
+**Skill:** knowledge-base / edaapi-pattern
+**Type:** open-source
+**Phase/Area:** retrieval architecture
+
+**Issue:** The SOPs hold every earned rule but retrieving one costs reading a 200-line file - the same problem edaapi.py already solved for the 125-class API corpus (compact query tool over a big reference, ~23x less text). Applied the identical pattern to DESIGN rules: a subagent swept all eight knowledge files into knowledge/rules-index.json (317 rules; id, one-sentence rule, APPLIES-WHEN, exact numbers verbatim, source anchor, enforcing gate or MANUAL, myth flag) and rules.py is the query front end (search/domain/--myths/--manual/--id/--stats). The 20 myth entries and the 134 MANUAL rules are the two highest-value filters: myths are what a checker must NOT fire on, and --manual is precisely the human reviewer's checklist (no tool covers them). From coding-agent-setup, the confirmed mappings: its PLAYBOOK.md pattern == this repo's skill-observations capture -> anneal loop; its graphify serves CODE retrieval while this index serves DOMAIN-RULE retrieval - different corpora, same compact-lookup philosophy.
+
+**Suggested improvement:** The index is COMPILED - regenerate after any knowledge-file rule change (a staleness check comparing file mtimes vs "generated" would make drift visible). Candidate next step: circuitcheck/placescore could load their thresholds FROM the index so a rule lives in exactly one place.
+
+**Principle:** Knowledge that cannot be queried in one line will be re-derived instead of retrieved; give every reference corpus a compact query front end, and index the DON'Ts (myths) with the same care as the DOs.
+
+## 62 — 2026-08-19 — Sheet partition is a NET-CLASS decision, not a clutter decision (4 pages -> 1)
+
+**Issue:** The 4-page split (built the previous day to fix clutter) was reverted by the user within 24 hours: "when I'm inspecting net classes, it's difficult to inspect net classes that are in different sheets... if this means only one or two sheets, so be it." The trigger was diagnostic: they asked whether SD/UART/SPI/I2C were "connected to anything" — every bus's driver (the Pico) sat on page 1 as bare ports while its loads sat on pages 2–4, so the buses could not be seen whole. Paging had solved MY problem (canvas clutter) while creating THEIR problem (bus inspection). The clutter fix that survived was never the pages — it was BLOCK_PAD 150 + FRAME-GAP + the wire-through-body gate, which work identically on one big canvas.
+
+**Suggested improvement:** Rule captured as sop-schematic-style:sheets-net-class-closure (index + SOP §7 + memory): partition sheets by connected components of blocks-linked-by-signal-nets, power/GND exempt; hub-MCU boards collapse to one sheet. Also learned in the same arc: (a) per-page cosmetic nudges (C_SD1 [0,20]) are layout-context-bound — a repack invalidated one gate while satisfying another, so any nudge sweep must judge on schcheck AND preview lint together; (b) schgen's wipe guard fires on OUR OWN page deletions (they read as 58 live edits) — deleting pages before a merged redraw requires --force with a checkpoint, which is the designed escape, not a workaround.
+
+**Principle:** A structural fix must be attributed correctly before it is generalized: pages LOOKED like the readability fix but the spacing gates were; when the user reverted the structure, the actual fix survived. And optimize the document for the reader's query pattern (inspect a bus end-to-end), not the writer's (fit blocks on a canvas).
+
+## 63 — 2026-08-19 — schgen's guard-read failure fallback was "wipe blind"; wrong-tab is the usual cause
+
+**Issue:** A redraw launched while the PCB tab was active died twice at once: schsync.pull() failed (sch_* APIs return []/nulls on a PCB doc), and schgen's fallback printed "proceeding WITHOUT the co-editing guard" — i.e., the one failure mode that most likely means *we cannot see the sheet at all* was answered by disabling the only protection against wiping unseen work. The warn itself then crashed with UnicodeEncodeError on the cp1252 console before it could even proceed (accidentally the safer outcome). Root cause of the wrong tab: an earlier PCB step in the same session left the PCB active, and schgen never checks documentType.
+
+**Suggested improvement:** Both fixed in schgen: (a) utf-8 stdout/stderr reconfigure at import (same one-liner rules.py needed — any script that prints API error text or net names will eventually hit a non-cp1252 char on Windows); (b) on a guard-read failure, check getCurrentDocumentInfo().documentType and FAIL FAST if it isn't a schematic, with --force as the deliberate override. "Proceed without the guard" remains only for the case where the sheet is confirmed to be a schematic but the diff itself failed.
+
+**Principle:** A safety guard's exception handler must fail CLOSED, not open — "the check errored" is evidence of the very condition the check exists for (here: the sheet is unreadable), not a license to skip it. And on Windows, every CLI that prints foreign text needs the utf-8 reconfigure at import, not after the first crash.
+
+## 64 — 2026-08-20 — Update-PCB-from-Schematic after a full redraw silently re-placed 83/94 components off-board; caught a day late by a containment gate
+
+**Issue:** A routine "arrange the test points" request ran placescore and found 130 hard violations: 83 of 94 components sat OUTSIDE the outline at pre-floorplan stack positions, and two of the user's locked parts (LED1, J5) had lost their locks. The damage dated to the J6-removal step a day earlier: schgen's full redraw regenerates every schematic uniqueId, so the subsequent Update-PCB-from-Schematic (importChanges) treated every part as new — delete + re-add at default off-board positions, locks lost (a re-added part is a fresh unlocked primitive). Locked U1/J1 survived untouched. A full day of PCB work (native-TP swap checks, TP deletion, saves, an app restart) happened on the blown-up board without noticing, because every check queried designators, counts, or specific nets — nothing asserted CONTAINMENT. The oracle certification predated the damage, so "the board is certified" was true of a state that no longer existed.
+
+**Suggested improvement:** Recovery worked exactly as designed: the checkpoint ledger had "before J6 removal regenerate" (the last good state); restore + surgical delete of J6/9 TPs + re-apply of the new TP plan + placescore = certified numbers back (0 courtyard overlaps), locks intact. Rules to adopt: (1) NEVER run Update-PCB-from-Schematic after a schgen redraw — the redraw's new uniqueIds make the import destructive; PCB-side deltas after a regenerate are surgical (pcb_PrimitiveComponent.create/delete by designator), (2) placescore's containment gate (or the one-liner: count |x|,|y| > outline half-width) belongs in edacheck or any session-start touching a PCB — component count is NOT integrity, (3) a checkpoint note that names the operation it precedes ("before J6 removal regenerate") is what made the good state findable a day later.
+
+**Principle:** An import that matches by uniqueId is destructive by construction after any operation that regenerates uniqueIds — treat redraw + import as a forbidden sequence, not a workflow. And integrity checks must assert the property you care about (inside the board, locked, connected), not a proxy (present, counted).
+
+## 65 — 2026-08-20 — pcb_PrimitiveImage is the native silk-logo route; its horizonMirror read-back lies
+
+**Issue:** Needed the company logo on the board silkscreen. The obvious plans were scanline line-segments (~1500 primitives) or the UI's Place->Image (not headless). The actual answer is `pcb_PrimitiveImage.create(x, y, complexPolygon[], layer, w?, h?, rot?, horizonMirror?)` — the primitive the UI's own image import produces. It accepts an ARRAY of closed polygon-source rings and renders them even-odd (holes work: globe interiors, letter counters), source coords are LOCAL mil with (x,y) as the CENTER and no implicit scaling. Pipeline that worked: traced SVG -> 99 closed contours -> Douglas-Peucker 0.04mm (3955->1723 pts) -> y-FLIP (SVG y-down vs PCB y-up) -> one create call (35KB payload). Two traps: (a) `horizonMirror` reads back FALSE from get() and modify() appears to no-op — but the UI property panel shows Mirror: Yes and the render is flipped; the WRITE works, the READ lies (window-capture was the only truthful verifier); (b) sizing floor measured, not guessed: at 80mm the logo's p5 stroke is 0.20mm, so ≥25mm width keeps everything above JLC's 0.15mm silk floor (placed at 40mm on the empty bottom side).
+
+**Suggested improvement:** The preview panel's pcb renderer does not draw image primitives — the Live PCB tab silently omits the logo, so verification MUST be the in-app window capture (capture-window.ps1 directly; the /api/sch.png route force-activates the schematic and is wrong for PCB shots — and note the main PCB canvas is not reachable via querySelector('canvas'), so capture the full window). Candidate: teach preview/src/pcb-render about image primitives.
+
+**Principle:** Before building a raster/scanline workaround, search the API for the primitive the UI feature itself produces — the native object is one call and stays editable. And a boolean that reads back false after a successful write is not proof of failure: verify through an independent channel (here, the rendered pixels) before "fixing" it.
+
+## 66 — 2026-08-20 — the serves-plan derivation obeyed net adjacency and broke the ADC-cap placement rule the SOP already carried
+
+**Issue:** Asked "is the placement actually per the researched rules?", placescore's domain check said 15/28 decoupling caps were >3 mm from their IC. Auditing each cap against the pin its serves-plan INTENDED (not the scorer's nearest-IC heuristic) split the list cleanly: 10 were scorer misclassifications (bulk caps attributed to LED1, the FB1 pi-filter pair attributed to U9, a coin-cell reservoir), but 5 were real — C_FA/C_FB/C_FC sat at the thermistor connectors 6–19 mm from the ADS1115 inputs, C_ADC (the ADS1115's own VDD bypass) 8 mm away, C_CAN 5 mm from U11. Root cause is upstream of every solver: gen_serves_plan.py assigns each satellite to "the most specific shared net with an already-placed block member", so on TEMP1_ADC (3 pins: R_FA.2, C_FA.1, U9.4) the cap chained to its series resistor in the connector block — geometrically satisfying the plan while violating `sop-interconnect:adc-rc-at-pin` ("the CAPACITOR at the ADC pin"), which rules.py had on file the whole time. Every downstream gate then validated the wrong intent faithfully.
+
+**Suggested improvement:** Fixed live with a 5-cap mini serves-plan (pcblayout solved 1.9–3.3 mm slots; placescore 15→11 flagged, all remaining are misclassifications) and the master serves-plan patched so a re-run keeps the intent. Two durable items: (1) serves-derivation needs a class-rule override pass — a shunt C on an ADC input net serves the ADC pin, a VDD bypass serves its IC's power pin, regardless of which net partner is nearer in the block graph; run `rules.py` against each satellite class BEFORE accepting net adjacency. (2) placescore's decoupling gate needs the HF-vs-bulk tier split already on its backlog, plus rail-cap awareness (a pi-filter cap at its ferrite is correct AT the ferrite) — 10 false fires out of 15 is a checker that gets ignored.
+
+**Principle:** A mechanical derivation heuristic is itself a design decision — audit it against the rule base the way you'd audit a hand placement, because every gate downstream will verify whatever intent it encodes, not the intent the SOP wanted. And distance-to-nearest-IC is attribution, not intent: score satellites against their declared serves pin.
+
+## 67 — 2026-08-21 — the pour filler silently refuses overlapping same-net pours; tile bonds must be FILL primitives or traces
+
+**Issue:** The 4-layer power design tiled INNER2 into same-net pour rectangles bonded by 0.4-0.5 mm overlaps (overlap = copper continuity, priority left equal). Three pours — the +5V south corridor, the +5V east riser, and the +3V3 top strip — stayed at ZERO fills through every rebuild, and the pattern matched the overlap graph exactly: in every same-net overlap pair, one pour fills and the overlapped one never does. Distinct priorities did not help. Nothing reports this: create() returns a healthy object, and the board looked complete because the DRC clearance categories were clean; only the Connection ledger knew — its "+5V: 3 rows / +3V3: 2 rows" were the orphaned tile groups, and I spent hours "disproving" rows that were correct.
+
+**Suggested improvement:** Never bond pour tiles by overlap. Bond them with `pcb_PrimitiveFill` rectangles (unconditional copper, no filler involved) laid across each junction over both fills, or with fat inner/bottom-layer traces between existing same-net vias. The corridors themselves can BE fills when the strip is free of foreign through-copper (verify vias/TH in the band first). coppergen should grow a lint: any two same-net pours on one layer whose boundaries overlap = error, with the fill-bridge as the prescribed pattern.
+
+**Principle:** A filler that can decline work turns geometric intent into silent absence — bond copper regions with primitives the tool CANNOT refuse, and audit fills by reading them back (fill count + biggest-fragment area), never by the create call succeeding.
+
+## 68 — 2026-08-21 — rebuildCopperRegion() lies twice; getCopperRegion() reads truth; the only reliable rebuild is the UI Copper Manager
+
+**Issue:** `IPCB_PrimitivePour.rebuildCopperRegion()` (a) returns SOME pour's poured object — two different pours returned byte-identical fills (the 3V3 island's), so every point-in-fill "proof" built on its return value was invalid, including a "TOP pour floods all 4 stranded pads" conclusion that was false; (b) for some pours it does not rebuild at all (a recreated pour stayed at 0 fills through repeated calls, including via the create-returned proxy). `getCopperRegion()` read per-pour truth every time. The fill fragments also mis-count if you treat every complexPolygon ring as a fragment — rings 2..n are HOLES; count fragments per path and judge health by biggest-fragment AREA (a healthy plane = one fragment covering ~100% of total area).
+
+**Suggested improvement:** All fill verification goes through getCopperRegion() with hole-aware ring parsing (units are 10-mil; 'ARC' tokens = skip 2 then read the endpoint pair — chord approximation is fine at 0.1 mm scale). To actually rebuild: Tools → Copper Manager... → Rebuild All via the DOM (the dialog exists only under Tools; menu items need clickEl(el.parentElement); eda_ui.py's `menu` command closes the menu after listing, so drive open+click in ONE injected script). Budget ~15-18 s for the rebuild.
+
+**Principle:** When a read-back channel is itself broken, every conclusion downstream of it inherits the break — validate the instrument (two different pours must return two different fills) before trusting a single measurement from it.
+
+## 69 — 2026-08-21 — the DRC Connection ledger was right almost every time; its two real quirks are freshness and pad↔via overlap
+
+**Issue:** Ten persistent "disconnected" rows survived rebuilds and an app restart while my geometric probes said everything was solid — so I built an ever-taller stack of evidence that the ledger was broken. Final score: the ledger was RIGHT about all ten (empty corridor pours + genuinely stranded pads); my probes were wrong (observation 68's aliased fills). Its two real quirks: (1) rows refresh reliably only through `check(strict, userInterface=TRUE, verbose)` — the headless path recomputes rule categories but serves stale Connection rows (151 stale vs 10 true in one call); (2) it does NOT credit a pad connected to a via by pure geometric overlap — two via-in-pad constructions read as disconnected until a 0.14 mm trace from pad center to via center was added, at which point the board went to zero instantly. Also: an unconnected-pad DRC marker is drawn as an X ACROSS the pad — easy to misread as DNP.
+
+**Suggested improvement:** Trust order for connectivity: (1) UI-path DRC connection rows, (2) getCopperRegion-based audits, (3) never the headless check's Connection category. Every via-in-pad gets a nominal pad-center→via-center trace as part of the construct. And when a checker survives a restart, stop arguing with it — find which of YOUR instruments is lying instead.
+
+**Principle:** "The tool is broken" and "my probe is broken" produce identical evidence; the tiebreaker is an independent channel, and a checker that persists across a cold restart has earned the presumption of truth.
+
+## 70 — 2026-08-21 — pads were attributed to parts by coordinate folklore; hours of fixes landed on the wrong objects
+
+**Issue:** In the congested IMU cluster I resolved DRC pad names (U2_7, C_IMU1_2, C_IMU2_2) to coordinates from memory of earlier scans and fixed THE WRONG PADS: "U2.7" was actually C_IMU1's ground pad (U2's four real grounds all sat connected on its east column), an "LGA column" I spent an hour routing around did not exist (it was C_IMU1's own two pads), and a cleanup sweep keyed on coordinates deleted a neighboring part's healthy stub (U2.3's, matched within its 0.05 tolerance). Each mis-identity produced a plausible fix that changed nothing, re-confirming the (correct) DRC rows and deepening the "ledger is broken" theory.
+
+**Suggested improvement:** Any error row naming DESIGNATOR_PAD gets resolved through `getAllPinsByPrimitiveId(component)` FIRST — never through nearest-coordinate lookup in a stale scan. Coordinate-keyed delete sweeps must also match the NET and re-verify the survivor set against an expected list (the fanout plan) afterward — the f86c deletion was only caught because the Connection ledger grew a new 3V3_SENS row.
+
+**Principle:** In dense geometry, identity comes from the object model, not from proximity — a fix aimed by coordinates can be a perfect solution to the wrong problem, and its failure then reads as evidence against the checker instead of against the aim.

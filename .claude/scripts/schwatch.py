@@ -154,6 +154,30 @@ def save_identity(board: str, slot: str, uuid: str) -> None:
         pass          # a read-only board dir must not kill the watcher
 
 
+def _sibling_page(bound_uuid: str, active_uuid: str) -> bool:
+    """True when both uuids are pages of the SAME schematic (multi-page).
+
+    One bridge call, cached per process; false on any doubt -- a wrong True
+    here would mirror a foreign sheet, which is the exact disaster the
+    binding exists to prevent."""
+    global _SIBLINGS
+    try:
+        if _SIBLINGS is None:
+            import json as _json
+            from edabridge import ex
+            raw = ex("return JSON.stringify(await "
+                     "eda.dmt_Schematic.getCurrentSchematicInfo());",
+                     timeout=20)
+            info = _json.loads(raw) if raw else {}
+            _SIBLINGS = {p["uuid"] for p in info.get("page") or []}
+    except Exception:                              # noqa: BLE001
+        return False
+    return bound_uuid in _SIBLINGS and active_uuid in _SIBLINGS
+
+
+_SIBLINGS: set | None = None
+
+
 def claim(st: dict, board: str, uuid: str, dtype: int) -> str | None:
     """Map a live document uuid onto a board slot, or explain why not.
 
@@ -167,6 +191,11 @@ def claim(st: dict, board: str, uuid: str, dtype: int) -> str | None:
     slot = "schUuid" if dtype == DOC_SCH else "pcbUuid"
     rec = st["boards"].setdefault(board, {})
     pinned = load_identity(board).get(slot)
+    if pinned and pinned != uuid and dtype == DOC_SCH \
+            and _sibling_page(pinned, uuid):
+        # multi-page schematic: any page of the bound schematic is ours --
+        # the mirror follows the ACTIVE page (live.json carries which)
+        return None
     if pinned and pinned != uuid:
         return (f"active {DOC_KIND.get(dtype, dtype)} {uuid[:8]} is not "
                 f"{board}'s ({pinned[:8]}, pinned in board.json) -- "
@@ -199,7 +228,7 @@ def sync_schematic(board: str, fp: dict) -> dict:
                    "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (bd / "live.json").write_text(json.dumps(live, indent=1), encoding="utf-8")
 
-    base_path = bd / "baseline.json"
+    base_path = baseline_path(board, fp.get("uuid", ""))
     changes: list[dict] = []
     if base_path.is_file():
         base = json.loads(base_path.read_text(encoding="utf-8"))
@@ -228,7 +257,20 @@ def sync_schematic(board: str, fp: dict) -> dict:
         svg = schlive.render_live(live, changes)
         (bd / "live-preview.svg").write_text(svg, encoding="utf-8")
     except Exception as exc:                               # noqa: BLE001
+        svg = None
         svg_note = f"live render failed: {type(exc).__name__}: {exc}"
+
+    # Page-addressed copies: the panel's page switcher serves these straight
+    # from disk so flipping pages is instant (no app round-trip). The
+    # unsuffixed files stay the "most recent sync" for everything single-page.
+    u8 = (fp.get("uuid") or "")[:8]
+    if u8:
+        (bd / f"live-{u8}.json").write_text(
+            json.dumps(live, indent=1), encoding="utf-8")
+        (bd / f"changes-{u8}.json").write_text(
+            json.dumps(payload, indent=1), encoding="utf-8")
+        if svg is not None:
+            (bd / f"live-preview-{u8}.svg").write_text(svg, encoding="utf-8")
 
     return {"ok": True, "counts": payload["counts"], "changes": changes,
             "note": svg_note}
@@ -243,6 +285,18 @@ def sync_pcb(panel: str) -> dict:
                                   "not refreshed"}
 
 
+def baseline_path(board: str, page_uuid: str) -> pathlib.Path:
+    """The baseline file for a page: baseline.json for the BOUND page (page 1,
+    compat with everything that predates multi-page), baseline-<uuid8>.json
+    for its sibling pages. Diffing a page against another page's baseline
+    reports the entire sheet as edits (verified: 297 phantom edits)."""
+    bd = board_dir(board)
+    bound = load_identity(board).get("schUuid")
+    if not page_uuid or not bound or page_uuid == bound:
+        return bd / "baseline.json"
+    return bd / f"baseline-{page_uuid[:8]}.json"
+
+
 def redo_diff(st: dict, board: str) -> None:
     """Re-diff the cached live.json against a CHANGED baseline.
 
@@ -253,8 +307,9 @@ def redo_diff(st: dict, board: str) -> None:
     """
     bd = board_dir(board)
     try:
-        base = json.loads((bd / "baseline.json").read_text(encoding="utf-8"))
         live = json.loads((bd / "live.json").read_text(encoding="utf-8"))
+        bpath = baseline_path(board, (live.get("doc") or {}).get("uuid", ""))
+        base = json.loads(bpath.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
     changes = schsync.changes_structured(base, live)
@@ -553,6 +608,40 @@ def main(argv: list[str]) -> int:
         publish(st, panel)
         return print_status(st)
 
+    if cmd == "sync-pages":
+        # Mirror EVERY page of the bound schematic in one pass (activate ->
+        # sync -> cache, page by page), then restore whatever document was
+        # active. Feeds the panel's instant page switcher; the app's tab
+        # visibly cycles while this runs -- it is a user-initiated action.
+        from edabridge import ex
+        cur = ex("const i = await eda.dmt_SelectControl"
+                 ".getCurrentDocumentInfo(); return i && i.uuid;", timeout=30)
+        bound = load_identity(board).get("schUuid")
+        if bound and cur != bound:
+            ex(f"return await eda.dmt_EditorControl.openDocument('{bound}');",
+               timeout=45)
+            time.sleep(2)
+        raw = ex("return JSON.stringify(await "
+                 "eda.dmt_Schematic.getCurrentSchematicInfo());", timeout=30)
+        pages = (json.loads(raw) if raw else {}).get("page") or []
+        if not pages:
+            print("no pages found -- is the bound schematic open?")
+            return 2
+        st = load_state()
+        st["board"] = board
+        for pg in pages:
+            ex("return await eda.dmt_EditorControl.openDocument("
+               f"'{pg['uuid']}');", timeout=45)
+            time.sleep(2.5)
+            cycle(st, board, settle=0.0, panel=panel, force=True)
+            print(f"  synced page {pg['name']} ({pg['uuid'][:8]})")
+        if cur and cur != pages[-1]["uuid"]:
+            ex(f"return await eda.dmt_EditorControl.openDocument('{cur}');",
+               timeout=45)
+        save_state(st)
+        publish(st, panel)
+        return print_status(st)
+
     if cmd == "rebaseline":
         # Promote the cached live.json to the baseline. ONLY sound after the
         # plan has been proven to reproduce that sheet exactly -- otherwise
@@ -560,10 +649,13 @@ def main(argv: list[str]) -> int:
         # absorb endpoint calls it as the last step, after schlayout's
         # `exact: N/N` gate has passed.
         bd = board_dir(board)
-        live_p, base_p = bd / "live.json", bd / "baseline.json"
+        live_p = bd / "live.json"
         if not live_p.is_file():
             print(f"no live.json for {board} -- run `schwatch once` first")
             return 2
+        # multi-page: the baseline belongs to the PAGE live.json mirrors
+        _live = json.loads(live_p.read_text(encoding="utf-8"))
+        base_p = baseline_path(board, (_live.get("doc") or {}).get("uuid", ""))
         base_p.write_text(live_p.read_text(encoding="utf-8"), encoding="utf-8")
         st = load_state()
         st["board"] = board
