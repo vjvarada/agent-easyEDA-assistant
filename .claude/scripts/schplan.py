@@ -78,14 +78,20 @@ def validate(ir: dict) -> tuple[list[str], list[str]]:
         ids.add(pid)
 
         lcsc = p.get("lcsc", "")
-        if not (isinstance(lcsc, str) and lcsc.startswith("C")
-                and lcsc[1:].isdigit()):
-            errs.append(f"{pid}: bad LCSC id {lcsc!r} (want 'C<digits>')")
+        # 'SYS:<deviceUuid>@<libraryUuid>' = system-library device with no
+        # LCSC id (e.g. the Place->Test Point part) -- see schlayout/schgen
+        if not (isinstance(lcsc, str)
+                and ((lcsc.startswith("C") and lcsc[1:].isdigit())
+                     or (lcsc.startswith("SYS:") and "@" in lcsc))):
+            errs.append(f"{pid}: bad LCSC id {lcsc!r} "
+                        "(want 'C<digits>' or 'SYS:<uuid>@<lib>')")
 
         if not (_num(p.get("x")) and _num(p.get("y"))):
             errs.append(f"{pid}: x/y must be numbers")
         else:
-            key = (round(p["x"], 3), round(p["y"], 3))
+            # page-scoped: multi-page IRs restart each page at the sheet
+            # origin, so identical coordinates on different pages are fine
+            key = (p.get("page"), round(p["x"], 3), round(p["y"], 3))
             if key in positions:
                 errs.append(f"{pid}: same position as {positions[key]} {key}")
             positions[key] = pid
@@ -177,8 +183,15 @@ def check_devices_live(ir: dict) -> list[str]:
         "const ids = " + json.dumps(lcsc) + ";"
         "const out = {};"
         "for (const id of ids) {"
-        "  try { const d = await eda.lib_Device.getByLcscIds([id]);"
-        "        out[id] = !!(d && d[0]); }"
+        "  try {"
+        "    if (id.startsWith('SYS:')) {"
+        "      const [u, l] = id.slice(4).split('@');"
+        "      out[id] = !!(await eda.lib_Device.get(u, l));"
+        "    } else {"
+        "      const d = await eda.lib_Device.getByLcscIds([id]);"
+        "      out[id] = !!(d && d[0]);"
+        "    }"
+        "  }"
         "  catch(e) { out[id] = false; } }"
         "return JSON.stringify(out);"
     )

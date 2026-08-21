@@ -210,6 +210,16 @@ vote with a weight, never as another branch that runs first.
 ## 7. Sheets
 
 - One functional block per sheet/region; never split a function mid-circuit.
+- **Net-class closure decides the sheet count (user directive 2026-08-19,
+  APPLIES-WHEN: any multi-sheet split is being considered).** A signal net
+  class (a bus and all its endpoints: SPI, I²C, UART, CAN, SD, PPS, trigger
+  lines) must live WHOLE on one sheet; only power/GND may cross sheets
+  freely. Partition = connected components of the blocks-linked-by-signal-nets
+  graph. On a hub-MCU board every class touches the MCU, so the closure is one
+  sheet — accept that ("if this means only one or two sheets, so be it").
+  Splitting a bus across sheets is inspection-hostile even though name-driven
+  connectivity makes it electrically free. Readability on a big merged sheet
+  comes from block spacing and wiring gates, not from paging.
 - Order: (1) cover/block diagram + rev table, (2) power, (3) MCU core,
   (4) peripherals, (5) connectors/mechanical.
 - Flat for ≲4 sheets; hierarchical when many/reused/multi-engineer.

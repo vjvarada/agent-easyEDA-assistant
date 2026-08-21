@@ -134,42 +134,79 @@ def check(ir_path: pathlib.Path) -> list[str]:
     placed = schpreview.synth_placed(parts, cache)
     build = (schgen.build_routed_wires if ir.get("auto_route")
              else schgen.build_wires)
-    wires, ports, flags, labels = build(
-        parts, placed, ir.get("auto_ports"), ir.get("auto_flags"))
     fail: list[str] = _mirror_guard(parts, cache)
     fail += _plan_flags_survive(ir_path, ir)
 
-    # 1. shorts
-    for msg, _x, _y in schgen.wire_merge_lint(wires):
-        fail.append(f"SHORT: {msg}")
+    # Multi-page IRs restart every page at the sheet origin, so wires and
+    # markers are built and geometry-checked PER PAGE (identical coordinates
+    # on different pages are different places); netlist-level checks below
+    # run on the whole-schematic aggregates.
+    page_keys = [pg["key"] for pg in ir.get("pages") or []] or [None]
+    wires, ports, flags, labels = [], [], [], []
+    for key in page_keys:
+        gparts = [p for p in parts
+                  if (p.get("page") or page_keys[0]) == key]
+        if not gparts:
+            continue
+        gids = {p["id"] for p in gparts}
+        gplaced = [q for q in placed if q["id"] in gids]
+        w, po, fl, lb = build(gparts, gplaced,
+                              ir.get("auto_ports"), ir.get("auto_flags"))
+        tag = f"[{key}] " if key else ""
 
-    # 2/3. markers vs wires, bodies, each other
-    boxes = _boxes(ports, flags, labels)
-    segs = [(w["net"], s) for w in wires for s in schgen._segs_of(w["line"])]
-    bodies = {p["id"]: schpreview.body_corners(p, cache) for p in parts}
-    bodies = {k: (min(x for x, _ in v), min(y for _, y in v),
-                  max(x for x, _ in v), max(y for _, y in v))
-              for k, v in bodies.items()}
-    for kind, net, box in boxes:
-        for wnet, s in segs:
-            if wnet != net and schgen._box_hit(box, schgen._fat_seg(s, 0.5)):
-                fail.append(f"MARKER-ON-WIRE: {kind} {net} covers {wnet}")
-                break
-        for pid, bb in bodies.items():
-            if schgen._box_hit(box, bb):
-                fail.append(f"MARKER-ON-BODY: {kind} {net} overlaps {pid}")
-    for i in range(len(boxes)):
-        for j in range(i + 1, len(boxes)):
-            if not schgen._box_hit(boxes[i][2], boxes[j][2]):
-                continue
-            # SAME-net overlaps count too. This used to skip them, so two
-            # VBAT_F flags drawn on top of each other -- unreadable, and the
-            # exact defect a reader sees first -- passed every gate. Two
-            # markers naming one net is already wrong; overlapping is worse.
-            same = boxes[i][1] == boxes[j][1]
-            fail.append(
-                f"MARKER-{'DOUBLE-NAMED' if same else 'CLASH'}: "
-                f"{boxes[i][0]} {boxes[i][1]} / {boxes[j][0]} {boxes[j][1]}")
+        # 1. shorts
+        for msg, _x, _y in schgen.wire_merge_lint(w):
+            fail.append(f"SHORT: {tag}{msg}")
+
+        # 2/3. markers vs wires, bodies, each other
+        boxes = _boxes(po, fl, lb)
+        segs = [(x["net"], s) for x in w for s in schgen._segs_of(x["line"])]
+        bodies = {p["id"]: schpreview.body_corners(p, cache) for p in gparts}
+        bodies = {k: (min(x for x, _ in v), min(y for _, y in v),
+                      max(x for x, _ in v), max(y for _, y in v))
+                  for k, v in bodies.items()}
+        for kind, net, box in boxes:
+            for wnet, s in segs:
+                if wnet != net and schgen._box_hit(box, schgen._fat_seg(s, 0.5)):
+                    fail.append(f"MARKER-ON-WIRE: {tag}{kind} {net} covers {wnet}")
+                    break
+            for pid, bb in bodies.items():
+                if schgen._box_hit(box, bb):
+                    fail.append(f"MARKER-ON-BODY: {tag}{kind} {net} overlaps {pid}")
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                if not schgen._box_hit(boxes[i][2], boxes[j][2]):
+                    continue
+                # SAME-net overlaps count too. This used to skip them, so two
+                # VBAT_F flags drawn on top of each other -- unreadable, and
+                # the exact defect a reader sees first -- passed every gate.
+                same = boxes[i][1] == boxes[j][1]
+                fail.append(
+                    f"MARKER-{'DOUBLE-NAMED' if same else 'CLASH'}: {tag}"
+                    f"{boxes[i][0]} {boxes[i][1]} / {boxes[j][0]} {boxes[j][1]}")
+
+        # 3b. NO wire through ANY body -- same-net parts included: the only
+        # excused contact is a segment that terminates ON that part's own
+        # pin (it is arriving, not crossing). User-caught 2026-08-19: the
+        # SD_DAT2 run wrapped through J2's whole body while the old
+        # foreign-net-only check called the page clean.
+        pinpts = {q["id"]: {tuple(c[:2]) for c in q["pins"].values()}
+                  for q in gplaced}
+        for x in w:
+            for s in schgen._segs_of(x["line"]):
+                ends = {(s[0], s[1]), (s[2], s[3])}
+                for pid, bb in bodies.items():
+                    if not schgen._box_hit(bb, schgen._fat_seg(s, 0.5)):
+                        continue
+                    if ends & pinpts.get(pid, set()):
+                        continue
+                    fail.append(f"WIRE-THROUGH-BODY: {tag}{x['net']} "
+                                f"crosses {pid}")
+                    break
+        wires += w
+        ports += po
+        flags += fl
+        labels += lb
 
     # 4. rails must be symbols
     flag_nets = set(ir.get("auto_flags") or {})

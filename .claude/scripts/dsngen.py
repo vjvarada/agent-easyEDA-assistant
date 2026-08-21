@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""dsngen.py -- build a Specctra DSN of the LIVE PCB for the Freerouting oracle.
+
+Why this exists: `pcb_ManufactureData.getDsnFile()` returns undefined on
+V3.2.149 (verified 2026-08-19 while getBomFile worked in the same call), so
+the place->route->score loop (knowledge/pcb-layout-methodology.md section 6)
+needs its own exporter. Everything the router cares about is reachable over
+the bridge: pad geometry+net via pcb_PrimitivePad, the outline via BOARD_OUTLINE
+lines, copper count via pcb_Layer.
+
+Representation trick: ONE image ("BOARD") placed at the origin, containing
+every pad as a pin at its ABSOLUTE coordinates. Freerouting routes geometry +
+netlist; component grouping is irrelevant to the oracle, and this removes all
+rotation/association math. Canvas units are mil (0.1 mil quantum); mm = mil *
+0.0254 exactly, same origin.
+
+Modelling choices (oracle, not fab):
+  - GND is excluded from the network: it ships as pour/plane, and routing it
+    as traces would distort the score placement is judged by.
+  - Rails (+3V3/+5V/...) route at 0.5 mm in a `power` class; signals 0.25 mm,
+    clearance 0.2 mm (house 8 mil).
+  - Pads with a drill (hole>0) get shapes on BOTH copper layers; NPTH pads
+    (hole, no net) become circular keepouts (mounting holes).
+  - Vias: 0.6/0.3 mm, both layers.
+
+Usage:
+    python dsngen.py -o board.dsn          # export the active PCB
+"""
+from __future__ import annotations
+
+import json
+import math
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from edabridge import ex, exj, preflight, DOC_PCB  # noqa: E402
+
+MIL = 0.0254          # mm per canvas unit
+UM = 1000.0           # DSN unit: um; coords = mm * UM
+
+POWER_NETS = {"+3V3", "+5V", "3V3_SENS", "3V3_GNSS", "VBAT", "VBAT_COIN",
+              "PICO_3V3_OUT"}
+PLANE_NETS = {"GND"}
+# --planes "GND,+3V3,+5V" overrides: model those nets as inner planes
+# (excluded from the routed network) to test a power-plane stackup
+
+
+def read_pads() -> list[dict]:
+    ids = exj("return await eda.pcb_PrimitivePad.getAllPrimitiveId();",
+              timeout=120) or []
+    pads = []
+    for k in range(0, len(ids), 40):
+        chunk = json.dumps(ids[k:k + 40])
+        pads += exj("""
+const ids = %s;
+const out = [];
+for (const id of ids) {
+  const p = await eda.pcb_PrimitivePad.get(id);
+  if (!p) continue;
+  out.push({id, x: p.x, y: p.y, net: p.net || null,
+            pad: p.pad || null, hole: p.hole || null,
+            rot: p.rotation || 0, layer: p.layer});
+}
+return out;""" % chunk, timeout=180) or []
+
+    # pcb_PrimitivePad.rotation is ABSOLUTE and in RADIANS (verified on the
+    # Pico: pd.rotation == -1.5708 with the part at -90 deg while pad[3] is
+    # 0), so no component-rotation fold is needed -- just convert. A
+    # degree-based modulo never fires on a radian value, which left every
+    # rotated part's pads turned 90 deg in the model: 38 phantom overlaps on
+    # U1 alone, and the router permanently refused every pin they trapped.
+    for p in pads:
+        p["rot"] = round(math.degrees(p["rot"] or 0)) % 360
+    return pads
+
+
+def read_outline_mm() -> list[list[float]]:
+    segs = exj("""
+const out = [];
+const ids = await eda.pcb_PrimitiveLine.getAllPrimitiveId();
+for (const id of ids) {
+  const l = await eda.pcb_PrimitiveLine.get(id);
+  if (l && l.layer === 11)
+    out.push([l.startX, l.startY, l.endX, l.endY]);
+}
+return out;""", timeout=180) or []
+    return [[v * MIL for v in s] for s in segs]
+
+
+def chain(segs: list[list[float]], tol: float = 0.02) -> list[tuple[float, float]]:
+    """Order unordered outline segments into one closed polyline."""
+    left = [tuple(s) for s in segs]
+    x1, y1, x2, y2 = left.pop(0)
+    pts = [(x1, y1), (x2, y2)]
+    while left:
+        tail = pts[-1]
+        for i, (a, b, c, d) in enumerate(left):
+            if abs(a - tail[0]) < tol and abs(b - tail[1]) < tol:
+                pts.append((c, d)); left.pop(i); break
+            if abs(c - tail[0]) < tol and abs(d - tail[1]) < tol:
+                pts.append((a, b)); left.pop(i); break
+        else:
+            raise SystemExit(f"outline does not chain: {len(left)} segment(s) "
+                             "unreachable -- is the outline a single loop?")
+    return pts
+
+
+def main(argv: list[str]) -> int:
+    out_path = pathlib.Path(argv[argv.index("-o") + 1]) if "-o" in argv \
+        else pathlib.Path("board.dsn")
+    global PLANE_NETS
+    if "--planes" in argv:
+        PLANE_NETS = set(argv[argv.index("--planes") + 1].split(","))
+    preflight()
+    doc = exj("const i = await eda.dmt_SelectControl.getCurrentDocumentInfo();"
+              "return i ? {t: i.documentType, u: i.uuid} : null;", timeout=30)
+    if not doc or doc["t"] != DOC_PCB:
+        sys.exit("active document is not a PCB")
+
+    pads = read_pads()
+    outline = chain(read_outline_mm())
+    print(f"{len(pads)} pad(s), outline {len(outline)} vertice(s)")
+
+    # Footprints stack NETLESS pads on real ones (Pico castellations, XH
+    # anchors). As separate obstacles they trap the netted pin in a standing
+    # clearance violation and the router refuses it forever (verified: 101
+    # such pairs == Freerouting's constant violation count, and every
+    # unroutable net had a pin inside one). Physically it is one copper
+    # feature, so a netless pad inherits the net of any netted pad it
+    # overlaps (skipped if it touches two different nets).
+    def box(p):
+        s = (p["pad"] or ["RECT", 40, 40])[:3]
+        w, h = s[1] * MIL, s[2] * MIL
+        if p["rot"] % 180 == 90:
+            w, h = h, w
+        x, y = p["x"] * MIL, p["y"] * MIL
+        return (x - w/2, y - h/2, x + w/2, y + h/2)
+    netted = [(box(p), p["net"]) for p in pads if p["net"]]
+    fixed = 0
+    for p in pads:
+        if p["net"]:
+            continue
+        b = box(p)
+        touch = {n for (a0, b0, a1, b1), n in netted
+                 if b[0] < a1 and b[2] > a0 and b[1] < b1 and b[3] > b0}
+        if len(touch) == 1:
+            p["net"] = touch.pop()
+            fixed += 1
+    print(f"  {fixed} netless stacked pad(s) inherited their host net")
+
+    # ---- classify + dedupe padstacks -------------------------------------
+    padstacks: dict[tuple, str] = {}
+    pins, keepouts = [], []
+    nets: dict[str, list[str]] = {}
+    for i, p in enumerate(pads):
+        shape = (p["pad"] or ["RECT", 40, 40])[:3]
+        kind, w, h = shape[0], shape[1] * MIL, shape[2] * MIL
+        if p["rot"] % 180 == 90:
+            w, h = h, w
+        hole = 0.0
+        if p["hole"]:
+            hd = p["hole"][1] if isinstance(p["hole"], (list, tuple)) else p["hole"]
+            try:
+                hole = float(hd) * MIL
+            except (TypeError, ValueError):
+                hole = 0.0
+        x, y = p["x"] * MIL, p["y"] * MIL
+        if hole > 0 and not p["net"]:
+            keepouts.append((x, y, max(w, h) / 2))
+            continue
+        th = hole > 0
+        key = (kind if abs(w - h) > 1e-3 else "ROUND",
+               round(w, 3), round(h, 3), th)
+        if key not in padstacks:
+            padstacks[key] = f"PS{len(padstacks)}"
+        pin = f"P{i}"
+        pins.append((padstacks[key], pin, x, y))
+        if p["net"] and p["net"] not in PLANE_NETS:
+            # reference is <instance>-<pin>: the placed instance is B1,
+            # BOARD is only the image name (verified: BOARD-* left all
+            # pins netless and the router routed 0 items)
+            nets.setdefault(p["net"], []).append(f"B1-{pin}")
+
+    routable = {k: v for k, v in nets.items() if len(v) >= 2}
+    dropped = {k: len(v) for k, v in nets.items() if len(v) < 2}
+    if dropped:
+        print(f"  dropped {len(dropped)} single-pin net(s): "
+              + ", ".join(sorted(dropped)[:8]) + ("..." if len(dropped) > 8 else ""))
+    print(f"  {len(routable)} routable net(s), GND excluded (plane), "
+          f"{len(keepouts)} NPTH keepout(s), {len(padstacks)} padstack(s)")
+
+    # ---- emit -------------------------------------------------------------
+    u = lambda v: str(int(round(v * UM)))
+    L = ["(pcb \"oracle\"",
+         "  (parser (string_quote \") (space_in_quoted_tokens on)"
+         " (host_cad EasyEDA-bridge))",
+         "  (resolution um 10)", "  (unit um)", "  (structure"]
+    for name in ("F.Cu", "B.Cu"):
+        L.append(f"    (layer {name} (type signal))")
+    L.append("    (boundary (path pcb 0 "
+             + " ".join(f"{u(x)} {u(y)}" for x, y in outline) + "))")
+    for x, y, r in keepouts:
+        L.append(f"    (keepout \"npth\" (circle F.Cu {u(2*r)} {u(x)} {u(y)}))")
+        L.append(f"    (keepout \"npth\" (circle B.Cu {u(2*r)} {u(x)} {u(y)}))")
+    L += ["    (rule (width 200) (clearance 150)"
+          " (clearance 50 (type smd_smd)))",
+          "    (via \"V600\")", "  )", "  (placement",
+          "    (component BOARD (place B1 0 0 front 0))", "  )", "  (library",
+          "    (image BOARD"]
+    for ps, pin, x, y in pins:
+        L.append(f"      (pin {ps} {pin} {u(x)} {u(y)})")
+    L.append("    )")
+    for (kind, w, h, th), name in padstacks.items():
+        L.append(f"    (padstack {name}")
+        layers = ("F.Cu", "B.Cu") if th else ("F.Cu",)
+        for lay in layers:
+            if kind == "ROUND":
+                L.append(f"      (shape (circle {lay} {u(w)}))")
+            else:
+                L.append(f"      (shape (rect {lay} {u(-w/2)} {u(-h/2)}"
+                         f" {u(w/2)} {u(h/2)}))")
+        L.append("      (attach off))")
+    L += ["    (padstack V600",
+          "      (shape (circle F.Cu 600))",
+          "      (shape (circle B.Cu 600))",
+          "      (attach off))", "  )", "  (network"]
+    for net, members in sorted(routable.items()):
+        q = net.replace("\"", "")
+        L.append(f"    (net \"{q}\" (pins " + " ".join(members) + "))")
+    power = [f"\"{n}\"" for n in sorted(routable) if n in POWER_NETS]
+    signal = [f"\"{n}\"" for n in sorted(routable) if n not in POWER_NETS]
+    L.append("    (class power " + " ".join(power)
+             + " (rule (width 500) (clearance 150)))")
+    L.append("    (class default " + " ".join(signal)
+             + " (rule (width 200) (clearance 150)))")
+    L += ["  )", ")"]
+    out_path.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print(f"-> {out_path}  ({out_path.stat().st_size} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

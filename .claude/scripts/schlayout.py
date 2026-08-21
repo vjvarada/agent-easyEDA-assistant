@@ -94,8 +94,16 @@ SNAP = 5
 MARGIN = 40        # cross-axis base
 MARGIN_ALONG = 25  # along-axis base inside a row/column
 # extra padding around a block's union bbox (user feedback 2026-08-02:
-# blocks were bunched together; ports and net-name text need air)
-BLOCK_PAD = 90
+# blocks were bunched together; ports and net-name text need air).
+# 150, not 90 (user feedback 2026-08-19: boundary overlaps persisted): the
+# block bbox covers BODIES+PINS only, but a stub (30) plus a port pennant
+# (~70) reaches ~100 units past a pin, so 90 of air was fully consumed by a
+# single port and facing glyphs from two blocks could cross both frames.
+BLOCK_PAD = 150
+# Minimum air demanded between any two frame rectangles (validated after
+# compose; at-pinned blocks bypass the shelf packer, so this is the only
+# thing that checks THEM).
+MIN_FRAME_GAP = 60
 # Every block is enclosed in a titled frame rectangle on the sheet (user
 # request 2026-08-02: "enclose the schematic modules ... inside one box ...
 # along with the text of the name of that subsection"). The frame sits
@@ -173,10 +181,18 @@ def _measure_chunk(todo: list[str]) -> dict:
         "const out = {};"
         "for (const id of ids) {"
         "  try {"
-        "    const devs = await eda.lib_Device.getByLcscIds([id]);"
-        "    if (!devs || !devs[0]) { out[id] = {err: 'no device'}; continue; }"
+        # 'SYS:<deviceUuid>@<libraryUuid>' = system-library device (no LCSC)
+        "    let dev;"
+        "    if (id.startsWith('SYS:')) {"
+        "      const [u, l] = id.slice(4).split('@');"
+        "      dev = await eda.lib_Device.get(u, l);"
+        "    } else {"
+        "      const devs = await eda.lib_Device.getByLcscIds([id]);"
+        "      dev = devs && devs[0];"
+        "    }"
+        "    if (!dev) { out[id] = {err: 'no device'}; continue; }"
         "    const c = await eda.sch_PrimitiveComponent.create("
-        "      devs[0], SX, SY, undefined, 0, false, false, false);"
+        "      dev, SX, SY, undefined, 0, false, false, false);"
         "    if (!c) { out[id] = {err: 'create null'}; continue; }"
         "    const bb = await eda.sch_Primitive.getPrimitivesBBox([c.primitiveId]);"
         "    const pins = await eda.sch_PrimitiveComponent"
@@ -187,7 +203,7 @@ def _measure_chunk(todo: list[str]) -> dict:
         "      pd[String(p.pinNumber)] = p.rotation;"
         "      pn[String(p.pinNumber)] = String(p.pinName); }"
         "    await eda.sch_PrimitiveComponent.delete(c.primitiveId);"
-        "    out[id] = { name: devs[0].name || id,"
+        "    out[id] = { name: dev.name || id,"
         "      bbox: bb ? [bb.minX - SX, bb.minY - SY, bb.maxX - SX, bb.maxY - SY]"
         "               : null,"
         "      pins: pm, pindirs: pd, pinnames: pn };"
@@ -986,6 +1002,15 @@ def lay_block(block: dict, cache: dict, netinfo=None):
 
     # central-ic: parts[0] (or side:"ic") is the centre; columns left/right,
     # decoupler row below, all relative to the IC's grown bbox.
+    # An unknown side must FAIL, not vanish: side:"above" silently dropped
+    # two parts from the sheet (caught 2026-08-19 only because a flag
+    # collision investigation counted 101 placed of 103).
+    _SIDES = {None, "ic", "left", "right", "below"}
+    bad_side = [(p.get("id"), p.get("side")) for p in parts
+                if p.get("side") not in _SIDES]
+    if bad_side:
+        raise SystemExit(f"central-ic: unknown side value(s) {bad_side} "
+                         "(valid: ic/left/right/below)")
     ic = next((p for p in parts if p.get("side") == "ic"), parts[0])
     rest = [p for p in parts if p is not ic]
     ic_rot = ic.get("rot", 0)
@@ -1031,6 +1056,38 @@ def lay_block(block: dict, cache: dict, netinfo=None):
 
 
 def compose(plan: dict, cache: dict, netinfo=None):
+    """Page-aware wrapper: plan["pages"] = [{key,title}] splits the blocks
+    into independent canvases (each page packs from the sheet origin), and
+    every placed part / frame is tagged with its page key. Without "pages"
+    this is the single-canvas compose it always was."""
+    pages = plan.get("pages")
+    if not pages:
+        return _compose_canvas(plan, cache, netinfo)
+    keys = [pg["key"] for pg in pages]
+    groups: dict[str, list] = {k: [] for k in keys}
+    for b in plan["blocks"]:
+        k = b.get("page") or keys[0]
+        if k not in groups:
+            raise SystemExit(f"block {b.get('name')}: unknown page {k!r} "
+                             f"(pages: {keys})")
+        groups[k].append(b)
+    all_parts, all_frames = [], []
+    for k in keys:
+        if not groups[k]:
+            continue
+        sub = dict(plan)
+        sub["blocks"] = groups[k]
+        placed, frames = _compose_canvas(sub, cache, netinfo)
+        for p in placed:
+            p["_page"] = k
+        for f in frames:
+            f["page"] = k
+        all_parts += placed
+        all_frames += frames
+    return all_parts, all_frames
+
+
+def _compose_canvas(plan: dict, cache: dict, netinfo=None):
     """Lay out every block, then shelf-pack blocks L->R, wrapping into rows.
 
     A block may carry an explicit "row": int -- blocks sharing a row value
@@ -1146,6 +1203,22 @@ def compose(plan: dict, cache: dict, netinfo=None):
         if not pinned:
             cx += bw
             row_h = max(row_h, bh)
+
+    # frame-gap validation: names every pair closer than MIN_FRAME_GAP so a
+    # too-tight floorplan is a printed finding, not a visual surprise.
+    # at-pinned blocks bypass the shelf spacing entirely -- this is the only
+    # check that sees them.
+    for i in range(len(frames)):
+        for j in range(i + 1, len(frames)):
+            a, b = frames[i]["bbox"], frames[j]["bbox"]
+            gx = max(a[0], b[0]) - min(a[2], b[2])
+            gy = max(a[1], b[1]) - min(a[3], b[3])
+            gap = max(gx, gy)
+            if gap < MIN_FRAME_GAP:
+                word = "OVERLAP" if gap < 0 else f"gap {gap:.0f}"
+                print(f"  FRAME-GAP: {frames[i]['name']} <-> "
+                      f"{frames[j]['name']} {word} (< {MIN_FRAME_GAP})"
+                      " -- widen 'at' spacing or let the packer place one")
     return all_parts, frames
 
 
@@ -1320,6 +1393,8 @@ def compile_plan(plan: dict, cache: dict) -> dict:
             entry["bus_nets"] = p["_bus_nets"]
         if p.get("_orient_partner"):
             entry["orient_partner"] = True
+        if p.get("_page"):
+            entry["page"] = p["_page"]
         entry["nets"] = nets.get(p["id"], {})
         ir_parts.append(entry)
     ir = {"_comment": "generated by schlayout.py -- do not hand-edit x/y",
@@ -1328,6 +1403,8 @@ def compile_plan(plan: dict, cache: dict) -> dict:
           "frames": frames,
           "auto_ports": auto_ports,
           "auto_flags": flag_kind}
+    if plan.get("pages"):
+        ir["pages"] = plan["pages"]
     if plan.get("route"):
         ir["auto_route"] = True
     return ir
@@ -1499,8 +1576,8 @@ def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("-")]
     do_measure = "--measure" in argv
 
-    if do_measure and args and all(a.startswith("C") and a[1:].isdigit()
-                                   for a in args):
+    if do_measure and args and all((a.startswith("C") and a[1:].isdigit())
+                                   or a.startswith("SYS:") for a in args):
         measure(args)
         return 0
 

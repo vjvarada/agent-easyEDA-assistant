@@ -419,3 +419,78 @@ schema is the automation-facing contract either way.
 [atopile key concepts](https://deepwiki.com/atopile/atopile/1.2-key-concepts) ·
 plus the sibling files' own source lists (Hartley/Ott/Bogatin, IPC-2152/2221/7351,
 TI/ADI/ST/ROHM app notes, NS-Place, JLCPCB capabilities).
+
+---
+
+## Addendum 2026-08-19 — the oracle loop is LIVE (verified results)
+
+The §6 place→route→score loop ran end to end on stratos2-avionics and
+certified its placement at **100% completion, 0 violations, 71 vias, 27 s**
+(Freerouting 2.3.0, Temurin JRE 25, both in `%LOCALAPPDATA%\freerouting`).
+Facts the run established:
+
+- **`pcb_ManufactureData.getDsnFile()` is a silent no-op on V3.2.149** —
+  `dsngen.py` is the DSN path (one chunked pad scan + BOARD_OUTLINE lines,
+  ~15 s; one origin-placed mega-image with absolute pad coordinates, no
+  rotation/association math). `--planes "GND,+3V3,..."` models pour intent
+  by omitting those nets from the network.
+- **`pcb_PrimitivePad.rotation` is ABSOLUTE and in RADIANS** (pad[3] stays
+  0). Degree math turned every rotated part's pads 90° in the model — 97
+  phantom pad overlaps that exactly matched Freerouting's constant
+  "violations" count, and every "unroutable" net had a pin trapped inside
+  one. **Violations invariant across runs = your model, not the board.**
+- Netless decoration pads stacked on real pads (Pico castellations,
+  connector anchors) must inherit the host net or they wall in the pin.
+- Specctra pin refs are `<placed-instance>-<pin>`; the wrong form parses
+  fine and routes 0 items — grep the log for "netless" before trusting a run.
+- Judge runs by **completion % + via count**, never the violation count
+  (intra-image pad spacings pollute it). Iterate placement when completion
+  <100%: the failure map (SES-vs-DSN connectivity diff) names the block to
+  move — on stratos2 every failure but one was a model artifact; the one
+  real defect was a hand-placed resistor against J1's TH wall.
+- The 100% verdict is CONDITIONAL on pour intent: GND plane + power plane
+  (4-layer SIG-GND-PWR-SIG) + 3V3_SENS local island. Bare 2-layer with
+  routed rails completes ~88% on the same placement.
+- **Keep-outs**: 5 mm hand-soldering apron around U1 (spec.md constraint) is
+  enforced by the courtyard-aware shove pass; pcblayout/pcbfloor do not read
+  keep-outs yet — re-verify the zone after any placement run.
+- **pcbneat.py** aligns solver-placed passives into rows/columns (0.5 mm
+  grid) with electrical-always-wins legality (courtyard/outline/keep-out
+  checked per move; worst case is "no change") — Jones's precedence rule
+  as code.
+
+---
+
+## Addendum 2026-08-21 — full layout run on stratos2-avionics: verified pour/DRC mechanics
+
+The complete stage-0→8 run (4-layer SIG-GND-PWR-SIG, 94 parts, 64 nets) shipped
+with **0 DRC rule violations and 0 connection errors**. Facts this run verified
+live on V3.2.149, each learned the expensive way (details: observations 62–70):
+
+- **Same-net pour tiles must NOT overlap** — in every overlapping same-net pair
+  the overlapped pour never fills (0 fills, silently; priorities don't help).
+  Bond tiles with `pcb_PrimitiveFill` rectangles laid across the junction, or
+  fat traces between existing vias. Judge fill health by
+  `getCopperRegion()` biggest-fragment AREA, never by create() succeeding.
+- **`rebuildCopperRegion()` is doubly unreliable**: its return value can be
+  another pour's fills, and for some pours it never rebuilds. Read with
+  `getCopperRegion()`; rebuild with **Tools → Copper Manager → Rebuild All**
+  (DOM-driven; ~15 s). Fill rings are 10-mil units; ring 1 = outer, rest = holes.
+- **Connection-error rows refresh only through `check(_, userInterface=true, _)`**;
+  the headless path serves stale rows. The ledger itself proved RIGHT about
+  every persistent row — including that **pad↔via overlap is not credited
+  without an explicit trace**: every via-in-pad needs a nominal pad-center→via
+  trace or it reads disconnected.
+- **Freerouting residual flow that works**: dsngen + injected `(wiring …
+  (type protect))` for deliberate copper + keepout circles for fanout vias →
+  headless route → parse SES (`resolution`-scaled) → tracegen redraw. Fanout
+  STUBS need keepouts too, not just vias (5 collisions from skipping them).
+- Square pour corners violate the radiused outline's clearance at board
+  corners — chamfer edge-reaching pours (4.5 mm cuts cleared JLC's rule).
+- Effective rule floors measured: pad-to-track ≈ 0.127 mm (no mask term —
+  the router's own 0.13 mm pad entries pass), track/hole-to-via ≈ 0.152 mm,
+  hole-to-hole ≈ 0.3 mm; masked test-pads behave ~0.2 mm bigger.
+- `overwriteCurrentRuleConfiguration()` no-ops like the other config writers;
+  `pcb_Drc.check(strict, ui, verbose)` works and is the DRC gate;
+  `deleteDifferentialPair` works. Via `modify({x,y})` leaves a corrupt state —
+  delete + recreate vias instead.

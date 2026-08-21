@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""rules.py -- compact lookup over the design-rules index.
+
+The knowledge/ SOPs hold every placement/routing/schematic/circuit rule this
+repo has earned, but they are prose: retrieving "what do I owe a CAN
+transceiver" costs reading a 200-line file. knowledge/rules-index.json is the
+compiled, machine-readable index (id, one-sentence rule, APPLIES-WHEN, exact
+numbers, source anchor, which gate enforces it, myth flag); this tool is the
+edaapi.py-style query front end.
+
+Usage:
+    python .claude/scripts/rules.py can              # search everything
+    python .claude/scripts/rules.py -d placement esd # search one domain
+    python .claude/scripts/rules.py --myths          # rules NOT to enforce
+    python .claude/scripts/rules.py --manual         # rules no gate enforces
+    python .claude/scripts/rules.py --id PWR-BACKFEED  # exact id
+    python .claude/scripts/rules.py --stats          # per-domain counts
+
+Search matches id, rule text, applies_when and source, case-insensitive; all
+terms must hit (AND). Output is one block per rule, ~4 lines.
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+INDEX = pathlib.Path(__file__).resolve().parent.parent.parent \
+    / "knowledge" / "rules-index.json"
+
+
+def load() -> list[dict]:
+    if not INDEX.is_file():
+        sys.exit(f"no index at {INDEX} -- regenerate it (see its 'generated' "
+                 "sibling docs; it is compiled from the knowledge/ SOPs)")
+    return json.loads(INDEX.read_text(encoding="utf-8"))["rules"]
+
+
+def show(r: dict) -> None:
+    tags = []
+    if r.get("myth"):
+        tags.append("MYTH-DO-NOT-ENFORCE")
+    enf = r.get("enforcement") or "MANUAL"
+    print(f"[{r['id']}] ({r['domain']}{', ' + ', '.join(tags) if tags else ''})")
+    print(f"  {r['rule']}")
+    when = r.get("applies_when") or "always"
+    if when != "always":
+        print(f"  when: {when}")
+    if r.get("numbers"):
+        print(f"  numbers: {r['numbers']}")
+    print(f"  source: {r['source']}   enforced-by: {enf}")
+
+
+def main(argv: list[str]) -> int:
+    rules = load()
+    if "--stats" in argv:
+        from collections import Counter
+        dom = Counter(r["domain"] for r in rules)
+        enf = sum(1 for r in rules if (r.get("enforcement") or "MANUAL") != "MANUAL")
+        myth = sum(1 for r in rules if r.get("myth"))
+        print(f"{len(rules)} rule(s): "
+              + ", ".join(f"{k} {v}" for k, v in sorted(dom.items())))
+        print(f"  {enf} tool-enforced, {len(rules) - enf - myth} manual, "
+              f"{myth} myths (do NOT enforce)")
+        return 0
+
+    picked = rules
+    if "--myths" in argv:
+        picked = [r for r in picked if r.get("myth")]
+    if "--manual" in argv:
+        picked = [r for r in picked
+                  if (r.get("enforcement") or "MANUAL") == "MANUAL"
+                  and not r.get("myth")]
+    if "--id" in argv:
+        want = argv[argv.index("--id") + 1].lower()
+        picked = [r for r in picked if r["id"].lower() == want]
+    if "-d" in argv:
+        dom = argv[argv.index("-d") + 1].lower()
+        picked = [r for r in picked if r["domain"] == dom]
+
+    terms = [a.lower() for a in argv[1:]
+             if not a.startswith("-")
+             and a not in (argv[argv.index("--id") + 1] if "--id" in argv else "",
+                           argv[argv.index("-d") + 1] if "-d" in argv else "")]
+    if terms:
+        def hit(r: dict) -> bool:
+            hay = " ".join([r["id"], r["rule"], r.get("applies_when") or "",
+                            r.get("source") or ""]).lower()
+            return all(t in hay for t in terms)
+        picked = [r for r in picked if hit(r)]
+
+    if not picked:
+        print("no rule matches -- try fewer terms, or --stats")
+        return 1
+    for r in picked:
+        show(r)
+        print()
+    print(f"{len(picked)} rule(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
