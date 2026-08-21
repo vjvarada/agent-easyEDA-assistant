@@ -1789,3 +1789,20 @@ Three traps earned here:
 Also: `pcb_PrimitiveAttribute` enumeration works on V3.2.149 (the v2 hang is
 version-specific), attributes carry `parentPrimitiveId`, and alignMode
 CENTER=5 + x/y/rotation all apply through modify() with clean read-back.
+
+## 75. Background EasyEDA serves STALE frames to PrintWindow — 2026-08-21
+
+Drew 6 silk lines + moved 2 strings over the bridge; read-back showed every
+primitive at exact coordinates, but two successive window captures still
+showed the pre-draw canvas — the unfocused WebGL window keeps presenting its
+last swap-chain frame, and even zoomToRegion/zoomToAllPrimitives returning
+true does not force a visible repaint. `SetForegroundWindow` + 2 s, THEN
+capture, showed everything. So: a capture that contradicts a clean read-back
+means the FRAME is stale, not the write — foreground the window before
+trusting pixels (the ~3 s focus flip the Schematic tab already does).
+Corollary: obs 74's zoomToRegion trap is the same staleness, not a zoom bug.
+
+Also this session: the IMU axis fiducial contract — BMI088 axes must be read
+from BOTH datasheet fig 8.3 and the gravity table (they cross-check each
+other); at stratos2 U2 (rot 0, pin1 bottom-left) sensor +X = board WEST,
++Y = board SOUTH, +Z up. Recorded in placement-constraints.json `imu_axes`.
