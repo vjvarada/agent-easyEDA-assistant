@@ -248,7 +248,8 @@ def main(argv: list[str]) -> int:
     emitted = set()
     if ncfile.exists():
         table = json.loads(ncfile.read_text(encoding="utf-8"))
-        clear_um = int(round(table.get("min_trace_mil", 8) * 25.4))
+        clear_um = int(round(table.get("fr_clearance_mil",
+            table.get("min_trace_mil", 8)) * 25.4))
         for cls in table.get("classes", []):
             members = [f"\"{n}\"" for n in cls["nets"] if n in routable]
             if not members:

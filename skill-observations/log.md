@@ -1837,3 +1837,22 @@ Also: dsngen's new fixed-wiring emission initially fed raw MIL into the
 mm-expecting u() emitter (39x oversize); caught by grepping the emitted
 file for a known coordinate before trusting the run. Sanity-read one value
 out of any generated artifact in its own units.
+
+## 78. 45-degree mitres near pad exits CAUSE clearance violations — 2026-08-21
+
+Chamfering every corner made the board WORSE at fine pitch: the mitre
+diagonal at a QFN/USB-C pad exit cuts toward the NEIGHBOR pad (XIN's exit
+chamfer measured 4.65 mil to U1 pin 20; the USB bridge chamfer passed 0.96
+mil from J6_A6 - pads there are 1.3 mm TALL, far bigger than assumed). A
+square corner at the exit keeps the maximum possible neighbor distance.
+Rule: suppress chamfers within ~1.2 mm of a polyline endpoint; 45s are for
+the open field. Corollary of obs 74's lesson: measure pad geometry (w_mm/
+h_mm from getAllPinsByPrimitiveId), never assume package-typical sizes.
+
+Also learned this session, for the routing loop: the JLC DRC preset is a
+TYPED clearance matrix (track-track 4 mil, track-PAD 6 mil, hole 6.9 mil,
+zone 10 mil) - route the autorouter at 6.3 mil so one number dominates the
+matrix; and a 0.4 mm-pitch QFN can never satisfy 6 mil track-to-pad at its
+own entries (pad gap is 7.8 mil; any entering trace sits ~5.5-5.9 mil from
+neighbors) - those flags are structural: waive them or lower the preset's
+pad-track cell to JLC's real 0.127 mm capability in the UI.
