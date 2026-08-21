@@ -245,7 +245,36 @@ def main(argv: list[str]) -> int:
              + " (rule (width 500) (clearance 150)))")
     L.append("    (class default " + " ".join(signal)
              + " (rule (width 200) (clearance 150)))")
-    L += ["  )", ")"]
+    L.append("  )")
+    # ---- existing copper as FIXED wiring ---------------------------------
+    # Deliberately-routed intent nets (tracegen) must be visible to the
+    # router as routed copper, or it routes other nets straight through
+    # them and the SES import creates shorts. (type protect) = immovable.
+    seg_js = """
+const out = [];
+for (const id of await eda.pcb_PrimitiveLine.getAllPrimitiveId()) {
+  const l = await eda.pcb_PrimitiveLine.get(id);
+  if (l && (l.layer === 1 || l.layer === 2) && l.net)
+    out.push([l.layer, l.net, l.lineWidth, l.startX, l.startY, l.endX, l.endY]);
+}
+return out;"""
+    segs = exj(seg_js, timeout=300) or []
+    fixed = 0
+    if segs:
+        L.append("  (wiring")
+        for lay, net, w, x1, y1, x2, y2 in segs:
+            if net not in routable:
+                continue
+            lname = "F.Cu" if lay == 1 else "B.Cu"
+            q = net.replace('"', "")
+            # line coords/width arrive in canvas MIL; u() expects mm
+            L.append(f"    (wire (path {lname} {u(w * MIL)} {u(x1 * MIL)}"
+                     f" {u(y1 * MIL)} {u(x2 * MIL)} {u(y2 * MIL)})"
+                     f" (net \"{q}\") (type protect))")
+            fixed += 1
+        L.append("  )")
+        print(f"  {fixed} existing segment(s) exported as fixed wiring")
+    L.append(")")
     out_path.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"-> {out_path}  ({out_path.stat().st_size} bytes)")
     return 0

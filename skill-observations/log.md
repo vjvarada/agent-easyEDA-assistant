@@ -1819,3 +1819,21 @@ not reliable either. The tell: REPEATED IDENTICAL FRAMES across
 state-changing operations. When that happens, trust the read-back and get a
 human eyeball (or have the user un-minimize the app) instead of fighting the
 compositor.
+
+## 77. Checkpoint restore leaves a half-dead document model — 2026-08-21
+
+After POST /api/checkpoint/restore (setDocumentSource), pcb_PrimitivePad and
+pcb_PrimitiveLine getAllPrimitiveId enumerate ONLY free-standing primitives
+(4 NPTH pads on a 510-pad board; 0 of 42 just-drawn lines) while creates and
+per-component reads still work. Consequences chained: a "restore removed my
+traces" verification read 0 lines from the SAME broken enumeration and
+passed, so the next draw stacked a second copy on top (104 segments = 42
+old + 62 new). Tab-switching does NOT heal it; closeDocument + openDocument
+DOES (verified: 4 -> 510 pads). Rules: (a) after any restore, close/reopen
+the tab before trusting enumeration; (b) never verify a wipe with the same
+read path that might be broken — assert the EXPECTED count, not zero.
+
+Also: dsngen's new fixed-wiring emission initially fed raw MIL into the
+mm-expecting u() emitter (39x oversize); caught by grepping the emitted
+file for a known coordinate before trusting the run. Sanity-read one value
+out of any generated artifact in its own units.
