@@ -873,10 +873,15 @@ def _neighbour_orient(parts, cache, netinfo, axis: str = "v") -> list[dict]:
         if not chained:
             continue
         r = _best_rot(p, cache, want)
-        if r is None or ("rot" in p and r != p["rot"]):
+        if r is None:
+            # no orientation scored: leave the part alone. Falling through
+            # here used to store rot=None, which crashed rot_point downstream
+            # (first hit: 4-pin button SW1, whose pindirs never match a want).
+            continue
+        if "rot" in p and r != p["rot"]:
             # an author-set rot is only ever corrected by 180 (see
             # _rail_orient): flipping its axis would undo a deliberate choice
-            if "rot" in p and (r is None or (r - p["rot"]) % 180):
+            if (r - p["rot"]) % 180:
                 continue
         p["rot"] = r
         dirs = (sym(cache, p).get("pindirs") or {})

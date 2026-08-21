@@ -1856,3 +1856,33 @@ matrix; and a 0.4 mm-pitch QFN can never satisfy 6 mil track-to-pad at its
 own entries (pad gap is 7.8 mil; any entering trace sits ~5.5-5.9 mil from
 neighbors) - those flags are structural: waive them or lower the preset's
 pad-track cell to JLC's real 0.127 mm capability in the UI.
+
+## 79. Pad [w,h] is template-frame — apply p.rotation or the model lies — 2026-08-21
+
+A pad's `pad` array [shape,w,h] is in the pad's OWN frame; `p.rotation`
+(absolute, radians) must be applied to get board-frame extents (90/270
+swap w/h). Proven on U13 (SOT-23-6, rot 90): pads are 1.072 mm wide in x,
+not 0.531 — the v2 USB_DN drop at x 0.749 sat 0.063 mm INSIDE a foreign
+pad while the plan claimed 8.1 mil of margin. U1 (rot 0) is the control:
+its per-side pads carry orientation in their own w/h. Every geometric
+model built from the pad table before this (v2 intent, sesimport dedupe
+margins) inherited the error silently.
+
+Consequence: plancheck.py is now the stage-5 gate — every planned
+segment/via is checked offline against all 508 measured pads
+(rotation-applied), plan-vs-plan, and the board edge, using the DRC
+matrix numbers, BEFORE tracegen draws. On the USB+power intent it caught
+26 real collisions pre-draw (wrong-size assumptions on U4's 1.8 mm LGA
+pads, a via on the crystal's GND pad, L4-L4 trunk crossings), each of
+which would have been live-DRC archaeology. A connectivity union-find over
+plan+pads is the second gate: it found 5 stranded sub-trees (an unrouted
+QFN power pin, J1's second row, two bridge-less sub-clusters) that
+clearance checking can never see.
+
+Also verified this pass: (a) planar L4 trunk trees WILL need deliberate
+crossings — resolve with a short L1 hop over the other net (two vias),
+never by nudging one trunk into a pad zone; (b) an unfiltered
+pcb_PrimitiveLine wipe eats the BOARD_OUTLINE (locks don't stop API
+deletes) — filter layer 1/2, assert 36 outline lines remain; (c) chamfer
+programmatically with an end-guard plus a checker-fed skip list — two of
+29 auto-mitres cut toward pads and only the checker knew.

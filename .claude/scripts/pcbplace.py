@@ -173,7 +173,10 @@ return {{ok, fails}};"""
         if "x" in prop and (abs(c.get("x", 1e9) - prop["x"]) > 0.5
                             or abs(c.get("y", 1e9) - prop["y"]) > 0.5):
             bad.append(f"{des} at ({c.get('x')}, {c.get('y')})")
-        if "rotation" in prop and c.get("rot") != prop["rotation"]:
+        if "rotation" in prop and (
+                (c.get("rot", 1e9) - prop["rotation"]) % 360 > 0.01
+                and 360 - (c.get("rot", 1e9) - prop["rotation"]) % 360 > 0.01):
+            # angles compare mod 360: the app reads -90 back as 270
             bad.append(f"{des} rot {c.get('rot')}")
     if bad:
         sys.exit("VERIFY FAILED: " + "; ".join(bad)
