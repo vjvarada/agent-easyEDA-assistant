@@ -1806,3 +1806,16 @@ Also this session: the IMU axis fiducial contract — BMI088 axes must be read
 from BOTH datasheet fig 8.3 and the gravity table (they cross-check each
 other); at stratos2 U2 (rot 0, pin1 bottom-left) sensor +X = board WEST,
 +Y = board SOUTH, +Z up. Recorded in placement-constraints.json `imu_axes`.
+
+## 76. PrintWindow serves a DWM-cached composite when EasyEDA is occluded — 2026-08-21
+
+Refines obs 75: three successive captures stayed byte-identical through a
+document save, a silk-layer visibility toggle, and a selection nudge — while
+get() read back every change exactly. That is not repaint lag; PrintWindow
+(PW_RENDERFULLCONTENT) returns the last DWM composite when the window is
+minimized/fully occluded, and SetForegroundWindow FAILS SILENTLY when the
+caller lacks foreground rights, so the "foreground first" fix from obs 75 is
+not reliable either. The tell: REPEATED IDENTICAL FRAMES across
+state-changing operations. When that happens, trust the read-back and get a
+human eyeball (or have the user un-minimize the app) instead of fighting the
+compositor.
