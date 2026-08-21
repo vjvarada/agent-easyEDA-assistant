@@ -1754,3 +1754,38 @@ and that is where work goes missing without a single error.
 **Suggested improvement:** For any "part has no 3D model" request: search `lib_3DModel` by the footprint's dimensional name fragments (searching by product name can miss — "raspberry" returned nothing, "l51.0-w21.0" found it), then bind via lib_Device.modify on the project-library device. Verify visually: the view switch is the toolbar element with `title="3D Preview"` — the bare "3D" BUTTON at the canvas's bottom-right is the layer-tab strip and does nothing useful.
 
 **Principle:** In a layered library model (device → symbol/footprint/3D), an association that seems to belong to the artifact (footprint) may belong to the bundle (device) — probe a WORKING example at every layer before concluding where the data lives.
+
+## 73. dsngen chokes on POLYGON pads (USB-C shell anchors) — 2026-08-21
+
+`dsngen.py` assumed every pad shape is `[kind, w, h, ...]`; the rev B USB-C
+(C165948) footprint carries 4 shell-anchor pads with
+`["POLYGON", [x0,y0,'L',x1,y1,...], ...]` — a coordinate ring where w/h
+should be — and the export died on `s[1] * MIL`. Fixed with a `shape3()`
+normalizer: a POLYGON pad becomes a RECT of its ring's bbox, which is exact
+enough for the routing oracle (shell pads are mechanical/GND). Any script
+that reads `p.pad` positionally has this trap; grep for `pad[1] *`.
+
+## 74. Silk designator pass is now pipeline stage P10 (silkname.py) — 2026-08-21
+
+User directive: fixing designator size/placement is a STANDING step after
+placement finalization + floorplan, before routing. Built
+`.claude/scripts/silkname.py` (normalize 32 mil/6 mil/CENTER + greedy
+placement: pads hard, label-label hard, bodies soft, ring fallback for
+pad-ringed 0402s) and codified it as P10 in knowledge/pcb-placement-pipeline.md.
+Verified live on stratos2 rev B: 134/134 labels, 0 pad hits, 0 label tangles.
+
+Three traps earned here:
+1. **The preview panel cannot verify silk.** renderer.ts draws designators
+   synthetically — component center, its own clamped font size — so the
+   panel PNG showed "U1" on the QFN thermal pad when the real silk was fine.
+   Ground truth = `preview/scripts/capture-window.ps1` (-Out, not -OutFile)
+   + PIL crop, then LOOK.
+2. **EasyEDA stroke font advance ≈ 0.80 × fontSize per char** (measured
+   C_VSYS = 3.9 mm at size 32 on the canvas). The 0.62 first guess made
+   label boxes 25% narrow and spilled text past its predicted extent.
+3. **`dmt_EditorControl.zoomToRegion` returns true without repainting
+   immediately** — a capture right after can show the old view. Wait/retry
+   before trusting the frame (same writes-lie family as obs 30).
+Also: `pcb_PrimitiveAttribute` enumeration works on V3.2.149 (the v2 hang is
+version-specific), attributes carry `parentPrimitiveId`, and alignMode
+CENTER=5 + x/y/rotation all apply through modify() with clean read-back.

@@ -123,6 +123,16 @@ def main(argv: list[str]) -> int:
     outline = chain(read_outline_mm())
     print(f"{len(pads)} pad(s), outline {len(outline)} vertice(s)")
 
+    # POLYGON pads (USB-C shell anchors) carry a coordinate ring instead of
+    # w/h; the oracle only needs their extent, so use the ring's bbox.
+    def shape3(p):
+        s = (p["pad"] or ["RECT", 40, 40])[:3]
+        if str(s[0]).upper() == "POLYGON" and hasattr(s[1], "__len__"):
+            pts = [v for v in s[1] if isinstance(v, (int, float))]
+            xs, ys = pts[0::2], pts[1::2]
+            return ["RECT", max(xs) - min(xs), max(ys) - min(ys)]
+        return s
+
     # Footprints stack NETLESS pads on real ones (Pico castellations, XH
     # anchors). As separate obstacles they trap the netted pin in a standing
     # clearance violation and the router refuses it forever (verified: 101
@@ -131,7 +141,7 @@ def main(argv: list[str]) -> int:
     # feature, so a netless pad inherits the net of any netted pad it
     # overlaps (skipped if it touches two different nets).
     def box(p):
-        s = (p["pad"] or ["RECT", 40, 40])[:3]
+        s = shape3(p)
         w, h = s[1] * MIL, s[2] * MIL
         if p["rot"] % 180 == 90:
             w, h = h, w
@@ -155,7 +165,7 @@ def main(argv: list[str]) -> int:
     pins, keepouts = [], []
     nets: dict[str, list[str]] = {}
     for i, p in enumerate(pads):
-        shape = (p["pad"] or ["RECT", 40, 40])[:3]
+        shape = shape3(p)
         kind, w, h = shape[0], shape[1] * MIL, shape[2] * MIL
         if p["rot"] % 180 == 90:
             w, h = h, w

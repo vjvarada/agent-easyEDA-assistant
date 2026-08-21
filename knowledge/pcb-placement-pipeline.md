@@ -103,6 +103,21 @@ Stage numbering is `P<n>` to avoid collision with the layout state machine in
 | P7 | **Score** — rank candidates | `place.json` + netlist | `placescore.py` | `score.json` | metrics in Part 4 |
 | P8 | **Review** — look at it | `place.json` | `pcbreview.py` | contact sheet PNG | score 0 offline before applying |
 | P9 | **Apply** — move the live board | `place.json` | `pcbplace.py --apply` | live PCB | checkpoint + read-back verify |
+| P10 | **Silk designators** — normalize + place every visible Designator | live PCB (final placement) | `silkname.py --apply` | silk attrs on layer 3 | 0 pad overlaps, 0 label-label overlaps; verify on a WINDOW CAPTURE, never the panel PNG |
+
+**P10 runs after placement is FINAL (user constraints locked + floorplan
+applied + placescore clean) and before routing** — footprint-default
+designator offsets are meaningless at 0.5 mm packing, and every later
+placement change invalidates label positions, so re-run `silkname.py` after
+any re-place. Style: 32 mil / 6 mil stroke / alignMode CENTER (JLC floor:
+0.8 mm text, 0.15 mm line). Two verified traps: the preview panel renders
+designators **synthetically** (component-centre, its own font size — it
+cannot verify silk; use `preview/scripts/capture-window.ps1` and LOOK), and
+the EasyEDA stroke font advances **~0.80 × fontSize per char** (measured
+C_VSYS = 3.9 mm at size 32; a 0.62 guess spilled labels onto pads). Known
+limitation: labels for big locked edge connectors (J4/J10 column) can drift
+several mm to the shared free strip — eyeball those and hand-nudge if
+ambiguous.
 
 The order is load-bearing in three places, each earned:
 
