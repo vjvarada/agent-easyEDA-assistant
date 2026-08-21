@@ -3180,6 +3180,16 @@
    "source": "sop-schematic-style.md#7. Sheets",
    "enforcement": "MANUAL",
    "myth": false
+  },
+  {
+   "id": "DFM-SILK-DES",
+   "domain": "dfm",
+   "rule": "After placement finalization (and after ANY later re-place), run the designator-silk pass: uniform text >=0.8 mm height / 0.15 mm stroke, no label over any pad, no label-label overlap; verify on a window capture because the preview panel renders designators synthetically.",
+   "applies_when": "placement final, before routing; re-run after any re-place",
+   "numbers": "32 mil text / 6 mil stroke (JLC floor 0.8 mm / 0.15 mm); stroke-font advance ~0.80 x fontSize per char",
+   "source": "pcb-placement-pipeline.md#Part 1 (P10)",
+   "enforcement": "silkname.py",
+   "myth": false
   }
  ]
 }

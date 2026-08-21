@@ -35,6 +35,7 @@ do), executor (how it lands in EasyEDA), and gate (what proves it landed).
 | 2 | Block floorplan | `auto-design-philosophy.md` §2.1 stage 2 | SA over block rects (planned engine) or hand plan → `pcbplace.py` | preview approval gate (`POST /api/state`) |
 | 3 | Template clusters (decoupling rows, hot loops, crystal, RSENSE) | datasheet via `datasheet-layout` skill + SOP numbers | `pcbplace.py` `relative_to` plans | read-back verify + PNG |
 | 4 | Refine / orient / legalize residual passives | pipeline §2.1 stages 4–6 | planned SA engine; today: plan JSON by hand | placescore metrics (TODO) |
+| 4b | Silk designators — runs when placement is FINAL, re-runs after any re-place | `pcb-placement-pipeline.md` P10 | `silkname.py --apply` (32 mil / 6 mil / CENTER; pads + labels hard no-go) | read-back verify + **window capture** — the preview panel draws designators synthetically and cannot see real silk |
 | 5 | Deliberate routing of intent nets | §2 below | `tracegen.py` | `pcb_Drc.check` + return-path walk |
 | 6 | Autoroute the residual | §6 recipe | Freerouting DSN loop / official extension | completion % + score JSON |
 | 7 | Copper pours + stitching | §5 below | `coppergen.py` | pour-hygiene checks §5.4 |

@@ -1755,6 +1755,58 @@ and that is where work goes missing without a single error.
 
 **Principle:** In a layered library model (device → symbol/footprint/3D), an association that seems to belong to the artifact (footprint) may belong to the bundle (device) — probe a WORKING example at every layer before concluding where the data lives.
 
+## 73. dsngen chokes on POLYGON pads (USB-C shell anchors) — 2026-08-21
+
+`dsngen.py` assumed every pad shape is `[kind, w, h, ...]`; the rev B USB-C
+(C165948) footprint carries 4 shell-anchor pads with
+`["POLYGON", [x0,y0,'L',x1,y1,...], ...]` — a coordinate ring where w/h
+should be — and the export died on `s[1] * MIL`. Fixed with a `shape3()`
+normalizer: a POLYGON pad becomes a RECT of its ring's bbox, which is exact
+enough for the routing oracle (shell pads are mechanical/GND). Any script
+that reads `p.pad` positionally has this trap; grep for `pad[1] *`.
+
+## 74. Silk designator pass is now pipeline stage P10 (silkname.py) — 2026-08-21
+
+User directive: fixing designator size/placement is a STANDING step after
+placement finalization + floorplan, before routing. Built
+`.claude/scripts/silkname.py` (normalize 32 mil/6 mil/CENTER + greedy
+placement: pads hard, label-label hard, bodies soft, ring fallback for
+pad-ringed 0402s) and codified it as P10 in knowledge/pcb-placement-pipeline.md.
+Verified live on stratos2 rev B: 134/134 labels, 0 pad hits, 0 label tangles.
+
+Three traps earned here:
+1. **The preview panel cannot verify silk.** renderer.ts draws designators
+   synthetically — component center, its own clamped font size — so the
+   panel PNG showed "U1" on the QFN thermal pad when the real silk was fine.
+   Ground truth = `preview/scripts/capture-window.ps1` (-Out, not -OutFile)
+   + PIL crop, then LOOK.
+2. **EasyEDA stroke font advance ≈ 0.80 × fontSize per char** (measured
+   C_VSYS = 3.9 mm at size 32 on the canvas). The 0.62 first guess made
+   label boxes 25% narrow and spilled text past its predicted extent.
+3. **`dmt_EditorControl.zoomToRegion` returns true without repainting
+   immediately** — a capture right after can show the old view. Wait/retry
+   before trusting the frame (same writes-lie family as obs 30).
+Also: `pcb_PrimitiveAttribute` enumeration works on V3.2.149 (the v2 hang is
+version-specific), attributes carry `parentPrimitiveId`, and alignMode
+CENTER=5 + x/y/rotation all apply through modify() with clean read-back.
+
+## 75. Background EasyEDA serves STALE frames to PrintWindow — 2026-08-21
+
+Drew 6 silk lines + moved 2 strings over the bridge; read-back showed every
+primitive at exact coordinates, but two successive window captures still
+showed the pre-draw canvas — the unfocused WebGL window keeps presenting its
+last swap-chain frame, and even zoomToRegion/zoomToAllPrimitives returning
+true does not force a visible repaint. `SetForegroundWindow` + 2 s, THEN
+capture, showed everything. So: a capture that contradicts a clean read-back
+means the FRAME is stale, not the write — foreground the window before
+trusting pixels (the ~3 s focus flip the Schematic tab already does).
+Corollary: obs 74's zoomToRegion trap is the same staleness, not a zoom bug.
+
+Also this session: the IMU axis fiducial contract — BMI088 axes must be read
+from BOTH datasheet fig 8.3 and the gravity table (they cross-check each
+other); at stratos2 U2 (rot 0, pin1 bottom-left) sensor +X = board WEST,
++Y = board SOUTH, +Z up. Recorded in placement-constraints.json `imu_axes`.
+
 ### Observation 62: Bringing up a SECOND board — four gaps that only appear when the pipeline is not being re-run on an existing board
 
 **Date:** 2026-08-19
