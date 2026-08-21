@@ -181,8 +181,11 @@ def main(argv: list[str]) -> int:
             keepouts.append((x, y, max(w, h) / 2))
             continue
         th = hole > 0
-        key = (kind if abs(w - h) > 1e-3 else "ROUND",
-               round(w, 3), round(h, 3), th)
+        # a SQUARE pad must stay a rect: exporting it as the inscribed
+        # circle let the router cut its corners (2026-08-21: vias 0.3 mm
+        # inside U1's 3.4 mm square EP). Only truly-round sources collapse.
+        key = ("ROUND" if kind in ("ELLIPSE", "ROUND") and abs(w - h) < 1e-3
+               else kind, round(w, 3), round(h, 3), th)
         if key not in padstacks:
             padstacks[key] = f"PS{len(padstacks)}"
         pin = f"P{i}"

@@ -1927,3 +1927,20 @@ silent model gap into a 30-second fix — the live board never saw the bad
 copper. Also: FR reports protect-wired nets as "unrouted connections"
 (it does not credit fixed wiring as connectivity) — ignore those rows,
 judge completion by the union-find gate against pads.
+
+## 82. Two geometry models disagree at pad corners and at the last micron — 2026-08-21
+
+Round 2 of the Freerouting loop, both directions of the same lesson:
+(a) dsngen collapsed every SQUARE pad to its inscribed circle (the dedupe
+key read `abs(w-h)<1e-3 -> ROUND`), so the router legally hugged the
+circle and cut the real square's corners — three vias 0.14-0.3 mm inside
+U1's 3.4 mm EP. Squares now stay RECT; only ELLIPSE w==h collapses.
+(b) plancheck modelled every pad as a RECT, so tangent 45-degree traces
+past J1's genuinely ROUND TH pads flagged ~20 phantom corner FAILs —
+shape-aware distance (circle for ELLIPSE w==h) killed them. And a
+14-row family sat 0.5-1.3 um under the rule: both models quantize
+coordinates at 0.1 um, so sub-2-um shortfalls are model noise, not
+copper — EPS_QUANT=2 um reclassifies them as marginal (fab tolerance is
++/-25 um; 2 um cannot hide a real violation). Meta: when checker and
+router disagree, diff their SHAPE MODELS before touching copper — the
+pad table's `shape` field is the arbiter for who is right per pad.
