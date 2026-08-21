@@ -143,6 +143,24 @@ return out;""", timeout=300) or []
             continue
         kept.append(t)
 
+    # re-stamp widths from the board's net-class table: the DSN carries only
+    # two classes (power/default 0.2 mm = 7.87 mil, under the 8 mil floor),
+    # so every imported trace gets max(router width, class width).
+    ncfile = HERE.parent.parent / "boards" / "stratos2-avionics" / \
+        "netclasses.json"
+    if ncfile.exists():
+        table = json.loads(ncfile.read_text(encoding="utf-8"))
+        floor = table.get("min_trace_mil", 8) * 0.0254
+        bumped = 0
+        for t in kept:
+            if t["width"] < floor - 1e-9:
+                t["width"] = round(floor, 4)
+                bumped += 1
+        print(f"floor guard: {bumped} trace(s) bumped to "
+              f"{table.get('min_trace_mil', 8)} mil (class widths come from "
+              f"the router via dsngen fr_width; NEVER fatten routed copper "
+              f"after the fact - it eats the router's clearance margins)")
+
     plan = {"name": pathlib.Path(args.ses).stem + "-import",
             "traces": kept, "vias": vias}
     pathlib.Path(args.out).write_text(json.dumps(plan, indent=1),

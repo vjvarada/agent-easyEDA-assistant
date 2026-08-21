@@ -239,12 +239,29 @@ def main(argv: list[str]) -> int:
     for net, members in sorted(routable.items()):
         q = net.replace("\"", "")
         L.append(f"    (net \"{q}\" (pins " + " ".join(members) + "))")
-    power = [f"\"{n}\"" for n in sorted(routable) if n in POWER_NETS]
-    signal = [f"\"{n}\"" for n in sorted(routable) if n not in POWER_NETS]
-    L.append("    (class power " + " ".join(power)
-             + " (rule (width 500) (clearance 150)))")
-    L.append("    (class default " + " ".join(signal)
-             + " (rule (width 200) (clearance 150)))")
+    # classes from the board's rules-as-code table when present: the router
+    # must work with the TRUE widths/clearance or a later width re-stamp
+    # eats its margins (verified: +0.05..0.11 mm bumps turned a clean run
+    # into 605 sub-4mil DRC violations)
+    ncfile = HERE.parent.parent / "boards" / "stratos2-avionics" / \
+        "netclasses.json"
+    emitted = set()
+    if ncfile.exists():
+        table = json.loads(ncfile.read_text(encoding="utf-8"))
+        clear_um = int(round(table.get("min_trace_mil", 8) * 25.4))
+        for cls in table.get("classes", []):
+            members = [f"\"{n}\"" for n in cls["nets"] if n in routable]
+            if not members:
+                continue
+            w_um = int(round(cls.get("fr_width_mm", cls["width_mm"]) * 1000))
+            cname = cls["name"].replace("-", "_")
+            L.append(f"    (class {cname} " + " ".join(members)
+                     + f" (rule (width {w_um}) (clearance {clear_um})))")
+            emitted.update(n for n in cls["nets"] if n in routable)
+    rest = [f"\"{n}\"" for n in sorted(routable) if n not in emitted]
+    if rest:
+        L.append("    (class default_rest " + " ".join(rest)
+                 + " (rule (width 203) (clearance 203)))")
     L.append("  )")
     # ---- existing copper as FIXED wiring ---------------------------------
     # Deliberately-routed intent nets (tracegen) must be visible to the
