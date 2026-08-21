@@ -1909,3 +1909,21 @@ as stranded — seg-rect contact, not endpoint proximity, is the correct test;
 (d) tracegen --no-checkpoint still TAKES a checkpoint — by design the flag
 only makes a checkpoint FAILURE non-fatal (tracegen.py:88-93); rename or
 document it if the "skip" reading ever bites.
+
+## 81. A DSN pin with no net assignment does NOT obstruct Freerouting — 2026-08-21
+
+First corrected-model Freerouting run on rev B: plancheck (run on the
+merged intent+import plan BEFORE apply) caught 31 violations, all two
+patterns: (a) routes THROUGH GND copper — a via 0.3 mm inside U1's exposed
+pad, traces across J1's GND pins — because dsngen dropped plane-net pads
+from the (network) and an unassigned pin is apparently free space to the
+router; (b) routes hard against my 46 existing vias, which dsngen never
+exported. Fixes: every plane-net pad ships as its own single-pin
+`PLANEPAD_i` net (nothing to route, first-class obstacle), and live vias
+export as `(via V600 ... (type protect))`. Meta-lesson: an autorouter's
+output is only as correct as the obstacle model you hand it, and the
+offline gate (plancheck on the import BEFORE tracegen) is what turns a
+silent model gap into a 30-second fix — the live board never saw the bad
+copper. Also: FR reports protect-wired nets as "unrouted connections"
+(it does not credit fixed wiring as connectivity) — ignore those rows,
+judge completion by the union-find gate against pads.

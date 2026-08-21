@@ -192,13 +192,23 @@ def main(argv: list[str]) -> int:
             # BOARD is only the image name (verified: BOARD-* left all
             # pins netless and the router routed 0 items)
             nets.setdefault(p["net"], []).append(f"B1-{pin}")
+        elif p["net"] in PLANE_NETS:
+            # a pin with NO net assignment does NOT obstruct the router
+            # (verified 2026-08-21: FR put a via 0.3 mm INSIDE U1's GND EP
+            # and traces across J1's GND pins). Wrap every plane-net pad in
+            # its own single-pin net: nothing to route, but a first-class
+            # obstacle.
+            nets[f"PLANEPAD_{i}"] = [f"B1-{pin}"]
 
-    routable = {k: v for k, v in nets.items() if len(v) >= 2}
-    dropped = {k: len(v) for k, v in nets.items() if len(v) < 2}
+    obstacles = {k: v for k, v in nets.items() if k.startswith("PLANEPAD_")}
+    real = {k: v for k, v in nets.items() if k not in obstacles}
+    routable = {k: v for k, v in real.items() if len(v) >= 2}
+    dropped = {k: len(v) for k, v in real.items() if len(v) < 2}
     if dropped:
         print(f"  dropped {len(dropped)} single-pin net(s): "
               + ", ".join(sorted(dropped)[:8]) + ("..." if len(dropped) > 8 else ""))
     print(f"  {len(routable)} routable net(s), GND excluded (plane), "
+          f"{len(obstacles)} plane-pad obstacle net(s), "
           f"{len(keepouts)} NPTH keepout(s), {len(padstacks)} padstack(s)")
 
     # ---- emit -------------------------------------------------------------
@@ -236,7 +246,7 @@ def main(argv: list[str]) -> int:
           "      (shape (circle F.Cu 600))",
           "      (shape (circle B.Cu 600))",
           "      (attach off))", "  )", "  (network"]
-    for net, members in sorted(routable.items()):
+    for net, members in sorted(routable.items()) + sorted(obstacles.items()):
         q = net.replace("\"", "")
         L.append(f"    (net \"{q}\" (pins " + " ".join(members) + "))")
     # classes from the board's rules-as-code table when present: the router
@@ -290,8 +300,28 @@ return out;"""
                      f" {u(y1 * MIL)} {u(x2 * MIL)} {u(y2 * MIL)})"
                      f" (net \"{q}\") (type protect))")
             fixed += 1
+        # existing vias must ship too, or the router lays copper against
+        # their barrels (verified 2026-08-21: XOUT and QSPI_SD3 landed
+        # sub-clearance on +1V1/+3V3 vias invisible to the DSN). V600
+        # slightly overstates the two 0.4 mm USB vias -- conservative.
+        via_js = """
+const out = [];
+for (const id of await eda.pcb_PrimitiveVia.getAllPrimitiveId()) {
+  const v = await eda.pcb_PrimitiveVia.get(id);
+  if (v && v.net) out.push([v.net, v.x, v.y]);
+}
+return out;"""
+        fvias = 0
+        for net, x, y in (exj(via_js, timeout=300) or []):
+            if net not in routable:
+                continue
+            q = net.replace('"', "")
+            L.append(f"    (via V600 {u(x * MIL)} {u(y * MIL)}"
+                     f" (net \"{q}\") (type protect))")
+            fvias += 1
         L.append("  )")
-        print(f"  {fixed} existing segment(s) exported as fixed wiring")
+        print(f"  {fixed} existing segment(s) + {fvias} via(s) "
+              "exported as fixed wiring")
     L.append(")")
     out_path.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"-> {out_path}  ({out_path.stat().st_size} bytes)")
