@@ -1944,3 +1944,23 @@ copper — EPS_QUANT=2 um reclassifies them as marginal (fab tolerance is
 +/-25 um; 2 um cannot hide a real violation). Meta: when checker and
 router disagree, diff their SHAPE MODELS before touching copper — the
 pad table's `shape` field is the arbiter for who is right per pad.
+
+## 83. Trapped-pin finishing is an ORDERING problem, not just a clearance one — 2026-08-22
+
+Freerouting left 16 nets unrouted at 77-82% completion across four runs —
+every one a 0.4 mm-QFN pin of U1. Built gridroute.py (0.05/0.1 mm two-layer
+A*, matrix-exact clearances, shape-aware pads) to finish them. What it took:
+(a) FR routes at class clearance 160 um; the only legal escape channels
+live in the 8-50 um window between that and the matrix (102/152 um) —
+a finisher must route at TRUE matrix numbers; (b) adjacent trapped pins
+share ONE dive pocket: whoever routes first parks a via in the other's
+pin mouth (0.4 mm pitch = one via blocks both) — greedy order decides
+who lives. Fixes that worked: hardest-first ordering, a hand-fixed dive
+placed SOUTH of both mouths reusing the router's own solved long diagonal,
+deleting my own +1V1 feed trace that walled the east face (the router
+re-homes it with via freedom), and a user-sanctioned 1.2 mm slide of the
+C_DV3 bulk cap (bulk != HF decap; the per-pin 0402s carry the loop).
+A virtual __KEEPOUT__ net in the field plan steers the router away from
+a spot without touching real copper. Meta: at starved pockets, sequential
+greedy needs the STARVED net first — measure who failed, reorder, rerun;
+three reshuffles beat writing rip-up.
