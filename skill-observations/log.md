@@ -1886,3 +1886,26 @@ pcb_PrimitiveLine wipe eats the BOARD_OUTLINE (locks don't stop API
 deletes) — filter layer 1/2, assert 36 outline lines remain; (c) chamfer
 programmatically with an end-guard plus a checker-fed skip list — two of
 29 auto-mitres cut toward pads and only the checker knew.
+
+## 80. Diff-pair length is a LEDGER across stages — user edits move it — 2026-08-21
+
+The user hand-replaced one chamfered corner of USB_DP_R with a long 45°
+diagonal (their preferred style; −0.56 mm) and EasyEDA's pair manager
+immediately flagged the pair — because with series elements in the path,
+pair matching is a ledger: stage-1's connector fanout is structurally
++2.6 mm on D− (flip-pad jumper topology), stage-2 carried the deliberate
+compensation, and shortening it broke the balance end-to-end.
+Learned/decided: (a) the series resistors are the electrical boundary —
+match END-TO-END and per-electrical-segment, never per-net-name; EasyEDA's
+manager measures per-net copper sums, so a "red" row can be the CORRECT
+compensation (document it, don't serpentine the densest pocket of the
+board to green a dialog — myth-impedance-fs-can-rs485 backs this for FS);
+(b) absorb the user's copper VERBATIM into the generator (incl. their 29 µm
+drag jog) and re-solve a single tunable — a 45° trombone on the DM inner-
+layer run whose height h is the closed-form knob (extra = 2N·h·(√2−1)) —
+live result 0.0 µm end-to-end; (c) the connectivity union-find only tested
+segment ENDPOINTS against pads, so a trunk passing THROUGH a pad body read
+as stranded — seg-rect contact, not endpoint proximity, is the correct test;
+(d) tracegen --no-checkpoint still TAKES a checkpoint — by design the flag
+only makes a checkpoint FAILURE non-fatal (tracegen.py:88-93); rename or
+document it if the "skip" reading ever bites.
