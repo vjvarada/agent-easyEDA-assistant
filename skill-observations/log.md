@@ -1964,3 +1964,102 @@ A virtual __KEEPOUT__ net in the field plan steers the router away from
 a spot without touching real copper. Meta: at starved pockets, sequential
 greedy needs the STARVED net first — measure who failed, reorder, rerun;
 three reshuffles beat writing rip-up.
+
+## 84. The trace-width rule is a min/default/max TRIPLE, and the config that holds it is UI-only — 2026-08-22
+
+Asked to configure the built-in EasyEDA autorouter properly (widths per net,
+power fat, signals >=8 mil), the whole answer turned on reading the live rule
+schema instead of assuming it. `pcb_Drc.getNetRules()` returns one row per net
+whose `Track` field is a *reference to a named rule item*, and
+`getCurrentRuleConfiguration().config.Physics.Track` holds those items — each
+one a `{minValue, defaultValue, maxValue}` triple, not a single width. **That
+triple is the neck-down mechanism**: `min < default` is exactly what makes a fat
+trunk tapering into a fine-pitch pin DRC-legal, which is the thing a user asking
+for "thick power that branches thinner at the pins" actually needs. Nothing in
+the API docs says this; the schema is typed `{[key:string]: any}`.
+
+**I first concluded the tiers were UI-only, and told the user so. That was
+wrong, and the reason is the transferable part.** `overwriteCurrentRuleConfiguration()`
+really is a silent no-op (returns `undefined`, changes nothing, whether adding a
+new named Track item or editing an existing one's numbers). But I had listed the
+class with `edaapi.py PCB_Drc | head -40` and reasoned from what I saw — and the
+list is alphabetical, so `saveRuleConfiguration` and `setAsDefaultRuleConfiguration`
+sat just past the cut. **A truncated listing is not evidence of absence**; one
+dead method does not mean the capability is missing, it means keep reading. The
+user pushing back ("are you not able to set up the design rules for me?") is what
+sent me back to the full list. Cost: a wrong instruction to go do it by hand.
+
+The real write paths, all read-back verified:
+`saveRuleConfiguration(cfg, name, true)` works **only if passed the INNER config
+object** — hand it the `{name, config}` wrapper that `getCurrentRuleConfiguration()`
+returns and it comes back `false`, which reads exactly like a permission refusal
+and is actually an argument-shape bug. But that writes the STORED preset, and the
+board **does not refresh from it**: the live ruleset is a document-local copy.
+So the actual route is the document source — `['RULE','TRACK',<name>]` holds a
+tier as `stroMin/stroDef/stroMax` in **MIL**, one `RULE_SELECTOR` per net binds
+it, and `overwriteNetRules()` writes those selectors, which means per-net rules
+**persist with the document** — retiring the long-standing "may be session-only"
+caveat. Patch the 770 KB source in-app so only the patch crosses the bridge.
+
+**The find that actually mattered was one record over: `['RULE','AUTO_ROUTER','Common']`**,
+carrying `layers:[1,2,15,16]`. That is the whole explanation for the earlier run
+burying 189 signal segments in Inner1/Inner2 — layer ids 15/16 are typed SIGNAL,
+so nothing in the app knows they are meant to be solid GND. The stackup intent
+lived only in our own docs. Setting `layers:[1,2]` is what makes SIG-GND-GND-SIG
+real; `ignoreNets` then withholds the hand-routed intent nets (VREG_LX, GNSS_RF).
+Meta: when a tool does something dumb, look for its config record before blaming
+the tool — and treat "the design intent is written down somewhere the software
+cannot read" as a defect in the setup, not in the software.
+
+One more trap: the app stores record ids **unspaced**, so a default
+`json.dumps(["RULE","TRACK",n])` (which inserts `", "`) never matches on re-run.
+`--install` cheerfully re-added all four tiers before I caught it via a duplicate
+scan — harmless only because the app dedupes by id and re-tickets on save.
+Compact separators are mandatory anywhere a generated id is compared to a stored one.
+
+The width question then answered itself from geometry, not preference. Measured
+pads (`p.pad` array, mil) gave a per-net minimum; **55 of 89 nets terminate on a
+pad under 12 mil, 44 on a 7.9 mil RP2350 QFN pad**. With 0.4 mm pitch (15.75
+mil) and the matrix's 6 mil track-pad, a neighbouring pad's near edge sits 11.80
+mil off centreline, so the widest centred trace that can enter is
+`2*(11.80-6.0)` = **11.60 mil**. The user's "10 or 12 mil" therefore has one
+answer: 10 fits with 6.80 mil to spare, **12 violates by 0.2 mil**. A preference
+stated as a range collapses to a single value once you measure the pads — and
+"use 12, it's safer" would have seeded a violation on 44 nets. Ampacity never
+even binds here (12 mil = 1.01 A vs 1.0 A whole-board), so the constraint is
+purely pad geometry.
+
+Meta: `min < default` makes the taper *legal*, not *automatic* — the router lays
+one width. The deterministic taper is pre-routed fine-pitch escapes at min
+width, LOCKED, then autoroute the open field at the fat default. Same shape,
+guaranteed, and it reuses the lock contract already in pcbplace.
+
+## 85. Two gates that reported CLEAN while being wrong — 2026-08-22
+
+Both found only by checking the LIVE app against the offline model, which is the
+whole argument for doing that at all.
+
+**(a) plancheck's via-track constant was 4 mil; the board's DRC wants 6.**
+`netclasses.json` has no `via_track` key, so it had been assumed equal to
+track-track (0.102 mm). The live matrix is TYPED — `['RULE','SAFE',...]` row Via
+vs column Track reads 0.152 mm. Result: **375 real violations passed every
+offline gate**, and only surfaced when a live `pcb_Drc.check(false,true,true)`
+was finally run with all three arguments (argless returns a bare `false`, which
+had itself been misread as "no violations"). Fixed to `R_VT = 0.1524`. The
+general shape: **a clearance matrix is a matrix — never infer one cell from
+another**, and a gate whose constants are guessed is worse than no gate, because
+it converts "unverified" into "verified clean".
+
+**(b) `pcb_PrimitivePour.create()` with `pourFillMethod: undefined` creates a
+pour that can never fill.** It returns a primitiveId and looks successful; every
+later `rebuildCopperRegion()` then throws "Cannot read properties of undefined
+(reading 'length')" and `getCopperRegion()` reports 0 regions. Pass
+`'solid'` and `preserveSilos: false` explicitly. Another instance of
+[[easyeda-writes-need-readback-not-return-value]] — the create succeeded, the
+object exists, and the thing you actually wanted (copper) does not.
+
+Meta for both: the failure was not in the code that does the work, it was in the
+code that *judges* the work. When a gate and the app disagree, diff the gate's
+CONSTANTS against the app's own tables before touching the design — and prefer
+reading a rule out of the live document over restating it in a config file,
+because the restatement is what drifts.
