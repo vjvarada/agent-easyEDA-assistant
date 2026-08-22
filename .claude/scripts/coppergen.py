@@ -200,11 +200,17 @@ def main():
     for kind, net, lid, lname, src, item in polys:
         fn = ("pcb_PrimitivePour" if kind == "pours" else "pcb_PrimitiveFill")
         if kind == "pours":
+            # pourFillMethod and preserveSilos MUST be passed explicitly:
+            # with `undefined` the pour is created but every later
+            # rebuildCopperRegion() throws "Cannot read properties of
+            # undefined (reading 'length')", so the pour never fills and
+            # getCopperRegion() reports 0 regions (verified 2026-08-22).
             call = (f"await eda.{fn}.create({json.dumps(net)}, {lid}, poly, "
-                    f"undefined, undefined, "
+                    f"{json.dumps(item.get('fill_method', 'solid'))}, "
+                    f"{json.dumps(bool(item.get('preserve_silos', False)))}, "
                     f"{json.dumps(item.get('name') or None)}, "
                     f"{item.get('priority', 1)}, "
-                    f"{mil(item.get('line_width', 0.254))})")
+                    f"{mil(item.get('line_width', 0.254))}, false)")
             rebuild = ("if (prim && prim.rebuildCopperRegion) "
                        "{ await prim.rebuildCopperRegion(); }")
         else:

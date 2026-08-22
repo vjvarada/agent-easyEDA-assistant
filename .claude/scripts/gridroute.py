@@ -26,12 +26,14 @@ import argparse
 import heapq
 import json
 import math
+import os
 import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from plancheck import pad_rect, pad_is_circle  # noqa: E402
+from plancheck import (pad_rect, pad_is_circle, seg_pad_dist,  # noqa: E402
+                       pt_pad_dist, seg_seg_dist, pad_layers)
 
 STEP = 0.1          # overridable via --step (0.05 resolves sub-0.1 channels)
 HALF = 37.5
@@ -48,7 +50,10 @@ VIA_D, VIA_DRILL = 0.4, 0.2
 VIA_R = VIA_D / 2
 # matrix rules minus nothing; EPS margin added so plancheck (2 um quantum)
 # passes with room
-EPS = 0.004
+# Safety margin over the DRC matrix. Floor is plancheck's EPS_QUANT (0.002):
+# routes emitted with margin below that would FAIL the offline gate. Override
+# via GRIDROUTE_EPS only to squeeze hand-verified micro-windows (QFN pockets).
+EPS = max(0.002, float(os.environ.get("GRIDROUTE_EPS", "0.004")))
 C_TT = 0.102 + EPS
 C_TP = 0.152 + EPS
 C_VP = 0.152 + EPS
@@ -273,6 +278,101 @@ def simplify(path):
     return out
 
 
+def net_islands(pads, plan, net):
+    """Union-find the net's copper into connected islands (same physics as
+    conncheck: overlap = contact; SMD pads on their layer, vias all layers).
+    Returns a list of islands, each {'pads': [...], 'segs': [(lay,a,b,hw)],
+    'vias': [(x,y,r)]}. Needed so hand-authored dive assemblies touching a
+    pad are the SOURCE side of a route, not an instant goal — the old
+    stranded-pad logic declared such nets 'nothing stranded' and skipped."""
+    mypads = [p for p in pads if p.get("net") == net]
+    segs, vias_n = [], []
+    for t in plan["traces"]:
+        if t["net"] != net:
+            continue
+        lay = 0 if t["layer"] == "TOP" else 1
+        pts = t["points"]
+        for k in range(len(pts) - 1):
+            segs.append((lay, tuple(pts[k]), tuple(pts[k + 1]),
+                         t["width"] / 2))
+    for v in plan["vias"]:
+        if v["net"] == net:
+            vias_n.append((v["at"][0], v["at"][1], v["diameter"] / 2))
+    np_, ns = len(mypads), len(segs)
+    total = np_ + ns + len(vias_n)
+    parent = list(range(total))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    CONTACT = 0.001
+    for si, (lay, a, b, hw) in enumerate(segs):
+        for pi, p in enumerate(mypads):
+            lname = ("TOP", "BOTTOM")[lay]
+            if lname not in pad_layers(p):
+                continue
+            hx, hy = pad_rect(p)
+            if seg_pad_dist(p, a, b, hx, hy) - hw < CONTACT:
+                union(np_ + si, pi)
+        for sj in range(si + 1, ns):
+            l2, a2, b2, hw2 = segs[sj]
+            if l2 == lay and seg_seg_dist(a, b, a2, b2) - hw - hw2 < CONTACT:
+                union(np_ + si, np_ + sj)
+        for vi, (vx, vy, vr) in enumerate(vias_n):
+            if seg_seg_dist(a, b, (vx, vy), (vx, vy)) - hw - vr < CONTACT:
+                union(np_ + si, np_ + ns + vi)
+    for vi, (vx, vy, vr) in enumerate(vias_n):
+        for pi, p in enumerate(mypads):
+            hx, hy = pad_rect(p)
+            if pt_pad_dist(p, vx, vy, hx, hy) - vr < CONTACT:
+                union(np_ + ns + vi, pi)
+        for vj in range(vi + 1, len(vias_n)):
+            ux, uy, ur = vias_n[vj]
+            if math.hypot(ux - vx, uy - vy) - vr - ur < CONTACT:
+                union(np_ + ns + vi, np_ + ns + vj)
+
+    groups = {}
+    for k in range(total):
+        groups.setdefault(find(k), {"pads": [], "segs": [], "vias": []})
+    for pi, p in enumerate(mypads):
+        groups[find(pi)]["pads"].append(p)
+    for si, s in enumerate(segs):
+        groups[find(np_ + si)]["segs"].append(s)
+    for vi, v in enumerate(vias_n):
+        groups[find(np_ + ns + vi)]["vias"].append(v)
+    return list(groups.values())
+
+
+def island_cells(isl):
+    """Per-layer grid cells of an island's copper: [(i, j, lay), ...]."""
+    out = set()
+    for p in isl["pads"]:
+        lays = [0, 1] if p.get("hole") else \
+            ([0] if p.get("layer") in (1, None) else [1])
+        hx, hy = pad_rect(p)
+        cells = (cells_in_disc(p["x_mm"], p["y_mm"], p["w_mm"] / 2)
+                 if pad_is_circle(p) else
+                 cells_in_rect(p["x_mm"], p["y_mm"], hx, hy))
+        cl = list(cells)
+        for lay in lays:
+            out.update((i, j, lay) for i, j in cl)
+    for lay, a, b, hw in isl["segs"]:
+        out.update((i, j, lay) for i, j in cells_along_seg(a, b, hw))
+    for vx, vy, vr in isl["vias"]:
+        cl = list(cells_in_disc(vx, vy, vr))
+        for lay in (0, 1):
+            out.update((i, j, lay) for i, j in cl)
+    return out
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--pads", default=".tmp/all-pads.json")
@@ -290,64 +390,64 @@ def main(argv):
     targets = args.nets.split(",")
     new_traces, new_vias = [], []
     for net in targets:
-        work = {"traces": plan["traces"] + new_traces,
-                "vias": plan["vias"] + new_vias}
-        field = Field(pads, work, net)
-        # stranded component: pads with no same-net copper endpoint nearby
-        npads = [p for p in pads if p.get("net") == net]
-        touched = []
-        for p in npads:
-            near = False
-            for t in work["traces"]:
-                if t["net"] != net:
-                    continue
-                for pt in (t["points"][0], t["points"][-1]):
-                    if math.dist(pt, (p["x_mm"], p["y_mm"])) < 0.9:
-                        near = True
-            touched.append(near)
-        stranded = [p for p, t in zip(npads, touched) if not t]
-        if not stranded:
-            print(f"{net}: nothing stranded, skipping")
-            continue
-        src = stranded[0]
-        starts = [(i, j, 0) for i, j in
-                  cells_in_rect(src["x_mm"], src["y_mm"], *pad_rect(src))]
-        # goals: same-net cells EXCLUDING the source pad's own cells
-        own = set(cells_in_rect(src["x_mm"], src["y_mm"], *pad_rect(src)))
-        goals = [field.goal[0] - own, field.goal[1] - own]
-        path = astar(field, starts, goals)
-        if not path:
-            print(f"{net}: NO PATH FOUND")
-            continue
-        verts = simplify(path)
-        pts, lay = [], verts[0][2]
-        for k, (i, j, vl) in enumerate(verts):
-            if vl != lay:
-                if len(pts) > 1:
-                    new_traces.append({"net": net,
-                                       "layer": LAYERS[lay], "width": TRACE_W,
-                                       "points": pts})
-                new_vias.append({"net": net, "at": [pos(verts[k-1][0]),
-                                                    pos(verts[k-1][1])],
-                                 "drill": VIA_DRILL, "diameter": VIA_D})
-                pts = [[round(pos(i), 4), round(pos(j), 4)]]
-                lay = vl
-            else:
-                pt = [round(pos(i), 4), round(pos(j), 4)]
-                if not pts or pts[-1] != pt:
-                    pts.append(pt)
-        if len(pts) > 1:
-            new_traces.append({"net": net, "layer": LAYERS[lay],
-                               "width": TRACE_W, "points": pts})
-        nv = sum(1 for v in new_vias if v["net"] == net)
-        print(f"{net}: routed, {nv} via(s), "
-              f"{sum(len(t['points'])-1 for t in new_traces if t['net']==net)}"
-              " segs")
+        routed_this_net = False
+        for _pass in range(4):   # a k-island net needs k-1 bridges
+            work = {"traces": plan["traces"] + new_traces,
+                    "vias": plan["vias"] + new_vias}
+            islands = net_islands(pads, work, net)
+            if len(islands) <= 1:
+                if not routed_this_net:
+                    print(f"{net}: already one island, skipping")
+                break
+            # source = smallest island (fewest pads, then least copper);
+            # goals = every other island's cells
+            islands.sort(key=lambda g: (len(g["pads"]),
+                                        len(g["segs"]) + len(g["vias"])))
+            field = Field(pads, work, net)
+            src_cells = island_cells(islands[0])
+            starts = sorted(src_cells)
+            own2d = [set(), set()]
+            for i, j, lay in src_cells:
+                own2d[lay].add((i, j))
+            goals = [field.goal[0] - own2d[0], field.goal[1] - own2d[1]]
+            path = astar(field, starts, goals)
+            if not path:
+                print(f"{net}: NO PATH FOUND "
+                      f"({len(islands)} islands remain)")
+                break
+            routed_this_net = True
+            emit_route(net, path, new_traces, new_vias)
     out = {"name": "gridroute-residual", "traces": new_traces,
            "vias": new_vias}
     pathlib.Path(args.out).write_text(json.dumps(out, indent=1))
     print(f"-> {args.out}: {len(new_traces)} traces, {len(new_vias)} vias")
-    return 0
+
+
+def emit_route(net, path, new_traces, new_vias):
+    verts = simplify(path)
+    pts, lay = [], verts[0][2]
+    for k, (i, j, vl) in enumerate(verts):
+        if vl != lay:
+            if len(pts) > 1:
+                new_traces.append({"net": net,
+                                   "layer": LAYERS[lay], "width": TRACE_W,
+                                   "points": pts})
+            new_vias.append({"net": net, "at": [pos(verts[k-1][0]),
+                                                pos(verts[k-1][1])],
+                             "drill": VIA_DRILL, "diameter": VIA_D})
+            pts = [[round(pos(i), 4), round(pos(j), 4)]]
+            lay = vl
+        else:
+            pt = [round(pos(i), 4), round(pos(j), 4)]
+            if not pts or pts[-1] != pt:
+                pts.append(pt)
+    if len(pts) > 1:
+        new_traces.append({"net": net, "layer": LAYERS[lay],
+                           "width": TRACE_W, "points": pts})
+    nv = sum(1 for v in new_vias if v["net"] == net)
+    print(f"{net}: routed, {nv} via(s), "
+          f"{sum(len(t['points'])-1 for t in new_traces if t['net']==net)}"
+          " segs")
 
 
 if __name__ == "__main__":

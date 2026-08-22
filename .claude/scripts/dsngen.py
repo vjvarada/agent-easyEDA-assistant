@@ -24,7 +24,7 @@ Modelling choices (oracle, not fab):
   - Vias: 0.6/0.3 mm, both layers.
 
 Usage:
-    python dsngen.py -o board.dsn          # export the active PCB
+    python dsngen.py                       # export the active PCB -> .tmp/board.dsn
 """
 from __future__ import annotations
 
@@ -108,8 +108,14 @@ def chain(segs: list[list[float]], tol: float = 0.02) -> list[tuple[float, float
 
 
 def main(argv: list[str]) -> int:
-    out_path = pathlib.Path(argv[argv.index("-o") + 1]) if "-o" in argv \
-        else pathlib.Path("board.dsn")
+    # default under .tmp/: the DSN is a regenerable intermediate for the
+    # Freerouting oracle, and AGENTS.md's artifact rule is that nothing but
+    # source lands in the repo root.
+    if "-o" in argv:
+        out_path = pathlib.Path(argv[argv.index("-o") + 1])
+    else:
+        out_path = pathlib.Path(".tmp") / "board.dsn"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
     global PLANE_NETS
     if "--planes" in argv:
         PLANE_NETS = set(argv[argv.index("--planes") + 1].split(","))

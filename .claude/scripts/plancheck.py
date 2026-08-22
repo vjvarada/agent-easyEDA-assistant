@@ -44,7 +44,10 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 R_TT = 0.102   # track-track
 R_TP = 0.152   # track-pad
 R_VP = 0.152   # via-pad
-R_VT = 0.102   # via-track
+# via-track is 6 mil on this board's matrix, NOT the 4 mil of track-track:
+# read off a live pcb_Drc.check(false,true,true) row ("should be >= 6mil",
+# 2026-08-22). The old 0.102 let 375 real violations through every gate.
+R_VT = 0.1524  # via-track
 R_VV = 0.150   # via-via
 R_EDGE = 0.30  # copper to board outline
 MARGIN_NOTE = 0.020
