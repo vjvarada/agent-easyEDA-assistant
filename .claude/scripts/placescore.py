@@ -62,6 +62,9 @@ sys.path.insert(0, str(HERE))
 MM = 0.0254                 # API is mil; everything below is mm
 BOARD_OUTLINE_LAYER = 11    # EPCB_LayerId.BOARD_OUTLINE (/execute has no enums)
 BOTTOM = 2
+# M3 screw head / standoff radius beyond the hole barrel. A part clear of the
+# HOLE can still be crushed by the screw head or fouled by a standoff.
+SCREW_HEAD_MM = 1.4
 CACHE = HERE / "cache" / "footprint-metrics.json"
 
 GROUND_HINTS = ("GND", "AGND", "DGND", "PGND", "VSS", "EARTH", "SGND")
@@ -184,6 +187,53 @@ def mst_edges(pts):
     return out
 
 
+def keepout_shapes(snap, margin, cys):
+    """{designator: shapely keep-out} -- the REAL outline where we have one.
+
+    `courtyards()` returns axis-aligned boxes, which is the right broad
+    phase but the wrong verdict. A bbox is only the truth for a rectangular
+    package: BT1's CR2032 holder is a 22.17 mm disc plus a tab, so its box
+    claims ~2.5 mm of plastic in each corner that does not exist, and every
+    gate then defended empty space.
+
+    Parts with no measured outline fall back to their courtyard BOX, so the
+    result is never less conservative than the broad phase -- a pair is only
+    ever cleared by geometry we actually measured.
+
+    Returns ({}, 0) when shapely is missing; callers keep the box verdict.
+    """
+    try:
+        from shapely.geometry import box as _box
+    except ImportError:
+        return {}, 0
+    cache = {}
+    if CACHE.exists():
+        cache = json.loads(CACHE.read_text(encoding="utf-8")).get(
+            "footprints", {})
+    import pcbmetrics as _pm
+    cand = _pm.fitted_transform()
+    out, exact = {}, 0
+    for c in snap["components"]:
+        des = c["des"]
+        if des not in cys:
+            continue
+        entry = cache.get(c.get("footprint") or "")
+        geom = None
+        if entry:
+            try:
+                geom = _pm.keepout_world(entry, c["at_mm"], c["rot"],
+                                         c["layer"] == BOTTOM, margin, cand)
+            except Exception:                      # noqa: BLE001
+                geom = None
+        if geom is not None and geom.is_valid and not geom.is_empty:
+            exact += 1
+        else:
+            bb = cys[des][0]
+            geom = _box(bb[0], bb[1], bb[2], bb[3])
+        out[des] = geom
+    return out, exact
+
+
 def rect_overlap(a, b):
     w = min(a[2], b[2]) - max(a[0], b[0])
     h = min(a[3], b[3]) - max(a[1], b[1])
@@ -253,7 +303,62 @@ const ls = await eda.pcb_PrimitiveLine.getAll(undefined, {BOARD_OUTLINE_LAYER});
 return (ls || []).map(l => [l.startX, l.startY, l.endX, l.endY]);""",
                   timeout=60) or []
 
+    if not outline:
+        # An outline drawn as a rounded rectangle is ONE POLY record of
+        # polyType BOARD_OUTLINE, not a chain of lines, so the line query above
+        # returns nothing and containment + edge clearance get reported
+        # "UNMEASURED" forever -- which reads as "fine" at a glance. The BOARD
+        # record carries the same path. Verified live 2026-08-23 on stratos2,
+        # whose outline is ["R", -1475.88, 1475.88, 2951.76, 2951.76, 0, 200]
+        # (mil, y measured DOWNWARD from the given corner).
+        #
+        # The corners are chamfered by the radius rather than arced: an
+        # octagon INSIDE the true rounded rect, so containment stays strict.
+        raw = exj("""
+const NL = String.fromCharCode(10);
+for (const L of (await eda.sys_FileManager.getDocumentSource()).split(NL)) {
+  const k = L.indexOf('||'); if (k < 0) continue;
+  let h = null; try { h = JSON.parse(L.slice(0, k)); } catch (e) { continue; }
+  if (h.type !== 'BOARD') continue;
+  let v = L.slice(k + 2); if (v.charAt(v.length - 1) === '|') v = v.slice(0, -1);
+  return JSON.parse(v);
+}
+return null;""", timeout=60)
+        path = ((raw or {}).get("path") or [None])[0]
+        if path and path[0] == "R":
+            x, y, w, h = path[1], path[2], path[3], path[4]
+            r = path[6] if len(path) > 6 else 0
+            x0, x1 = min(x, x + w), max(x, x + w)
+            y0, y1 = min(y, y - h), max(y, y - h)
+            r = max(0.0, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+            ring = [(x0 + r, y0), (x1 - r, y0), (x1, y0 + r), (x1, y1 - r),
+                    (x1 - r, y1), (x0 + r, y1), (x0, y1 - r), (x0, y0 + r)]
+            outline = [[ring[i][0], ring[i][1],
+                        ring[(i + 1) % len(ring)][0], ring[(i + 1) % len(ring)][1]]
+                       for i in range(len(ring))]
+
+    # Mounting holes are STANDALONE pads, not components (outlinegen.py draws
+    # them with pcb_PrimitivePad.create). Nothing in courtyards() can see them,
+    # because that only walks snap["components"] -- so until this was captured,
+    # a part placed straight over an M3 screw hole passed every gate. Caught
+    # 2026-08-23 while relocating U14: a candidate position scoring well on
+    # thermal + net cost sat on the (-32.5,-32.5) hole.
+    holes = exj("""
+const ids = await eda.pcb_PrimitivePad.getAllPrimitiveId(); const MM = 0.0254;
+const out = [];
+for (const id of ids) {
+  const p = await eda.pcb_PrimitivePad.get(id);
+  if (!p || !Array.isArray(p.hole)) continue;
+  const d = (typeof p.hole[1] === "number") ? p.hole[1] * MM : 0;
+  // an NPTH with no net and a big barrel is a mounting hole, not a via or a
+  // through-hole pin
+  if (d < 2.0 || (p.net || "")) continue;
+  out.push([+(p.x * MM).toFixed(4), +(p.y * MM).toFixed(4), +d.toFixed(4)]);
+}
+return out;""", timeout=180) or []
+
     snap = {"doc": doc, "captured": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "mounting_holes_mm": holes,
             "components": [], "outline_segments_mm": [
                 [round(v * MM, 4) for v in seg] for seg in outline]}
     for c in comps:
@@ -308,7 +413,13 @@ def courtyards(snap, margin):
         cache = json.loads(CACHE.read_text(encoding="utf-8")).get(
             "footprints", {})
     import pcbmetrics as _pm
-    out, sources = {}, {"measured": 0, "pad-extent": 0, "none": 0}
+    # "measured" used to mean only that the PADS were measured, so a cache
+    # with no `body_mm` still printed "132 measured, 0 unknown" while every
+    # courtyard was copper-only. That label bought the reader's confidence
+    # for a number that was wrong. Split it: a provenance label must name
+    # the field it vouches for.
+    out, sources = {}, {"measured": 0, "no-body": 0, "pad-extent": 0,
+                        "none": 0}
     for c in snap["components"]:
         entry = cache.get(c.get("footprint") or "")
         local = None
@@ -354,11 +465,19 @@ def courtyards(snap, margin):
             rx, ry = _pm.apply_transform((lx, ly), c["rot"],
                                          c["layer"] == BOTTOM, cand)
             pts.append((cx + rx, cy + ry))
+        # Must agree with pcbmetrics.cache_coverage: body_source == "none"
+        # means `bodies` examined this footprint and there is genuinely
+        # nothing to find (a bare test-point pad), which is COVERED. Two
+        # definitions of "has a body" that disagree make the gate contradict
+        # itself -- edacheck said 38/38 while this said 3 missing.
+        kind = ("measured"
+                if (entry.get("body_mm") or entry.get("body_source") == "none")
+                else "no-body")
         out[c["des"]] = ([min(p[0] for p in pts) - pad,
                           min(p[1] for p in pts) - pad,
                           max(p[0] for p in pts) + pad,
-                          max(p[1] for p in pts) + pad], "measured")
-        sources["measured"] += 1
+                          max(p[1] for p in pts) + pad], kind)
+        sources[kind] += 1
     return out, sources
 
 
@@ -392,28 +511,192 @@ def score(snap, args):
     comps = snap["components"]
     cys, sources = courtyards(snap, args.courtyard_margin)
     rep["notes"].append(
-        f"courtyard source: {sources['measured']} measured, "
+        f"courtyard source: {sources['measured']} measured (copper+body), "
+        f"{sources['no-body']} copper-only (NO BODY), "
         f"{sources['pad-extent']} from pad extent +{args.courtyard_margin} mm, "
         f"{sources['none']} unknown")
     if sources["pad-extent"] and not sources["measured"]:
         rep["notes"].append(
             "NO measured courtyards -- run pcbmetrics.py measure. Overlap "
             "results below are estimates from copper extent, not courtyards.")
+    if sources["no-body"]:
+        # Not a note -- a WARNING that must survive into the verdict. A
+        # copper-only courtyard cannot see a package that overhangs its
+        # pads, so "0 courtyard overlaps" below is UNPROVEN for these parts.
+        rep["body_missing"] = sources["no-body"]
+        rep["notes"].append(
+            f"WARNING: {sources['no-body']} part(s) have NO package body -- "
+            "their courtyard is copper only, so any overhanging plastic or "
+            "metal is invisible here and the overlap count below is "
+            "UNPROVEN. Run: pcbmetrics.py bodies")
 
     # ---- HARD -----------------------------------------------------------
-    overlaps = []
+    # Two phases, and the distinction matters: the BOX overlap is the broad
+    # phase (fast, conservative, never misses), the real OUTLINE is the
+    # verdict. Keeping only the box turns every round or L-shaped body into
+    # phantom keep-out; keeping only the outline would cost a full polygon
+    # pass over ~8600 pairs. So: box to nominate, shape to convict.
+    shapes, n_exact = keepout_shapes(snap, args.courtyard_margin, cys)
+    overlaps, cleared = [], []
     names = sorted(cys)
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
             a, b = cys[names[i]][0], cys[names[j]][0]
             ov = rect_overlap(a, b)
-            if ov > 1e-6:
-                overlaps.append({"pair": [names[i], names[j]],
-                                 "area_mm2": round(ov, 4)})
+            if ov <= 1e-6:
+                continue
+            rec = {"pair": [names[i], names[j]], "area_mm2": round(ov, 4),
+                   "shape": "bbox"}
+            sa, sb = shapes.get(names[i]), shapes.get(names[j])
+            if sa is not None and sb is not None:
+                try:
+                    true_ov = sa.intersection(sb).area
+                except Exception:                  # noqa: BLE001
+                    true_ov = ov
+                if true_ov <= 1e-6:
+                    # the boxes touch, the packages do not
+                    cleared.append({"pair": rec["pair"],
+                                    "bbox_area_mm2": rec["area_mm2"],
+                                    "gap_mm": round(sa.distance(sb), 3)})
+                    continue
+                rec["area_mm2"] = round(true_ov, 4)
+                rec["bbox_area_mm2"] = round(ov, 4)
+                rec["shape"] = "outline"
+            overlaps.append(rec)
     overlaps.sort(key=lambda o: -o["area_mm2"])
+    cleared.sort(key=lambda o: -o["bbox_area_mm2"])
     rep["hard"]["courtyard_overlaps"] = {
         "count": len(overlaps), "total_area_mm2": round(
-            sum(o["area_mm2"] for o in overlaps), 4), "worst": overlaps[:10]}
+            sum(o["area_mm2"] for o in overlaps), 4), "worst": overlaps[:10],
+        "shape_exact": n_exact, "shape_total": len(shapes),
+        "cleared_by_outline": len(cleared), "cleared": cleared[:10]}
+
+    # --- mounting holes ---------------------------------------------------
+    # A screw needs its HEAD and often a standoff, not just its barrel: the
+    # keep-out radius is (hole/2 + SCREW_HEAD_MM), not the hole radius. A part
+    # inside it is unbuildable, so this is HARD.
+    holes = snap.get("mounting_holes_mm") or []
+    hole_hits = []
+    for hx, hy, hd in holes:
+        keep = hd / 2.0 + SCREW_HEAD_MM
+        for des, (bb, _s) in cys.items():
+            dx = max(bb[0] - hx, hx - bb[2], 0.0)
+            dy = max(bb[1] - hy, hy - bb[3], 0.0)
+            gap = math.hypot(dx, dy)
+            if gap < keep:
+                hole_hits.append({"designator": des,
+                                  "hole_mm": [hx, hy], "gap_mm": round(gap, 3),
+                                  "needs_mm": round(keep, 3)})
+    hole_hits.sort(key=lambda r: r["gap_mm"])
+    rep["hard"]["mounting_holes"] = (
+        None if not holes else {"count": len(hole_hits), "holes": len(holes),
+                                "worst": hole_hits[:10]})
+
+    # --- domain intent ----------------------------------------------------
+    # Thermal / RF / magnetic keep-aways cannot be derived from a netlist or
+    # from geometry -- they are domain facts about what the parts ARE. Left
+    # inline in a solver they get re-typed (differently) every session; the
+    # 2026-08-23 LDO search produced two wrong answers because its keep-away
+    # sets were ad-hoc. boards/<b>/placement-intent.json makes them data.
+    rep["intent"] = None
+    intent = getattr(args, "_intent", None)
+    if intent:
+        rows = []
+        for rule in intent.get("separations", []):
+            need = float(rule.get("min_mm", 0.0))
+            sev = rule.get("severity", "warn")
+            worst = None
+            for a in rule.get("from", []):
+                for b in rule.get("to", []):
+                    if a == b or a not in cys or b not in cys:
+                        continue
+                    g = rect_gap(cys[a][0], cys[b][0])
+                    if worst is None or g < worst[0]:
+                        worst = (g, a, b)
+            if worst is None:
+                continue
+            rows.append({"id": rule.get("id", "?"), "gap_mm": round(worst[0], 3),
+                         "need_mm": need, "pair": [worst[1], worst[2]],
+                         "severity": sev, "ok": worst[0] >= need,
+                         "kind": "apart", "why": rule.get("why", "")})
+
+        # --- keep-CLOSE ----------------------------------------------------
+        # Separations alone cannot express the single most important placement
+        # rule a switching regulator has: the hot-loop input ceramic must be
+        # the CLOSEST part of all. stratos2 2026-08-24 had VREG_LX 4.88 mm and
+        # C_VIN 4.31 mm from their pins while every geometric gate passed and
+        # the routing brief's "shortest possible, no vias" went unenforced --
+        # a directive in a document is not a gate (AGENTS.md).
+        #
+        # Measured PAD-to-PAD on the shared net, not courtyard-to-courtyard:
+        # what carries the current is the pad, and a package-edge measurement
+        # both understates a big part and cannot tell which terminal matters.
+        padnets = {}
+        for comp in snap["components"]:
+            for pd in comp["pads"]:
+                if pd.get("net"):
+                    padnets.setdefault((comp["des"], pd["net"]), []).append(
+                        pd["at_mm"])
+        for rule in intent.get("proximities", []):
+            cap = float(rule.get("max_mm", 0.0))
+            sev = rule.get("severity", "warn")
+            net = rule.get("net")
+            a, b = rule.get("from"), rule.get("to")
+            pa = padnets.get((a, net), [])
+            pb = padnets.get((b, net), [])
+            if not pa or not pb:
+                rows.append({"id": rule.get("id", "?"), "gap_mm": None,
+                             "need_mm": cap, "pair": [a, b], "severity": sev,
+                             "ok": None, "kind": "close",
+                             "why": f"UNMEASURED -- {a} or {b} has no pad on "
+                                    f"{net}. " + rule.get("why", "")})
+                continue
+            d = min(math.dist(p, q) for p in pa for q in pb)
+            rows.append({"id": rule.get("id", "?"), "gap_mm": round(d, 3),
+                         "need_mm": cap, "pair": [a, b], "severity": sev,
+                         "ok": d <= cap, "kind": "close", "net": net,
+                         "why": rule.get("why", "")})
+
+        # ORIENTATION. Some parts have a fixed rotation for a reason that is
+        # neither geometric nor electrical: a sensor's axes-to-board mapping is
+        # documented, printed on silkscreen and consumed by flight software, so
+        # rotating the part silently invalidates all three. Every solver here
+        # is free to rotate anything it is not told to leave alone, and until
+        # this rule existed there was no way to tell one -- pcbfloor turned the
+        # BMI088 block 90 degrees and every geometric gate stayed green.
+        by_des = {c["des"]: c for c in snap["components"]}
+        for rule in intent.get("orientations", []):
+            des = rule.get("part")
+            sev = rule.get("severity", "error")
+            want = rule.get("rotation")
+            comp = by_des.get(des)
+            if comp is None or want is None:
+                rows.append({"id": rule.get("id", "?"), "gap_mm": None,
+                             "need_mm": want, "pair": [des, "-"],
+                             "severity": sev, "ok": None, "kind": "rot",
+                             "why": f"UNMEASURED -- {des} is not on the board. "
+                                    + rule.get("why", "")})
+                continue
+            got = round(float(comp.get("rot", 0)) % 360, 3)
+            want_n = round(float(want) % 360, 3)
+            ok = abs(got - want_n) < 0.5 or abs(got - want_n - 360) < 0.5
+            side_want = rule.get("layer")
+            side_got = "BOTTOM" if comp.get("layer") == 2 else "TOP"
+            if side_want and side_want.upper() != side_got:
+                ok = False
+            rows.append({"id": rule.get("id", "?"), "gap_mm": got,
+                         "need_mm": want_n, "pair": [des, side_got],
+                         "severity": sev, "ok": ok, "kind": "rot",
+                         "why": rule.get("why", "")})
+
+        rep["intent"] = {
+            "rules": rows,
+            "errors": sum(1 for r in rows if r["ok"] is False
+                          and r["severity"] == "error"),
+            "warns": sum(1 for r in rows if r["ok"] is False
+                         and r["severity"] == "warn"),
+            "unmeasured": sum(1 for r in rows if r["ok"] is None),
+            "manual": intent.get("manual", [])}
 
     poly = outline_polygon(snap.get("outline_segments_mm") or [])
     if poly:
@@ -594,7 +877,62 @@ def print_report(rep, args):
     print(f"  courtyard overlaps       {ov['count']:5}  "
           f"total {ov['total_area_mm2']} mm2")
     for o in ov["worst"][:5]:
-        print(f"      {o['pair'][0]} <-> {o['pair'][1]}  {o['area_mm2']} mm2")
+        tag = "" if o.get("shape") == "outline" else "  [bbox only]"
+        print(f"      {o['pair'][0]} <-> {o['pair'][1]}  "
+              f"{o['area_mm2']} mm2{tag}")
+    if ov.get("shape_total"):
+        print(f"      courtyard shape: {ov['shape_exact']}/"
+              f"{ov['shape_total']} real outlines, "
+              f"{ov['cleared_by_outline']} pair(s) cleared by outline "
+              f"(box overlapped, package did not)")
+        for o in ov.get("cleared", [])[:3]:
+            print(f"        clear  {o['pair'][0]} <-> {o['pair'][1]}  "
+                  f"gap {o['gap_mm']} mm (box said {o['bbox_area_mm2']} mm2)")
+    it = rep.get("intent")
+    if it is not None:
+        print()
+        print("INTENT (boards/<b>/placement-intent.json -- domain keep-aways")
+        print("        and keep-closes no geometric gate can derive)")
+        for r in it["rules"]:
+            if r["ok"] is None:
+                mark, val = "??  ", "  n/a  "
+            else:
+                mark = "ok  " if r["ok"] else (
+                    "FAIL" if r["severity"] == "error"
+                    else r["severity"].upper())
+                val = f"{r['gap_mm']:7.2f}"
+            kind = r.get("kind")
+            if kind == "rot":
+                print(f"  {mark} {r['id']:22s} {r['pair'][0]:>8s} -> "
+                      f"{r['pair'][1]:<8s} {val} deg "
+                      f"(need =={r['need_mm']})")
+                if r["ok"] is None:
+                    print(f"       {r['why'][:96]}")
+                continue
+            op = "<=" if kind == "close" else ">="
+            net = f" on {r['net']}" if r.get("net") else ""
+            print(f"  {mark} {r['id']:22s} {r['pair'][0]:>8s} -> "
+                  f"{r['pair'][1]:<8s} {val} mm "
+                  f"(need {op}{r['need_mm']}{net})")
+            if r["ok"] is None:
+                print(f"       {r['why'][:96]}")
+        if it["manual"]:
+            print("  MANUAL -- not checkable here:")
+            for m in it["manual"]:
+                print(f"     [{m.get('status','?')}] {m.get('id','?')}")
+        print()
+
+    mh = h.get("mounting_holes")
+    if mh is None:
+        print("  mounting holes             n/a  (none found on the board)")
+    else:
+        print(f"  mounting-hole clash      {mh['count']:5}  "
+              f"({mh['holes']} hole(s), keep-out = hole/2 + "
+              f"{SCREW_HEAD_MM} mm screw head)")
+        for v in mh["worst"][:5]:
+            print(f"      {v['designator']} at hole "
+                  f"({v['hole_mm'][0]}, {v['hole_mm'][1]})  "
+                  f"gap {v['gap_mm']} mm, needs {v['needs_mm']} mm")
     if h["outside_outline"] is None:
         print("  outside outline            n/a  (see note above)")
         print("  edge clearance             n/a")
@@ -687,6 +1025,16 @@ def main(argv):
     if not snap.get("components"):
         sys.exit("snapshot has no components")
 
+    # domain intent is per-board data, not a solver constant
+    args._intent = None
+    if args.board:
+        f = ROOT / "boards" / args.board / "placement-intent.json"
+        if f.is_file():
+            try:
+                args._intent = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError as e:
+                print(f"placement-intent.json is not valid JSON: {e}")
+
     rep = score(snap, args)
     if args.json:
         print(json.dumps(rep, indent=2))
@@ -704,8 +1052,23 @@ def main(argv):
         unmeasured.append("edge clearance")
     else:
         fails += hard["edge_clearance"]["count"]
+    it = rep.get("intent")
+    if it:
+        fails += it["errors"]
+    mh = hard.get("mounting_holes")
+    if mh is None:
+        unmeasured.append("mounting-hole clearance (none found on the board)")
+    else:
+        fails += mh["count"]
     if not CACHE.exists():
         unmeasured.append("real courtyards")
+    # A copper-only courtyard cannot see an overhanging package, so the
+    # overlap check did not fully run for those parts. That is UNMEASURED,
+    # not passing -- exactly the distinction this verdict exists to make.
+    if rep.get("body_missing"):
+        unmeasured.append(
+            f"package bodies for {rep['body_missing']} part(s) "
+            "(run pcbmetrics.py bodies)")
     rep["hard"]["unmeasured"] = unmeasured
 
     if not args.json:

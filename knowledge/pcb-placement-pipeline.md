@@ -91,6 +91,143 @@ are actively wrong here, and copying them is the most likely way to wreck a boar
 Stage numbering is `P<n>` to avoid collision with the layout state machine in
 `pcb-layout-methodology.md` §0, into which this whole file is stages 1–4.
 
+### 1.0 Two ordering rules that override the stage table [verified 2026-08-23]
+
+**Net-class widths are decided BEFORE placement, not after routing.** They are a
+placement *constraint*, not a routing detail: the placement has to leave room
+for the copper the classes will demand, including room to route *around* a part
+to reach its destination. Run `netrules.py --install --apply` (or at minimum
+settle `net_tier` in `boards/<b>/netclasses.json`) before P4, then gate the
+placement with `routability.py`, which reads those widths back.
+
+The failure this prevents is not hypothetical. `placescore.py` measures
+courtyards, HPWL, MST crossings and RUDY — **none of which know how wide a net
+is** — so a placement can score clean and then be unroutable the moment the
+tiers assign 20 mil to a rail that must pass a row of 0402s.
+
+**Placement feeds BACK into the schematic.** Once v1 of the schematic exists and
+the first placement has been scored, go back and ask which pin assignments are
+free to change — MCU GPIOs above all, but any swappable bank, gate or channel —
+and propose the reassignment that makes the board placeable. `pinswap.py` solves
+this as an assignment problem and prints the wirelength each swap buys. Surface
+it as a recommendation; never silently rewrite the schematic, and never
+regenerate over unabsorbed hand edits.
+
+**Measure before you commit to the remap.** On stratos2 the intuition was that
+the pin map was the dominant lever, because on an RP2350 nearly every peripheral
+is remappable. It was wrong: the optimal reassignment of *all 26* movable
+signals bought **9%** of pin-to-target wirelength, because U1 sits near board
+centre with its signals radiating outward, so the pins were already on roughly
+the correct sides. The remap was rejected — 9% does not justify a destructive
+schematic regenerate. Do the same arithmetic before proposing one.
+
+### 1.1 Some parts are placed as a GROUP, and no cost weight will find them
+
+A per-part objective scores each component on its own net cost. It therefore
+has no term that can express *"these two must be twins"*, and it will pull the
+halves of a matched set apart whenever that shortens either one individually.
+Verified on stratos2 2026-08-23: the USB pair's series resistors `R_USBP` /
+`R_USBN` ended up **6.00 mm apart in x and 4.60 in y** — a 7.6 mm diagonal
+split in the middle of a differential pair — and the CAN split terminators
+`R_T1` / `R_T2` sat 7.3 mm apart at *different rotations*.
+
+**The geometry rule.** For a differential pair, the series elements (resistors,
+ESD array, common-mode choke, split termination) sit **side by side,
+perpendicular to the pair's direction of travel, at the same distance along it,
+with the same rotation.** Both legs then stay equal-length and equally coupled
+through the discontinuity.
+
+**This is a structural constraint, not a weight.** Declare the sets in
+`boards/<b>/netclasses.json` under `placement_groups.groups` and let
+`pcbopt.py` move each as ONE rigid body; it derives the travel axis from the
+members' far endpoints and lays them out along the perpendicular. Look for the
+same shape in ESD arrays on a bus, kelvin sense pairs, matched dividers and
+crystal load caps.
+
+### 1.2 The courtyard is only as good as the pad geometry underneath it
+
+Every gate in this file — courtyard overlap, escape ring, channel width —
+is built on `pcbmetrics.outline_local()`, which is built on cached pad extents.
+If those are wrong, **every gate reports clean and the board is not**. That
+happened: pad rotation lives in `p.rotation`, not `pad[3]`, and dropping it
+made 4 of 38 footprint extents wrong by up to 0.90 mm. `placescore` reported
+**0 courtyard overlaps** while DRC found a barometer pad 3.2 mil from an
+accelerometer pad against a 6 mil rule — and the human spotted it before any
+tool did. Details and the cache-rebuild trap: CLAUDE.md `pcbmetrics.py`.
+
+The general form: **when a human says two parts look too close and the score
+says zero, believe the human and go measure the primitives directly.** A gate
+that has never been cross-checked against DRC is an opinion.
+
+#### 1.2a A bounding box is a claim about a part that is usually false [verified 2026-08-23]
+
+The same day the margin bug above was fixed, the *opposite* error surfaced,
+and it is the more insidious of the two because it never trips a gate — it
+silently deletes usable board.
+
+`pcbmetrics.py bodies` reduced each footprint's layer-48 outline to its
+**bounding box**. For a rectangular package that is lossless. For anything
+else it invents keep-out:
+
+| part | real body | bbox | invented |
+|---|---|---|---|
+| BT1 (CR2032 holder) | Ø22.17 mm disc + 3.3 × 7.6 mm tab, **425.0 mm²** | 24.74 × 22.17, **572.3 mm²** | **26 %**, all of it in the corners |
+
+Consequences, all of which read as facts rather than as artifacts:
+
+- `placescore` reported `BT1 ↔ R_PPS_STK` overlapping by 2.01 mm². The real
+  gap is **3.46 mm**. The board was fine.
+- That false overlap had already been written into `placement-intent.json` as
+  a **manual item awaiting a human decision** (`J1-RPPSSTK-WEDGED`: "wedged in
+  a ~1.8 mm channel between J1 and the LOCKED BT1"). A measurement error had
+  become a documented design constraint, complete with three rejected
+  workarounds. **This is the real cost: a bad number does not stay a bad
+  number, it becomes an accepted limitation.**
+- `routability.py` reported R_PPS_STK **WALLED IN, 0 % of its escape ring
+  open** — it sits inside BT1's box and outside its disc.
+- `viaspace.py` classified the pair **SEALED at −1.616 mm**.
+- The preview drew a red **CLASH** ring around every part legitimately placed
+  in the free corner. (These are the "red squares" from the session before.)
+
+Four independent gates, one wrong polygon, four confident wrong answers.
+
+**The fix, and the shape of the fix.** Store the real ring
+(`body_poly_mm`, sampled arcs and all) alongside `body_mm`, then in every
+consumer use **the box to nominate and the outline to convict**:
+
+```
+broad phase   AABB overlap        cheap, conservative, never misses
+narrow phase  outline intersection  runs only on nominated pairs
+```
+
+That keeps the O(n²) sweep on rectangles and pays for shapely only on the
+handful of pairs that actually touch. It is also why the change is safe:
+**the narrow phase can only ever shrink a reported overlap toward the truth**,
+never invent clearance. Where an outline is missing, the box stands.
+
+Two guard rails worth copying:
+
+- **Prove the polygon reproduces the bbox** before trusting it (±0.02 mm).
+  That equality is the evidence nothing was dropped by the path walker — a
+  bare `LINE` record, an unhandled opcode. A keep-out that silently *shrinks*
+  is far worse than one that stays a rectangle, so a mismatch keeps the box
+  and says `poly REJECTED`.
+- **Only a measured body earns this.** The `api_bbox` fallback is
+  silk-inflated; hulling it would be precision theatre over a guess.
+
+Downstream, prefer a **convex hull** where a renderer or frame-fitter needs a
+simple polygon (`preview/src/extract.ts`): it is exactly the bbox again for
+rectangular bodies, so nothing that was right changes, and it is conservative
+for everything else.
+
+**The generalisation.** Every geometric gate in this pipeline consumed
+`outline_local()` as a rectangle. When the underlying representation was
+wrong, they did not disagree with each other — they agreed, loudly, and the
+agreement was mistaken for corroboration. *Independent gates sharing one
+geometry source are not independent evidence.* Cross-check the geometry
+itself against something outside the chain: DRC, a render, or the human
+looking at the screen.
+
 | # | Stage | Input | Executor (planned) | Artifact | Gate |
 |---|---|---|---|---|---|
 | P0 | **Ingest** — pull the board's true state | live PCB | `pcbsync.py` | `boards/<b>/pcb-live.json` | doc.uuid matches `board.json` |
@@ -130,6 +267,487 @@ The order is load-bearing in three places, each earned:
   **immovable macros**, not weighted preferences.
 - **Score and review before apply** (P7, P8 before P9) — the schematic pipeline's
   hardest-won rule. Drive the offline score to zero, *then* touch the app.
+
+### 1.3 A gap should be either TIGHT or USEFUL — never in between [verified 2026-08-23]
+
+Placement decides routability twice. HPWL/crossings/cut-line decide **how far
+the copper must travel**. This rule decides **whether there is anywhere to put
+it** — a local, physical property that wirelength cannot see.
+
+On a SIG-GND-GND-SIG stackup every top-layer signal that has to cross another
+one changes layers, and a layer change costs a **via**. A via with nowhere to
+land turns a 3 mm route into a detour around a whole block. So the gap between
+two parts must be read against a ladder, all copper-to-copper, all derived from
+`netclasses.json` — never chosen by preference:
+
+| quantity | formula | stratos2 |
+|---|---|---|
+| clearance `c` | `SAFE` matrix track-track | 0.152 mm |
+| `trace_min` | `w_min + 2c` | 0.507 mm |
+| `trace_def` | `w_def + 2c` | 0.558 mm |
+| **`via`** | **`d_via + 2c`** | **0.904 mm** |
+| `two_trace` | `2·w_def + 3c` | 0.964 mm |
+
+**Three regimes, and only two are legitimate:**
+
+- **HUG** (`< trace_min`) — nothing fits, *on purpose*. The correct state for a
+  decoupling cap against the pin it decouples, a crystal against its load caps,
+  the two halves of a diff pair's series elements. Every mm of separation there
+  is loop inductance. A hug is legitimate **only when the two parts share a net,
+  or both serve the same IC**.
+- **DEAD** (`trace_min ≤ gap < via`) — the worst place a gap can land. It has
+  already paid the area and the loop inductance, but cannot drop a via, so it
+  relieves no congestion. It buys at most one trace.
+- **CHANNEL** (`≥ via`) — a real corridor. Spend area here, and only here.
+
+So the rule is **not** "spread everything out" — that lengthens every decoupling
+loop and burns area for nothing. It is: **snap gaps out of the dead band.**
+Parts that share a net hug; parts that do not, *and that sit where the router
+must cross*, get a via-capable channel.
+
+**The qualifier is what makes this usable.** A narrow gap is only a defect where
+the rat's nest has to cross it. On stratos2 the raw classification was
+`HUG 17 / SEALED 4 / DEAD 80 / CHANNEL 44` — 84 apparent problems. Intersecting
+the narrow gaps with **channel demand** (how many *other* nets' MST edges pass
+through the gap window) collapsed that to **12 blocked channels, 1–2 nets each**,
+and showed all 4 SEALED pairs carried **zero** demand: dense by design, not
+blocked. Acting on the raw 84 would have wrecked the U1 decoupling ring to fix
+nothing. `viaspace.py` computes both halves.
+
+**Two further findings from the same run, both generalisable:**
+
+- **Measure via space as a free-space field, not as pairwise gaps.** Rasterise
+  all pad copper *merged across layers* (a through via must clear every layer),
+  distance-transform it, and a via fits wherever `dist ≥ d_via/2 + c` inside the
+  copper-to-edge keepout. That yields the number that actually matters —
+  stratos2: **75.9 % of board area can take a via, 81.8 % a 10 mil trace** — plus
+  a per-pin **fanout** distance to the nearest legal via site. A pin with no via
+  site within ~1.5 mm cannot change layers locally.
+- **When a hug and a channel conflict, the hug wins, and the channel becomes a
+  ROUTING constraint.** Four nets (`+3V3`, `CAN_RX`, `SYS_RST_N`, `PWR_FAIL_N`)
+  wanted to thread through stratos2's crystal group. The fix is *not* to widen
+  the crystal gaps — the band between U1 and the crystal is U1's own decoupling
+  ring, and decaps outrank crystal proximity. Keeping foreign nets out of a
+  crystal's quiet region is a keep-out/hand-route job, not a placement one.
+  **Do not let a placement metric overrule a domain rule; convert it into a
+  constraint for the next stage instead.**
+
+  ⚠️ **This entry originally ended "the placement was already correct". That
+  verdict was wrong, and the next autoroute proved it** (2026-08-23 — see §1.4).
+  The *principle* stands unchanged; what did not stand was concluding, from
+  "the metric that complained is the wrong authority here", that there was
+  therefore nothing to fix. Dismissing a metric tells you the metric is not the
+  judge. It does not tell you the placement is sound — that needs its own
+  positive evidence, and here no gate had ever asked whether X1's own pads
+  could be entered at all. **Rejecting a complaint is not a verification.**
+
+### 1.4 A part's own pad field has a routing regime, and no gate looks inside a part [verified 2026-08-23]
+
+§1.3 classifies the gaps *between* parts. So does every other gate here —
+placescore's courtyards, routability's cut lines and escape rings, viaspace's
+pair regimes. **Nothing measures the gap between two pads of the same part.**
+A footprint can be internally sealed and still score perfectly.
+
+CRYSTAL-SMD_4P on stratos2:
+
+| | |
+|---|---|
+| pad-to-pad gap, every adjacent pair | **0.498 mm** |
+| `trace_min` (`w_min + 2c`) | **0.507 mm** |
+
+Nine microns short. **No trace fits between any two pads of that crystal in any
+orientation**, so all four pads must be entered from *outside* the package. And
+the two signal pads are **diagonal** (pin 1 XIN, pin 3 X2) with the grounds on
+the other diagonal — the two nets have to approach from opposite corners.
+
+That is a hard constraint on the *neighbours*, generated by the part itself. It
+was violated three ways at once: X1's own GND pad sat directly north of XIN at
+the same x, and the two load caps flanked X1 east and west. Both side
+approaches sealed, the north one shadowed. Every geometric gate passed. The
+router's only remaining move was to leave the layer — XIN came out **10.82 mm
+with 2 vias and 4.24 mm of it buried inside the INNER_1 ground plane** for a
+5.74 mm straight-line hop. The user rejected it by eye.
+
+Re-placing the cluster (X1 rot 180 below U1's pin row, R_XOUT and the two load
+caps arranged so each pad is approached from a free corner) took all five legs
+to **13.85 mm on one layer with zero vias**, against 17.23 mm and 4 vias.
+
+**Read this as a diagnosis rule.** When a short net routes long, with vias, on
+a board whose cut lines show 6× spare capacity, the question is not "why is the
+router being lazy". It is **which pad could not be reached, and from where** —
+and the answer is often a geometry nobody checked, because it lives inside a
+single part. `.claude/scripts/xtalcheck.py` is the worked check; the general
+form (classify every footprint's interior gap against the ladder at
+`pcbmetrics measure` time, and flag the sealed ones as approach constraints)
+is not built yet.
+
+### 1.5 The obstacle set is three different sets, and picking the wrong one fabricates a blockage
+
+Three obstacle sets serve three purposes. Substituting one for another produces
+a confident, *false* `BLOCKED` — the failure mode is never a missed collision,
+always an invented one, which is why it survives review: it looks conservative.
+
+| set | keeps out | never use it for |
+|---|---|---|
+| **courtyard** — copper ∪ body, + IPC margin | other **components**; assembly and rework access | copper. The 0.25 mm/side is a pick-and-place allowance, not a routing rule |
+| **pads + clearance** | other **copper** | components |
+| **body** — the measured layer-48 ring | copper, but *only* where the package is conductive or lidded (a crystal can, a shielded module) | anything, without first excluding the endpoints' own owner |
+
+Three ways to get it wrong, all three committed inside one verifier in one hour:
+
+1. **Courtyard as a copper obstacle.** Inflates every obstacle by 0.25 mm per
+   side and blocks legs that clear.
+2. **A body used as an obstacle covers its own pads.** Every route *terminating*
+   on a crystal pad was rejected as "under the crystal". An obstacle set must
+   exclude the owner of both endpoints.
+3. **Clearance double-counted.** Buffer the segment by `w/2 + c` **or** the
+   obstacle by `c` — never both. Both together demand 0.417 mm where the rule
+   asks 0.265 and report BLOCKED on a provably clear leg. `routability.py`
+   already carries this exact warning in its escape check, and it was
+   reproduced anyway the same day.
+
+### 1.6 Geometry is only half of placement
+
+Everything in Part 1 above is geometric. Four classes of placement error are
+invisible to every geometric gate, and each one bit on a real board:
+**courtyard excess is per component FAMILY** (our flat 0.25 mm is IPC-7351B
+Level B and correct — but grid arrays want rework access), **thermal**
+(a linear LDO is a heater by definition), **magnetic** (a magnetometer
+measures current loops, not components), and **Z-height** (a stacked board
+has a third dimension no 2D gate sees). Plus fiducials.
+
+Read **`knowledge/placement-dfm-and-environment.md`** before finalising any
+placement. It carries the measured stratos2 numbers for each, and the ranked
+list of what to build next.
+
+### 1.7 Passive banks: tidiness is a routing property, and it has a rank order [verified 2026-08-24]
+
+A reviewer's first judgement of a board is whether the passives look
+*organised*, and the industry literature agrees for reasons that are not
+aesthetic: uniform orientation speeds pick-and-place, hand-rework and optical
+inspection, and rows/columns give the router parallel channels instead of a
+maze (Sierra Circuits, EMA, Cadence — all say the same thing in the same
+words). So "make it neat" is a real engineering instruction. The failure mode
+is applying it as a *global* rule, because three of its clauses conflict with
+physics, and each conflict has a fixed winner.
+
+**The bank pattern**, when nothing overrides it:
+
+1. One **row or column per group**, all parts on a common line.
+2. **Long axis uniform** within the bank.
+3. **Return terminal outboard** — GND (or the rail, for a series element) on
+   the far side from the IC, all at a common offset, so **one row of vias
+   serves the whole bank**. This is the clause that pays: for decoupling the
+   metric is *mounting inductance*, not distance, so a shared via line beats a
+   millimetre of proximity.
+4. **Series chains in signal order**, with the high-impedance node short.
+
+**The four overrides, in rank order.** Each of these was a live decision on
+stratos2, not a hypothetical:
+
+| Override | Beats | Because |
+|---|---|---|
+| Decoupling distance | bank alignment | U7's C_TMP/C_ZS1 sit 1.48 and 1.83 mm from pin 5; no line contains both without pushing one to 2.7 mm. **Left unaligned on purpose.** |
+| Decoupling proximity | graded part-to-part spacing | Sierra wants 50–120 mil chip-to-QFP; 9 stratos2 pairs sit at 22–41 mil and every one is the IC's **own** decap. Own-support crowding is a property to state, not a defect — so the audit lists own vs foreign **separately**, and only foreign pairs are findings. |
+| Radial escape | orientation uniformity | Around a fine-pitch hub the right orientation is long-axis-away-from-the-die, which on a square package **necessarily uses both axes**. U1's 26-part ring is exempt and must be declared (`passalign --radial U1`), or the audit reports the correct answer as a 50/50 failure. |
+| Fine-pitch escape room | bank position | The one case where spacing *wins*: R_T1/R_T2 sat 31 mil from U3 (LGA-16, 0.5 mm pitch) and are **DNP terminators**, so moving them costs nothing and buys U3 its escape ring. Cheap to fix ⇒ fix it. |
+
+**The chain rule that is worth more than all the tidiness.** In an RC filter
+feeding a high-impedance input, the node *between* R and C is the one that
+must be short — it is high-impedance and shunted only at its far end. The
+source side is what tolerates length, because the filter is downstream of it
+and exists precisely to clean it up. stratos2's U9 had two of three thermistor
+channels built backwards, with the series R stranded 8.4 and 10.6 mm from its
+shunt cap; rebuilding each channel as a compact chain at its own ADC pin cut
+the filtered nodes by **10 / 50 / 67 %**. The cost lands on `TEMP3_SNS`
+(6.7 → 20.5 mm) and that is the correct trade, not a regression.
+
+**A structural constraint is not a placement error.** U9's ADC pins 4/5 face
+east and 6/7 face west while all three thermistor connectors are east, so
+exactly one channel must cross the part. No placement fixes that and no pin
+reassignment helps (A0–A3 are interchangeable, but the count is 2 per side
+either way). Say so and choose *which* channel crosses — pick the one whose
+run is through empty board.
+
+Tools: `passalign.py` audits, `rowlay.py` compiles a declarative spec,
+`tryplace.py` evaluates it offline before anything is written. The spec lives
+at `boards/<b>/passive-banks.json` and re-running it is a 0.0000 mm no-op,
+which is what makes it a durable record instead of a one-shot.
+
+### 1.8 The decoupling rule is per PIN, not per net — and six rules that follow [verified 2026-08-24]
+
+Every gate in this repo asked *"is this cap near **any** pin of its IC on that
+rail?"*. On a part where IOVDD, QSPI_IOVDD, USB_OTP_VDD, ADC_AVDD and VREG_VIN
+all sit on one `+3V3` net, that question is **trivially satisfiable**: one cap
+answered it for three separate datasheet rules at once while five of six caps
+sat on the wrong side of the package. A datasheet never asks the per-net
+question. It asks *"100nF close to **the ADC_AVDD pin**"*.
+
+> **Assign caps to PINS, and get the pin's role from the datasheet's pin table.**
+
+The consequences, each of which cost a real defect on stratos2:
+
+1. **A pin's role is not the net it carries.** RP2350 pin 50 is `VREG_FB`; this
+   board ties it to `+1V1`, and a net-based read called it a DVDD pin and
+   reported *"the closest DVDD pin is undecoupled"* — a confident finding about
+   a pin that wants no decap at all. Put the pin table in the rules file
+   (`component-layout-rules.json` → `pin_map`) and refuse to infer.
+2. **Assignment must be SOLVED, not declared.** Three west-edge caps all sat
+   nearest one IOVDD pin while another had none: every cap read "close to a
+   pin" and one pin was bare. An optimal assignment (Hungarian over
+   live-pad-to-pin distance) fixed six caps at once. `decappull.py --auto`.
+3. **Net compatibility is a HARD constraint in that assignment, not a cost.**
+   Given a fallback of "any non-GND pad", the optimiser assigned a `+3V3` cap
+   to a `+1V1` pin because the geometry was convenient. A cap cannot decouple a
+   rail it is not connected to: that pairing is infeasible. Report an
+   unservable pin; never force-fit one.
+4. **A part awaiting reassignment must not obstruct another's move.** Two caps
+   that need to SWAP each sit on the other's target, so treating a not-yet-moved
+   assignee as a fixed obstacle deadlocks the permutation. Drop pending
+   assignees from the obstacle set — then repair, and finally **revert** any
+   move that still clashes. The input board was overlap-free, so the original
+   position is always a legal fallback.
+5. **Check exactly what you emit.** The solver verified `origin + offset` and
+   the plan wrote `snap_to_grid(origin + offset)`. Where a part's origin was
+   itself off-grid those differ by up to half a step — enough to turn an
+   "all clear" run into two real courtyard overlaps. Any transform applied
+   after the check voids the check.
+6. **Where datasheet proximity and row alignment conflict, proximity wins.**
+   Pulling each cap to its own pin dropped row conformance 62% → 47%, and only
+   one of U1's four edges then admitted a common line at all — that line would
+   have dragged caps 1.16 mm back off their pins. Along an edge the two are
+   usually compatible (the pin sets the along-edge coordinate, the row sets the
+   perpendicular one); when they are not, say so rather than trading a
+   requirement for an appearance.
+
+**What generalises past this part:** whenever a check keys on a net, count how
+many distinct requirements that net carries. If more than one, the check cannot
+separate them — and a check that cannot fail is not a check.
+
+---
+
+### 1.9 Re-floorplanning an already-good board [verified 2026-08-24]
+
+The request was "put the MCU at the board centre and the peripherals around
+it". The obvious move is to reach for `pcbfloor`, whose whole job is arranging
+blocks. That was wrong, and the way it was wrong is worth keeping.
+
+**A global re-floorplan is not automatically better than an incrementally-good
+board.** stratos2 had been placed over several sessions, and every peripheral
+block already sat next to the connector it serves — not because anything
+enforced it, but because that is how each block was placed. `pcbfloor`'s
+spectral seed plus silhouette packer discards all of that and rediscovers only
+what its own objective can see:
+
+| | incumbent | pcbfloor reseed | targeted move |
+|---|---|---|---|
+| HPWL | 1697 mm | 2055 mm (**+21%**) | 1681 mm (−1%) |
+| rat's-nest MST | 1646 mm | 1892 mm (**+15%**) | −5.7% |
+| MST crossings | 304 | 433 (**+42%**) | 293 (−4%) |
+| interpenetrating nets | 336 | 479 (**+43%**) | — |
+
+It put the GNSS bias-T 55 mm from the antenna connector it exists to hug, and
+scattered three PT1000 filter chains into three corners while their connectors
+sat in a row on one edge. Its report *printed* the connector affinity per block
+and packed against it anyway.
+
+So: **the right granularity for a change is the granularity of the request.**
+Move the block that was asked for, plus whatever that displaces — here two of
+thirty-five — and make the global tool prove it beats the incumbent before
+adopting it. An incrementally-placed board carries a great deal of unstated,
+correct structure, and a from-scratch packer cannot distinguish it from noise.
+
+**The hub does not go at the geometric centre.** Sweeping U1's target across the
+board and scoring each position found a broad optimum at **(3, 4) mm**, not
+(0, 0) — offset toward the east edge, where six of the ten connectors live.
+"Centre" was directionally right and literally wrong; the difference between the
+assumption and the measurement was 12 crossings and 96 mm of wirelength, and the
+sweep cost eleven evaluations.
+
+**Orientation is an interface, not a free variable.** `pcbfloor` rotated the
+`imu` block +90°. `U2` is the BMI088, whose sensing-axes mapping is verified
+against the datasheet, **drawn on the silkscreen as arrows and X/Y letters**,
+and consumed by flight software to turn counts into an attitude. Rotating the
+part invalidates all three at once — and not one of them is a geometry defect,
+so every geometric gate stayed green.
+
+`placement-intent.json` could say keep-APART (`separations`) and keep-CLOSE
+(`proximities`). It could not say *this rotation is fixed*. It now has a third
+kind:
+
+```json
+"orientations": [
+  {"id": "IMU-AXES-FIXED", "part": "U2", "rotation": 0, "layer": "TOP",
+   "severity": "error", "why": "sensor +X = board -X ... drawn as silk arrows"}
+]
+```
+
+checked by `placescore` against the live rotation mod 360, and verified both
+ways: `ok` on the board as the user built it, `FAIL` on the output that turned
+it. **Anything downstream of the board — silkscreen, firmware, a calibration
+document — is a constraint surface no placement gate discovers on its own.**
+
+**Three tool boundaries this run made concrete:**
+
+* `pcblayout` has **no board outline**. It derives a satellite's position from
+  the served pin's face, so an anchor near an edge gets its satellites placed
+  *off the board* — U14 sits 7.5 mm from the north edge and four of its six
+  satellites landed at y = 34.5–38.5 on a ±37.5 board. Re-check containment
+  after every gather; `pcbopt --edge` pulls them back.
+* `pcbopt` has **no notion of block membership**. It optimises per part, so it
+  stranded a decoupling cap 30 mm from its IC and dragged a button's series
+  resistor 33 mm off the button — while correctly reporting a cost improvement.
+  Hold whole blocks (`--hold`) rather than trusting the objective.
+* **A locked part absorbs every plan aimed at it, silently.** Eight candidate
+  sensor placements scored with *identical* `U1 ↔ U2 8.794 mm²` because `U2`
+  was still locked in that snapshot and both `pcbplace` and `tryplace` skip
+  locked parts by contract. Nothing errored; the table had spread in it (from
+  the other block) and looked like a working search. **Before trusting a sweep,
+  assert the part you varied actually moved.**
+
+**And the cheap half of the same session:** swapping ONE component's device is
+genuinely surgical. `U6` went SOIC-8-208mil → SOP-8-150mil (courtyard 56.21 →
+41.75 mm², −26%, and 2.08 mm narrower across the leads) by delete + create +
+restore `uniqueId` on both documents. A full before/after diff of all 132
+components showed **exactly one changed**, position held to 0.01 mil, all 18
+locks intact, and all 8 pad nets carried across with **no schematic-to-PCB sync
+at all**. The "a sync re-places every unlocked part and strips locks" hazard
+belongs to a *redraw*, which renews every `uniqueId` — not to a targeted swap.
+
+---
+
+### 1.10 "Radial" is the SHAPE of a rule, not the rule [verified 2026-08-24]
+
+Asked why one ring cap was not radial, and whether radial placement around a
+hub IC is industry standard. Both halves are worth writing down, because the
+honest answer is "mostly, and here is exactly where it stops being true".
+
+**What is actually standard.** No IPC document says "place decoupling radially"
+— IPC-2221/7351 cover land patterns, courtyards and clearance, not satellite
+orientation. What every signal-integrity reference does say (Ott; Johnson &
+Graham; Bogatin) is: **minimise the loop area of pin → cap → via → plane.**
+Bogatin's measurements go further and show the *via placement and spacing*
+dominate mounting inductance — more than the cap's package or its angle.
+
+The practice that follows is: **live pad toward the served pin, return pad
+outboard where its via drops.** On a quad package with pins on all four sides,
+obeying that rule renders as a radial fan. So a designer who says "place them
+radially" is describing a real practice — by its shape rather than its cause.
+The shape is a consequence. Adopt the rule; let the shape follow when it can.
+
+**Where the shape stops being right.**
+
+* **Small radius.** A 0603 is 2.7 mm long and 1.4 mm wide. Pointing the long
+  axis at the die needs ~0.65 mm more standoff than lying tangential. stratos2's
+  `C_DV2` sat at radius 4.87 mm — the closest cap to the die — and **both**
+  radial orientations pushed 0.34 mm² of body into U1's courtyard. It was
+  tangential *because* it was closest, which is the opposite of a mistake.
+* **Escape routing.** A radial cap occupies a channel pointing away from the
+  package; on a fine-pitch part that is exactly where the escapes want to go.
+  §1.7's rank order already puts escape above uniformity.
+* **A real power plane.** When the power side is a plane rather than a routed
+  trace, the trace length to the pin is not the dominant term and the via
+  placement is. stratos2 has GND pours and **no power plane**, so its live-pad
+  distance genuinely does dominate — which is why the measurement below moves
+  the needle here and might not on a board with a +3V3 plane.
+
+**The test that settles it, per part.** For each of the four rotations, search
+the part's legal positions and record the *best reachable* live-pad-to-served-pin
+distance. Then the question stops being aesthetic:
+
+```
+part      pin   now  now mm | best rot  best mm    gain
+C_DV2      39   270   1.316 |        0    1.260  +0.057   tangential -> RADIAL
+C_QIO      54    90   1.346 |       90    1.351  -0.005   already best
+C_IO4      30   270   1.196 |      270    1.275  -0.079   already best
+C_3V3B     54    90   5.450 |       90    2.943  +2.507   already best ROTATION
+```
+
+**What that measured on this board: 13 of 15 ring caps were already at their
+best rotation**, and rotating them changed the pin distance by ±0.08 mm —
+noise against a 0402's own ~0.5 nH ESL. Making `C_DV2` radial bought **57 µm**.
+Real, free, worth taking for consistency — and nowhere near the headline.
+
+**The headline was position at the SAME rotation.** Four caps were 0.8–2.5 mm
+further from their pin than they needed to be: `C_3V3B` 5.45 → 2.94, `C_IO1`
+2.49 → 1.29, `C_DV3` 4.99 → 3.84, `C_IO5` 2.23 → 1.44. Total 5.76 mm recovered,
+**100× the rotation question**. A question about orientation surfaced a
+placement defect; the orientation itself was nearly irrelevant.
+
+**Sequential, not batched.** `C_IO5`'s gain read **+0.008 mm** against the
+original board and **+0.790 mm** once `C_3V3B` had vacated the pocket it was
+blocking. An audit computed against one snapshot understates by two orders of
+magnitude on exactly the parts that matter. Worst offender first, re-evaluate
+the obstacle field after every accept — the same discipline `decappull.py`
+already encodes.
+
+**And the trade, made visible.** Two caps came out *less* radial than they
+started: `C_IO1` 19.9° → 28.4° and `C_DV3` 38° → 69.5°, in exchange for 1.20 and
+1.15 mm of pin distance. That is the shape yielding to the rule, which is the
+correct direction. A ring audit that scored only "how radial does this look"
+would have called both a regression.
+
+---
+
+### 1.11 Escape clearance, and the obstacle classes a placer forgets [verified 2026-08-24]
+
+Three findings from one review pass, all of them things a human eye caught
+before any gate did.
+
+**1. "Clearance around each IC of 1–1.5× the wire" is a real rule, and nothing
+here was checking it.** Three gates sit next to this question and none answers
+it:
+
+| gate | question it answers | why it is not this one |
+|---|---|---|
+| `placescore` | do courtyards overlap? | a courtyard is an **assembly** keep-out carrying the IPC margin; a trace is perfectly happy inside it |
+| `routability` | is the open perimeter long enough for all this part's nets? | an **aggregate** — a part passes at 64% open with one pin walled in |
+| `viaspace` | how wide is the gap between this **pair**, and can a via drop? | pairwise and via-centric, not per-IC |
+
+So `escapecheck.py`: per IC, the copper-to-copper gap to every neighbour,
+expressed in traces. `trace_min = w + 2·track_pad` (stratos2: 0.203 + 0.304 =
+**0.507 mm**) is one trace; **1.5× = 0.761 mm** is the comfortable ring. Measured
+on **pad copper, not courtyards** — what stops a trace is copper. stratos2
+measures **0 sealed, 23 tight**: the 1× floor holds everywhere.
+
+**2. A gap to a part that SHARES a net is a HUG, not a seal.** The first version
+of the gate reported U1 with three sealed sectors — `L_VREG` 0.211 mm, `C_VIN`
+0.480, `C_IO4` 0.486. All three are **required**: L_VREG is that close because
+BUCK-SWITCH-NODE demands it, and closing the gap is the entire point of a
+decoupling cap. Only a gap a *foreign* net must cross can be sealed. This is the
+same lesson `viaspace` already encodes as its demand qualifier — a narrow gap is
+a defect only where something has to get through it — and it had to be
+rediscovered because the new gate was written without it.
+
+**3. A FILL has no auto-clearance, and no placement gate can see one.** Every
+gate in this pipeline reasons about *components*. A `Fill` is not a `Pour`:
+
+* a **pour** clears around foreign copper automatically — a part landing on one
+  is untidy, not shorted;
+* a **fill** is unconditional copper with no clearance, which is precisely why a
+  heat spreader has to be a Fill (see the `coppergen.py` note on clamped pour
+  priority). **A foreign-net pad on a Fill is a short.**
+
+A placement pass moved `C_VSYS` (GND) onto U14's 5.5 × 5.5 mm BENCH_3V3 spreader:
+**0.41 mm² of direct GND-to-BENCH_3V3 short**, with placescore, routability,
+viaspace and dsrules all green. Now gated by `fillcheck.py`; run it after any
+placement change on a board with fills, and before any Gerber export.
+
+**The generalisation, and it is the important one:** *a position search is only
+as good as its obstacle set.* Writing one to re-place `C_VSYS` produced two
+confidently illegal answers in a row — the first parked it past the board edge
+(no outline in the obstacle set), the second shorted it to the spreader (no
+fills). Both runs printed a clean "best position". The obstacle set for this
+board is **four** classes — courtyards, mounting-hole keep-outs, copper fills,
+and the outline — and each omission fails silently.
+
+**And the placement lesson underneath the whole review:** the parts the eye picks
+out as "randomly placed" usually are. `C_FLS` sat 4.24 mm from the flash pin it
+decouples, 7 mm north of U6, because it was carried along by a rigid block move
+that preserved a defect it inherited. Auditing every satellite against the pin
+`pcbplan.json` already says it serves turns "does this look arbitrary?" into a
+sorted list — which is the whole reason the plan records `serves` rather than
+coordinates.
 
 ---
 
@@ -432,7 +1050,11 @@ exists because the first version of that pipeline destroyed hand edits.
 
 ---
 
-## Part 7 — Build order
+## Part 7 — Build order (historical: steps 1–8 are BUILT)
+
+This was the order to *write the tooling* in. Most of it now exists — see the
+script registry in CLAUDE.md. **For how to actually run a placement session,
+read Part 8.**
 
 Each step is independently useful and independently verifiable. Steps 1–2 are
 prerequisites for everything; do not reorder them.
@@ -483,6 +1105,128 @@ prerequisites for everything; do not reorder them.
 - **Is `pcb_Primitive.getPrimitivesBBox` courtyard, copper, or copper+silk?**
   Decides whether the cache needs a separate courtyard derivation (footprint
   extents + IPC-7351 excess) rather than a single API read.
+
+---
+
+## Part 8 — The RUN order (annealed 2026-08-23 from a full session)
+
+Part 7 says what to build. This says what to *do*, in the order the ordering
+constraints actually bind. Every "why" below is a defect that happened.
+
+### A. Before touching anything
+
+1. **`edacheck.py`** — bridge → gateway → **board identity** → symbol cache →
+   **footprint cache**. The board-identity check is the one that matters most; a
+   healthy chain pointed at the wrong document is the error that costs another
+   board's work.
+2. **Geometry cache: `pcbmetrics.py measure --all` THEN `bodies`. Always both.**
+   `measure` caches pads only; the layer-48 package body is a *separate* pass,
+   and `outline_local()` = copper ∪ body. A body-less cache does not fail
+   loudly — it reports `132 measured, 0 unknown / 0 courtyard overlaps` while
+   every courtyard silently understates any overhanging package. Deleting the
+   cache (the documented fix after any pad-geometry change) destroys the bodies
+   too. edacheck now gates this; `placescore` counts copper-only parts as
+   **UNMEASURED**, not passing.
+3. **Read the SCHEMATIC before optimising the placement.** Not the netlist
+   graph — the *topology*. On stratos2 one query ("does J1 carry +3V3?") proved
+   the LDO is hot only on bench power, which set the severity of every thermal
+   decision and killed a +19.94 mm relocation in favour of a +0.62 mm one. Two
+   hours of geometry could not have found it.
+
+### B. Constraints before solving
+
+4. **Net-class widths first** (§1.0) — `netrules.py --install --apply`.
+5. **Write `boards/<b>/placement-intent.json`** — heat sources, precision parts,
+   RF chain, magnetic victims, rigid groups, and the things only a human can
+   check. These are domain facts no geometric gate can derive, and left inline
+   in a solver they get re-typed differently every session: the LDO search
+   produced **two wrong answers** from ad-hoc keep-away sets before a right one.
+   `placescore` reads this and `severity: error` counts as a HARD fail.
+   **Narrow each rule to the parts that actually matter** — "min distance to any
+   sensitive part" could never improve, because moving away from the barometer
+   moved toward the GNSS module; naming the calibrated cluster gave
+   3.47 → 24.4 mm for +0.62 mm.
+
+### C. Solve and gate
+
+6. `pcblayout` → `pcbplace --apply` → `pcbfloor` → `pcbplace --apply`, or
+   `pcbopt --hold "<everything else>"` for a surgical fix on a hand-placed board.
+   **Iterate against a SNAPSHOT, not the document** — `tryplace.py` applies a
+   plan offline so every gate runs on the *proposed* board and a rejected idea
+   costs nothing. `pcbplace --apply` was previously the only way to test a
+   plan, which made six collision passes cost six writes, read-backs and pour
+   rebuilds. Diff predicted-vs-live once after the real apply (0.0024 mm at
+   pad level on a 34-part move); that diff is what proves the offline model
+   still matches the app.
+6b. **Passive banks, but ORDER THEM BY PRIORITY FIRST** (§1.7). Rows, uniform
+   long axis, return pads outboard on a common via line. The trap is that a
+   ring or a row treats every part on it as *equivalent*, and around a
+   switching regulator they are not: the hot-loop input ceramic must be the
+   closest part of all, ahead of every IOVDD decap. Rank the satellites before
+   you lay the bank — a geometrically perfect uniform ring is the wrong answer
+   whenever one member outranks the others. Compile from
+   `boards/<b>/passive-banks.json` with `rowlay.py`; audit with `passalign.py`
+   (declare radial hubs with `--radial`).
+7. **Gate with all four, they are not redundant:**
+   - `placescore` — courtyard overlap, **mounting-hole clash**, containment,
+     edge, locked, decoupling, NS-Place margin, **INTENT**
+   - `routability` — is the copper *wide enough* to fit (cut-line, escape)
+   - `viaspace` — is there anywhere to *put* it (via area, fanout, blocked
+     channels) §1.3
+   - `pcb_Drc.check(false, true, true)` — the app's own opinion
+   - **and, on any board with an oscillator, `xtalcheck`** — the four above all
+     measure geometry *between* parts and none of them can see a part that is
+     sealed against itself (§1.4). A crystal placement that passes all four can
+     still force the router off the layer and into the ground plane.
+8. **A suggested rotation is a hypothesis, not a result.** routability's ranking
+   optimises one axis and cannot see the hard gates: `U13 rot 180` scored
+   crossings 11→3 *and* shorter wire, then produced a 0.86 mm² overlap with a
+   locked connector. Apply → re-score → keep or revert. Always.
+
+### D. After the placement is final — and only then
+
+9. **Fiducials** — 3, asymmetric (three corners of a *rectangle* is scalene;
+   of a square is not), 1.0 mm copper / 2.0 mm mask, ≥5 mm from the edge, clear
+   of the mounting holes, **LOCKED**. `MARK_POINT` cannot be set over the
+   bridge; a netless dot with a mask opening is optically identical.
+10. **Thermal copper** — spreaders and via arrays are anchored to components, so
+    they must come after the last move. Use **Fills, not pours** (pour priority
+    is clamped and a new pour cannot outrank GND), and **prove the polygon clear
+    against every pad first** — a fill has no auto-clearance.
+11. **`silkname.py --apply` after ANY move**, including step 10 if it moved
+    anything.
+12. **Rebuild the pours** — `(await pcb_PrimitivePour.get(id)).rebuildCopperRegion()`
+    per pour, then read `getCopperRegion().pourFills` to confirm. The return
+    value lies; the fill count is the truth.
+13. **`pcb_Document.save()`**, then re-run step 7 and DRC. On an unrouted board
+    the only DRC category should be **Connection Error** — anything else is a
+    real defect.
+
+### The rules that generalise off this board
+
+- **A gap should be either tight or useful** (§1.3), and a narrow gap is only a
+  defect where the rat's nest crosses it.
+- **When a placement metric and a domain rule disagree, the domain rule wins and
+  the metric becomes a constraint for the next stage** — seen three times
+  (crystal channel, grid-array rework courtyard, decap vs HPWL). But
+  **rejecting a complaint is not a verification**: dismissing a metric says
+  only that *that metric* is not the judge, never that the placement is sound.
+  Name the positive evidence and go get it. Getting this wrong is what let the
+  crystal ship into a routing failure (§1.3 warning, §1.4).
+- **Any obstacle class created outside the component list needs its own gate.**
+  Mounting holes are standalone NPTH pads; a part over an M3 hole passed every
+  check, and the candidate *search* shared the blind spot because it reused the
+  gate's geometry. A verifier is only independent where its inputs differ.
+- **The whole pipeline measures BETWEEN parts.** A footprint can be sealed
+  against itself and score perfectly (§1.4). When a short net routes long with
+  vias on a board with proven spare capacity, ask which *pad* was unreachable.
+- **"Obstacle" is three different sets** — courtyard keeps out components, pads
+  + clearance keep out copper, a measured body keeps out copper only where the
+  package is conductive (§1.5). Substituting one for another invents blockages
+  rather than missing collisions, which is why it reads as conservative and
+  survives review.
+- **Verify a default before "improving" it.** The flat 0.25 mm courtyard margin
+  is exactly IPC-7351B Level B.
 
 ---
 

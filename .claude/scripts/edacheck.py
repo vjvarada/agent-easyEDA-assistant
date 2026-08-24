@@ -205,6 +205,43 @@ def check_symbol_cache():
     return ("pass", f"{n} symbols measured", None)
 
 
+def check_footprint_cache():
+    """Is the PLACEMENT geometry cache complete, not merely present?
+
+    The footprint cache is built by two independent passes -- `measure`
+    (pads) and `bodies` (the layer-48 package outline) -- and the dangerous
+    state is a PARTIAL cache, not a missing one. Every placement gate reads
+    outline_local() = copper UNION body, so entries with no `body_mm` yield
+    copper-only courtyards that cannot see an overhanging package, and the
+    gates then report "0 overlaps" with full confidence on a board that
+    physically interferes (verified 2026-08-23: two real overlaps hidden,
+    one of them a 0402 inside a locked header's plastic).
+    """
+    f = HERE / "cache" / "footprint-metrics.json"
+    if not f.is_file():
+        return ("warn", "no footprint-metrics cache",
+                "placement gates fall back to pad extent: "
+                "python .claude/scripts/pcbmetrics.py measure --all")
+    try:
+        import pcbmetrics as _pm
+        cov = _pm.cache_coverage(json.loads(f.read_text(encoding="utf-8")))
+    except Exception as e:                              # noqa: BLE001
+        return ("warn", f"footprint cache unreadable: {e}", "re-measure it")
+    if not cov["total"]:
+        return ("warn", "footprint cache is empty",
+                "python .claude/scripts/pcbmetrics.py measure --all")
+    if cov["complete"]:
+        return ("pass",
+                f"{cov['total']} footprints, bodies {cov['with_body']}/"
+                f"{cov['total']}", None)
+    return ("warn",
+            f"{cov['without_body']}/{cov['total']} footprint(s) have NO "
+            f"package body -- courtyards are copper-only and UNDERSTATE "
+            f"overhanging packages",
+            "placement overlap results are UNPROVEN until: "
+            "python .claude/scripts/pcbmetrics.py bodies")
+
+
 def drift_verdict(returncode: int, out: str):
     """Parse `edabridge.py --check`. Pure, so it is testable both ways.
 
@@ -243,6 +280,7 @@ CHECKS = [
     ("watcher",    "local edits",     check_watcher,         []),
     ("preview",    "preview server",  check_preview,         []),
     ("symbols",    "symbol cache",    check_symbol_cache,    []),
+    ("footprints", "footprint cache", check_footprint_cache, []),
     ("drift",      "script drift",    check_fork_drift,      []),
 ]
 

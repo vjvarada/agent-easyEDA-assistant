@@ -44,8 +44,21 @@ def set_step(step):
     global STEP, N
     STEP = step
     N = int(round(2 * HALF / STEP)) + 1
+
+
 TRACE_W = 0.203
 HW = TRACE_W / 2
+
+
+def set_width(w):
+    """Route at a different trace width. Must be called BEFORE the obstacle
+    field is built -- HW inflates every keep-out, so a width change after the
+    fact would emit copper the field never checked."""
+    global TRACE_W, HW
+    TRACE_W = w
+    HW = w / 2
+
+
 VIA_D, VIA_DRILL = 0.4, 0.2
 VIA_R = VIA_D / 2
 # matrix rules minus nothing; EPS margin added so plancheck (2 um quantum)
@@ -381,9 +394,13 @@ def main(argv):
     ap.add_argument("--nets", required=True)
     ap.add_argument("--out", default=".tmp/gridroute.plan.json")
     ap.add_argument("--step", type=float, default=0.1)
+    ap.add_argument("--width", type=float, default=TRACE_W,
+                    help="trace width mm (default 0.203). Widen for power "
+                         "nets; the obstacle field is built from it.")
     args = ap.parse_args(argv)
     if args.step != STEP:
         set_step(args.step)
+    set_width(args.width)
 
     pads = json.loads(pathlib.Path(args.pads).read_text())
     plan = json.loads(pathlib.Path(args.plan).read_text())

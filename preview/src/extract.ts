@@ -43,6 +43,9 @@ interface FpEntry {
     pad_extent_mm: [number, number, number, number];
     api_bbox_mm?: [number, number, number, number];
     body_mm?: [number, number, number, number];
+    /** the layer-48 outline itself, not merely its bounding box */
+    body_poly_mm?: number[][][];
+    body_source?: string;
 }
 
 let fpCache: { at: number; entries: Record<string, FpEntry> } | null = null;
@@ -147,6 +150,47 @@ function computeBlockFrames(
     return frames;
 }
 
+/** Andrew monotone chain -- CCW hull of a point set. */
+function convexHull(pts: Array<[number, number]>): Array<[number, number]> {
+    if (pts.length < 3) return pts;
+    const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo: Array<[number, number]> = [];
+    for (const q of p) {
+        while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
+        lo.push(q);
+    }
+    const up: Array<[number, number]> = [];
+    for (let i = p.length - 1; i >= 0; i--) {
+        const q = p[i];
+        while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
+        up.push(q);
+    }
+    return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
+/** The local occupancy POLYGON: the hull of the copper extent and the real
+ *  layer-48 outline, rather than the bounding box of the two.
+ *
+ *  A bbox is only the truth for a rectangular package. BT1's CR2032 holder is
+ *  a 22.17 mm disc plus a 3.3 mm tab -- 425 mm2 of plastic inside a 572 mm2
+ *  box -- so the box claimed ~2.5 mm of keep-out in each corner that is not
+ *  there, and the panel drew a red CLASH ring around every part legitimately
+ *  placed in that free corner. The hull is conservative (it never reports
+ *  less occupancy than the part has) and is exactly the bbox again for any
+ *  rectangular body, so nothing that was right before changes. */
+function occupancyPoly(e: FpEntry): Array<[number, number]> | null {
+    if (!e.body_poly_mm?.length || e.body_source !== 'shape') return null;
+    const cu = e.pad_extent_mm;
+    const pts: Array<[number, number]> = [
+        [cu[0], cu[1]], [cu[2], cu[1]], [cu[2], cu[3]], [cu[0], cu[3]],
+    ];
+    for (const ring of e.body_poly_mm) for (const q of ring) pts.push([q[0], q[1]]);
+    const hull = convexHull(pts);
+    return hull.length >= 3 ? hull : null;
+}
+
 function computeOutlines(components: RawPcbComponent[]): RawPcbOutline[] {
     const entries = footprintEntries();
     const out: RawPcbOutline[] = [];
@@ -155,14 +199,14 @@ function computeOutlines(components: RawPcbComponent[]): RawPcbOutline[] {
         if (!e) continue;
         const { box, source } = outlineLocal(e);
         const mirrored = comp.layer === 'BOTTOM';
-        const corners: Array<[number, number]> = [
+        const local = occupancyPoly(e) ?? ([
             [box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]],
-        ];
+        ] as Array<[number, number]>);
         out.push({
             designator: comp.designator,
             layer: comp.layer,
             source,
-            points: corners.map(([lx, ly]) => {
+            points: local.map(([lx, ly]) => {
                 const [rx, ry] = applyFitted(lx, ly, comp.rotate, mirrored);
                 return { x: round(comp.x + rx), y: round(comp.y + ry) };
             }),

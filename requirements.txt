@@ -2,8 +2,21 @@
 #
 # Almost everything in the agent toolchain is stdlib on purpose -- it has to run
 # on a bare Windows box with nothing but CPython and talk to the bridge over
-# urllib. PyMuPDF is the single exception: datasheet.py renders PDF pages to PNG
+# urllib. The few exceptions below each buy something that is not worth
+# reimplementing. PyMuPDF: datasheet.py renders PDF pages to PNG
 # so datasheets can be read VISUALLY (this machine's Read tool has no PDF
 # renderer, and reconstructing a layout figure from extracted text is exactly
 # the failure mode the datasheet-layout skill exists to prevent).
 PyMuPDF>=1.24
+
+# shapely: real component OUTLINES rather than bounding boxes in the placement
+# gates (placescore / pcbopt / routability / viaspace). A bbox is lossless only
+# for a rectangular package -- a CR2032 holder is 425 mm2 of plastic inside a
+# 572 mm2 box, and every gate defended the 26% that was empty air. Every caller
+# degrades to the bbox when this is missing, which is the CONSERVATIVE
+# direction (a false overlap, never a missed collision), so it stays optional.
+shapely>=2.0
+# scipy/numpy: viaspace.py rasterises pad copper and distance-transforms it to
+# find where a via can physically drop.
+numpy>=1.24
+scipy>=1.11

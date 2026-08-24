@@ -3190,6 +3190,337 @@
    "source": "pcb-placement-pipeline.md#Part 1 (P10)",
    "enforcement": "silkname.py",
    "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:footprint-interior-sealed",
+   "domain": "placement",
+   "rule": "A footprint's OWN pad-to-pad gap is a placement constraint: where it is below trace_min, no trace fits between those pads in any orientation, so every pad must be entered from outside the package and the neighbours must leave those approaches open. No inter-part gate can see this.",
+   "applies_when": "any fine-pitch or small multi-pad part, crystals above all; check at pcbmetrics measure time",
+   "numbers": "CRYSTAL-SMD_4P 0.498 mm vs trace_min 0.507 mm (w_min+2c); signal pads DIAGONAL so the two nets approach from opposite corners",
+   "source": "pcb-placement-pipeline.md#1.4 A part's own pad field has a routing regime, and no gate looks inside a part",
+   "enforcement": "xtalcheck.py (crystal only); general check NOT BUILT",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:long-route-means-unreachable-pad",
+   "domain": "placement",
+   "rule": "A short net that routes long, with vias, on a board with proven spare capacity is not a lazy router -- ask which pad could not be reached and from which side. The blocking geometry is often inside a single part.",
+   "applies_when": "diagnosing any rejected autoroute result",
+   "numbers": "stratos2: XIN 10.82 mm / 2 vias / 4.24 mm inside INNER_1 for a 5.74 mm straight-line hop, while the worst cut line read 0.16 (6x headroom)",
+   "source": "pcb-placement-pipeline.md#1.4 A part's own pad field has a routing regime, and no gate looks inside a part",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:obstacle-set-by-purpose",
+   "domain": "placement",
+   "rule": "Three obstacle sets, three purposes: the COURTYARD (copper union body + IPC margin) keeps out other COMPONENTS and must never obstruct copper; PADS+CLEARANCE keep out copper; the measured BODY ring keeps out copper only where the package is conductive or lidded. Any body/courtyard obstacle must exclude the owner of both route endpoints, or every route terminating on that part is rejected as passing under it.",
+   "applies_when": "writing or reviewing any routability/clearance check",
+   "numbers": "courtyard margin 0.25 mm/side is an IPC-7351B pick-and-place allowance, not a routing rule",
+   "source": "pcb-placement-pipeline.md#1.5 The obstacle set is three different sets, and picking the wrong one fabricates a blockage",
+   "enforcement": "MANUAL (code review of each gate)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:clearance-not-double-counted",
+   "domain": "placement",
+   "rule": "Buffer the segment by (w/2 + clearance) OR the obstacle by clearance -- never both. Double-counting reports BLOCKED on provably clear routes.",
+   "applies_when": "any geometric routability or clearance check",
+   "numbers": "stratos2: both together demand 0.417 mm where the rule asks 0.265 mm",
+   "source": "pcb-placement-pipeline.md#1.5 The obstacle set is three different sets, and picking the wrong one fabricates a blockage",
+   "enforcement": "routability.py (documented); xtalcheck.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:refusal-is-not-verification",
+   "domain": "placement",
+   "rule": "Overruling a gate establishes only that that metric is not the authority; it is not evidence the placement is sound. State what positive evidence would settle the underlying property and go get it, or say explicitly that no check exists.",
+   "applies_when": "any time a domain rule is used to dismiss a geometric metric",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#1.3 A gap should be either TIGHT or USEFUL",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:bank-return-pad-outboard",
+   "domain": "placement",
+   "rule": "In a passive bank, put every return terminal (GND, or the rail for a series element) on the OUTBOARD side at a common offset, so one row of vias serves the whole bank -- the decoupling metric is mounting inductance, not distance.",
+   "applies_when": "any row/column of passives serving one IC",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#1.7 Passive banks",
+   "enforcement": "passalign.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:bank-priority-before-geometry",
+   "domain": "placement",
+   "rule": "Rank a bank's members before laying it out: a uniform ring or row treats every member as equivalent, and around a switching regulator they are not -- the hot-loop input ceramic outranks every IOVDD decap and must be the closest part of all.",
+   "applies_when": "any IC whose satellites include a switching-regulator hot loop or any other part with a distance requirement stricter than the rest",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#1.7 Passive banks",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:filtered-node-short-source-long",
+   "domain": "placement",
+   "rule": "In an RC filter feeding a high-impedance input, keep the node BETWEEN R and C short; the source side tolerates length because the filter is downstream of it. Placing R at the source and C at the load leaves the high-impedance node spanning the board.",
+   "applies_when": "every RC anti-alias / ADC input filter, and any series-R + shunt-C pair",
+   "numbers": "stratos2 U9: filtered nodes 4.2/8.0/10.9 -> 3.7/4.0/3.6 mm",
+   "source": "pcb-placement-pipeline.md#1.7 Passive banks",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:own-decap-crowding-not-a-defect",
+   "domain": "placement",
+   "rule": "Graded part-to-part spacing (Sierra: chip-QFP 50-120 mil) applies to FOREIGN neighbours. A pair that is below the table because it is the IC's own decoupling is a property to state, not a defect -- decoupling outranks rework access.",
+   "applies_when": "any spacing audit against a graded table",
+   "numbers": "chip-chip 10-20 mil; chip-SOT 15-25; chip-SOIC 20-25; chip-QFP 50-120; chip-BGA 75-120",
+   "source": "pcb-placement-pipeline.md#1.7 Passive banks",
+   "enforcement": "passalign.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:uniform-orientation-yields-to-radial",
+   "domain": "placement",
+   "rule": "Uniform component orientation is a real assembly benefit but yields to escape routing: around a fine-pitch hub the correct long axis points away from the die, which on a square package necessarily uses both axes. Declare the radial bank as exempt or the audit reports correct work as failure.",
+   "applies_when": "orientation-uniformity checks on a board with a fine-pitch hub IC",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#1.7 Passive banks",
+   "enforcement": "passalign.py --radial",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:grouping-decides-the-finding",
+   "domain": "placement",
+   "rule": "In any audit that clusters before it judges, the grouping is a hidden claim about what belongs together; when it is wrong the checker manufactures findings out of correct work. Test the grouping against a case known to be right, not only against the defect that motivated the rule.",
+   "applies_when": "writing or changing any placement/layout audit that groups parts",
+   "numbers": "",
+   "source": "pcb-placement-pipeline.md#1.7 Passive banks",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:decap-per-pin-not-per-net",
+   "domain": "placement",
+   "rule": "Assign decoupling caps to specific PINS using the datasheet pin table, not to nets. Where several supply pins share one rail, a per-net proximity check is trivially satisfiable and cannot fail.",
+   "applies_when": "every IC with more than one supply pin on the same net",
+   "numbers": "stratos2 U1: 5 supply pins on +3V3; one cap 'satisfied' 3 datasheet rules",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "dsrules.py + decappull.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:pin-role-from-pin-table",
+   "domain": "placement",
+   "rule": "A pin's ROLE comes from the datasheet's pin-function table, never from the net a given board puts on it.",
+   "applies_when": "any datasheet rule naming a pin function",
+   "numbers": "RP2350 pin 50 is VREG_FB, not DVDD",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "dsrules.py (pin_map)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:cap-pin-assignment-is-solved",
+   "domain": "placement",
+   "rule": "Solve the cap-to-pin assignment (optimal matching), do not declare it: a hand assignment over-subscribes one pin and leaves another bare while every cap still reads 'close to a pin'.",
+   "applies_when": "any hub IC with multiple same-rail supply pins",
+   "numbers": "3 caps on 1 IOVDD pin, another pin bare",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "decappull.py --auto",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:assignment-net-compat-is-hard",
+   "domain": "placement",
+   "rule": "In any cap-to-pin assignment, net compatibility is a HARD constraint. A cap cannot decouple a rail it is not connected to; report an unservable pin rather than force-fitting.",
+   "applies_when": "any automated component-to-pin matching",
+   "numbers": "optimiser paired a +3V3 cap to a +1V1 pin",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "decappull.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:pending-assignee-is-not-an-obstacle",
+   "domain": "placement",
+   "rule": "A part awaiting reassignment must not obstruct another's move, or a swap deadlocks. Drop pending assignees from the obstacle set, then repair, then REVERT any move that still clashes.",
+   "applies_when": "any solver that permutes part positions",
+   "numbers": "2 caps needing a swap each sat on the other's target",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "decappull.py",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:check-exactly-what-you-emit",
+   "domain": "placement",
+   "rule": "Any transform applied after the legality check voids the check. Emit the same geometry that passed.",
+   "applies_when": "every placement solver that snaps, rounds or re-quantises on output",
+   "numbers": "snap-after-check produced 2 courtyard overlaps from an all-clear run",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:datasheet-proximity-beats-row-alignment",
+   "domain": "placement",
+   "rule": "When per-pin datasheet proximity and row alignment conflict, proximity wins and the row is stated as unachievable -- never trade a requirement for an appearance.",
+   "applies_when": "any passive bank around an IC with per-pin distance requirements",
+   "numbers": "row conformance 62->47% accepted; the one legal common line cost 1.16 mm of pin distance",
+   "source": "pcb-placement-pipeline.md#1.8 The decoupling rule is per PIN",
+   "enforcement": "passalign.py reports both",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:rotation-is-an-interface",
+   "domain": "placement",
+   "rule": "A part whose orientation is documented, silkscreened or consumed by firmware has a FIXED rotation; declare it in placement-intent.orientations so a floorplanner cannot turn it.",
+   "applies_when": "IMUs, magnetometers, any sensor with an axes mapping; polarised inductors; connectors with a keyed mate",
+   "numbers": "stratos2 U2 rot 0 (sensor +X = board -X), U3 rot 180; pcbfloor turned U2 +90 with every geometric gate green",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "placescore.py orientations gate (severity error = HARD fail)",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:prefer-the-smallest-intervention",
+   "domain": "placement",
+   "rule": "On an incrementally-placed board, move only what the request requires plus what that displaces; make a global re-floorplan prove it beats the incumbent before adopting it.",
+   "applies_when": "any structural placement change to a board that already has correct local structure",
+   "numbers": "pcbfloor global reseed: HPWL +21%, MST +15%, crossings +42%, interpenetrating +43%. Targeted move: -5.5% / -5.7% / -4%",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "placescore.py A/B against the pre-change snapshot",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:hub-goes-toward-the-connector-mass",
+   "domain": "placement",
+   "rule": "The hub IC's optimum is not the geometric centre but offset toward the edge carrying most connectors; sweep and measure rather than assume centre.",
+   "applies_when": "any single-hub board whose connectors are unevenly distributed around the outline",
+   "numbers": "stratos2 optimum (3,4) mm not (0,0): 289 crossings vs 301 at the old spot and 304-357 elsewhere; 6 of 10 connectors on the east edge",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "measured sweep; fastscore/placescore",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:a-lock-voids-an-experiment-silently",
+   "domain": "placement",
+   "rule": "Before trusting a placement search, assert the part you varied actually moved -- a locked part absorbs every plan by contract, with no error anywhere.",
+   "applies_when": "any solver sweep or candidate comparison over parts that may be locked",
+   "numbers": "8 candidates scored with identical U1<->U2 8.794 mm2 because U2 was still locked; the spread came only from U5",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "compare input vs output position of the intended mover",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:a-block-solver-needs-block-membership",
+   "domain": "placement",
+   "rule": "A per-part optimiser has no notion of a subsystem: hold whole blocks, or it will strand a decap from its IC and pull a button's series resistor off the button while reporting an improvement.",
+   "applies_when": "pcbopt or any greedy per-part placement improver",
+   "numbers": "stratos2: C_IMU1 moved 30 mm from U2, R_RST 33 mm from SW2, run reported cost improvement",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "pcbopt --hold with the block's members",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:intra-block-solver-has-no-outline",
+   "domain": "placement",
+   "rule": "pcblayout derives satellite positions from the served pin's face and knows nothing about the board edge, so any anchor near an edge gets its satellites placed off the board -- re-check containment after every gather.",
+   "applies_when": "any block whose anchor sits within ~1 block-height of the outline",
+   "numbers": "stratos2 U14 at 7.5 mm from the north edge: 4 of 6 satellites landed at y = 34.5-38.5 on a +-37.5 board",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "placescore outside-outline gate; pcbopt --edge to pull back",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:a-single-device-swap-is-surgical",
+   "domain": "placement",
+   "rule": "Swapping ONE component's device is surgical and does not disturb the rest of the board: delete+create+restore uniqueId on both documents and the pad nets carry over with no schematic-to-PCB sync at all.",
+   "applies_when": "a device change on a board that is NOT being redrawn; contrast a full regenerate, which renews every uniqueId",
+   "numbers": "stratos2 U6 C179173->C5355146: 1 of 132 components changed, position held to 0.01 mil, all 18 locks intact, 8/8 pad nets preserved",
+   "source": "pcb-placement-pipeline.md#1.9 Orientation is an interface",
+   "enforcement": "partswap.py verify + full before/after board diff",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:radial-is-a-consequence-not-a-rule",
+   "domain": "placement",
+   "rule": "The rule is live pad toward the served pin and return pad outboard at its via; 'radial' is what that renders as on a quad package. Enforce the rule, not the shape.",
+   "applies_when": "decoupling and satellite passives around any hub IC with pins on more than one side",
+   "numbers": "no IPC document specifies satellite orientation; stratos2 ring 13/15 caps already at their best rotation, rotation worth +-0.08 mm",
+   "source": "pcb-placement-pipeline.md#1.10 Radial is the SHAPE of a rule",
+   "enforcement": "passalign.py --radial <hub>; per-rotation best-reachable audit",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:radial-does-not-fit-at-small-radius",
+   "domain": "placement",
+   "rule": "A chip passive very close to the die must lie tangential, because pointing its long axis at the package needs ~0.65 mm more standoff than lying across it -- do NOT flag the closest cap for being tangential.",
+   "applies_when": "0402/0603 satellites inside roughly one body-length of the hub courtyard",
+   "numbers": "stratos2 C_DV2 at radius 4.87 mm: both radial rotations pushed 0.34 mm2 into U1's courtyard; tangential is why it can sit closest",
+   "source": "pcb-placement-pipeline.md#1.10 Radial is the SHAPE of a rule",
+   "enforcement": "per-rotation clash test before proposing a rotation",
+   "myth": true
+  },
+  {
+   "id": "pcb-placement-pipeline:audit-position-before-orientation",
+   "domain": "placement",
+   "rule": "Before re-orienting satellites, measure the best reachable pin distance at the CURRENT rotation -- position errors are typically an order of magnitude larger than orientation ones.",
+   "applies_when": "any 'make the passives neater' request around an IC",
+   "numbers": "stratos2: rotation worth 0.057 mm on C_DV2; position worth 5.76 mm across four caps at unchanged rotation",
+   "source": "pcb-placement-pipeline.md#1.10 Radial is the SHAPE of a rule",
+   "enforcement": "ring audit: best reachable live-pad distance per rotation",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:cap-pull-must-be-sequential",
+   "domain": "placement",
+   "rule": "Re-evaluate the obstacle field after every accepted cap move; a batch audit computed against one snapshot understates any cap whose pocket is blocked by another cap that is itself about to move.",
+   "applies_when": "pulling more than one satellite toward its pin",
+   "numbers": "stratos2 C_IO5 read +0.008 mm batched and +0.790 mm sequentially, once C_3V3B vacated its pocket -- 100x",
+   "source": "pcb-placement-pipeline.md#1.10 Radial is the SHAPE of a rule",
+   "enforcement": "decappull.py; worst-offender-first loop",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:ic-ring-needs-one-to-one-and-a-half-traces",
+   "domain": "placement",
+   "rule": "Keep the copper-to-copper gap between an IC and each neighbouring part at 1x trace_min minimum and 1.5x for comfort, so every pin sector can escape without necking down or changing layer.",
+   "applies_when": "any IC with satellites placed around it; measured on PAD COPPER, not courtyards",
+   "numbers": "trace_min = w + 2*track_pad; stratos2 = 0.203 + 2*0.152 = 0.507 mm, comfortable 0.761 mm. Board measured 0 sealed / 23 tight",
+   "source": "pcb-placement-pipeline.md#1.11 Escape clearance around an IC",
+   "enforcement": "escapecheck.py --board <b>",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:a-shared-net-gap-is-a-hug-not-a-seal",
+   "domain": "placement",
+   "rule": "A sub-trace_min gap between two parts that share a non-GND net is a HUG and is usually required; only a gap a FOREIGN net must cross can be sealed. Do not report the first as a defect.",
+   "applies_when": "any narrow-gap or escape audit around a hub",
+   "numbers": "stratos2 U1: L_VREG 0.211 mm, C_VIN 0.480, C_IO4 0.486 -- all same-net, all intentional; a naive check called all three sealed",
+   "source": "pcb-placement-pipeline.md#1.11 Escape clearance around an IC",
+   "enforcement": "escapecheck.py hug/sealed split; viaspace.py demand qualifier",
+   "myth": true
+  },
+  {
+   "id": "pcb-placement-pipeline:a-fill-has-no-auto-clearance",
+   "domain": "placement",
+   "rule": "A foreign-net pad landing on a copper FILL is a SHORT -- a fill has no auto-clearance, unlike a pour. No component-level placement gate can see it, so check fills explicitly after every placement change and before export.",
+   "applies_when": "any board carrying Fill primitives (heat spreaders, bonding copper)",
+   "numbers": "stratos2 2026-08-24: C_VSYS (GND) overlapped U14's 5.5x5.5 mm BENCH_3V3 spreader by 0.41 mm2 while every other gate read clean",
+   "source": "pcb-placement-pipeline.md#1.11 Escape clearance around an IC",
+   "enforcement": "fillcheck.py --board <b>",
+   "myth": false
+  },
+  {
+   "id": "pcb-placement-pipeline:a-placer-must-know-every-obstacle-class",
+   "domain": "placement",
+   "rule": "A position search is only as good as its obstacle set: courtyards AND mounting-hole keep-outs AND copper fills AND the board outline. Each omission is silent and produces a confidently illegal answer.",
+   "applies_when": "writing or using any automatic placement/pull search",
+   "numbers": "stratos2: omitting the outline parked C_VSYS past the board edge; omitting fills shorted it to the spreader -- both from searches that reported a clean best position",
+   "source": "pcb-placement-pipeline.md#1.11 Escape clearance around an IC",
+   "enforcement": "placescore + fillcheck on the emitted result",
+   "myth": false
   }
- ]
+ ],
+ "notes": "Body compiled 2026-08-19. Entries added by hand 2026-08-23 (placement pipeline 1.3-1.5): pcb-placement-pipeline:footprint-interior-sealed, pcb-placement-pipeline:long-route-means-unreachable-pad, pcb-placement-pipeline:obstacle-set-by-purpose, pcb-placement-pipeline:clearance-not-double-counted, pcb-placement-pipeline:refusal-is-not-verification. No compiler script exists yet -- the index is regenerated by re-reading the knowledge files, so a future recompile must not drop these. Entries added by hand 2026-08-24 (placement pipeline 1.7, passive banks): pcb-placement-pipeline:bank-return-pad-outboard, pcb-placement-pipeline:bank-priority-before-geometry, pcb-placement-pipeline:filtered-node-short-source-long, pcb-placement-pipeline:own-decap-crowding-not-a-defect, pcb-placement-pipeline:uniform-orientation-yields-to-radial, pcb-placement-pipeline:grouping-decides-the-finding. Recompile when the index generator next runs. Entries added by hand 2026-08-24 (pipeline 1.8, per-pin decoupling): pcb-placement-pipeline:decap-per-pin-not-per-net, pcb-placement-pipeline:pin-role-from-pin-table, pcb-placement-pipeline:cap-pin-assignment-is-solved, pcb-placement-pipeline:assignment-net-compat-is-hard, pcb-placement-pipeline:pending-assignee-is-not-an-obstacle, pcb-placement-pipeline:check-exactly-what-you-emit, pcb-placement-pipeline:datasheet-proximity-beats-row-alignment."
 }
