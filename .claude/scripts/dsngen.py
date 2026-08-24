@@ -24,7 +24,7 @@ Modelling choices (oracle, not fab):
   - Vias: 0.6/0.3 mm, both layers.
 
 Usage:
-    python dsngen.py -o board.dsn          # export the active PCB
+    python dsngen.py                       # export the active PCB -> .tmp/board.dsn
 """
 from __future__ import annotations
 
@@ -108,8 +108,14 @@ def chain(segs: list[list[float]], tol: float = 0.02) -> list[tuple[float, float
 
 
 def main(argv: list[str]) -> int:
-    out_path = pathlib.Path(argv[argv.index("-o") + 1]) if "-o" in argv \
-        else pathlib.Path("board.dsn")
+    # default under .tmp/: the DSN is a regenerable intermediate for the
+    # Freerouting oracle, and AGENTS.md's artifact rule is that nothing but
+    # source lands in the repo root.
+    if "-o" in argv:
+        out_path = pathlib.Path(argv[argv.index("-o") + 1])
+    else:
+        out_path = pathlib.Path(".tmp") / "board.dsn"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
     global PLANE_NETS
     if "--planes" in argv:
         PLANE_NETS = set(argv[argv.index("--planes") + 1].split(","))
@@ -181,8 +187,11 @@ def main(argv: list[str]) -> int:
             keepouts.append((x, y, max(w, h) / 2))
             continue
         th = hole > 0
-        key = (kind if abs(w - h) > 1e-3 else "ROUND",
-               round(w, 3), round(h, 3), th)
+        # a SQUARE pad must stay a rect: exporting it as the inscribed
+        # circle let the router cut its corners (2026-08-21: vias 0.3 mm
+        # inside U1's 3.4 mm square EP). Only truly-round sources collapse.
+        key = ("ROUND" if kind in ("ELLIPSE", "ROUND") and abs(w - h) < 1e-3
+               else kind, round(w, 3), round(h, 3), th)
         if key not in padstacks:
             padstacks[key] = f"PS{len(padstacks)}"
         pin = f"P{i}"
@@ -192,13 +201,23 @@ def main(argv: list[str]) -> int:
             # BOARD is only the image name (verified: BOARD-* left all
             # pins netless and the router routed 0 items)
             nets.setdefault(p["net"], []).append(f"B1-{pin}")
+        elif p["net"] in PLANE_NETS:
+            # a pin with NO net assignment does NOT obstruct the router
+            # (verified 2026-08-21: FR put a via 0.3 mm INSIDE U1's GND EP
+            # and traces across J1's GND pins). Wrap every plane-net pad in
+            # its own single-pin net: nothing to route, but a first-class
+            # obstacle.
+            nets[f"PLANEPAD_{i}"] = [f"B1-{pin}"]
 
-    routable = {k: v for k, v in nets.items() if len(v) >= 2}
-    dropped = {k: len(v) for k, v in nets.items() if len(v) < 2}
+    obstacles = {k: v for k, v in nets.items() if k.startswith("PLANEPAD_")}
+    real = {k: v for k, v in nets.items() if k not in obstacles}
+    routable = {k: v for k, v in real.items() if len(v) >= 2}
+    dropped = {k: len(v) for k, v in real.items() if len(v) < 2}
     if dropped:
         print(f"  dropped {len(dropped)} single-pin net(s): "
               + ", ".join(sorted(dropped)[:8]) + ("..." if len(dropped) > 8 else ""))
     print(f"  {len(routable)} routable net(s), GND excluded (plane), "
+          f"{len(obstacles)} plane-pad obstacle net(s), "
           f"{len(keepouts)} NPTH keepout(s), {len(padstacks)} padstack(s)")
 
     # ---- emit -------------------------------------------------------------
@@ -236,16 +255,83 @@ def main(argv: list[str]) -> int:
           "      (shape (circle F.Cu 600))",
           "      (shape (circle B.Cu 600))",
           "      (attach off))", "  )", "  (network"]
-    for net, members in sorted(routable.items()):
+    for net, members in sorted(routable.items()) + sorted(obstacles.items()):
         q = net.replace("\"", "")
         L.append(f"    (net \"{q}\" (pins " + " ".join(members) + "))")
-    power = [f"\"{n}\"" for n in sorted(routable) if n in POWER_NETS]
-    signal = [f"\"{n}\"" for n in sorted(routable) if n not in POWER_NETS]
-    L.append("    (class power " + " ".join(power)
-             + " (rule (width 500) (clearance 150)))")
-    L.append("    (class default " + " ".join(signal)
-             + " (rule (width 200) (clearance 150)))")
-    L += ["  )", ")"]
+    # classes from the board's rules-as-code table when present: the router
+    # must work with the TRUE widths/clearance or a later width re-stamp
+    # eats its margins (verified: +0.05..0.11 mm bumps turned a clean run
+    # into 605 sub-4mil DRC violations)
+    ncfile = HERE.parent.parent / "boards" / "stratos2-avionics" / \
+        "netclasses.json"
+    emitted = set()
+    if ncfile.exists():
+        table = json.loads(ncfile.read_text(encoding="utf-8"))
+        clear_um = int(round(table.get("fr_clearance_mil",
+            table.get("min_trace_mil", 8)) * 25.4))
+        for cls in table.get("classes", []):
+            members = [f"\"{n}\"" for n in cls["nets"] if n in routable]
+            if not members:
+                continue
+            w_um = int(round(cls.get("fr_width_mm", cls["width_mm"]) * 1000))
+            cname = cls["name"].replace("-", "_")
+            L.append(f"    (class {cname} " + " ".join(members)
+                     + f" (rule (width {w_um}) (clearance {clear_um})))")
+            emitted.update(n for n in cls["nets"] if n in routable)
+    rest = [f"\"{n}\"" for n in sorted(routable) if n not in emitted]
+    if rest:
+        L.append("    (class default_rest " + " ".join(rest)
+                 + " (rule (width 203) (clearance 203)))")
+    L.append("  )")
+    # ---- existing copper as FIXED wiring ---------------------------------
+    # Deliberately-routed intent nets (tracegen) must be visible to the
+    # router as routed copper, or it routes other nets straight through
+    # them and the SES import creates shorts. (type protect) = immovable.
+    seg_js = """
+const out = [];
+for (const id of await eda.pcb_PrimitiveLine.getAllPrimitiveId()) {
+  const l = await eda.pcb_PrimitiveLine.get(id);
+  if (l && (l.layer === 1 || l.layer === 2) && l.net)
+    out.push([l.layer, l.net, l.lineWidth, l.startX, l.startY, l.endX, l.endY]);
+}
+return out;"""
+    segs = exj(seg_js, timeout=300) or []
+    fixed = 0
+    if segs:
+        L.append("  (wiring")
+        for lay, net, w, x1, y1, x2, y2 in segs:
+            if net not in routable:
+                continue
+            lname = "F.Cu" if lay == 1 else "B.Cu"
+            q = net.replace('"', "")
+            # line coords/width arrive in canvas MIL; u() expects mm
+            L.append(f"    (wire (path {lname} {u(w * MIL)} {u(x1 * MIL)}"
+                     f" {u(y1 * MIL)} {u(x2 * MIL)} {u(y2 * MIL)})"
+                     f" (net \"{q}\") (type protect))")
+            fixed += 1
+        # existing vias must ship too, or the router lays copper against
+        # their barrels (verified 2026-08-21: XOUT and QSPI_SD3 landed
+        # sub-clearance on +1V1/+3V3 vias invisible to the DSN). V600
+        # slightly overstates the two 0.4 mm USB vias -- conservative.
+        via_js = """
+const out = [];
+for (const id of await eda.pcb_PrimitiveVia.getAllPrimitiveId()) {
+  const v = await eda.pcb_PrimitiveVia.get(id);
+  if (v && v.net) out.push([v.net, v.x, v.y]);
+}
+return out;"""
+        fvias = 0
+        for net, x, y in (exj(via_js, timeout=300) or []):
+            if net not in routable:
+                continue
+            q = net.replace('"', "")
+            L.append(f"    (via V600 {u(x * MIL)} {u(y * MIL)}"
+                     f" (net \"{q}\") (type protect))")
+            fvias += 1
+        L.append("  )")
+        print(f"  {fixed} existing segment(s) + {fvias} via(s) "
+              "exported as fixed wiring")
+    L.append(")")
     out_path.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"-> {out_path}  ({out_path.stat().st_size} bytes)")
     return 0

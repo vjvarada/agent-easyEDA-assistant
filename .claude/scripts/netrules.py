@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""netrules.py -- push a board's rules-as-code (boards/<b>/netclasses.json) into
+the live PCB's per-net rule bindings, so the BUILT-IN EasyEDA autorouter routes
+each net at the right width.
+
+WHAT IS SCRIPTABLE AND WHAT IS NOT (verified live on V3.2.149, 2026-08-22):
+
+  pcb_Drc.overwriteCurrentRuleConfiguration()  SILENT NO-OP. Returns `undefined`
+      and changes nothing -- both when adding a NEW named Track item and when
+      editing an existing item's numbers. It is NOT, however, the write path:
+  pcb_Drc.saveRuleConfiguration(cfg, name, true)  WORKS -- but ONLY if you pass
+      the INNER config object. Passing the {name, config} wrapper that
+      getCurrentRuleConfiguration() hands back returns false. This writes the
+      STORED preset; the live board keeps its own document-local copy, which
+      does NOT refresh from it.
+  sys_FileManager.setDocumentSource()          the route to the LIVE ruleset.
+      The board's rules are document records: ['RULE','TRACK',<name>] holds a
+      tier (stroMin/stroDef/stroMax, in MIL), ['RULE','AUTO_ROUTER','Common']
+      holds the router's own config, and one RULE_SELECTOR per net binds them.
+      `--install` patches these in-app so only the patch crosses the bridge.
+  pcb_Drc.overwriteNetRules()                  WORKS. Returns true, and lands in
+      the RULE_SELECTOR records -- i.e. it persists with the DOCUMENT, it is not
+      session-only.
+  pcb_Drc.createDifferentialPair()             WORKS. Returns true, reads back.
+  pcb_Drc.createNetClass()                     no-op -- which is why this tool
+      binds per-NET instead of per-class. Same outcome, different level.
+
+THE NECK-DOWN MECHANISM. A Track rule item is a min/default/max triple, not a
+single number. The router lays the net at `default`; `min` is the narrowest the
+DRC will accept. Setting min < default is what makes a fat trunk tapering into a
+fine-pitch pin LEGAL. It does NOT by itself make the router perform the taper --
+see `--table` output for the escape-stub workflow that makes it deterministic.
+
+Usage:
+  python netrules.py --board <b> --table     # what to create in the UI
+  python netrules.py --board <b>             # dry run: show planned bindings
+  python netrules.py --board <b> --apply     # bind nets + create diff pairs
+  python netrules.py --board <b> --verify    # read back from the live board
+Exit 0 ok / 1 problem.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from edabridge import (ex, exj, preflight, ensure_doc,  # noqa: E402
+                       DOC_PCB)
+
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+MIL = 0.0254
+
+
+def load(board):
+    p = pathlib.Path("boards") / board / "netclasses.json"
+    if not p.exists():
+        sys.exit(f"no netclasses.json for board '{board}' at {p}")
+    return json.loads(p.read_text(encoding="utf-8")), p
+
+
+def excluded(cfg):
+    """Nets the autorouter must not touch: hand-routed intent nets plus any
+    explicit extras (single-pad nets, etc.)."""
+    hand = set((cfg.get("hand_route_first") or {}).get("nets") or {})
+    hand |= set((cfg.get("autorouter") or {}).get("ignore_extra") or [])
+    return hand
+
+
+def net_to_tier(cfg):
+    """{net: tier_name}, hand-routed nets excluded.
+
+    Prefers the PER-NET map, which is computed from each net's own measured
+    pad-entry ceiling. Falls back to the class-level router_tier only for nets
+    the map does not cover -- a class width is wrong whenever ceilings differ
+    inside the class (+5V and +3V3 are both pwr-main but measure 34.46 and
+    11.56 mil, and a class tier drags the loose one down to the tight one).
+    """
+    hand = excluded(cfg)
+    out = {n: t for n, t in (cfg.get("net_tier") or {}).items() if n not in hand}
+    for c in cfg["classes"]:
+        tier = c.get("router_tier")
+        if not tier:
+            continue
+        for n in c["nets"]:
+            if n not in hand and n not in out:
+                out[n] = tier
+    return out, hand
+
+
+def cmd_table(cfg):
+    t = cfg["router_tiers"]
+    pe = cfg.get("pad_entry", {})
+    print("Width tiers this board declares. `--install` writes them into the live\n"
+          "document; they also appear in Design > Design Rule > Physics > Track.\n")
+    print(f"  {'name':8s} {'min':>10s} {'default':>10s} {'max':>10s}   purpose")
+    print("  " + "-" * 74)
+    for name, v in t["tiers"].items():
+        print(f"  {name:8s} {v['min_mm']:>8.4f}mm {v['default_mm']:>8.4f}mm "
+              f"{v['max_mm']:>8.4f}mm   {v['default_mil']} mil nominal")
+    print("\n  (EasyEDA's Track dialog takes mm. Same numbers in mil:)")
+    for name, v in t["tiers"].items():
+        print(f"  {name:8s} {v['min_mil']:>8} mil {v['default_mil']:>8} mil "
+              f"{v['max_mil']:>8} mil")
+    if pe:
+        print(f"\nWhy 10 mil and not 12 for fine-pitch signals:")
+        print(f"  pad-entry ceiling = {pe['ceiling_mil']} mil "
+              f"(pitch {pe['qfn_pitch_mil']} / pad {pe['qfn_pad_width_mil']} / "
+              f"track-pad {pe['track_pad_clearance_mil']})")
+        print(f"  {pe['nets_under_12mil']} of 89 nets end on a pad under 12 mil; "
+              f"{pe['nets_at_7p9mil']} on a 7.9 mil pad.")
+    print("\nmin < default is the NECK: it makes a narrowed pad entry DRC-legal.")
+    print("The router PERFORMS the taper by itself -- verified live 2026-08-22:")
+    print("  after an Auto Route run, +3V3 (tier pwr20, pad-entry ceiling 11.56")
+    print("  mil) read back with segment widths 8 / 17.7 / 19.1 / 20 mil, i.e. a")
+    print("  20 mil trunk tapering to the 8 mil floor at the QFN. Pre-routed")
+    print("  escape stubs are NOT needed; setting min correctly is enough.")
+    clr = cfg.get("clearance") or {}
+    if clr:
+        print(f"\nClearance ceiling (track-track {clr['track_track_mil']} mil):")
+        print(f"  tightest foreign-pad pitch on this board = "
+              f"{clr['tightest_pad_pitch_mil']} mil, and two traces escaping")
+        print(f"  adjacent pads need pitch >= width + clearance. At the 8 mil")
+        print(f"  floor that leaves "
+              f"{clr['tightest_pad_pitch_mil'] - 8 - clr['track_track_mil']:.2f}"
+              f" mil of margin; a 7.874 mil clearance would BLOCK the escape.")
+    dpr = cfg.get("diff_pair_rule") or {}
+    if dpr:
+        print(f"\nDifferential pairs: {dpr['width_min_mil']}/"
+              f"{dpr['width_def_mil']}/{dpr['width_max_mil']} mil wide, gap "
+              f"{dpr['gap_def_mil']} mil, skew tol {dpr['length_tolerance_mil']} mil.")
+    hand = (cfg.get("hand_route_first") or {}).get("nets") or {}
+    if hand:
+        print("\nNever autoroute these (route by hand + lock FIRST):")
+        for n, why in hand.items():
+            print(f"  {n:12s} {why}")
+    else:
+        print("\nNo hand-routed nets: the autorouter routes the whole board, and")
+        print("all routing intent is carried by the tiers + clearance above.")
+
+
+def require_pcb_tab(board):
+    """Make the board's PCB the active document before any rule read/write.
+
+    Cost of not doing this, hit 2026-08-23: rendering a PNG had left the *2D
+    preview* tab active (documentType 15, uuid '2d-<pcbuuid>'). In that state
+    sys_FileManager.getDocumentSource() does not return null or a tidy error --
+    it throws from inside the vendor bundle with "Cannot destructure property
+    'message' of '(intermediate value)'", which reads exactly like a syntax
+    error in the JS being sent and sent me hunting a regex-escaping ghost.
+    """
+    info = exj("return JSON.stringify("
+               "await eda.dmt_SelectControl.getCurrentDocumentInfo());") or {}
+    if info.get("documentType") == DOC_PCB:
+        return
+    bj = pathlib.Path("boards") / board / "board.json"
+    uuid = None
+    if bj.exists():
+        d = json.loads(bj.read_text(encoding="utf-8"))
+        uuid = (d.get("pcb") or {}).get("uuid") or d.get("pcbUuid")
+    if not uuid:
+        sys.exit(f"active document is type {info.get('documentType')}, not the "
+                 f"PCB, and boards/{board}/board.json has no pcb uuid to "
+                 f"switch to. Click the PCB tab and re-run.")
+    ensure_doc(uuid, DOC_PCB, f"{board} PCB")
+
+
+def live_tiers():
+    cfg = exj("return JSON.stringify(await eda.pcb_Drc.getCurrentRuleConfiguration());")
+    return list(((cfg or {}).get("config", {}).get("Physics", {}).get("Track") or {}))
+
+
+def cmd_install(cfg):
+    """Patch the LIVE document's ruleset: add any missing ['RULE','TRACK',<tier>]
+    records, drop tiers the config no longer declares, rewrite the clearance
+    matrix and the differential-pair geometry, and rewrite
+    ['RULE','AUTO_ROUTER','Common'].
+
+    Done as in-app string surgery because the source is ~770 KB -- only the
+    patch crosses the bridge, never the document.
+
+    EVERY numeric field in these records is MIL, even though each ruleContext
+    carries `unit:"mm"`. Verified against values whose mm equivalent is known:
+    holeClearance 11.811 = 0.3 mm, via defRadius 12.0079 = 0.305 mm,
+    solder padTopExpan 2.0079 = 0.051 mm. Writing mm here silently shrinks
+    every rule by 39x.
+    """
+    tiers = cfg["router_tiers"]["tiers"]
+    ar = cfg.get("autorouter") or {}
+    hand = sorted(excluded(cfg))
+    clr = cfg.get("clearance") or {}
+    dpr = cfg.get("diff_pair_rule") or {}
+
+    newrecs = []
+    for name, v in tiers.items():
+        body = {"ruleState": "NORMAL", "ruleContext": {"unit": "mm", "track": {
+            "isOpen": True, "content": [{"layerId": 1,
+                                         "stroMin": v["min_mil"],
+                                         "stroDef": v["default_mil"],
+                                         "stroMax": v["max_mil"]}]}}}
+        # compact separators are REQUIRED: the app stores ids unspaced, so a
+        # default json.dumps (["RULE", "TRACK", ...]) never matches on re-run
+        # and --install stops being idempotent.
+        newrecs.append({"id": json.dumps(["RULE", "TRACK", name],
+                                         separators=(",", ":")),
+                        "body": json.dumps(body, separators=(",", ":"))})
+
+    router = {"routingCorner": ar.get("routingCorner", "L45"),
+              "isKeep": ar.get("isKeep", 0),
+              "viaQuantity": ar.get("viaQuantity", "LESS"),
+              "routingEffectPriority": ar.get("routingEffectPriority",
+                                              "COMPLETION_FIRST"),
+              "layers": ar.get("layers", [1, 2]),
+              "ignoreNets": hand if ar.get("ignore_hand_routed", True) else []}
+
+    # Tiers the live document may still carry from an earlier config revision.
+    # An orphan tier is a trap: it shows up in the UI's Track list and invites a
+    # binding to a width nothing in netclasses.json justifies. The built-in
+    # copperThickness* items are the app's own and are never touched.
+    keep_ids = {r["id"] for r in newrecs}
+
+    js = """
+const NEW = %s, ROUTER = %s, KEEP = %s, CLR = %s, DPR = %s;
+const NL = String.fromCharCode(10);
+const s = await eda.sys_FileManager.getDocumentSource();
+const lines = s.split(NL);
+let maxT = 0, anchor = -1, arIdx = -1, safeIdx = -1, dpIdx = -1;
+const existing = new Map(), stale = [];
+for (let i=0;i<lines.length;i++){
+  const L=lines[i]; if(L.indexOf('{"type":"')!==0) continue;
+  let hd; try{ hd=JSON.parse(L.split('||')[0]); }catch(e){ continue; }
+  if(typeof hd.ticket==='number' && hd.ticket>maxT) maxT=hd.ticket;
+  if(hd.type!=='RULE' || !hd.id) continue;
+  let t; try{ t=JSON.parse(hd.id); }catch(e){ continue; }
+  if(t[1]==='TRACK'){
+    anchor=i; existing.set(hd.id, i);
+    if(KEEP.indexOf(hd.id)<0 && String(t[2]).indexOf('copperThickness')!==0)
+      stale.push(i);
+  }
+  if(t[1]==='AUTO_ROUTER') arIdx=i;
+  if(t[1]==='SAFE' && CLR.rule && t[2]===CLR.rule) safeIdx=i;
+  if(t[1]==='DIFFER_ENTAIL' && DPR.rule && t[2]===DPR.rule) dpIdx=i;
+}
+if(anchor<0) return JSON.stringify({err:'no TRACK anchor record'});
+if(arIdx<0)  return JSON.stringify({err:'no AUTO_ROUTER record'});
+if(CLR.rule && safeIdx<0) return JSON.stringify({err:'no SAFE rule '+CLR.rule});
+if(DPR.rule && dpIdx<0)   return JSON.stringify({err:'no DIFFER_ENTAIL '+DPR.rule});
+
+function body(i){ const L=lines[i], k=L.indexOf('||');
+  let v=L.slice(k+2); if(v.charAt(v.length-1)==='|') v=v.slice(0,-1);
+  return [L.slice(0,k), JSON.parse(v)]; }
+function put(i,h,b){ lines[i]=h+'||'+JSON.stringify(b)+'|'; }
+
+// clearance: rewrite ONE cell of the triangular matrix, on every layer entry,
+// and leave every other object-pair exactly as the fab preset set it.
+let clrHits=0;
+if(CLR.rule){
+  const [h,b]=body(safeIdx);
+  for(const e of (b.ruleContext.safeSpacing||[])){
+    const c=e.content; if(!c) continue;
+    const r=CLR.idx[0], q=CLR.idx[1];
+    if(c[r] && c[r].length>q){ c[r][q]=CLR.value; clrHits++; }
+  }
+  put(safeIdx,h,b);
+}
+// differential pair geometry
+let dpOK=false;
+if(DPR.rule){
+  const [h,b]=body(dpIdx), rc=b.ruleContext;
+  for(const e of ((rc.stroWidth||{}).content||[])){
+    e.stroMin=DPR.wMin; e.stroDef=DPR.wDef; e.stroMax=DPR.wMax; }
+  for(const e of ((rc.spacing||{}).content||[])){
+    e.spacMin=DPR.gMin; e.spacDef=DPR.gDef; }
+  rc.differPairLenTolerMax=DPR.tol;
+  put(dpIdx,h,b); dpOK=true;
+}
+
+// A tier that already exists must be REWRITTEN, not skipped: --install has to
+// be idempotent for VALUE changes, not just for presence. Skipping was why
+// pwr24 kept its old 12 mil floor after netclasses.json moved it to 8.
+const add=[]; const upd=[]; let t=maxT;
+for(const r of NEW){
+  if(existing.has(r.id)){
+    const i=existing.get(r.id);
+    if(lines[i].slice(lines[i].indexOf('||')+2)!==r.body+'|'){
+      lines[i]=lines[i].split('||')[0]+'||'+r.body+'|';
+      upd.push(JSON.parse(r.id)[2]);
+    }
+    continue;
+  }
+  t++; add.push('{"type":"RULE","ticket":'+t+',"id":'+JSON.stringify(r.id)+'}||'+r.body+'|'); }
+const arH = lines[arIdx].split('||')[0];
+lines[arIdx] = arH+'||'+JSON.stringify({ruleState:"DEFAULT",ruleContext:ROUTER})+'|';
+lines.splice(anchor+1, 0, ...add);
+// splice AFTER the insert shifted indices: recompute by descending original idx
+const dropped=[];
+for(const i of stale.slice().sort((a,b)=>b-a)){
+  const j = i>anchor ? i+add.length : i;
+  dropped.push(JSON.parse(JSON.parse(lines[j].split('||')[0]).id)[2]);
+  lines.splice(j,1);
+}
+const ok = await eda.sys_FileManager.setDocumentSource(lines.join(NL));
+return JSON.stringify({ok:ok, added:add.length, updated:upd,
+                       skipped:NEW.length-add.length-upd.length,
+                       dropped:dropped, clearanceCells:clrHits, diffPair:dpOK});
+""" % (json.dumps(newrecs), json.dumps(router), json.dumps(sorted(keep_ids)),
+       json.dumps({"rule": clr.get("rule_name"),
+                   "idx": clr.get("matrix_index", [0, 0]),
+                   "value": clr.get("track_track_mil")} if clr else {}),
+       json.dumps({"rule": dpr.get("rule_name"),
+                   "wMin": dpr.get("width_min_mil"),
+                   "wDef": dpr.get("width_def_mil"),
+                   "wMax": dpr.get("width_max_mil"),
+                   "gMin": dpr.get("gap_min_mil"),
+                   "gDef": dpr.get("gap_def_mil"),
+                   "tol": dpr.get("length_tolerance_mil")} if dpr else {}))
+
+    res = json.loads(ex("try{" + js + "}catch(e){ return JSON.stringify("
+                        "{err: (e && e.message) ? e.message : String(e)}); }"))
+    if res.get("err"):
+        print("FAILED:", res["err"])
+        return 1
+    print(f"setDocumentSource={res['ok']}  tiers added={res['added']} "
+          f"updated={res['updated'] or '-'} unchanged={res['skipped']} "
+          f"dropped={res['dropped'] or '-'}")
+    print(f"clearance cells written={res['clearanceCells']}  "
+          f"diff-pair geometry written={res['diffPair']}")
+
+    # read-back. A write that returns true and reverts is the house failure mode
+    # here, so nothing above is trusted -- every number is re-read.
+    have = live_tiers()
+    missing = [t for t in tiers if t not in have]
+    orphan = [t for t in have
+              if t not in tiers and not t.startswith("copperThickness")]
+    live = json.loads(ex("""
+const NL=String.fromCharCode(10), out={};
+for(const L of (await eda.sys_FileManager.getDocumentSource()).split(NL)){
+  const k=L.indexOf('||'); if(k<0||L.indexOf('{"type":"RULE"')!==0) continue;
+  let t; try{ t=JSON.parse(JSON.parse(L.slice(0,k)).id); }catch(e){ continue; }
+  if(t[1]==='AUTO_ROUTER'||t[1]==='SAFE'||t[1]==='DIFFER_ENTAIL')
+    { let v=L.slice(k+2); if(v.charAt(v.length-1)==='|') v=v.slice(0,-1);
+      out[t[1]+':'+t[2]]=JSON.parse(v); }
+}
+return JSON.stringify(out);"""))
+    bad = []
+    arc = live.get("AUTO_ROUTER:Common", {}).get("ruleContext", {})
+    print(f"VERIFY Track items live: {have}")
+    print(f"VERIFY autorouter      : layers={arc.get('layers')} "
+          f"ignoreNets={arc.get('ignoreNets')} via={arc.get('viaQuantity')} "
+          f"corner={arc.get('routingCorner')}")
+    if arc.get("layers") != router["layers"]:
+        bad.append(f"router layers {arc.get('layers')} != {router['layers']}")
+    if clr:
+        sc = live.get(f"SAFE:{clr['rule_name']}", {}) \
+                 .get("ruleContext", {}).get("safeSpacing", [])
+        got = [e["content"][clr["matrix_index"][0]][clr["matrix_index"][1]]
+               for e in sc if e.get("content")]
+        print(f"VERIFY track-track clr : {got} mil "
+              f"(want {clr['track_track_mil']})")
+        if any(abs(g - clr["track_track_mil"]) > 1e-6 for g in got) or not got:
+            bad.append(f"track-track clearance is {got}")
+    if dpr:
+        rc = live.get(f"DIFFER_ENTAIL:{dpr['rule_name']}", {}).get("ruleContext", {})
+        wc = (rc.get("stroWidth") or {}).get("content") or [{}]
+        gc = (rc.get("spacing") or {}).get("content") or [{}]
+        print(f"VERIFY diff pair       : width {wc[0].get('stroMin')}/"
+              f"{wc[0].get('stroDef')}/{wc[0].get('stroMax')} mil  gap "
+              f"{gc[0].get('spacMin')}/{gc[0].get('spacDef')}  "
+              f"lenTol {rc.get('differPairLenTolerMax')}")
+        if wc[0].get("stroMin") != dpr["width_min_mil"]:
+            bad.append("diff-pair min width did not take")
+        if rc.get("differPairLenTolerMax") != dpr["length_tolerance_mil"]:
+            bad.append("diff-pair length tolerance did not take")
+    if missing:
+        bad.append(f"tiers still missing {missing}")
+    if orphan:
+        # NOT a failure. Verified live 2026-08-23: setDocumentSource ADDS and
+        # EDITS RULE records fine, but a DELETED one is put straight back -- the
+        # app keeps its own rule model and re-emits from it. So an orphan tier
+        # cannot be removed over the bridge; it has to go through Design >
+        # Design Rule in the UI. Harmless as long as no net is bound to it,
+        # which cmd_verify proves independently.
+        print(f"WARNING: orphan tier(s) {orphan} could not be deleted "
+              f"(setDocumentSource cannot remove a RULE record -- delete in "
+              f"Design > Design Rule if you want it gone). No net is bound to "
+              f"them, so routing is unaffected.")
+    if bad:
+        for b in bad:
+            print(f"OFF-TARGET: {b}")
+        return 1
+    print("install verified")
+    return 0
+
+
+def cmd_plan(cfg, apply_it):
+    mapping, hand = net_to_tier(cfg)
+    have = live_tiers()
+    want = sorted({t for t in mapping.values()})
+    missing = [t for t in want if t not in have]
+
+    print(f"live Track rule items: {have}")
+    print(f"tiers this plan needs: {want}")
+    if missing:
+        print(f"\nMISSING from the live rule config: {missing}")
+        print("These cannot be created over the API (overwriteCurrentRuleConfiguration")
+        print("is a silent no-op). Run `--table` and create them in the UI first.")
+        return 1
+
+    rules = exj("return JSON.stringify(await eda.pcb_Drc.getNetRules());")
+    by = {r["name"]: r for r in rules}
+    changes, unknown = [], []
+    for net, tier in sorted(mapping.items()):
+        r = by.get(net)
+        if r is None:
+            unknown.append(net)
+            continue
+        if r.get("Track") != tier:
+            changes.append((net, r.get("Track"), tier))
+    print(f"\n{len(mapping)} nets mapped, {len(changes)} need a change, "
+          f"{len(hand)} hand-routed (left at 'default')")
+    for net, old, new in changes[:12]:
+        print(f"  {net:14s} {str(old):20s} -> {new}")
+    if len(changes) > 12:
+        print(f"  ... and {len(changes)-12} more")
+    if unknown:
+        print(f"  NOT ON BOARD (skipped): {unknown}")
+
+    pairs = cfg.get("diff_pairs") or []
+    livep = {p["name"] for p in
+             (exj("return JSON.stringify(await eda.pcb_Drc.getAllDifferentialPairs());") or [])}
+    todo = [p for p in pairs if p["name"] not in livep]
+    print(f"\ndiff pairs: {len(pairs)} declared, {len(todo)} to create "
+          f"({sorted(livep)} already live)")
+
+    if not apply_it:
+        print("\n(dry run -- pass --apply to write)")
+        return 0
+
+    for net, _old, new in changes:
+        by[net]["Track"] = new
+    ok = ex("const n=%s; return await eda.pcb_Drc.overwriteNetRules(n);"
+            % json.dumps(list(by.values())))
+    print(f"\noverwriteNetRules -> {ok}")
+    for p in todo:
+        r = ex("try{ return JSON.stringify(await eda.pcb_Drc.createDifferentialPair("
+               "%s,%s,%s)); }catch(e){ return 'ERR='+e.message; }"
+               % (json.dumps(p["name"]), json.dumps(p["positive"]),
+                  json.dumps(p["negative"])))
+        print(f"  diffpair {p['name']:6s} {p['positive']}/{p['negative']} -> {r}")
+    return cmd_verify(cfg)
+
+
+def cmd_verify(cfg):
+    mapping, hand = net_to_tier(cfg)
+    rules = exj("return JSON.stringify(await eda.pcb_Drc.getNetRules());")
+    by = {r["name"]: r.get("Track") for r in rules}
+    bad = [(n, t, by.get(n)) for n, t in mapping.items()
+           if n in by and by.get(n) != t]
+    tiers = {}
+    for n, t in mapping.items():
+        if by.get(n) == t:
+            tiers[t] = tiers.get(t, 0) + 1
+    print("VERIFY per-net Track bindings:")
+    for t, c in sorted(tiers.items()):
+        d = cfg["router_tiers"]["tiers"].get(t, {})
+        print(f"  {t:8s} {c:3d} nets @ {d.get('default_mil','?')} mil "
+              f"(min {d.get('min_mil','?')})")
+    for n in sorted(hand):
+        print(f"  hand     {n} -> {by.get(n)}  (excluded from autorouter)")
+    pairs = exj("return JSON.stringify(await eda.pcb_Drc.getAllDifferentialPairs());") or []
+    for p in pairs:
+        print(f"  diffpair {p['name']}: {p['positiveNet']}/{p['negativeNet']}")
+    if bad:
+        print(f"\nOFF-TARGET ({len(bad)}):")
+        for n, want, got in bad[:15]:
+            print(f"  {n:14s} want {want}, got {got}")
+        return 1
+    print("\nall bindings match the plan")
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--board", required=True)
+    ap.add_argument("--table", action="store_true",
+                    help="print the width tiers this board declares")
+    ap.add_argument("--install", action="store_true",
+                    help="patch the live doc: add Track tiers + router config")
+    ap.add_argument("--apply", action="store_true",
+                    help="bind nets to tiers + create diff pairs")
+    ap.add_argument("--verify", action="store_true")
+    a = ap.parse_args(argv)
+
+    cfg, _ = load(a.board)
+    if a.table:
+        cmd_table(cfg)
+        return 0
+    preflight()
+    require_pcb_tab(a.board)
+    if a.install:
+        rc = cmd_install(cfg)
+        return rc if rc or not a.apply else cmd_plan(cfg, True)
+    if a.verify:
+        return cmd_verify(cfg)
+    return cmd_plan(cfg, a.apply)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
