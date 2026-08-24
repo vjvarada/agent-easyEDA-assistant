@@ -187,6 +187,55 @@ def rasterize(pads, res, lo, hi):
     return grid
 
 
+def gap_window(A, B):
+    """The rectangle a trace would have to thread between boxes A and B.
+
+    Module level (was nested in analyse until 2026-08-24) so escapecheck can
+    share the SAME channel-demand model instead of growing a second one. The
+    qualifier this enables is the whole point: a narrow gap is a defect only
+    where something has to get through it, and without that test escapecheck
+    FAILed the board on X1 <-> the IMU decaps -- a crystal guard boundary
+    with zero demand, i.e. correct work."""
+    gx_ = max(A[0] - B[2], B[0] - A[2])
+    gy_ = max(A[1] - B[3], B[1] - A[3])
+    if gx_ >= gy_:                       # they face each other in X
+        x0, x1 = (A[2], B[0]) if A[2] <= B[0] else (B[2], A[0])
+        y0 = max(A[1], B[1])
+        y1 = min(A[3], B[3])
+    else:
+        y0, y1 = (A[3], B[1]) if A[3] <= B[1] else (B[3], A[1])
+        x0 = max(A[0], B[0])
+        x1 = min(A[2], B[2])
+    return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+
+def seg_hits_box(p, q, box):
+    # cheap: sample the segment; the windows are ~1 mm so 40 samples
+    # resolve far finer than any placement decision needs
+    for t in range(41):
+        f = t / 40.0
+        x = p[0] + (q[0] - p[0]) * f
+        y = p[1] + (q[1] - p[1]) * f
+        if box[0] <= x <= box[2] and box[1] <= y <= box[3]:
+            return True
+    return False
+
+
+def ratsnest(snap, plane_nets=("GND",)):
+    """[(net, p, q)] MST edges for every non-plane net -- the demand model."""
+    import placescore as ps
+    nets = ps.collect_nets(snap)
+    planes = ps.classify_planes(nets, list(plane_nets), True)
+    rats = []
+    for net, pins in nets.items():
+        if net in planes or len(pins) < 2:
+            continue
+        pts = [p["at"] for p in pins]
+        for i, j, _ in ps.mst_edges(pts):
+            rats.append((net, pts[i], pts[j]))
+    return rats
+
+
 def analyse(snap, geo, res, outline_box):
     cachef = HERE / "cache" / "footprint-metrics.json"
     cache = json.loads(cachef.read_text(encoding="utf-8"))["footprints"]
@@ -276,40 +325,7 @@ def analyse(snap, geo, res, outline_box):
     # So: build the rat's nest, and count how many OTHER nets' MST edges
     # have to cross the gap between A and B. Demand > 0 turns a narrow gap
     # from "dense, fine" into "blocked".
-    nets = ps.collect_nets(snap)
-    planes = ps.classify_planes(nets, ["GND"], True)
-    rats = []           # (net, (x1,y1), (x2,y2))
-    for net, pins in nets.items():
-        if net in planes or len(pins) < 2:
-            continue
-        pts = [p["at"] for p in pins]
-        for i, j, _ in ps.mst_edges(pts):
-            rats.append((net, pts[i], pts[j]))
-
-    def gap_window(A, B):
-        """The rectangle a trace would have to thread between A and B."""
-        gx_ = max(A[0] - B[2], B[0] - A[2])
-        gy_ = max(A[1] - B[3], B[1] - A[3])
-        if gx_ >= gy_:                       # they face each other in X
-            x0, x1 = (A[2], B[0]) if A[2] <= B[0] else (B[2], A[0])
-            y0 = max(A[1], B[1])
-            y1 = min(A[3], B[3])
-        else:
-            y0, y1 = (A[3], B[1]) if A[3] <= B[1] else (B[3], A[1])
-            x0 = max(A[0], B[0])
-            x1 = min(A[2], B[2])
-        return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
-
-    def seg_hits_box(p, q, box):
-        # cheap: sample the segment; the windows are ~1 mm so 40 samples
-        # resolve far finer than any placement decision needs
-        for t in range(41):
-            f = t / 40.0
-            x = p[0] + (q[0] - p[0]) * f
-            y = p[1] + (q[1] - p[1]) * f
-            if box[0] <= x <= box[2] and box[1] <= y <= box[3]:
-                return True
-        return False
+    rats = ratsnest(snap)          # (net, (x1,y1), (x2,y2))
 
     pairs = []
     ds = sorted(cy)

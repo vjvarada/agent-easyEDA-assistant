@@ -32,9 +32,22 @@ snap = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
 plan = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
 comps = {c["des"]: c for c in snap["components"]}
 
-ALLOWED = {"designator", "at", "rotation", "_why"}
+# Must match pcbplace.KNOWN's annotation keys or the SAME plan file cannot be
+# tested offline and then applied -- which defeats the point of this tool.
+ALLOWED = {"designator", "at", "rotation", "_why", "note", "_note", "_doc"}
+# Keys pcbplace honours that this tool cannot model. Silently ignoring one
+# would resolve a part to a different place than the live apply does, so they
+# are refused by name rather than swept into the unknown-key message.
+UNMODELLED = {"relative_to": "resolves against another part's live position",
+              "layer": "a side change needs the mirror transform"}
 moved = []
 for p in plan["placements"]:
+    cant = sorted(set(p) & set(UNMODELLED))
+    if cant:
+        sys.exit(f"{p.get('designator')}: this tool cannot model "
+                 + ", ".join(f"'{k}' ({UNMODELLED[k]})" for k in cant)
+                 + " -- resolve it to an absolute 'at' first, or the offline "
+                   "prediction will not match what pcbplace --apply writes")
     bad = set(p) - ALLOWED
     if bad:                       # pcbplace's own lesson: reject at the door
         sys.exit(f"unknown key(s) {sorted(bad)} in placement for "

@@ -751,6 +751,143 @@ coordinates.
 
 ---
 
+### 1.12 Four rules read off a human placement, and what each one cost to miss [verified 2026-08-24]
+
+The user hand-placed the ring around U1 (RP2350A, QFN-60, 0.4 mm pitch) after a
+machine pass, and asked what could be learned from it. `learnplace.py` reads a
+before/after snapshot pair back as measurements rather than impressions. Four
+rules came out. **Every one was invisible to every gate in this repo**, and two
+of them cannot be produced by any per-part cost function at all.
+
+**(a) The ring gap is a CHANNEL, and the unit is traces — not millimetres.**
+
+| | median gap to U1 | in traces | sites admitting a 2nd trace |
+|---|---|---|---|
+| machine | 0.578 mm | 1.14 | 5 / 17 |
+| hand | 0.859 mm | 1.69 | **11 / 17** |
+
+The operation was a uniform radial push-out of **+0.254 mm = exactly 10 mil =
+two 5-mil grid steps**, applied to 13 of 18 satellites (spread after: sd
+0.107 mm — a held constant, not a scatter). One trace needs
+`w + 2·track_pad` = 0.507 mm; **two need `2w + track_track + 2·track_pad` =
+0.812 mm**. A ring at 1.1 traces is full the moment one escape uses it and
+every subsequent pin pays a via. At 1.7 traces most of the ring takes a second
+lane for free. `escapecheck.py` now reports RING CHANNEL capacity against
+`trace_2` and, when the ring is mostly one-trace, prints the push-out in **grid
+steps**. Run against the machine placement it independently recommends
+`+9.2 mil = 2 steps` — the move the human made.
+
+**(b) A part with BOTH ends on the hub needs a LATERAL lane, not a radial one.**
+
+`L_VREG` carries `+1V1` and `VREG_LX`, both U1 nets. Its radial gap is 0.338 mm
+— a hug, and correct, because that is the buck switch node. But `+1V1` still
+has to get back to U1's DVDD pins and **cannot go through the hug**. It goes
+round an END of the part. The hand placement leaves 100% clear space on `-y`
+against 30% on `+y`: the lane is deliberate and asymmetric. `viaspace` could
+never say this — it splits HUG/CHANNEL per *pair*; this is per *part*, about
+one net's return path. `escapecheck.py` now names the part, the two nets, and
+**which end is the lane**, so a later mover knows what not to close.
+
+**(c) A series-element bank inherits the PIN ROW's pitch, at a constant standoff.**
+
+|  | standoff to its own SD pin |
+|---|---|
+| machine | 2.142 / 2.457 / 2.69 mm |
+| hand | **1.760 / 1.759 / 1.763 mm** (spread 4 µm) |
+
+All three on a common x, all rot 180 — and their y spacing is *not* uniform
+(2.03 / 3.05 / 9.58): it tracks J2's pin positions. Equal standoff means every
+leg is the same straight hop.
+
+**This is a structural gap, not a bad weight.** `pcblayout` minimises a
+per-part cost containing distance-to-served-pin, and *a cost minimised
+independently per part lands each part at its own minimum, which is a different
+number for each one*. "Equal standoff" is a **constraint**; no reweighting of a
+per-part minimiser produces a constant. The check lives in `servescheck.py`
+(BANK STANDOFF); the fix belongs in `rowlay.py`'s declarative bank.
+
+Two filters were needed before it stopped firing on correct work: the host must
+have a real **pin row** (≥4 pads — else the "different pins" are the two ends of
+a series chain), and the member must be an **in-line element with no GND pad**
+(a decap's rule is the opposite one — get each cap to *its own* pin, which
+`decappull.py` solves).
+
+**(d) A declared matched set has to be CHECKED, not just fed to the solver.**
+
+`netclasses.json` has carried `placement_groups` since 2026-08-23 — which parts
+must move as one rigid body, and why. Exactly one thing read it: `pcbopt.py`, as
+a solver input. **Nothing verified the result.** So the constraint bound one
+tool and was invisible to every gate, and any other mover could break it
+silently. `groupcheck.py` now checks the four separate claims in the block's own
+`_geometry_rule` — same rotation, declared separation, perpendicular to travel,
+corresponding pads level — and on first run found **two groups already come
+apart** on a board where every other gate read green (`can_term` at 3.17 mm with
+opposite rotations and 202 µm of pad skew against a declared 1.20 mm;
+`usb_cc` at 5.00 mm against a declared 1.00 mm).
+
+**The generalisation:** a declaration that constrains a solver but is never
+verified on the finished artefact is a comment. Every `placement_groups`-style
+block needs a reader on the *output* side, or it decays without a symptom.
+
+#### What this says about the gates themselves
+
+Two of the corrections above were not new physics — they were **gates reporting
+a proxy in the language of the real question**:
+
+- `xtalcheck` walked straight-and-L paths and printed the bare word `BLOCKED`.
+  Its docstring said "straight-or-L"; its output did not. On the hand placement
+  it called XOUT dead while a 1.099 mm channel (2.17 traces) sat open beside the
+  crystal — the path needs one jog, so it is 3 segments, so neither shape found
+  it. It now falls through to `gridroute`'s clearance-exact A* with vias
+  blocked, so **BLOCKED means unroutable**. XOUT routes in 5.55 mm on one layer.
+- `escapecheck` measured pairwise copper gaps and its verdict read "every IC
+  ring admits at least one trace", which I quoted as though it settled pin
+  escape. It now states its scope in the output and, critically, **qualifies a
+  seal by channel demand** (imported from `viaspace`, not re-derived): a seal
+  with no net needing through is a guard boundary, not a defect. Without that it
+  FAILed the board on `X1 ↔ C_IMU1`, which is correct work.
+
+#### 1.12.1 Then check the DECLARATION before believing the failure [verified 2026-08-24]
+
+Acting on §1.12's findings produced a second lesson immediately. Of the three
+`placement_groups` failures, **only one was a board defect**:
+
+| group | verdict | truth |
+|---|---|---|
+| `can_term` | 4 claims failing | mis-typed. It is a **split terminator** (two Rs in series ACROSS the pair, mid-node tapped: CANH–R_T1–MID–R_T2–CANL), not one element per leg. The 0-vs-180 rotation the gate called a defect is exactly what puts the shared `CAN_TERM_MID` pads inward, which is what makes the chain work. |
+| `usb_cc` | separation 5.00 vs 1.00 | **unsatisfiable spec.** J6's A5 and B5 sit 3.000 mm apart on opposite sides of the connector — that separation is what makes USB-C reversible — so each pulldown belongs at its own pin. They cannot meet in the middle either: U13 occupies x[−0.62, 1.81] between them. |
+| `can_term` collinearity | 423 µm off | **real.** The two halves were asymmetric and the C_T tap sat 1.06 mm closer to R_T2. Fixed. |
+
+So: `kind` is load-bearing, `separation_mm` must be **derived** for a
+per-pin-pair group rather than declared, and a gate that applies one geometry
+to every group will confidently blame the board for its own spec.
+
+The same shape appeared in the intent file. `proximities` resolved by NET, and
+`+3V3` is on six RP2350 pins — so `BUCK-HOTLOOP-CIN` read **1.62 mm "ok"**
+while `dsrules`, resolving pin 49 `VREG_VIN` from the datasheet `pin_map`, read
+**2.35 mm FAIL on the same capacitor**. Two gates, one board, opposite verdicts,
+and the looser one printed as though it were the requirement. `proximities` now
+takes a `pin`, and the report prints `from pin 49` or `on +3V3 (ANY pin)` so
+they cannot silently disagree again. This is [[a-pin-role-is-not-its-net]] one
+level up: not "which pin is this?" but "how many pins does my check accept?".
+
+**And one process note worth more than any of it.** The courtyard-level printer
+in §1.12 shadowed `d = rep["domain"]` with a loop variable, so every placescore
+run raised `KeyError('decoupling')` before printing DOMAIN. It survived several
+runs because **I verified it through a `grep` that filtered the traceback out** —
+the filter removed exactly the evidence the change needed to be judged against.
+Verify a change with an unfiltered run at least once.
+
+**Rule: a gate's output must carry what the gate cannot see, every time it
+prints — not in the docstring.** And a threshold must carry its provenance:
+`placescore` printed a bare `0.25 mm` courtyard margin as if it were a fab
+limit. It is one of three IPC-7351B density levels, and on this board all 11
+"hard violations" at Level B clear at Level C. It now names the level and shows
+what a tighter one clears, so the reader can tell a real collision from a margin
+graze.
+
+---
+
 ## Part 2 — The plan schema (coordinate-free)
 
 `boards/<board>/pcbplan.json`. The LLM authors this; it never authors x/y except
