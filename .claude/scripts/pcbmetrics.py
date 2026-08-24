@@ -210,9 +210,169 @@ def outline_local(entry: dict, margin: float = 0.25) -> list:
             if a_box > 0 and a_cand / a_box > 1.5:
                 body = cand
     if body:
-        box = [min(box[0], body[0]), min(box[1], body[1]),
-               max(box[2], body[2]), max(box[3], body[3])]
+        # THE MARGIN MUST APPLY TO THE BODY TOO. It used to be added only to
+        # the copper extent, and the body was then unioned in RAW -- so for
+        # any part whose body dominates its pads (CR2032 holder, TH
+        # connectors, USB-C, the GNSS module) the courtyard came back with
+        # ZERO clearance on its dominant edge, and "0 courtyard overlaps"
+        # meant "nothing is literally interpenetrating". Found 2026-08-23 by
+        # the user's eye: U10 (SOIC-16 RTC) sat 0.054 mm from BT1's plastic
+        # and every gate passed it, because BT1's courtyard WAS its body.
+        #
+        # Only a MEASURED body earns the margin. The api_bbox fallback below
+        # already carries silkscreen, which is not a keep-out, so inflating
+        # it again would re-create the 13 false overlaps that fallback was
+        # written to avoid.
+        m = margin if entry.get("body_source") == "shape" else 0.0
+        box = [min(box[0], body[0] - m), min(box[1], body[1] - m),
+               max(box[2], body[2] + m), max(box[3], body[3] + m)]
     return box
+
+
+def _shapely():
+    """shapely, or (None, None) when it is not installed.
+
+    Every caller falls back to the bbox courtyard, which is CONSERVATIVE --
+    it over-states the keep-out, so a missing shapely can only cost you a
+    false overlap report, never a missed collision.
+    """
+    try:
+        from shapely.geometry import Polygon, box
+        from shapely.ops import unary_union
+    except ImportError:                       # pragma: no cover
+        return None, None
+    return (Polygon, box), unary_union
+
+
+def keepout_local(entry: dict, margin: float = 0.25):
+    """The part's TRUE keep-out in the component frame, as a shapely polygon.
+
+    Same union as `outline_local` -- copper+IPC excess UNION body+IPC excess
+    -- but the body is its real OUTLINE rather than that outline's bounding
+    box, and the result is a polygon rather than a rectangle.
+
+    Why this exists (2026-08-23, the user's eye again): BT1's CR2032 holder
+    is a 22.17 mm DISC with a 3.3 mm tab. Its bbox is 24.74 x 22.17, so the
+    rectangle claims ~2.5 mm of plastic in each corner that is not there.
+    Every gate then pushed neighbours out of space that was free, and the
+    RTC (U10) could not be brought in to where it visibly fits.
+
+    Returns None when shapely is missing or the footprint has no measured
+    outline; callers must then use `outline_local`. Never return a shape
+    for a body we only know as a box -- silently swapping a rectangle for
+    itself buys nothing and hides which parts are still approximate.
+    """
+    geom, union = _shapely()
+    if geom is None:
+        return None
+    poly = entry.get("body_poly_mm")
+    if not poly or entry.get("body_source") != "shape":
+        return None
+    Polygon, box = geom
+    cu = entry.get("pad_extent_mm")
+    parts = []
+    if cu:
+        parts.append(box(cu[0], cu[1], cu[2], cu[3]).buffer(margin,
+                                                            join_style=2))
+    for ring in poly:
+        if len(ring) < 3:
+            continue
+        p = Polygon(ring)
+        if not p.is_valid:
+            # self-intersecting ring (an arc sampled back over itself);
+            # buffer(0) is the standard repair and keeps the area
+            p = p.buffer(0)
+        if p.is_empty:
+            continue
+        parts.append(p.buffer(margin, join_style=2))
+    if not parts:
+        return None
+    out = union(parts)
+    return out if not out.is_empty else None
+
+
+def keepout_world(entry: dict, at, rot, mirrored, margin: float = 0.25,
+                  cand: dict | None = None):
+    """`keepout_local` placed on the board: fitted transform, then translate.
+
+    The transform is the PROBED one (`pcbmetrics probe`), never a hand
+    convention -- a hand-written one scored a 3.9 mm2 phantom overlap on a
+    provably clear board.
+    """
+    local = keepout_local(entry, margin)
+    if local is None:
+        return None
+    if cand is None:
+        cand = fitted_transform()
+    cx, cy = at
+
+    def place(ring):
+        out = []
+        for lx, ly in ring:
+            rx, ry = apply_transform((lx, ly), rot, mirrored, cand)
+            out.append((cx + rx, cy + ry))
+        return out
+
+    from shapely.geometry import Polygon, MultiPolygon
+    polys = (list(local.geoms) if isinstance(local, MultiPolygon)
+             else [local])
+    moved = [Polygon(place(p.exterior.coords),
+                     [place(h.coords) for h in p.interiors])
+             for p in polys]
+    return moved[0] if len(moved) == 1 else MultiPolygon(moved)
+
+
+def poly_coverage(cache: dict | None = None) -> dict:
+    """How many measured bodies carry a real OUTLINE, not just a bbox."""
+    if cache is None:
+        cache = (json.loads(CACHE.read_text(encoding="utf-8"))
+                 if CACHE.exists() else {})
+    fps = cache.get("footprints", {}) if cache else {}
+    shaped = [k for k, v in fps.items() if v.get("body_source") == "shape"]
+    poly = [k for k in shaped if fps[k].get("body_poly_mm")]
+    return {"shaped": len(shaped), "poly": len(poly),
+            "bbox_only": sorted((fps[k].get("name") or k)
+                                for k in shaped
+                                if not fps[k].get("body_poly_mm"))}
+
+
+def cache_coverage(cache: dict | None = None) -> dict:
+    """Which PASSES have populated the footprint cache.
+
+    The cache is built by two independent commands -- `measure` (pads) and
+    `bodies` (the layer-48 package outline) -- and a partial cache is the
+    dangerous state, not an empty one. `outline_local` = copper UNION body,
+    so an entry with no `body_mm` silently yields a copper-only courtyard,
+    which UNDERSTATES every part whose plastic or metal overhangs its pads
+    (TH connectors, coin cells, USB-C and SD sockets, crystals, metal-capped
+    sensors). Every downstream gate then passes a board that has real
+    package interference.
+
+    Cost of not having this, 2026-08-23: deleting the cache to fix the pad
+    rotation bug dropped all 38 bodies. `measure --all` restored pads only,
+    placescore kept printing "132 measured, 0 unknown / 0 courtyard
+    overlaps", and two genuine overlaps stayed invisible until `bodies` ran
+    -- one of them a 0402 sitting 0.072 mm inside a locked header's plastic.
+
+    NOTE the key is `body_mm`. Probing for `body` returns None on a fully
+    populated cache and reports 0% coverage, which is the right alarm for
+    the wrong reason.
+    """
+    if cache is None:
+        cache = (json.loads(CACHE.read_text(encoding="utf-8"))
+                 if CACHE.exists() else {})
+    fps = cache.get("footprints", {}) if cache else {}
+    # body_source == "none" means `bodies` DID examine this footprint and
+    # there is genuinely nothing to find (a bare test-point pad). That is
+    # covered, not missing.
+    with_body = [k for k, v in fps.items()
+                 if v.get("body_mm") or v.get("body_source") == "none"]
+    without = [k for k, v in fps.items()
+               if not v.get("body_mm") and v.get("body_source") != "none"]
+    return {"total": len(fps), "with_body": len(with_body),
+            "without_body": len(without),
+            "missing": sorted((fps[k].get("name") or k) for k in without),
+            "complete": bool(fps) and not without}
 
 
 def pads_deviation(a: list, b: list):
@@ -291,6 +451,13 @@ for (const id of ids) {{
       w: typeof a[1] === "number" ? a[1] : null,
       h: typeof a[2] === "number" ? a[2] : null,
       padRot: typeof a[3] === "number" ? a[3] : 0,
+      // THE pad rotation lives HERE, not in pad[3]. pad[3] is the shape's own
+      // rotation and reads 0 on parts whose pads are demonstrably turned 90
+      // deg; p.rotation is the real one, and it is ABSOLUTE -- it tracks the
+      // component's rotation (verified 2026-08-23 across 8 footprints:
+      // C_1V1 c90/p90, C_DV3 c0/p0, and L0603 showing a 180 deg template
+      // offset). Local rotation is therefore p.rotation - component.rotation.
+      rot: typeof p.rotation === "number" ? p.rotation : 0,
       hole: p.hole ? (Array.isArray(p.hole) ? p.hole[1] : null) : null,
       layer: p.layer ?? null
     }};
@@ -529,9 +696,25 @@ def cmd_measure(args):
         for p in pads.get(c["id"], []):
             lx, ly = invert_transform((p["x"] - c["x"], p["y"] - c["y"]),
                                       c["rot"], mirrored, cand)
+            # w/h come back in the pad's OWN frame. A pad turned 90/270 deg
+            # inside its footprint occupies the swapped extent, and dropping
+            # that is not cosmetic: the MS5611's pads are 1.501 x 0.599 mm in
+            # template frame and all sit at 90 deg, so the footprint really
+            # reaches 0.45 mm further in Y than the cache said. That hid a
+            # REAL collision -- U5_5 sat 3.2 mil from U2_16 (rule: 6 mil)
+            # while placescore reported zero courtyard overlaps, because every
+            # courtyard downstream is built from these numbers.
+            # Mirroring only negates the angle, so the 90-parity test is
+            # mirror-safe.
+            lrot = ((p.get("rot", 0) or 0) - c["rot"] +
+                    (p.get("padRot", 0) or 0)) % 180
+            w_mil, h_mil = p["w"], p["h"]
+            if w_mil is not None and h_mil is not None and abs(lrot - 90) < 1:
+                w_mil, h_mil = h_mil, w_mil
             local.append({"n": p["n"], "at_mm": [mm(lx), mm(ly)],
-                          "w_mm": mm(p["w"]) if p["w"] is not None else None,
-                          "h_mm": mm(p["h"]) if p["h"] is not None else None,
+                          "w_mm": mm(w_mil) if w_mil is not None else None,
+                          "h_mm": mm(h_mil) if h_mil is not None else None,
+                          "rot_deg": round(lrot, 1),
                           "shape": p["shape"],
                           "hole_mm_unverified": (mm(p["hole"])
                                                  if p["hole"] else None)})
@@ -601,6 +784,24 @@ def cmd_measure(args):
               "Re-run probe on the disagreeing part.")
         return 1
     print(f"cache: {CACHE.relative_to(HERE.parent.parent)}")
+    # `measure` populates PADS ONLY. Saying nothing here is what let a
+    # body-less cache reach placescore and report "0 courtyard overlaps" on
+    # a board with two real package collisions (2026-08-23).
+    cov = cache_coverage(cache)
+    if not cov["complete"]:
+        print()
+        print(f"WARNING: {cov['without_body']}/{cov['total']} footprint(s) "
+              f"have no package body.")
+        print("  `measure` caches PADS ONLY -- the layer-48 body is a "
+              "SEPARATE pass, and")
+        print("  outline_local() = copper UNION body, so these courtyards "
+              "are copper-only and")
+        print("  UNDERSTATE any part whose plastic/metal overhangs its "
+              "pads. Every gate built")
+        print("  on courtyards will pass a board that physically "
+              "interferes.")
+        print("  FIX:  python .claude/scripts/pcbmetrics.py bodies")
+        return 2
     return 0
 
 
@@ -739,6 +940,12 @@ try {{
             head = None
             ext = collections.defaultdict(
                 lambda: [1e9, 1e9, -1e9, -1e9])
+            # The ORDERED point sequences behind those extents. A bbox is a
+            # lossy summary of the body and it invents keep-out that is not
+            # there: BT1's CR2032 holder is a 22.17 mm DISC plus a 3.3 mm
+            # tab, whose bbox fabricates ~2.5 mm of phantom plastic in every
+            # corner. Keeping the rings lets the courtyard be the real shape.
+            rings = collections.defaultdict(list)
             fp_pads = []
 
             def feed(lay, xs, ys):
@@ -790,14 +997,7 @@ try {{
                 CR2032 holder's -319.8 deg ring became a 19.6x12.1 "body"
                 (both axes fabricated by the angle value, found because the
                 drawn frame visibly cut through the holder in-app)."""
-                i, xs, ys = 0, [], []
-                cur = [None]
-
-                def take_pair(x, y):
-                    xs.append(x)
-                    ys.append(y)
-                    cur[0] = (x, y)
-
+                i, pts = 0, []
                 while i < len(seq):
                     t = seq[i]
                     if isinstance(t, list):
@@ -809,30 +1009,42 @@ try {{
                             cx, cy, r = seq[i + 1], seq[i + 2], seq[i + 3]
                             if all(isinstance(v, (int, float))
                                    for v in (cx, cy, r)):
-                                feed(lay, [cx - r, cx + r], [cy - r, cy + r])
+                                add_circle(lay, cx, cy, r)
                             i += 4
                         elif (u in ("ARC", "CARC") and i + 3 < len(seq)
-                              and cur[0] is not None
+                              and pts
                               and all(isinstance(seq[i + k], (int, float))
                                       for k in (1, 2, 3))):
                             ang, ex_, ey_ = seq[i + 1], seq[i + 2], seq[i + 3]
-                            axs, ays = arc_extent(cur[0][0], cur[0][1],
+                            axs, ays = arc_extent(pts[-1][0], pts[-1][1],
                                                   ang, ex_, ey_)
-                            feed(lay, axs, ays)
-                            cur[0] = (ex_, ey_)
+                            # the SAMPLED arc, in order -- feeding only its
+                            # extent was enough for a bbox but throws away
+                            # the curve, and the curve is the whole point
+                            # for a round body.
+                            pts.extend(zip(axs, ays))
                             i += 4
                         else:
                             i += 1        # L / M opcode separators
                     elif isinstance(t, (int, float)):
                         if i + 1 < len(seq) and isinstance(
                                 seq[i + 1], (int, float)):
-                            take_pair(t, seq[i + 1])
+                            pts.append((t, seq[i + 1]))
                             i += 2
                         else:
                             i += 1
                     else:
                         i += 1
-                feed(lay, xs, ys)
+                if pts:
+                    feed(lay, [p[0] for p in pts], [p[1] for p in pts])
+                    rings[lay].append(pts)
+
+            def add_circle(lay, cx, cy, r):
+                ring = [(cx + r * math.cos(2 * math.pi * k / 48),
+                         cy + r * math.sin(2 * math.pi * k / 48))
+                        for k in range(48)]
+                feed(lay, [p[0] for p in ring], [p[1] for p in ring])
+                rings[lay].append(ring)
 
             for rec in src.split("|"):
                 rec = rec.strip()
@@ -854,12 +1066,15 @@ try {{
                     continue
                 if head == "RECT" and d.get("topLeftX") is not None:
                     tx, ty = d["topLeftX"], d["topLeftY"]
-                    feed(lay, [tx, tx + (d.get("width") or 0)],
-                         [ty, ty - (d.get("height") or 0)])
+                    tw = d.get("width") or 0
+                    th = d.get("height") or 0
+                    ring = [(tx, ty), (tx + tw, ty),
+                            (tx + tw, ty - th), (tx, ty - th)]
+                    feed(lay, [p[0] for p in ring], [p[1] for p in ring])
+                    rings[lay].append(ring)
                 elif head == "CIRCLE" and d.get("centerX") is not None:
-                    rr = d.get("radius") or 0
-                    feed(lay, [d["centerX"] - rr, d["centerX"] + rr],
-                         [d["centerY"] - rr, d["centerY"] + rr])
+                    add_circle(lay, d["centerX"], d["centerY"],
+                               d.get("radius") or 0)
                 elif head == "LINE" and d.get("startX") is not None:
                     feed(lay, [d["startX"], d["endX"]],
                          [d["startY"], d["endY"]])
@@ -870,13 +1085,20 @@ try {{
                             walk_path(lay, v)
 
             body = source = None
+            body_lay = None
             for lay, tag in BODY_LAYERS:
                 if lay in ext:
-                    body, source = ext[lay], tag
+                    body, source, body_lay = ext[lay], tag, lay
                     break
             if body is None or not fp_pads:
                 print(f"  {entry.get('name')}: no body geometry "
                       f"(layers {sorted(ext)}) or no pads")
+                # Record that this footprint WAS examined and legitimately
+                # has no body (a bare test-point pad is the honest case).
+                # Without this the coverage check cannot tell "never run"
+                # from "nothing to find" and warns forever on a correct
+                # cache -- which is how a check becomes noise people skip.
+                entry["body_source"] = "none"
                 skipped += 1
                 continue
             # translate footprint frame -> component frame via mean pad delta
@@ -891,8 +1113,31 @@ try {{
                                 round(body[3] * MM + dy, 3)]
             entry["body_source"] = source
             b = entry["body_mm"]
+
+            # The real outline, not just its bbox. Stored ONLY when the rings
+            # reproduce the recorded bbox to within 0.02 mm: that equality is
+            # the proof that nothing (a bare LINE record, an opcode this
+            # walker skipped) was left out of the polygon. A keep-out that
+            # silently shrinks is far worse than one that stays a rectangle,
+            # so a mismatch keeps the bbox and says so.
+            entry.pop("body_poly_mm", None)
+            rr = [[[round(px * MM + dx, 4), round(py * MM + dy, 4)]
+                   for px, py in ring]
+                  for ring in rings.get(body_lay, []) if len(ring) >= 3]
+            tag = ""
+            if rr:
+                xs = [p[0] for ring in rr for p in ring]
+                ys = [p[1] for ring in rr for p in ring]
+                got = [min(xs), min(ys), max(xs), max(ys)]
+                dev = max(abs(got[k] - b[k]) for k in range(4))
+                if dev <= 0.02:
+                    entry["body_poly_mm"] = rr
+                    npts = sum(len(ring) for ring in rr)
+                    tag = f" poly {len(rr)}r/{npts}pt"
+                else:
+                    tag = f" poly REJECTED (bbox off {dev:.3f} mm)"
             print(f"  {entry.get('name')[:36]:36} body {b[2]-b[0]:6.2f} x "
-                  f"{b[3]-b[1]:6.2f} mm  [{source}]")
+                  f"{b[3]-b[1]:6.2f} mm  [{source}]{tag}")
             done += 1
     finally:
         ex(f"return await eda.dmt_EditorControl.openDocument("
@@ -916,6 +1161,16 @@ def cmd_status(_args):
         fps = c.get("footprints", {})
         print(f"cache: {len(fps)} footprint(s), built under "
               f"{c.get('transform')}")
+        cov = cache_coverage(c)
+        if cov["complete"]:
+            print(f"  bodies: {cov['with_body']}/{cov['total']} COMPLETE")
+        else:
+            print(f"  bodies: {cov['with_body']}/{cov['total']} -- "
+                  f"{cov['without_body']} MISSING. Courtyards for these are "
+                  f"copper-only and UNDERSTATE any overhanging package. "
+                  f"Run: pcbmetrics.py bodies")
+            for n in cov["missing"][:10]:
+                print(f"     missing body: {n}")
         for k, v in sorted(fps.items(), key=lambda kv: kv[1].get("name") or ""):
             print(f"  {(v.get('name') or k)[:38]:38} {v['pad_count']:3} pads "
                   f"extent {v['pad_extent_mm']}")

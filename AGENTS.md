@@ -65,6 +65,31 @@ opinion of this, and have we written to it?** Rules-as-code
 boundary. Same shape as the pattern already in force for schematic generation: the
 plan is compiled, not narrated.
 
+### The way back out — overriding a compiled directive
+
+Compilation creates a hazard in the opposite direction, and it caught this exact
+directive one day later. 2026-08-23 the user said *"I'm going to be routing on all
+four layers"*, reversing the stackup rule above.
+
+**Before compiling, an override that lived only in conversation was merely forgotten
+next session. After compiling, it is actively reverted** — the next
+`netrules.py --install` would have restored `layers:[1,2]`, and the user would have
+found their decision undone by a tool run they had no reason to connect to it.
+
+Worse, the compiled entry carried its own `_doc` rationale *with the evidence behind
+it*. Recording evidence is right, and it is also a trap: the next reader meets a
+persuasive, sourced argument for the opposite of what the user decided, with no record
+that a decision was ever taken, and "fixes" it back.
+
+> **An override of a compiled directive must land in the compiled artifact, and must
+> rewrite the rationale, not just the value.** Changing the value alone leaves a live
+> argument against itself sitting in the file.
+
+Write the new value, the attribution and date, that it **supersedes** the prior
+reasoning, and the consequences now *accepted* rather than treated as defects. Do not
+delete the superseded rationale — recording why the old reading was reasonable is what
+stops the next session re-deriving it and re-litigating a settled decision.
+
 ## Before declaring a capability missing
 
 Two failure modes seen repeatedly, both of which end with the agent telling the user
