@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """No-connect flag census and apply -- the ERC gate for deliberately unused pins.
 
-EasyEDA Pro has no placed "NC symbol": a no-connect is a STATE ON THE PIN
-(`ISCH_PrimitiveComponentPin.setState_NoConnected`), which draws the X and
-suppresses the schematic-DRC "pin not connected" warning.
+The no-connect mark is the green X on a pin.  Interactively it is
+**Place -> No Connect Flag (C)**.  The API exposes **no creator for it** --
+there is no `createNoConnectFlag` beside `createNetFlag` /
+`createShortCircuitFlag` -- so the scripted route is the pin's own state,
+`ISCH_PrimitiveComponentPin.setState_NoConnected(true)`, which renders the
+same X and suppresses the schematic-DRC "pin not connected" warning.
+Verified visually on stratos2 2026-08-25 (U10 pins 1 and 4).
+
+Setting the state creates NO new primitive -- the component-type census is
+unchanged after 45 writes (netflag/netport/part only), so the glyph is drawn
+from the pin attribute rather than from a placed object.
 
     python .claude/scripts/ncflag.py                  # census (dry run)
     python .claude/scripts/ncflag.py --json

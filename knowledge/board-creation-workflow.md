@@ -385,9 +385,13 @@ group is held there *by its name*, and removing it silently disconnects the net.
 
 ### The unused-pin pass — a no-connect is an assertion, not a suppressor
 
-EasyEDA Pro has no placed NC symbol; a no-connect is a **state on the pin**
-(`ISCH_PrimitiveComponentPin.setState_NoConnected`). `ncflag.py` finds every pin
-absent from the PADS netlist and triages it by the risk of leaving it open.
+The no-connect mark is the green X on a pin. Interactively it is
+**Place → No Connect Flag (C)**. The API exposes **no creator for it** — there is
+no `createNoConnectFlag` beside `createNetFlag`/`createShortCircuitFlag` — so the
+scripted route is the pin's own state,
+`ISCH_PrimitiveComponentPin.setState_NoConnected(true)`, which renders the same X
+and creates no new primitive. `ncflag.py` finds every pin absent from the PADS
+netlist and triages it by the risk of leaving it open.
 
 **Flagging the list without reading it is worse than the warning it removes** —
 it converts a real omission into a permanent "intended" mark no later gate
