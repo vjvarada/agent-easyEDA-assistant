@@ -100,3 +100,49 @@ what is written — a response missing fields the current code emits is the tell
 Corollary: never delete or rebuild a directory a running process is watching.
 (Verified 2026-08-06: a pre-pull preview server silently served a different
 board's schematic, which read as a data bug rather than a stale process.)
+
+### P8 — Shared upstream state turns agreement into a single point of failure
+
+Independent-looking checks that read the same source are not independent
+evidence, and their agreement reads as corroboration precisely when it is
+worthless. Before treating concurrence as confirmation, ask **what input do
+these checks share** — and go find one whose inputs differ.
+
+Two shapes, both verified 2026-08-23:
+
+- **Many readers, one source.** Four placement gates and the preview renderer
+  all reported a clearance violation that did not exist, because all five read
+  the same wrong bounding box. Nothing disagreed; the false result had already
+  been promoted into a design-constraint file as a decision awaiting a human.
+  The tie was broken by the user looking at the screen. (Observation 97.)
+- **Writer and checker, one parse.** A plan executor silently dropped every
+  key it did not recognise, then its read-back verifier reported "all
+  placements match the plan" — it compares the world against the dict the
+  *parser* built, so a key the parser never saw cannot generate a mismatch.
+  This is not a weak check; it is a check of the wrong thing, and a second
+  verifier downstream inherits the same blindness. (Observation 101.)
+
+Corollary, and the actionable half: **reject unknown input at the door.**
+Where a tool cannot be given an independent oracle, the next best thing is
+refusing to proceed on input it does not fully understand. Silence on an
+unrecognised key is never a safe default for anything that mutates state.
+
+### P9 — Rejecting a complaint is not a verification
+
+Overruling a check establishes only that *that check* is not the authority
+here. It says nothing about the underlying property the check was gesturing
+at. The gap is easy to miss because the result *feels* like a resolution:
+the warning is gone and the reasoning that removed it was sound.
+
+Verified 2026-08-23: a via-space gate complained that four nets wanted to
+thread a crystal group. Refusing it was correct — the band is the MCU's own
+decoupling ring, and decoupling outranks crystal proximity. The conclusion
+written down was "the placement was already correct". Nothing had ever checked
+whether the crystal's own pads could be entered at all; they could not, and the
+next autoroute buried the oscillator in a ground plane. (Observations 89, 99.)
+
+So when overruling a gate, write down **what would count as positive evidence**
+for the property in question, and go get it. If no check exists, say that
+explicitly — an absence of complaints is not a pass, especially when you
+silenced the last one yourself.
+

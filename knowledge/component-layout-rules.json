@@ -1,0 +1,408 @@
+{
+ "_doc": [
+  "DATASHEET-DERIVED LAYOUT RULES, keyed by component -- the per-part half of",
+  "placement that no geometric gate can derive and no generic SOP contains.",
+  "",
+  "WHY THIS FILE EXISTS. knowledge/*.md holds general practice (IPC courtyards,",
+  "Sierra spacing, decoupling rules of thumb). boards/<b>/placement-intent.json",
+  "holds this BOARD's domain facts. Neither holds 'what does the RP2350's own",
+  "datasheet require', and that is where the hard, checkable numbers live -- and",
+  "where a board silently fails. stratos2 2026-08-24: the RP2350 datasheet asks",
+  "for 100nF on the two DVDD pins CLOSEST to the regulator and 4.7uF on the",
+  "FURTHEST; the board had it inverted and the closest DVDD pin undecoupled",
+  "entirely, through a full placement session in which every gate read green.",
+  "",
+  "SCOPE. Rules are per COMPONENT TYPE, so this file is reusable across boards.",
+  "A board instantiates them with .claude/scripts/dsrules.py, which matches the",
+  "BOM, resolves <self>.PIN to real designators, and emits both a review",
+  "checklist and placement-intent.json `proximities` entries so the ones that ARE",
+  "checkable get gated rather than remembered.",
+  "",
+  "EVIDENCE RULE. Every rule carries `source` naming the document, section and a",
+  "VERBATIM quote. A paraphrase is not a citation: it is where the 100nF/4.7uF",
+  "inversion above would have hidden. Where a rule depends on a FIGURE (inductor",
+  "polarity, current-loop arrows), it is marked needs_figure -- the number cannot",
+  "be read off the text layer and must be looked at (knowledge/datasheet-reading.md).",
+  "",
+  "RULE KINDS. proximity (max_mm from a pin), value (part rating), copper (pour",
+  "keep-out), via (dedicated return), orientation (polarity), route (topology),",
+  "footprint (land pattern). `enforced_by` names the gate or MANUAL, same",
+  "convention as knowledge/rules-index.json."
+ ],
+ "generated": "2026-08-24",
+ "components": [
+  {
+   "match": {
+    "mpn": "RP2350",
+    "footprint_like": "QFN-60"
+   },
+   "datasheet": "rp2350.md",
+   "rules": [
+    {
+     "id": "RP2350-DVDD-NEAR",
+     "kind": "value+proximity",
+     "rule": "The two DVDD pins CLOSEST to the regulator each get 100nF close to the pin.",
+     "source": {
+      "section": "6.1.3 Digital core supply (DVDD)",
+      "quote": "the two DVDD pins closest to the regulator should be decoupled with a 100nF capacitor close to the pins"
+     },
+     "max_mm": 2.0,
+     "severity": "error",
+     "enforced_by": "dsrules.py + placescore proximities"
+    },
+    {
+     "id": "RP2350-DVDD-FAR",
+     "kind": "value+proximity",
+     "rule": "The DVDD pin FURTHEST from the regulator gets 4.7uF close to the pin.",
+     "source": {
+      "section": "6.1.3 Digital core supply (DVDD)",
+      "quote": "The DVDD pin furthest from the regulator should be decoupled with a 4.7\u03bcF capacitor close to the pin."
+     },
+     "max_mm": 3.0,
+     "severity": "error",
+     "enforced_by": "dsrules.py"
+    },
+    {
+     "id": "RP2350-VOUT-SECOND-BULK",
+     "kind": "value+proximity",
+     "rule": "A SECOND 4.7uF on VOUT at the package's bottom edge (DVDD pin 23 on QFN-60), NOT near LX/COUT. NOTE: this coincides with RP2350-DVDD-FAR -- pin 23 IS the furthest DVDD pin, so one 4.7uF satisfies both.",
+     "source": {
+      "section": "6.3.8.1 Layout recommendations",
+      "quote": "for best performance we recommend a second 4.7\u03bcF capacitor is used on the VOUT net, located on the bottom edge of the package (DVDD pin 23 on the QFN-60). Don't place this near LX/COUT."
+     },
+     "severity": "warn",
+     "enforced_by": "MANUAL"
+    },
+    {
+     "id": "RP2350-VREGVIN-CIN",
+     "kind": "value+proximity",
+     "rule": "CIN >= 4.7uF between VREG_VIN and GND, close to the VREG_VIN pin; max ESR 50 mOhm.",
+     "source": {
+      "section": "6.1.6 / 6.3.8.2",
+      "quote": "A 4.7\u03bcF capacitor should be connected between VREG_VIN and ground close to the chip's VREG_VIN pin. || CIN should be at least 4.7\u03bcF and have a maximum parasitic resistance of 50m\u03a9."
+     },
+     "max_mm": 2.0,
+     "severity": "error",
+     "enforced_by": "placescore proximities"
+    },
+    {
+     "id": "RP2350-COUT",
+     "kind": "value+proximity",
+     "rule": "COUT = 4.7uF +/-20%, max ESR 250 mOhm, max ESL 6 nH, as close to the pins as practically possible.",
+     "source": {
+      "section": "6.3.8.1 / 6.3.8.2",
+      "quote": "COUT is critical for regulator performance and EMI. It must be placed between VREG_VIN and VREG_PGND as close to the pins as practically possible. || COUT must be 4.7\u03bcF \u00b120% with a maximum parasitic resistance of 250m\u03a9 and a maximum inductance of 6nH."
+     },
+     "max_mm": 2.5,
+     "severity": "error",
+     "enforced_by": "placescore proximities"
+    },
+    {
+     "id": "RP2350-LX-SPEC",
+     "kind": "value",
+     "rule": "LX fully shielded, 3.3uH +/-20%, DCR <= 250 mOhm, Isat >= 1.5 A, POLARITY-MARKED. Recommended AOTA-B201610S3R3-101-T.",
+     "source": {
+      "section": "6.3.8.2 Component values",
+      "quote": "LX must be fully shielded, 3.3\u03bcH \u00b120% and with a maximum DC resistance of 250m\u03a9. Saturation current should be at least 1.5A. The inductor must be marked for polarity (see Figure 25) and placed on the layout as indicated in Figure 23."
+     },
+     "severity": "error",
+     "enforced_by": "MANUAL"
+    },
+    {
+     "id": "RP2350-LX-ORIENTATION",
+     "kind": "orientation",
+     "needs_figure": "Figure 23, Figure 25",
+     "rule": "Inductor ORIENTATION is electrically significant, not cosmetic: leakage field couples into the LX/COUT loop and affects the regulator control loop and output voltage. Place per Figure 23 with polarity marking observed.",
+     "source": {
+      "section": "6.3.8.3 Regulator sensitivities",
+      "quote": "Field orientation (and hence inductor orientation) matters - the inductor has to be the right way around to make sure the regulator operates properly especially at higher output currents and for higher load transients. This necessitates an inductor with marked polarity."
+     },
+     "severity": "error",
+     "enforced_by": "MANUAL -- render Figure 23/25 and LOOK"
+    },
+    {
+     "id": "RP2350-NO-BACKSIDE-BUCK",
+     "kind": "placement",
+     "rule": "Do NOT put CIN, LX or COUT on the opposite side of the PCB.",
+     "source": {
+      "section": "6.3.8.1 Layout recommendations",
+      "quote": "Don't place any of CIN/LX/COUT on the opposite side of the PCB."
+     },
+     "severity": "error",
+     "enforced_by": "dsrules.py (layer check)"
+    },
+    {
+     "id": "RP2350-LX-COPPER-CUTOUT",
+     "kind": "copper",
+     "rule": "Cut copper away UNDER the inductor on the top layer, and on 4+ layer boards cut copper immediately under the LX/VREG_LX node on the inner layer too.",
+     "source": {
+      "section": "6.3.8.1 Layout recommendations",
+      "quote": "On the top layer make sure to cut away any extra copper underneath the inductor, cut back copper near the VREG_LX trace where possible. || For a multi-layer board (4 or more layers) please cut away any copper immediately underneath LX/VREG_LX node."
+     },
+     "severity": "error",
+     "enforced_by": "MANUAL -- coppergen keep-out, verify after every repour"
+    },
+    {
+     "id": "RP2350-CIN-OWN-GND-VIA",
+     "kind": "via",
+     "rule": "CIN needs its OWN GND via / low-impedance path back to the RP2350 GND pad. The high-current GND ties to main GND at ONE point, via 2 adjacent vias.",
+     "source": {
+      "section": "6.3.8.1 Layout recommendations",
+      "quote": "CIN needs its own separate GND via / low impedance path back to the RP2350 GND pad. || There must be a short-as-possible, low impedance GND path back to the ... QFN GND pad from the high-current GND at one single point (using 2 adjacent vias to reduce the impedance)."
+     },
+     "severity": "error",
+     "enforced_by": "MANUAL -- stitchvias/tracegen"
+    },
+    {
+     "id": "RP2350-CFILT-SEPARATE-GND",
+     "kind": "via",
+     "rule": "CFILT (the VREG_AVDD filter cap) must have its own short low-impedance GND path and must NOT share GND vias with the CIN/COUT high-current GND.",
+     "source": {
+      "section": "6.3.8.1 Layout recommendations",
+      "quote": "CFILT must also have a low impedance and short-as-possible path back to the QFN GND pad (don't share any GND vias with the CIN/COUT high current GND)."
+     },
+     "severity": "error",
+     "enforced_by": "MANUAL"
+    },
+    {
+     "id": "RP2350-VREG-AVDD-RC",
+     "kind": "route",
+     "rule": "VREG_AVDD is noise sensitive and must be RC filtered (33 Ohm + cap per Figure 19/22). Avoid coupling noise into it.",
+     "source": {
+      "section": "6.3.7 / 6.3.8.1",
+      "quote": "VREG_AVDD is a noise sensitive signal and must be RC filtered as per Figure 22. || Avoid doing anything that might couple noise into VREG_AVDD."
+     },
+     "severity": "error",
+     "enforced_by": "circuitcheck.py"
+    },
+    {
+     "id": "RP2350-VREG-FB-ROUTE",
+     "kind": "route",
+     "rule": "Feed VREG_FB from the OUTPUT of COUT, and do not route it directly underneath LX.",
+     "source": {
+      "section": "6.3.8.1 Layout recommendations",
+      "quote": "The VREG_FB pin should be fed from the output of COUT, avoiding routing directly underneath LX."
+     },
+     "severity": "error",
+     "enforced_by": "MANUAL -- routecheck after routing"
+    },
+    {
+     "id": "RP2350-USBOTP-DECAP",
+     "kind": "value+proximity",
+     "rule": "100nF close to USB_OTP_VDD.",
+     "source": {
+      "section": "6.1.4 USB PHY and OTP supply",
+      "quote": "USB_OTP_VDD should be decoupled with a 100nF capacitor close to the chip's USB_OTP_VDD pin."
+     },
+     "max_mm": 2.0,
+     "severity": "error",
+     "enforced_by": "dsrules.py"
+    },
+    {
+     "id": "RP2350-ADCAVDD-DECAP",
+     "kind": "value+proximity",
+     "rule": "100nF close to ADC_AVDD.",
+     "source": {
+      "section": "6.1.5 ADC supply",
+      "quote": "ADC_AVDD should be decoupled with a 100nF capacitor close to the chip's ADC_AVDD pin."
+     },
+     "max_mm": 2.0,
+     "severity": "error",
+     "enforced_by": "dsrules.py"
+    },
+    {
+     "id": "RP2350-QSPI-HF-CURRENT",
+     "kind": "route",
+     "rule": "Internal flash is powered from QSPI_IOVDD; account for increased HF current on that pin in the decoupling and layout.",
+     "source": {
+      "section": "Internal flash",
+      "quote": "You should account for the increased high-frequency currents on this supply pin in your decoupling circuit and PCB layout."
+     },
+     "severity": "warn",
+     "enforced_by": "MANUAL"
+    }
+   ],
+   "pin_map": {
+    "_source": "rp2350.md, QFN-60 pin-function table (the QFN-60 column). AUTHORITATIVE -- do not infer a pin's role from the net it carries on a given board.",
+    "_trap": "2026-08-24: pin 50 was read as a DVDD pin because this board ties it to +1V1, and reported as 'the closest DVDD pin, undecoupled'. Pin 50 is VREG_FB, the regulator FEEDBACK input; tying it to the filtered +1V1 output is exactly what the datasheet prescribes and it wants no decap at all. A role inferred from a net is a guess wearing a fact's clothing.",
+    "DVDD": [
+     6,
+     23,
+     39
+    ],
+    "IOVDD": [
+     11,
+     20,
+     30,
+     38,
+     45,
+     54
+    ],
+    "QSPI_IOVDD": [
+     54
+    ],
+    "USB_OTP_VDD": [
+     53
+    ],
+    "ADC_AVDD": [
+     44
+    ],
+    "VREG_AVDD": [
+     46
+    ],
+    "VREG_PGND": [
+     47
+    ],
+    "VREG_LX": [
+     48
+    ],
+    "VREG_VIN": [
+     49
+    ],
+    "VREG_FB": [
+     50
+    ]
+   }
+  },
+  {
+   "match": {
+    "mpn": "MS5611",
+    "footprint_like": "MS5611"
+   },
+   "datasheet": "ms5611.md",
+   "rules": [
+    {
+     "id": "MS5611-VDD-DECAP",
+     "kind": "value+proximity",
+     "rule": "100nF ceramic as close as possible to VDD.",
+     "source": {
+      "section": "Application circuit",
+      "quote": "A 100 nF ceramic capacitor must be placed as close as possible to the MS5611-01BA VDD pin."
+     },
+     "max_mm": 2.0,
+     "severity": "error",
+     "enforced_by": "placescore proximities"
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "SHT31",
+    "footprint_like": "DFN-8"
+   },
+   "datasheet": "sht31-dis-b.md",
+   "rules": [
+    {
+     "id": "SHT31-VDD-DECAP",
+     "kind": "value+proximity",
+     "rule": "100nF decoupling as close to the sensor as possible.",
+     "source": {
+      "section": "Typical application circuit",
+      "quote": "The power supply pins must be decoupled with a 100 nF capacitor that shall be placed as close to the sensor as possible"
+     },
+     "max_mm": 2.0,
+     "severity": "error",
+     "enforced_by": "placescore proximities"
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "BMI088"
+   },
+   "datasheet": "bmi088.md",
+   "rules": [
+    {
+     "id": "BMI088-LAND-PATTERN",
+     "kind": "footprint",
+     "rule": "PCB land = LGA pin width x (pin length + 0.1 mm each side); solder-mask opening = land + 0.05 mm each side; stencil aperture 70-90% of pad area; stencil-to-board alignment within 0.025 mm.",
+     "source": {
+      "section": "8.5 PCB layout and soldering guidelines",
+      "quote": "PCB land width = LGA solder pin width | PCB land length = LGA solder pin length + 0.1 mm on each side | Solder mask opening width = PCB land width + 0.05 mm on each side"
+     },
+     "severity": "warn",
+     "enforced_by": "MANUAL -- footprint review, not placement"
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "MMC5983MA"
+   },
+   "datasheet": "mmc5983ma.md",
+   "rules": [
+    {
+     "id": "MMC5983-LAYOUT-GUIDE",
+     "kind": "placement",
+     "needs_figure": "MEMSIC magnetic sensor layout guideline (separate app note)",
+     "rule": "Datasheet defers to a separate MEMSIC magnetic-sensor layout guideline; the in-datasheet text carries no numbers. Treat magnetic keep-away as governed by placement-intent MAG-* rules until that app note is fetched.",
+     "source": {
+      "section": "Layout",
+      "quote": "Please refer to MEMSIC magnetic sensor layout guideline."
+     },
+     "severity": "note",
+     "enforced_by": "MANUAL -- app note not yet fetched"
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "DS3231"
+   },
+   "datasheet": "ds3231sn.md",
+   "rules": [
+    {
+     "id": "DS3231-VBAT-DECAP",
+     "kind": "value+proximity",
+     "rule": "Decouple VBAT (0.1uF) unless the I2C interface is guaranteed inactive whenever running from VBAT.",
+     "source": {
+      "section": "VBAT / Handling, PC Board Layout, and Assembly",
+      "quote": "If the I2C interface is inactive whenever the device is powered by the VBAT input, the decoupling capacitor is not required."
+     },
+     "max_mm": 3.0,
+     "severity": "warn",
+     "enforced_by": "MANUAL -- conditional on firmware behaviour"
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "MAX-M10S",
+    "family": "u-blox GNSS module"
+   },
+   "datasheet": "max-m10s.md + ublox-gnss-antennas.md",
+   "rules": [
+    {
+     "id": "UBLOX-GND-PLANE-SIZE",
+     "kind": "placement",
+     "needs_figure": "ground-plane-size vs centre-frequency chart",
+     "rule": "For a PATCH antenna the ground-plane size shifts the antenna's centre frequency and its match to 50 Ohm, not just gain. The datasheet chart spans 40-100 mm square ground plane. Check the board's plane against it before assuming a patch antenna is in tune.",
+     "source": {
+      "section": "Antenna / Ground plane",
+      "quote": "It is not only the gain and axial ratio of the patch antenna that is affected by the size of the ground plane but also the matching of the antenna to the 50 Ohms impedance of the receiver."
+     },
+     "severity": "warn",
+     "enforced_by": "MANUAL -- only applies to a patch antenna, not a u.FL/active antenna"
+    },
+    {
+     "id": "UBLOX-WIDE-POWER",
+     "kind": "route",
+     "rule": "Use wide PCB traces or power planes for the module's supply.",
+     "source": {
+      "section": "Power supply",
+      "quote": "Use wide PCB traces or power planes."
+     },
+     "severity": "warn",
+     "enforced_by": "netrules.py width tiers"
+    }
+   ]
+  }
+ ],
+ "_gaps": {
+  "ADS1115": "The markdown carries the schematic's 100nF on VDD but no prose layout section; the RC-at-the-ADC-pin rule this board follows comes from knowledge/pcb-placement-pipeline.md 1.7, not from TI's text. Fetch the ADS1115 layout app note before claiming datasheet authority.",
+  "SN65HVD230": "No layout prose extracted. CAN split termination / ESD ordering currently rests on knowledge/sop-placement-routing.md and circuit-support-rules.md.",
+  "TMP117": "Has an EXAMPLE BOARD LAYOUT figure only -- needs_figure, must be rendered and looked at.",
+  "MMC5983MA": "Defers to an unfetched MEMSIC app note.",
+  "_note": "A gap recorded is worth more than a rule invented. Everything above is quoted; anything not quoted is listed here instead."
+ }
+}
