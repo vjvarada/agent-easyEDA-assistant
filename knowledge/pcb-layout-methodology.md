@@ -62,9 +62,23 @@ and the handoffs are the point. **[verified — stratos2-avionics rev B]**
   AGENT  3. Re-measure, then NAME the critical nets   -> hand_route_first
    USER  4. Hand-route exactly those, and LOCK them
   AGENT  5. Verify them, write them into ignoreNets   -> netrules --install --apply
+         5a. ** CHECKPOINT ** -- taken automatically by --install, verified
    USER  6. Autoroute the remainder
   AGENT  7. Post-route verification, pours, stitching, export
 ```
+
+**Step 5a is not optional and is not a reminder.** Autoroute is the single most
+destructive operation in the loop: it can rip up, reroute or delete hours of
+hand work, and the dialog's `Existing tracks = Keep` is one checkbox away from
+losing all of it. So the checkpoint is welded to the write that precedes it —
+`netrules.py --install` takes one and **exits rather than patching the ruleset
+if the preview server is down**, because a ruleset installed without a restore
+point is an autoroute you cannot undo.
+
+Verify it rather than trusting the id: compare the checkpoint's LINE/VIA/
+COMPONENT records against the live document before handing over. A checkpoint
+taken while the user is still routing captures a board that no longer exists —
+settle first (poll the document hash until it holds still), then capture.
 
 ### Why the handoffs sit where they do
 
@@ -157,10 +171,20 @@ The loop, in order:
 2. Hand-route each listed net
 3. LOCK each one as it is finished
 4. plancheck.py / routecheck.py — prove them clean against live copper
-5. netrules.py --install --apply  — writes the list into the router's ignoreNets
+5. netrules.py --install --apply  — writes the list into the router's
+                 ignoreNets, AND takes the pre-autoroute checkpoint
 6. Autoroute the remainder, Existing tracks = Keep
 7. Post-route: return-path walk, stitching vias, orphan-island audit
 ```
+
+**NEVER let an autoroute run without a verified restore point.** It is the one
+operation that can destroy every hand-routed net at once, and `isKeep` in the
+document does not survive the dialog. `netrules.py --install` therefore takes
+the checkpoint itself and **refuses to patch the ruleset if it cannot** — the
+guarantee has to live in the code, because this exact step was written into
+this file as a workflow and then omitted from it: the first version of §0.1 and
+§2.1 had no checkpoint step at all, and the checkpoints that did get taken were
+taken because a human asked each time.
 
 Three properties make this work, and each was learned the hard way:
 

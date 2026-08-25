@@ -48,6 +48,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from edabridge import (ex, exj, preflight, ensure_doc,  # noqa: E402
                        DOC_PCB)
+from coppergen import checkpoint                        # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -194,9 +195,31 @@ def cmd_install(cfg):
     clr = cfg.get("clearance") or {}
     dpr = cfg.get("diff_pair_rule") or {}
 
+    # THE CHECKPOINT IS PART OF THE WRITE, not a step someone remembers.
+    # cmd_install is the last thing that touches the document before the user
+    # runs Auto Route, so it is the natural place to guarantee a restore point
+    # exists. Documented workflow steps get skipped; a write that refuses to
+    # proceed without a checkpoint does not. Same convention as coppergen /
+    # pcbplace / schdatasheet.
+    ck = checkpoint("pre netrules --install (autoroute follows this step)")
+    if ck:
+        print(f"  checkpoint {ck} taken")
+    elif not cfg.get("_allow_no_checkpoint"):
+        sys.exit("  checkpoint FAILED (preview server down?). Refusing to "
+                 "patch the ruleset -- start the server (node "
+                 ".claude/scripts/bootstrap.mjs) so an autoroute that goes "
+                 "wrong can be undone.")
+
+    # The ruleContext `unit` field is the DISPLAY unit for EasyEDA's Design
+    # Rule dialog; the stored numbers are MIL either way (see the docstring).
+    # It is read from the config so a board can be authored in the unit its
+    # designer reads -- hard-coding "mm" here silently reverted a board-wide
+    # switch to mil the moment any tier was re-installed.
+    unit = cfg.get("rule_display_unit", "mil")
+
     newrecs = []
     for name, v in tiers.items():
-        body = {"ruleState": "NORMAL", "ruleContext": {"unit": "mm", "track": {
+        body = {"ruleState": "NORMAL", "ruleContext": {"unit": unit, "track": {
             "isOpen": True, "content": [{"layerId": 1,
                                          "stroMin": v["min_mil"],
                                          "stroDef": v["default_mil"],
