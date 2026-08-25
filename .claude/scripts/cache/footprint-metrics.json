@@ -7253,7 +7253,7 @@
    ],
    "measured_from": "C_3V3BST",
    "pad_count": 2,
-   "instances": 20,
+   "instances": 53,
    "max_instance_deviation_mm": 0.00303
   },
   "b13082193fe66321": {
@@ -7297,7 +7297,7 @@
    ],
    "measured_from": "C_3V3I",
    "pad_count": 2,
-   "instances": 13,
+   "instances": 26,
    "max_instance_deviation_mm": 0.00183
   },
   "8792eabee342d9eb": {
@@ -7341,8 +7341,8 @@
    ],
    "measured_from": "C_5VSW",
    "pad_count": 2,
-   "instances": 3,
-   "max_instance_deviation_mm": 0.00096
+   "instances": 6,
+   "max_instance_deviation_mm": 0.00193
   },
   "8703c275b365c128": {
    "name": "C0603",
@@ -7384,7 +7384,9 @@
     0.8371
    ],
    "measured_from": "C_T",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 7,
+   "max_instance_deviation_mm": 0.00147
   },
   "61689bee7e6568fc": {
    "name": "C0805",
@@ -7469,8 +7471,15 @@
    ],
    "measured_from": "D_12V",
    "pad_count": 2,
-   "instances": 2,
-   "max_instance_deviation_mm": 0.00191
+   "instances": 4,
+   "max_instance_deviation_mm": 0.00191,
+   "body_mm": [
+    -3.2,
+    -1.30115,
+    3.1982,
+    1.29885
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "005a3ef904fcc56f": {
    "name": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
@@ -7523,7 +7532,16 @@
     1.625
    ],
    "measured_from": "D_CAN",
-   "pad_count": 3
+   "pad_count": 3,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0005,
+   "body_mm": [
+    -1.5744,
+    -1.3494,
+    1.5752,
+    1.3506
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "49209d77711de0c4": {
    "name": "SMB_L4.6-W3.6-LS5.3-RD",
@@ -7565,7 +7583,16 @@
     1.9649
    ],
    "measured_from": "D_TVS",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0003,
+   "body_mm": [
+    -3.3851,
+    -1.8004000000000002,
+    3.384,
+    1.7995999999999999
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "cbd06c7ead7223ca": {
    "name": "F1206",
@@ -7607,7 +7634,9 @@
     1.1688
    ],
    "measured_from": "F_BATT",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00112
   },
   "b4e0cb5931a69f75": {
    "name": "HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2",
@@ -8067,7 +8096,9 @@
     2.627
    ],
    "measured_from": "J1",
-   "pad_count": 40
+   "pad_count": 40,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0011
   },
   "985339cd44b6ebca": {
    "name": "CONN-TH_XT30PW-F-1",
@@ -8132,8 +8163,8 @@
    ],
    "measured_from": "J_BATT",
    "pad_count": 4,
-   "instances": 3,
-   "max_instance_deviation_mm": 0.00065
+   "instances": 6,
+   "max_instance_deviation_mm": 0.00173
   },
   "c978d9d81bab7fa5": {
    "name": "CONN-TH_DB125-3.81-4P",
@@ -8197,7 +8228,9 @@
     3.7325
    ],
    "measured_from": "J_BW",
-   "pad_count": 4
+   "pad_count": 4,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00185
   },
   "43248fe97734f49f": {
    "name": "CONN-TH_XT30UPB-F",
@@ -8239,7 +8272,9 @@
     2.9273
    ],
    "measured_from": "J_CAM",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00254
   },
   "f717df25f0ecc94b": {
    "name": "CONN-TH_2P-P2.50_XH-2AW",
@@ -8281,7 +8316,9 @@
     7.6232
    ],
    "measured_from": "J_NTC",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00264
   },
   "de10cac1488f52a8": {
    "name": "HDR-TH_6P-P2.54-V-M",
@@ -8367,7 +8404,9 @@
     1.427
    ],
    "measured_from": "J_RBF",
-   "pad_count": 6
+   "pad_count": 6,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00062
   },
   "c349e7fdbca3540d": {
    "name": "IND-SMD_L6.0-W6.0_SWPA6045S",
@@ -8409,7 +8448,16 @@
     3.1524
    ],
    "measured_from": "L_3V3",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00062,
+   "body_mm": [
+    -3.8404,
+    -3.00035,
+    3.8406,
+    2.99965
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "1e2cb65e3ed2d2a0": {
    "name": "IND-SMD_L7.0-W6.6_0630CDMCCDS",
@@ -8451,7 +8499,16 @@
     3.427
    ],
    "measured_from": "L_5V",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00169,
+   "body_mm": [
+    -4.211,
+    -3.30035,
+    4.2091,
+    3.2996499999999997
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "95c5e63f8c8816cd": {
    "name": "IND-SMD_L10.0-W10.0-LS11.0",
@@ -8493,7 +8550,16 @@
     5.127
    ],
    "measured_from": "L_12V",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00087,
+   "body_mm": [
+    -6.6585,
+    -5.00035,
+    6.6587,
+    4.99965
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "adb21fce2ce48c7a": {
    "name": "IND-SMD_L4.4-W4.2",
@@ -8535,7 +8601,16 @@
     2.2524
    ],
    "measured_from": "L_CAM5",
-   "pad_count": 2
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00178,
+   "body_mm": [
+    -2.7271,
+    -2.10065,
+    2.7288,
+    2.0993500000000003
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "ac8c03ebb33df2ee": {
    "name": "DFN-8_L3.0-W3.0-P0.65-BL",
@@ -8655,8 +8730,15 @@
    ],
    "measured_from": "Q_BW1",
    "pad_count": 9,
-   "instances": 2,
-   "max_instance_deviation_mm": 0.00252
+   "instances": 4,
+   "max_instance_deviation_mm": 0.00252,
+   "body_mm": [
+    -1.49925,
+    -1.901,
+    1.50075,
+    1.9013
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "3fc99119cf1e49ad": {
    "name": "POWERFLAT-8_L5.2-W6.0-P1.27-LS6.2-BL",
@@ -8775,7 +8857,16 @@
     3.306
    ],
    "measured_from": "Q_IDEAL",
-   "pad_count": 9
+   "pad_count": 9,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00172,
+   "body_mm": [
+    -3.00035,
+    -3.301,
+    2.99965,
+    3.303
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "b97ce81209ab1bb6": {
    "name": "R0402",
@@ -8818,8 +8909,8 @@
    ],
    "measured_from": "RP_ARM",
    "pad_count": 2,
-   "instances": 19,
-   "max_instance_deviation_mm": 0.00254
+   "instances": 46,
+   "max_instance_deviation_mm": 0.0027
   },
   "c6bfc0be85feb079": {
    "name": "RES-SMD_L6.4-W3.2-R2512",
@@ -8862,8 +8953,15 @@
    ],
    "measured_from": "R_SH_5V",
    "pad_count": 2,
-   "instances": 3,
-   "max_instance_deviation_mm": 0.00235
+   "instances": 6,
+   "max_instance_deviation_mm": 0.00235,
+   "body_mm": [
+    -4.0669,
+    -1.6491,
+    4.0662,
+    1.6503
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "156f20047020d99c": {
    "name": "R0603",
@@ -8906,8 +9004,8 @@
    ],
    "measured_from": "R_T1",
    "pad_count": 2,
-   "instances": 2,
-   "max_instance_deviation_mm": 3e-05
+   "instances": 4,
+   "max_instance_deviation_mm": 0.00178
   },
   "ae16da59d082ae22": {
    "name": "TESTPOINT-SMD_BD2.0-D0.7",
@@ -8972,7 +9070,7 @@
    ],
    "measured_from": "TP_3V3",
    "pad_count": 4,
-   "instances": 5,
+   "instances": 10,
    "max_instance_deviation_mm": 0.00231
   },
   "c43d147f396209b6": {
@@ -9532,7 +9630,14 @@
     11.6874
    ],
    "measured_from": "U1",
-   "pad_count": 49
+   "pad_count": 49,
+   "body_mm": [
+    -25.4745,
+    -11.6888,
+    25.5255,
+    11.6868
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "bb9b1a4ae573463e": {
    "name": "ESOP-8_L4.9-W3.9-P1.27-LS6.0-TL-EP",
@@ -9652,8 +9757,15 @@
    ],
    "measured_from": "U_3V3",
    "pad_count": 9,
-   "instances": 2,
-   "max_instance_deviation_mm": 0.00039
+   "instances": 4,
+   "max_instance_deviation_mm": 0.00245,
+   "body_mm": [
+    -3.3491,
+    -2.2059,
+    3.3514,
+    2.2035
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "e60cbd03b03d0e24": {
    "name": "SOIC-8_L5.0-W4.0-P1.27-LS6.0-BL-EP2.0",
@@ -9772,7 +9884,16 @@
     3.7881
    ],
    "measured_from": "U_12V",
-   "pad_count": 9
+   "pad_count": 9,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00038,
+   "body_mm": [
+    -2.1915,
+    -3.7871,
+    2.1925,
+    3.7872
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "c219881f14434492": {
    "name": "TSOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
@@ -9858,7 +9979,16 @@
     1.8
    ],
    "measured_from": "U_CAM5",
-   "pad_count": 6
+   "pad_count": 6,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00016,
+   "body_mm": [
+    -1.2252,
+    -1.7993,
+    1.2259,
+    1.7999
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "02f9d5aea2d44747": {
    "name": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
@@ -9966,7 +10096,16 @@
     3.4999
    ],
    "measured_from": "U_CAN",
-   "pad_count": 8
+   "pad_count": 8,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00122,
+   "body_mm": [
+    -2.1989,
+    -3.5005,
+    2.2004,
+    3.4998
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "446ce2afd95b40e5": {
    "name": "QFN-20_L4.0-W3.0-P0.5-BL-EP",
@@ -10218,8 +10357,15 @@
    ],
    "measured_from": "U_EF5",
    "pad_count": 21,
-   "instances": 3,
-   "max_instance_deviation_mm": 0.00146
+   "instances": 6,
+   "max_instance_deviation_mm": 0.00288,
+   "body_mm": [
+    -2.2395,
+    -1.7408,
+    2.241,
+    1.739
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "43b1d35e67de9980": {
    "name": "VSSOP-8_L3.0-W3.0-P0.65-LS5.0-BL",
@@ -10327,7 +10473,16 @@
     2.9621
    ],
    "measured_from": "U_IDEAL",
-   "pad_count": 8
+   "pad_count": 8,
+   "instances": 2,
+   "max_instance_deviation_mm": 9e-05,
+   "body_mm": [
+    -1.49945,
+    -2.9619,
+    1.50055,
+    2.9613
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   },
   "645a16a72e69774d": {
    "name": "MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL",
@@ -10458,12 +10613,1401 @@
    ],
    "measured_from": "U_INA_5V",
    "pad_count": 10,
-   "instances": 3,
-   "max_instance_deviation_mm": 0.00158
+   "instances": 6,
+   "max_instance_deviation_mm": 0.00158,
+   "body_mm": [
+    -1.50035,
+    -2.9204,
+    1.49965,
+    2.9191
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
+  },
+  "1a2f7c6185dcf9c3": {
+   "name": "USB-C_SMD-TYPE-C-31-M-12_1",
+   "uuid": "1a2f7c6185dcf9c3",
+   "pads": [
+    {
+     "n": "B8",
+     "at_mm": [
+      -1.75007,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "A5",
+     "at_mm": [
+      -1.24969,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "B7",
+     "at_mm": [
+      -0.74931,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "A6",
+     "at_mm": [
+      -0.24893,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "A7",
+     "at_mm": [
+      0.24891,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "B6",
+     "at_mm": [
+      0.74929,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "A8",
+     "at_mm": [
+      1.24967,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "B5",
+     "at_mm": [
+      1.75005,
+      2.47382
+     ],
+     "w_mm": 0.29972,
+     "h_mm": 1.30048,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "A1B12",
+     "at_mm": [
+      -3.20041,
+      2.47382
+     ],
+     "w_mm": null,
+     "h_mm": null,
+     "rot_deg": 0,
+     "shape": "POLYGON",
+     "hole_mm_unverified": 0.036
+    },
+    {
+     "n": "B1A12",
+     "at_mm": [
+      3.20039,
+      2.47382
+     ],
+     "w_mm": null,
+     "h_mm": null,
+     "rot_deg": 0,
+     "shape": "POLYGON",
+     "hole_mm_unverified": 0.036
+    },
+    {
+     "n": "B4A9",
+     "at_mm": [
+      2.40029,
+      2.47382
+     ],
+     "w_mm": null,
+     "h_mm": null,
+     "rot_deg": 0,
+     "shape": "POLYGON",
+     "hole_mm_unverified": 0.036
+    },
+    {
+     "n": "A4B9",
+     "at_mm": [
+      -2.40031,
+      2.47382
+     ],
+     "w_mm": null,
+     "h_mm": null,
+     "rot_deg": 0,
+     "shape": "POLYGON",
+     "hole_mm_unverified": 0.036
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      4.32561,
+      -2.4741
+     ],
+     "w_mm": 1.19888,
+     "h_mm": 1.80086,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": 0.08
+    },
+    {
+     "n": "1",
+     "at_mm": [
+      4.32561,
+      1.70674
+     ],
+     "w_mm": 1.19888,
+     "h_mm": 1.99898,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": 0.08
+    },
+    {
+     "n": "4",
+     "at_mm": [
+      -4.32563,
+      1.70674
+     ],
+     "w_mm": 1.19888,
+     "h_mm": 1.99898,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": 0.08
+    },
+    {
+     "n": "3",
+     "at_mm": [
+      -4.32563,
+      -2.4741
+     ],
+     "w_mm": 1.19888,
+     "h_mm": 1.80086,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": 0.08
+    }
+   ],
+   "pad_extent_mm": [
+    -4.9251,
+    -3.3745,
+    4.9251,
+    3.1241
+   ],
+   "api_bbox_mm": [
+    -4.9277,
+    -5.2211,
+    4.9277,
+    3.1267
+   ],
+   "measured_from": "J6",
+   "pad_count": 16
+  },
+  "fe27491b7ba182c5": {
+   "name": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+   "uuid": "fe27491b7ba182c5",
+   "pads": [
+    {
+     "n": "1",
+     "at_mm": [
+      -3.00106,
+      1.87534
+     ],
+     "w_mm": 1.00076,
+     "h_mm": 0.7493,
+     "rot_deg": 0.0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      3.00096,
+      1.87534
+     ],
+     "w_mm": 1.00076,
+     "h_mm": 0.7493,
+     "rot_deg": 0.0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "3",
+     "at_mm": [
+      -3.00106,
+      -1.87624
+     ],
+     "w_mm": 1.00076,
+     "h_mm": 0.7493,
+     "rot_deg": 0.0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "4",
+     "at_mm": [
+      3.00096,
+      -1.87624
+     ],
+     "w_mm": 1.00076,
+     "h_mm": 0.7493,
+     "rot_deg": 0.0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -3.5014,
+    -2.2509,
+    3.5013,
+    2.25
+   ],
+   "api_bbox_mm": [
+    -3.5,
+    -2.6772,
+    3.5,
+    2.6772
+   ],
+   "measured_from": "SW2",
+   "pad_count": 4,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00261
+  },
+  "bf6b7e5a4776087c": {
+   "name": "SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL",
+   "uuid": "bf6b7e5a4776087c",
+   "pads": [
+    {
+     "n": "1",
+     "at_mm": [
+      -1.905,
+      -3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      -0.635,
+      -3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "3",
+     "at_mm": [
+      0.635,
+      -3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "4",
+     "at_mm": [
+      1.905,
+      -3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "8",
+     "at_mm": [
+      -1.905,
+      3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "7",
+     "at_mm": [
+      -0.635,
+      3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "6",
+     "at_mm": [
+      0.635,
+      3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "5",
+     "at_mm": [
+      1.905,
+      3.5306
+     ],
+     "w_mm": 0.62992,
+     "h_mm": 2.25044,
+     "rot_deg": 0,
+     "shape": "OVAL",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -2.22,
+    -4.6558,
+    2.22,
+    4.6558
+   ],
+   "api_bbox_mm": [
+    -2.9724,
+    -4.6551,
+    2.7149,
+    4.6551
+   ],
+   "measured_from": "U6",
+   "pad_count": 8,
+   "body_mm": [
+    -2.65,
+    -4.6558,
+    2.65,
+    4.6558
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
+  },
+  "15956464d998dcf1": {
+   "name": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+   "uuid": "15956464d998dcf1",
+   "pads": [
+    {
+     "n": "1",
+     "at_mm": [
+      -1.09886,
+      -0.85018
+     ],
+     "w_mm": 1.39954,
+     "h_mm": 1.19888,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      1.10078,
+      -0.85018
+     ],
+     "w_mm": 1.39954,
+     "h_mm": 1.19888,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "3",
+     "at_mm": [
+      1.10078,
+      0.84908
+     ],
+     "w_mm": 1.39954,
+     "h_mm": 1.19888,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "4",
+     "at_mm": [
+      -1.09886,
+      0.84908
+     ],
+     "w_mm": 1.39954,
+     "h_mm": 1.19888,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -1.7986,
+    -1.4496,
+    1.8006,
+    1.4485
+   ],
+   "api_bbox_mm": [
+    -2.3334,
+    -1.9833,
+    2.1048,
+    1.7549
+   ],
+   "measured_from": "X1",
+   "pad_count": 4
+  },
+  "b896fa4cc7a07326": {
+   "name": "IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T",
+   "uuid": "b896fa4cc7a07326",
+   "pads": [
+    {
+     "n": "2",
+     "at_mm": [
+      1.00076,
+      0.0
+     ],
+     "w_mm": 1.00076,
+     "h_mm": 1.6002,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "1",
+     "at_mm": [
+      -1.00076,
+      0.0
+     ],
+     "w_mm": 1.00076,
+     "h_mm": 1.6002,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -1.5011,
+    -0.8001,
+    1.5011,
+    0.8001
+   ],
+   "api_bbox_mm": [
+    -1.5,
+    -0.927,
+    1.5,
+    1.354
+   ],
+   "measured_from": "L_VREG",
+   "pad_count": 2,
+   "body_mm": [
+    -1.5011,
+    -0.8001,
+    1.5011,
+    0.8001
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
+  },
+  "8e08dd3a7c1c84b4": {
+   "name": "QFN-60_L7.0-W7.0-P0.40-TL-EP3.4",
+   "uuid": "8e08dd3a7c1c84b4",
+   "pads": [
+    {
+     "n": "61",
+     "at_mm": [
+      0.001,
+      0.00052
+     ],
+     "w_mm": 3.40106,
+     "h_mm": 3.40106,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "60",
+     "at_mm": [
+      -2.80062,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "59",
+     "at_mm": [
+      -2.3993,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "58",
+     "at_mm": [
+      -2.00052,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "57",
+     "at_mm": [
+      -1.5992,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "56",
+     "at_mm": [
+      -1.20042,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "55",
+     "at_mm": [
+      -0.7991,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "54",
+     "at_mm": [
+      -0.40032,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "53",
+     "at_mm": [
+      0.001,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "52",
+     "at_mm": [
+      0.39978,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "51",
+     "at_mm": [
+      0.8011,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "50",
+     "at_mm": [
+      1.19988,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "49",
+     "at_mm": [
+      1.6012,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "48",
+     "at_mm": [
+      1.99998,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "47",
+     "at_mm": [
+      2.4013,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "46",
+     "at_mm": [
+      2.80008,
+      3.5743
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "45",
+     "at_mm": [
+      3.57478,
+      2.7996
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "44",
+     "at_mm": [
+      3.57478,
+      2.40082
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "43",
+     "at_mm": [
+      3.57478,
+      1.9995
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "42",
+     "at_mm": [
+      3.57478,
+      1.60072
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "41",
+     "at_mm": [
+      3.57478,
+      1.1994
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "40",
+     "at_mm": [
+      3.57478,
+      0.80062
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "39",
+     "at_mm": [
+      3.57478,
+      0.3993
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "38",
+     "at_mm": [
+      3.57478,
+      0.00052
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "37",
+     "at_mm": [
+      3.57478,
+      -0.4008
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "36",
+     "at_mm": [
+      3.57478,
+      -0.79958
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "35",
+     "at_mm": [
+      3.57478,
+      -1.2009
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "34",
+     "at_mm": [
+      3.57478,
+      -1.59968
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "33",
+     "at_mm": [
+      3.57478,
+      -2.001
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "32",
+     "at_mm": [
+      3.57478,
+      -2.39978
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "31",
+     "at_mm": [
+      3.57478,
+      -2.8011
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "30",
+     "at_mm": [
+      2.80008,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "29",
+     "at_mm": [
+      2.4013,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "28",
+     "at_mm": [
+      1.99998,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "27",
+     "at_mm": [
+      1.6012,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "26",
+     "at_mm": [
+      1.19988,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "25",
+     "at_mm": [
+      0.8011,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "24",
+     "at_mm": [
+      0.39978,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "23",
+     "at_mm": [
+      0.001,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "22",
+     "at_mm": [
+      -0.40032,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "21",
+     "at_mm": [
+      -0.7991,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "20",
+     "at_mm": [
+      -1.20042,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "19",
+     "at_mm": [
+      -1.5992,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "18",
+     "at_mm": [
+      -2.00052,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "17",
+     "at_mm": [
+      -2.3993,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "16",
+     "at_mm": [
+      -2.80062,
+      -3.5758
+     ],
+     "w_mm": 0.20066,
+     "h_mm": 0.87376,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "15",
+     "at_mm": [
+      -3.57532,
+      -2.8011
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "14",
+     "at_mm": [
+      -3.57532,
+      -2.39978
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "13",
+     "at_mm": [
+      -3.57532,
+      -2.001
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "12",
+     "at_mm": [
+      -3.57532,
+      -1.59968
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "11",
+     "at_mm": [
+      -3.57532,
+      -1.2009
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "10",
+     "at_mm": [
+      -3.57532,
+      -0.79958
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "9",
+     "at_mm": [
+      -3.57532,
+      -0.4008
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "8",
+     "at_mm": [
+      -3.57532,
+      0.00052
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "7",
+     "at_mm": [
+      -3.57532,
+      0.3993
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "6",
+     "at_mm": [
+      -3.57532,
+      0.80062
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "5",
+     "at_mm": [
+      -3.57532,
+      1.1994
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "4",
+     "at_mm": [
+      -3.57532,
+      1.60072
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "3",
+     "at_mm": [
+      -3.57532,
+      1.9995
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      -3.57532,
+      2.40082
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "1",
+     "at_mm": [
+      -3.57532,
+      2.7996
+     ],
+     "w_mm": 0.87376,
+     "h_mm": 0.20066,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -4.0122,
+    -4.0127,
+    4.0117,
+    4.0112
+   ],
+   "api_bbox_mm": [
+    -4.445,
+    -4.015,
+    4.0151,
+    4.015
+   ],
+   "measured_from": "U1",
+   "pad_count": 61,
+   "body_mm": [
+    -4.0122,
+    -4.0127,
+    4.0117,
+    4.0112
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
+  },
+  "d432e4a1f05f3460": {
+   "name": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+   "uuid": "d432e4a1f05f3460",
+   "pads": [
+    {
+     "n": "1",
+     "at_mm": [
+      -0.94908,
+      -1.14933
+     ],
+     "w_mm": 0.53086,
+     "h_mm": 1.07188,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      0.00088,
+      -1.14933
+     ],
+     "w_mm": 0.53086,
+     "h_mm": 1.07188,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "3",
+     "at_mm": [
+      0.95084,
+      -1.14933
+     ],
+     "w_mm": 0.53086,
+     "h_mm": 1.07188,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "4",
+     "at_mm": [
+      0.95084,
+      1.14937
+     ],
+     "w_mm": 0.53086,
+     "h_mm": 1.07188,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "5",
+     "at_mm": [
+      0.00088,
+      1.14937
+     ],
+     "w_mm": 0.53086,
+     "h_mm": 1.07188,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "6",
+     "at_mm": [
+      -0.94908,
+      1.14937
+     ],
+     "w_mm": 0.53086,
+     "h_mm": 1.07188,
+     "rot_deg": 0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -1.2145,
+    -1.6853,
+    1.2163,
+    1.6853
+   ],
+   "api_bbox_mm": [
+    -1.9684,
+    -1.88,
+    1.6154,
+    1.6851
+   ],
+   "measured_from": "U13",
+   "pad_count": 6,
+   "body_mm": [
+    -1.2145,
+    -1.6853,
+    1.2163,
+    1.6853
+   ],
+   "body_source": "name-derived (L/W from footprint name, oriented to copper aspect)"
   }
  },
  "doc": {
-  "uuid": "8c2df986414225b8",
+  "uuid": "0113f815f758c8b9",
   "name": null
  }
 }
