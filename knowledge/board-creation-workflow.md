@@ -454,21 +454,41 @@ Work these explicitly; each caught or cleared something real on rev B.
 1. **Boot & reset topology.** Is the reset pin actually held? RP2350 `RUN` needed
    no external pull-up — pin table line: `RUN | Digital In (FT) | IOVDD |
    **Pull-Up**`. Prove it from the pin table, not from the RP2040's behaviour.
-2. **UART crossover.** Walk TX→RX pin by pin. `GPIO0`(TX)→`GNSS_RXD`→`U4.RXD`
+2. **Peripheral pin capability — can that GPIO actually BE that bus?** Nothing in
+   this toolchain checks it: `circuitcheck` verifies the *support circuit* exists,
+   `schlint` verifies the net *reaches the pin*, and `pinswap.py`'s own docstring
+   says it "does NOT know the per-peripheral GPIO tables". So a board can pass
+   every gate with I²C on a pin that has no I²C, and fail silently at first boot.
+   Map each bus net to its GPIO number and check it against the MCU's function
+   table. The RP2350 bank-0 pattern (verified against the datasheet):
+
+   | function | instance | role by `GPIO % 4` |
+   |---|---|---|
+   | SPI | `(n // 8) % 2` → SPI0 on 0–7 & 16–23, SPI1 on 8–15 & 24–31 | 0 RX/MISO, 1 CSn, 2 SCK, 3 TX/MOSI |
+   | I²C | `(n // 2) % 2` | even = SDA, odd = SCL |
+   | UART | 0 on 0–3/12–19/28–29, 1 on 4–11/20–27 | 0 TX, 1 RX, 2 CTS, 3 RTS |
+
+   Rev B is clean on all five buses — I²C1 on GPIO2/3, UART0 on GPIO0/1, SPI0 on
+   GPIO4/6/7, SPI1 (SD) a perfect bank on GPIO10–13, UART1 on GPIO20/21. **Chip
+   selects are exempt** — they are software-driven GPIOs and need no hardware CSn.
+   And note where a bus has **no hardware at all**: the RP2350 has no CAN
+   controller, so `CAN_TX`/`CAN_RX` are PIO (can2040) and any pin is legal — which
+   is a *firmware* dependency to state, not a pin error.
+3. **UART crossover.** Walk TX→RX pin by pin. `GPIO0`(TX)→`GNSS_RXD`→`U4.RXD`
    and `GPIO1`(RX)←`GNSS_TXD`←`U4.TXD`. Off-board pairs become ICD items.
-3. **Bus support.** Pull-ups present and on the right rail; USB-C CC pulldowns;
+4. **Bus support.** Pull-ups present and on the right rail; USB-C CC pulldowns;
    crystal load caps + series R; BOOTSEL series R.
-4. **Fill bonding.** A spreader fill on two layers is two islands until vias join
+5. **Fill bonding.** A spreader fill on two layers is two islands until vias join
    them — `spreadergen.py` sizes copper and knows nothing about bonding. Count
    the vias *inside the fill polygon* (rev B: 16 in a 4×4 grid at 1.25 mm).
    Watch the units: pads/vias read **mil**, `fillcheck` reports **mm**.
-5. **Fab-data census.** Smallest PTH, via hole + **annular ring**, slot widths,
+6. **Fab-data census.** Smallest PTH, via hole + **annular ring**, slot widths,
    min trace per layer — each against the fab's published floor, in a table.
-6. **Silkscreen legibility.** Every attribute ≥ 6 mil stroke
+7. **Silkscreen legibility.** Every attribute ≥ 6 mil stroke
    (`pcb_attr.py --key ALL --where 'lineWidth<6'` must return 0).
-7. **BOM completeness.** Zero parts without an LCSC code; every `addIntoBom=0`
+8. **BOM completeness.** Zero parts without an LCSC code; every `addIntoBom=0`
    part is *deliberately* DNP and you can say why.
-8. **Plan-vs-live divergence.** Parts deleted by hand still live in `plan.json`
+9. **Plan-vs-live divergence.** Parts deleted by hand still live in `plan.json`
    — rev B's `TP_SWCLK`/`TP_SWDIO` are declared DNP in the plan and absent from
    the sheet, which is why `SWCLK`/`SWDIO` are single-pin nets. Name the
    divergence so a future regenerate does not silently resurrect them.
