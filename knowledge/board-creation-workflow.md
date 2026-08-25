@@ -310,6 +310,45 @@ Two things to check that the solver cannot:
    draws designators synthetically at part centres and cannot see real silk.
    `preview/scripts/capture-window.ps1`.
 
+### Connector legends — the OTHER silkscreen pass (USER DIRECTIVE 2026-08-25)
+
+> "I had forgotten to add silkscreen for the connectors. This should also be one
+> of the last things we do — putting silkscreen to describe what connectors we
+> have."
+
+A designator tells the assembler where `J7` goes. It tells the **person plugging
+in the harness** nothing. Every externally-mated connector, button, test point
+and indicator needs a **function legend** next to it — `TMP 2`, `JETSON COMMS`,
+`BOOT`, `5V` — plus board name, revision and pin-1/pin-40 end markers.
+
+These are free-standing `pcb_PrimitiveString` records, **not** `ATTR` records, so
+`silkname.py` and `pcb_attr.py` never touch them and neither will report them
+missing. It is a separate pass, run at the same point in the sequence: **after
+the last placement change, before export.**
+
+**Then VERIFY the legend against the NET, not against the text.** A legend is an
+unchecked human claim, and it is the one artifact on the board that the harness
+integrator will trust absolutely. The check is mechanical:
+
+1. Read every string on layers 3/4 with its `x, y, rotation, alignMode`.
+2. Resolve the anchor. `alignMode 3` anchors at the text **start** and runs along
+   the baseline, so a `rot=90` label extends **upward** from its anchor —
+   centre ≈ `y + len(text) · 0.80 · fontSize / 2`. Calibrate the convention
+   against labels you already trust (the test-point legends sat within 0.1 mm of
+   `TP_GND`/`TP_5V`/`TP_3V3`; `BOOT`→SW1 and `RESET`→SW2 confirmed it).
+3. Match each label to its nearest connector and compare against the **nets that
+   connector actually carries**, from `expected.json`.
+
+On rev B that pass found three wrong legends on a board that was otherwise
+finished: `TRIG 1`/`TRIG 2` swapped (J9 carries `CAM1_TRIG_N` but read `TRIG 2`),
+and `TMP 2` printed as `TMP 3`, so two adjacent connectors both read `TMP 3`.
+The duplicate needed no geometry at all — three temperature connectors reading
+`TMP 1, TMP 3, TMP 3` is wrong on its face. **Read the legend set as a set.**
+
+Also confirm bottom-silk text renders **reversed in the top view** — that is
+correct (it reads right from the bottom); `mirror` is a separate user flag and
+being `false` is not a defect.
+
 ---
 
 ## 4b. Stage G — the pre-fabrication review (MANDATORY, USER DIRECTIVE 2026-08-25)
