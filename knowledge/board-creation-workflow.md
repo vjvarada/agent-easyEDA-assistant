@@ -1,0 +1,363 @@
+# Board creation — the end-to-end co-pilot workflow
+
+**USER DIRECTIVE, 2026-08-25, after taking stratos2-avionics rev B from schematic
+to a DRC-clean 4-layer board.** This is the standing order of work for a board.
+`pcb-layout-methodology.md` is the *how* of each layout stage; this is the *shape
+of the whole job* and, above all, **who does which part and in what order**.
+
+Every claim here was measured on that board. Where a number appears, it came out
+of a tool in this repo, not out of practice folklore.
+
+---
+
+## 0. The governing principle: co-pilot, not autopilot
+
+> **The agent works iteratively WITH the user. It does not automate the board.**
+
+This is not modesty about tooling. It is what the evidence says. Across this
+board every single one of the following passed every automated gate and was still
+wrong, and in each case a human eye or a human decision is what caught it:
+
+| what the gates said | what was actually true |
+|---|---|
+| "0 courtyard overlaps" | U10 sat **0.054 mm** from BT1's plastic — the margin was applied to copper but not to the package body |
+| "all placements match the plan" | four parts at the right coordinates at the **wrong angle**; the plan said `rot`, the schema said `rotation`, and the reader shared the writer's parse |
+| every geometric gate green | the IMU had been rotated 90°, invalidating a silkscreened, firmware-consumed axis mapping |
+| every gate green | a GND pad sat on a `BENCH_3V3` heat-spreader Fill — a direct short, because no placement gate knows a Fill exists |
+| "the placement is legal and routable" | the passives were, in the user's words, "randomly placed, no philosophy" |
+
+A solver reaches a *legal* state fast and is blind to everything its score does
+not contain. **The human pass is where new rules come from** — §1.12 of the
+placement pipeline, the `rowlay` bank-standoff constraint, and the escape-ring
+push-out rule were all recovered by measuring a placement the user did by hand.
+
+So the division of labour is fixed:
+
+```
+  AGENT   proposes, measures, gates, and explains
+   USER   decides, hand-places, hand-routes the critical, and approves
+  AGENT   absorbs what the user did back into the plan as a RULE
+```
+
+**A human lock is a decision, not a hint.** Never re-solve over hand-tuned work.
+And when a placement metric and a domain rule disagree, the domain rule wins and
+the metric becomes a constraint for the next stage.
+
+---
+
+## 1. The stage map
+
+```
+  A. SCHEMATIC v1        plan.json -> schlayout -> schplan -> schgen -> schlint
+  B. PLACEMENT           pcblayout -> pcbfloor -> pcbplace --apply -> placescore
+       |                 USER fine-tunes by hand
+       +--> learnplace: read the hand pass back as measurable RULES
+  C. FEEDBACK  <<<<<<<<  THE STAGE MOST BOARDS SKIP, AND THE ONE THAT PAYS
+       |                 placement is now known -> CHANGE THE SCHEMATIC to suit it
+       |                 netmove.py makes this surgical instead of a regenerate
+  D. WIDTHS + RULES      netclasses.json -> netrules --install --apply --verify
+  E. ROUTING             densest component FIRST, by hand -> autoroute -> finish by hand
+  F. COPPER              GND pours all layers -> rebuild -> stitching vias -> orphan audit
+  G. VERIFY + SHIP       DRC -> silkname -> mfgexport
+```
+
+Stages C and E are where this document differs from a naive pipeline, and they
+are where the time actually went.
+
+---
+
+## 2. Stage C — placement feeds back into the schematic
+
+**A pin assignment made before placement is a guess. Once the parts are down, it
+is a measurable question.** Re-open it.
+
+The agent's job at this stage is to *propose schematic changes that make routing
+easier*, and to say what each one buys in millimetres.
+
+### The two worked examples from this board
+
+**Camera triggers — a pin on the wrong side of the package.**
+`CAM1_TRIG` sat on GPIO9, physical pin 13, on U1's **west** edge. Everything it
+connects to (Q2, the gate resistor, the connector) is 25–30 mm to the **east**.
+The trace had to travel around the QFN through the densest part of the board.
+
+```
+  CAM1 on pin 13 (GPIO9, west)   26.7 mm  + a trip around the package
+  CAM1 on pin 37 (GPIO25, east)  19.4 mm  direct
+```
+
+Better still, the user asked for both triggers **side by side** so they leave the
+package as a pair. Moving `CAM2_TRIG` too — GPIO28 → GPIO24, pin 36 — put them on
+adjacent pins with CAM1 as the *upper* pin feeding the *northern* FET, so the two
+fan out without crossing. It also **freed GPIO28_ADC2**, taking the board from
+zero spare ADC pins to two.
+
+**QSPI_SS — the wrong element in the chain was near the MCU.**
+`QSPI_SS` doubles as the BOOTSEL signal. Moving `R_BOOT` to the MCU end put the
+static button signal on the long run instead of the chip select:
+
+```
+  QSPI_SS  39.74 mm / 2 vias   ->   10.55 mm / 0 vias
+```
+
+### The rule this generalises to
+
+Before routing, for every net, ask: **is this net long because the board is hard,
+or because the schematic put the pin in the wrong place?** Specifically —
+
+1. **Which edge of the hub does the net's other end live on?** A signal whose
+   partner is east and whose pin is west costs a trip around the package.
+2. **Are nets that belong together on adjacent pins?** Pairs, buses and anything
+   that should route as a group want contiguous pins on the correct edge.
+3. **Is a series element on the wrong side of its chain?** Put the element that
+   makes the long run *quiet* at the far end.
+4. **What does the swap cost in capability?** Prefer spending a plain GPIO over
+   an ADC-capable or peripheral-fixed one, and say so.
+
+`pinswap.py` proposes remaps from measured geometry. **Measure before committing:
+on this board a full MCU remap bought only 9 % of pin-to-target wirelength and
+was correctly REJECTED** — U1 sits centre-board with signals radiating outward,
+so there was nothing to win. A targeted two-net move was worth far more than a
+global optimisation.
+
+### Making the change cheap — `netmove.py`
+
+This stage only happens if it is cheap. It was not: `schgen` WIPES, a plain
+recompile moves ~30 parts, and pushing to the PCB needs Update-PCB-from-Schematic
+which re-places every unlocked part off-board and strips locks. A two-character
+pin change implied re-doing a placement, so nobody would ever do it.
+
+`netmove.py` moves a net from one pin to another across **all four places the
+assignment is recorded** — `plan.json` (by pin NAME, the source of truth),
+`expected.json`, the live schematic stub, and the live PCB `PAD_NET` record.
+Dry-run by default; verify after with `schlint expected.json --geom`.
+
+```bash
+python .claude/scripts/netmove.py --board <b> \
+  --move "CAM1_TRIG:U1.GPIO9->U1.GPIO25" \
+  --move "CAM2_TRIG:U1.GPIO28_ADC2->U1.GPIO24" --apply
+```
+
+**Leave stage C only when the schematic reflects the placement.** Then re-run the
+schematic gates, because you have just changed the design.
+
+---
+
+## 3. Stage E — route densest-first, in three passes
+
+> **Start at the densest component. Hand-route its critical nets. Then autoroute
+> the remaining dense areas. Then hand-route whatever the autorouter missed.**
+
+### Why density order, not net order
+
+Routing resource is not uniform and it is consumed irreversibly. Measured on this
+board *mid-route*, around U1 (a 0.4 mm-pitch QFN-60):
+
+```
+  free space for an 8 mil trace     board-wide     within 6 mm of U1
+    Top                                73.8 %            11.0 %
+    Bottom                             90.7 %            68.7 %
+    Inner1                             91.2 %            75.7 %
+    Inner2                             91.6 %            80.2 %
+```
+
+**Top was 89 % consumed at the MCU while the board overall was three-quarters
+empty.** Vias clustered **12.3×** denser within 6 mm of U1, and **23 of 70 vias
+sat directly inside the corridor of a still-pending connection**. This is what
+"the autorouter struggles once it places a wire" actually is: whoever escapes the
+package first takes the ring, and everyone later pays.
+
+**The escape ring of the densest part is the scarcest resource on the board.
+Spend it deliberately, first, by hand.** The board was never too dense — a
+cut-line analysis showed 6× spare capacity. It was *tangled*.
+
+### Pass 1 — the densest component, by hand
+
+1. Identify it: finest pitch × pin count. Here, U1 (QFN-60, 0.4 mm).
+2. Hand-route its critical nets — the ones a width tier cannot describe.
+   **A width tier says how WIDE a net is; it can never say what SHAPE it must
+   be.** Power switch nodes, RF feeds, crystals, differential pairs, kelvin
+   sense.
+3. Consider `Route → Fanout Routing…` first on a fine-pitch part: it escapes
+   every pin to a via in a *planned* pattern instead of first-come-first-served.
+4. **LOCK them.**
+
+Run `escapecheck.py`, `viaspace.py` and `routability.py` before accepting the
+placement — but know their scope: they reason about **pad copper only** and are
+blind to routed traces. They are placement gates, not routing gates. To judge
+congestion *during* routing, measure free space per layer directly.
+
+### Pass 2 — autoroute the remainder
+
+The built-in router is **UI-only**; the agent cannot run it and cannot see the
+dialog at run time. So this handoff is a **briefing**, not a config push.
+
+**Checkpoint first — always.** `netrules.py --install` takes one and *refuses to
+patch the ruleset if it cannot*, because a ruleset installed without a restore
+point is an autoroute you cannot undo. Verify the checkpoint's `-<docUuid8>`
+suffix against `board.json`'s `pcbUuid`: reading the UI over the bridge can leave
+the *schematic* active, and a checkpoint then silently captures the wrong
+document. That happened twice in one session.
+
+**Delete every differential-pair declaration before the run.** A declared pair is
+routed by a separate path that does not credit existing copper: it laid a
+complete second path beside already-correct USB routing at **7.09 mil against a
+bound 8 mil floor**, and on an earlier run put CANL across a GND pad at 0 mil — a
+short as fabricated. `groupId` is `0` on every trace, so nothing marks pair
+copper and the router re-guesses pairing from geometry each run, inconsistently:
+two pairs measuring identically got opposite treatment. Recreate them after.
+Hand-routing a pair is itself what re-arms this, because declaring the pair is how
+you enable Alt+D. `netrules --verify` now fails if the live pair set disagrees
+with `diff_pairs`.
+
+Then tell the user the dialog settings — **the dialog, not the document, governs
+the run.** Our `ignoreNets` write was overwritten by the dialog's own list twice,
+verified.
+
+| control | set to | why |
+|---|---|---|
+| **Routing Nets** | `Selected Nets` | positive control; the router cannot reach hand work |
+| **Existing tracks/vias** | `Keep` | `Remove` deletes hand routing and unlocked vias |
+| **Ignore net** | every hand-routed net | the list the dialog actually reads |
+| **Routing layer** | per the board's layer policy | ships as all copper layers |
+
+**Exclusion and locking are not substitutes.** A lock stops the router *deleting*
+copper; it does not stop it *adding* copper — a run laid a redundant parallel
+path beside correct routing and deleted nothing. Do both.
+
+### Pass 3 — finish by hand
+
+The autorouter will leave nets unrouted, and they will be the hard ones: pins
+whose outward lane is blocked and whose interior is walled by power lanes.
+`gridroute.py` exists for exactly this — it routes at the **true DRC matrix
+clearances** where the autorouter works at its looser class clearance, so it can
+thread channels the router refuses. Every emitted route must still pass
+`plancheck.py`; `routecheck.py` judges a proposed route against the *live* board,
+which `plancheck` cannot see.
+
+---
+
+## 4. Stage F — copper, in this order
+
+1. **GND pours on every copper layer.** Polygon = the **live board outline**
+   inset by the copper-to-edge rule (30 mil house rule; JLCPCB min is 0.30 mm).
+   Inset the corner radius with it so the clearance holds in the corners too.
+   Read the outline from the document — on this board it is a rounded-rect
+   `POLY` on layer 11, so a naive scan for outline *lines* returns nothing.
+2. **Verify the fill through `getCopperRegion()`** — an instance method — not
+   through the create call's return value. `rebuildCopperRegion` reports success
+   even when nothing filled.
+3. **Then** stitching vias. **Sequencing is the whole point: stitching must come
+   AFTER the final route**, or the copper it was placed against moves and every
+   via is invalidated.
+4. **Then** the orphan-island audit. On a board whose inner layers carry signals
+   this matters MORE, not less: routing fragments the inner-layer ground, so the
+   audit is what proves the return path still exists.
+
+Mid-route on this board the pours filled but **41 % of GND pads (53 of 130) were
+not connected**, because 69 % of the copper was on Top and shredded the Top pour
+into 295 regions against 95 per other layer. That is not a bad pour — it is the
+congestion showing up in a second place. It resolved once routing finished and
+the stitching pass ran.
+
+A pour clears around foreign copper automatically. **A Fill does not** — which is
+why a heat spreader must be a Fill, and why a foreign-net pad on one is a short
+that no placement gate can see (`fillcheck.py`).
+
+### Stitching — declare the frequency, and verify a never-run tool
+
+`stitchvias.py --board <b>` generates candidates at λ/20 **inside the pour
+INTERSECTION** (a via dropped where only one layer carries GND ties that layer to
+nothing and perforates the others for free), rejects clearance violations, and
+runs the island audit before and after.
+
+**Declare `max_frequency_hz` in `netclasses.json`.** The pitch defaults to 5.0 mm
+when it is absent, and the default is the wrong number on any board with an RF
+corner: at GNSS L1 (1.575 GHz) λ in FR4 is 90.7 mm, so the pitch is **4.54 mm**.
+On a mixed board the RF corner sets the pitch, not the digital knee — using the
+digital number near an antenna is how a plane becomes a slot antenna.
+
+**The tool had never been applied before this board, so its output was checked
+independently first — and the check is where the lesson is.** A hand-written
+verifier flagged 9 via-pad violations, all against the M3 mounting holes and
+connector through-holes. Every one was false: those pads are **round**, and the
+verifier used a rectangle model. `plancheck.py` carries `pad_is_circle()` for
+exactly this reason ("20+ false FAILs on J1's round TH pads"), and re-checking
+with circle geometry cleared all 134 with a tightest gap of 0.168 mm against a
+0.152 rule. **Verify a new tool independently — and when your verifier disagrees
+with it, check the verifier before you change the tool.**
+
+Result on this board: 134 vias, GND vias 30 → 164, DRC still clean, and orphan
+copper on TOP fell from 19 islands / 54.0 mm² to 18 / 30.2 mm². Inner1, Inner2
+and Bottom finished with **zero** orphans (one island at 100 %, 99 % and 99.9 %).
+The TOP residue is slivers between traces, too small to take a via — the house
+rule is stitch-or-delete, so they get removed rather than kept.
+
+### Silkscreen — the last step before export
+
+`silkname.py --apply` normalises every visible designator (32 mil, 6 mil stroke,
+CENTER) and solves non-overlapping positions against pads and other labels.
+**Re-run it after ANY re-place.**
+
+Two things to check that the solver cannot:
+
+1. **Designators that are hidden rather than misplaced.** On this board four were
+   invisible and the solver never saw them: three test points and — the one that
+   mattered — **X1, the crystal**. Audit `valueVisible` on every component's
+   `Designator` attribute, not just the count of labels placed.
+2. **Verify with an OS window capture, never the preview panel** — the panel
+   draws designators synthetically at part centres and cannot see real silk.
+   `preview/scripts/capture-window.ps1`.
+
+---
+
+## 5. The back-and-forth, stated plainly
+
+The schematic and the layout are not two sequential phases. They are two views of
+one design, and the loop between them runs at least twice:
+
+```
+   schematic v1  ->  placement  ->  MEASURE  ->  schematic v2  ->  routing
+                          ^                                          |
+                          +--------- re-place if routing says so ----+
+```
+
+- **Placement teaches the schematic** which pins are on the wrong edge (stage C).
+- **Routing teaches the placement** which parts are too close, which escapes are
+  sealed, and which satellites drifted from the pin they serve.
+- **The user's hand pass teaches the agent** rules that no score contained —
+  absorb them into `plan.json`, `placement-intent.json`, `netclasses.json` or a
+  knowledge file, never into a conversational aside. A directive that lives only
+  in a chat message is reverted by the next compile.
+
+Absorb by teaching the artifact to produce the edit, then re-verify: `schlayout
+--absorb` must report `exact: N/N`, and `schwatch rebaseline` is what clears the
+"N local edits" banner.
+
+---
+
+## 6. Result on the board this was learned from
+
+stratos2-avionics rev B, 75 × 75 mm, 4 layer, discrete RP2350A QFN-60 at 0.4 mm
+pitch:
+
+```
+  1531 segments   139 vias   511 pads
+    Top     1213 segs  1586.1 mm  60.8 %
+    Bottom   158 segs   432.5 mm  16.6 %
+    Inner1   105 segs   345.0 mm  13.2 %
+    Inner2    55 segs   245.0 mm   9.4 %
+  GND: 130 pads, 30 stitching vias, pours on all four layers
+  DRC: 0 errors
+```
+
+---
+
+## Related
+
+- `pcb-layout-methodology.md` — §0.1 the human/agent loop, §0.2 the pre-autoroute
+  briefing, and the 10-stage state machine in detail
+- `pcb-placement-pipeline.md` — Part 8 is the RUN order for a placement session
+- `auto-design-philosophy.md` — structure-before-geometry, the schematic solver
+- `sop-placement-routing.md` — the human best-practice SOP and the myth ledger
+- `house-rules-fracktal.md` — the company standard that sits above fab minimums
