@@ -77,6 +77,17 @@ return out;""" % chunk, timeout=180) or []
 
 
 def read_outline_mm() -> list[list[float]]:
+    """Board outline in mm.
+
+    TWO forms, and this only handled one until 2026-08-25. An outline drawn
+    as a rounded rectangle is ONE POLY record of polyType BOARD_OUTLINE, not
+    a chain of layer-11 lines -- stratos2 has 82 lines on the board and ZERO
+    of them on BOARD_OUTLINE, so the line query returned [] and dsngen died
+    in chain() with "pop from empty list" on a board whose outline placescore
+    reads perfectly. placescore already carries the fallback; importing it is
+    the fix, because two readers of the same geometry is how they drift.
+    """
+    import placescore as _ps
     segs = exj("""
 const out = [];
 const ids = await eda.pcb_PrimitiveLine.getAllPrimitiveId();
@@ -86,7 +97,14 @@ for (const id of ids) {
     out.push([l.startX, l.startY, l.endX, l.endY]);
 }
 return out;""", timeout=180) or []
-    return [[v * MIL for v in s] for s in segs]
+    if segs:
+        return [[v * MIL for v in s] for s in segs]
+    snap = _ps.read_live()
+    got = snap.get("outline_segments_mm") or []
+    if not got:
+        raise SystemExit("no board outline found (neither layer-11 lines nor "
+                         "a BOARD poly record) -- draw one with outlinegen.py")
+    return [list(s) for s in got]
 
 
 def chain(segs: list[list[float]], tol: float = 0.02) -> list[tuple[float, float]]:

@@ -233,9 +233,22 @@ def solve_block(block, live, cache, clearance, warn, grid=0.5, planes=(),
         warn.append(f"{block['name']}: anchor {anchor_id} is not on the board")
         return out
 
+    # A part with NO `serves` is a BUS MEMBER, not a satellite -- the QSPI
+    # flash next to the MCU is in the block because it belongs to the
+    # subsystem, not because it exists to serve one pin. It has no served
+    # pin to face and no chain to resolve, so it is excluded from the
+    # dependency order and left where it is. Until 2026-08-24 this raised
+    # KeyError, which is why U6 carried a fake `serves U1.60` that reported
+    # 7.59 mm of false excess and would have pulled an 8-pin IC onto one pin
+    # of the hub.
+    bus = [p for p in block["parts"] if not p.get("serves")]
+    if bus:
+        warn.append(f"{block['name']}: bus member(s) "
+                    f"{[p['id'] for p in bus]} have no 'serves' -- left in "
+                    f"place, not solved as satellites")
     # Dependency order: a part may serve a pin of another part in the block.
-    parts = list(block["parts"])
-    known = {anchor_id}
+    parts = [p for p in block["parts"] if p.get("serves")]
+    known = {anchor_id} | {p["id"] for p in bus}
     ordered, guard = [], 0
     while parts and guard < 100:
         guard += 1

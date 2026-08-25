@@ -505,6 +505,48 @@ def classify_planes(nets, explicit, auto):
     return planes
 
 
+# IPC-7351B courtyard excess. THE NUMBER IS A CHOICE, NOT A FACT, and the
+# choice belongs to the board's density class -- not to whoever wrote the
+# default. Printing a bare 0.25 made it look like physics; on a hand
+# placement of a 0.4 mm-pitch board every one of 8 "hard violations" was a
+# deliberately packed pair that clears at Level C.
+IPC_LEVEL = {0.50: "Level A / Most (low density, hand assembly)",
+             0.25: "Level B / Nominal (general)",
+             0.15: "between Level B and Level C",
+             0.10: "Level C / Least (high density)"}
+
+
+def overlaps_at_levels(snap, overlaps, levels=(0.15, 0.10)):
+    """How many of these pairs survive at a tighter courtyard excess.
+
+    A courtyard overlap is not interpenetration -- it is two assembly
+    envelopes touching. Whether that matters depends on which IPC density
+    level the board is built to, so the report has to name the level and
+    show what a tighter one would clear, or the reader cannot tell a real
+    collision from a margin graze."""
+    out = {}
+    pairs = [tuple(o["pair"]) for o in overlaps]
+    for lv in levels:
+        try:
+            cys, _ = courtyards(snap, lv)
+            shapes, _n = keepout_shapes(snap, lv, cys)
+        except Exception:                                   # noqa: BLE001
+            continue
+        still = []
+        for a, b in pairs:
+            sa, sb = shapes.get(a), shapes.get(b)
+            if sa is None or sb is None:
+                still.append([a, b])
+                continue
+            if sa.intersects(sb) and sa.intersection(sb).area > 1e-9:
+                still.append([a, b])
+        out[f"{lv:.2f}"] = {"level": IPC_LEVEL.get(lv, "-"),
+                            "still_overlapping": len(still),
+                            "cleared": len(pairs) - len(still),
+                            "pairs": still[:10]}
+    return out
+
+
 def score(snap, args):
     rep = {"doc": snap.get("doc"), "captured": snap.get("captured"),
            "hard": {}, "cost": {}, "domain": {}, "notes": []}
@@ -569,7 +611,12 @@ def score(snap, args):
         "count": len(overlaps), "total_area_mm2": round(
             sum(o["area_mm2"] for o in overlaps), 4), "worst": overlaps[:10],
         "shape_exact": n_exact, "shape_total": len(shapes),
-        "cleared_by_outline": len(cleared), "cleared": cleared[:10]}
+        "cleared_by_outline": len(cleared), "cleared": cleared[:10],
+        "margin_mm": args.courtyard_margin,
+        "margin_level": IPC_LEVEL.get(round(args.courtyard_margin, 3),
+                                      "not an IPC-7351B level"),
+        "at_other_levels": overlaps_at_levels(snap, overlaps)
+        if overlaps else {}}
 
     # --- mounting holes ---------------------------------------------------
     # A screw needs its HEAD and often a standoff, not just its barrel: the
@@ -637,24 +684,46 @@ def score(snap, args):
                 if pd.get("net"):
                     padnets.setdefault((comp["des"], pd["net"]), []).append(
                         pd["at_mm"])
+        # A `pin` narrows `from` to ONE pad. Without it the rule resolves by
+        # NET, and a supply net is on many pins -- so "CIN within 2 mm of
+        # VREG_VIN" became "within 2 mm of any of six +3V3 pins", which is
+        # trivially satisfiable. BUCK-HOTLOOP-CIN read 1.62 mm "ok" while
+        # dsrules, resolving pin 49 from the datasheet pin_map, read 2.35 mm
+        # FAIL on the same capacitor. Same class as
+        # [[a-pin-role-is-not-its-net]]: the net a board puts on a pin is not
+        # the pin's role, and a per-net check is the loosest possible reading
+        # of a per-pin requirement.
+        by_des_pads = {}
+        for c in snap["components"]:
+            for p in c["pads"]:
+                by_des_pads[(c["des"], str(p.get("n")))] = p["at_mm"]
         for rule in intent.get("proximities", []):
             cap = float(rule.get("max_mm", 0.0))
             sev = rule.get("severity", "warn")
             net = rule.get("net")
             a, b = rule.get("from"), rule.get("to")
-            pa = padnets.get((a, net), [])
+            pin = rule.get("pin")
+            if pin is not None:
+                anchor = by_des_pads.get((a, str(pin)))
+                pa = [anchor] if anchor else []
+                where = f"{a}.{pin}"
+            else:
+                pa = padnets.get((a, net), [])
+                where = f"{a} on {net}"
             pb = padnets.get((b, net), [])
             if not pa or not pb:
                 rows.append({"id": rule.get("id", "?"), "gap_mm": None,
                              "need_mm": cap, "pair": [a, b], "severity": sev,
                              "ok": None, "kind": "close",
-                             "why": f"UNMEASURED -- {a} or {b} has no pad on "
-                                    f"{net}. " + rule.get("why", "")})
+                             "why": f"UNMEASURED -- no pad at {where} or no "
+                                    f"{net} pad on {b}. "
+                                    + rule.get("why", "")})
                 continue
             d = min(math.dist(p, q) for p in pa for q in pb)
             rows.append({"id": rule.get("id", "?"), "gap_mm": round(d, 3),
                          "need_mm": cap, "pair": [a, b], "severity": sev,
                          "ok": d <= cap, "kind": "close", "net": net,
+                         "pin": pin, "anchor": where,
                          "why": rule.get("why", "")})
 
         # ORIENTATION. Some parts have a fixed rotation for a reason that is
@@ -876,10 +945,24 @@ def print_report(rep, args):
     ov = h["courtyard_overlaps"]
     print(f"  courtyard overlaps       {ov['count']:5}  "
           f"total {ov['total_area_mm2']} mm2")
+    if ov.get("margin_mm") is not None:
+        print(f"      courtyard excess {ov['margin_mm']:.2f} mm = "
+              f"{ov.get('margin_level','-')}  -- a CHOICE of density class, "
+              f"not a fab limit")
     for o in ov["worst"][:5]:
         tag = "" if o.get("shape") == "outline" else "  [bbox only]"
         print(f"      {o['pair'][0]} <-> {o['pair'][1]}  "
               f"{o['area_mm2']} mm2{tag}")
+    # NB `lvl`, not `d` -- `d` is rep["domain"], bound at the top of this
+    # function and read 100 lines below. Shadowing it here made the DOMAIN
+    # section raise KeyError('decoupling'), and I missed it because I
+    # verified this change through a grep that filtered the traceback out.
+    for lv, lvl in sorted((ov.get("at_other_levels") or {}).items(),
+                          reverse=True):
+        print(f"      at {lv} mm ({lvl['level']}): {lvl['cleared']} of "
+              f"{ov['count']} clear, {lvl['still_overlapping']} remain"
+              + (f" -- {', '.join(a + '/' + b for a, b in lvl['pairs'][:4])}"
+                 if lvl["still_overlapping"] else ""))
     if ov.get("shape_total"):
         print(f"      courtyard shape: {ov['shape_exact']}/"
               f"{ov['shape_total']} real outlines, "
@@ -910,7 +993,13 @@ def print_report(rep, args):
                     print(f"       {r['why'][:96]}")
                 continue
             op = "<=" if kind == "close" else ">="
-            net = f" on {r['net']}" if r.get("net") else ""
+            # Say which anchor was measured. "on +3V3" and "from pin 49" are
+            # different questions and the looser one used to print as if it
+            # were the requirement.
+            if r.get("pin") is not None:
+                net = f" from pin {r['pin']}"
+            else:
+                net = f" on {r['net']} (ANY pin)" if r.get("net") else ""
             print(f"  {mark} {r['id']:22s} {r['pair'][0]:>8s} -> "
                   f"{r['pair'][1]:<8s} {val} mm "
                   f"(need {op}{r['need_mm']}{net})")

@@ -50,6 +50,73 @@ first and every later trace edit invalidates the fill).
 
 ---
 
+## 0.1 Who does what — the human/agent loop
+
+**This is the standing division of labour for a board. USER DIRECTIVE
+2026-08-25.** The state machine above says what happens; this says who does it,
+and the handoffs are the point. **[verified — stratos2-avionics rev B]**
+
+```
+  AGENT  1. Rough-place every component        stages 0-4
+   USER  2. Fine-tune the placement by hand
+  AGENT  3. Re-measure, then NAME the critical nets   -> hand_route_first
+   USER  4. Hand-route exactly those, and LOCK them
+  AGENT  5. Verify them, write them into ignoreNets   -> netrules --install --apply
+         5a. ** CHECKPOINT ** -- taken automatically by --install, verified
+   USER  6. Autoroute the remainder
+  AGENT  7. Post-route verification, pours, stitching, export
+```
+
+**Step 5a is not optional and is not a reminder.** Autoroute is the single most
+destructive operation in the loop: it can rip up, reroute or delete hours of
+hand work, and the dialog's `Existing tracks = Keep` is one checkbox away from
+losing all of it. So the checkpoint is welded to the write that precedes it —
+`netrules.py --install` takes one and **exits rather than patching the ruleset
+if the preview server is down**, because a ruleset installed without a restore
+point is an autoroute you cannot undo.
+
+Verify it rather than trusting the id: compare the checkpoint's LINE/VIA/
+COMPONENT records against the live document before handing over. A checkpoint
+taken while the user is still routing captures a board that no longer exists —
+settle first (poll the document hash until it holds still), then capture.
+
+### Why the handoffs sit where they do
+
+**1 → 2, the agent places and the human corrects.** A solver reaches a legal,
+scoring placement far faster than a human, and is far worse at the things the
+score does not contain. The human's pass is not cosmetic — on this board it
+produced four checkable rules the solver did not have (`pcb-placement-pipeline.md`
+§1.12), including a +0.254 mm standoff constant the optimiser could not have
+reached because *a constraint cannot be expressed as a cost*.
+
+**2 → 3, the agent measures the human's work rather than re-solving it.**
+`learnplace.py` reads a hand placement back as measurements; `pcbplace.py`
+skips locked parts by contract. **A human lock is a decision, not a hint.**
+Re-running the placer over a hand-tuned board discards exactly the information
+the human added.
+
+**3 → 4, the agent names the nets, the human draws them.** The agent's job here
+is the *list and the reasoning*, not the copper: which nets have a shape
+requirement no rule can express, and what that shape is. See §2.1.
+
+**4 → 5, verify before excluding.** A net goes into `ignoreNets` only once its
+copper exists and checks clean. Excluding an undrawn net leaves it unrouted —
+which is the right failure mode, but only because it is visible.
+
+**6 → 7, pours and stitching are last.** Both depend on final copper.
+
+### The two failure modes this ordering exists to prevent
+
+- **Autoroute-first.** Then every intent net is already wrong and the fix is a
+  rip-up that disturbs everything around it. Routing *around* existing intent
+  copper is cheap; re-routing intent copper around an autoroute is not.
+- **Agent-only placement.** Every gate can read green on a board a practitioner
+  can see is wrong. That is not a gap to close by adding gates — it is why
+  step 2 exists. The gates catch what is *illegal*; the human catches what is
+  *unwise*, and step 3 is how the second turns into the first over time.
+
+---
+
 ## 1. Placement philosophy (delta only)
 
 The full pipeline lives in `auto-design-philosophy.md` Part 2; the algorithm
@@ -85,6 +152,63 @@ the LLM decides *which class* each net is; deterministic rules decide geometry.
 **Order within stage 5:** kelvin → crystal → FB → diff pairs → power feeds.
 Rationale: the earlier a net routes, the more freedom it gets; the intent nets
 are precisely the ones that cannot absorb detours. **[practice]**
+
+### 2.1 Hand-route first, autoroute the remainder — the standing order
+
+**A width tier says how WIDE a net is. It cannot say what SHAPE it must be.**
+That single sentence is why the intent nets come first, by hand, every time.
+For a switch node the requirement is *loop area*; for an RF feed it is
+*impedance*; for a crystal it is *stray capacitance*; for a kelvin sense it is
+*which node it senses at*. None of those is expressible as a per-net rule, so
+encoding intent in tiers alone means hoping the router happens to agree.
+**[verified — user directive 2026-08-25, stratos2-avionics]**
+
+The loop, in order:
+
+```
+1. Classify   -> boards/<b>/netclasses.json `hand_route_first.nets`,
+                 one entry per net, each carrying WHY (not just "critical")
+2. Hand-route each listed net
+3. LOCK each one as it is finished
+4. plancheck.py / routecheck.py — prove them clean against live copper
+5. netrules.py --install --apply  — writes the list into the router's
+                 ignoreNets, AND takes the pre-autoroute checkpoint
+6. Autoroute the remainder, Existing tracks = Keep
+7. Post-route: return-path walk, stitching vias, orphan-island audit
+```
+
+**NEVER let an autoroute run without a verified restore point.** It is the one
+operation that can destroy every hand-routed net at once, and `isKeep` in the
+document does not survive the dialog. `netrules.py --install` therefore takes
+the checkpoint itself and **refuses to patch the ruleset if it cannot** — the
+guarantee has to live in the code, because this exact step was written into
+this file as a workflow and then omitted from it: the first version of §0.1 and
+§2.1 had no checkpoint step at all, and the checkpoints that did get taken were
+taken because a human asked each time.
+
+Three properties make this work, and each was learned the hard way:
+
+- **The list is data, not prose.** `hand_route_first.nets` feeds
+  `ignoreNets` directly (`ignore_hand_routed: true`), so the declaration and
+  the router's behaviour cannot drift apart. A list only a human reads decays —
+  see the `placement_groups` precedent, where a declaration bound one solver and
+  was invisible to every gate.
+- **The failure mode is silent omission, and that is the good one.** A net on
+  the list that has not been drawn yet gets skipped and stays unrouted, visible
+  in the DRC report. That is strictly better than a wrong shape that passes
+  every gate. **Check the list against the board before every run.**
+- **Locking is separate from the config.** `isKeep:1` in the document does not
+  survive the Auto Route dialog, which stamps its own UI state over that record
+  every run. The dialog's **Existing tracks = Keep** is the real protection.
+  In EasyEDA a via's lock is `create()`'s 9th argument, not a `modify()` — so
+  locking an existing via means delete-and-recreate.
+
+**What does NOT belong on the list**, and why the exclusions matter as much as
+the inclusions: ground (carried by pours, not traces); a wide rail with many
+pads whose only requirement is width, since the tier already delivers that and
+the router necks automatically at fine-pitch pads; and dead single-pad nets,
+whose "unrouted" report should be left visible rather than suppressed —
+training the eye to ignore a category of error is how a real omission hides.
 
 **Protecting intent nets from the autorouter:** the official EasyEDA
 Freerouting extension **clears all UNLOCKED traces/vias each run** (known from

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """xtalcheck.py -- can every oscillator leg route on the TOP layer?
 
-Two things this gets right that the placement solver did not:
+Three things this gets right that the placement solver did not:
 
   * It runs on the FINAL placement. The solver verified the XOUT path at a
     stage where the load caps had not been placed yet, so C_X1 was free to
@@ -13,6 +13,19 @@ Two things this gets right that the placement solver did not:
     where the rule asks 0.264, which reported XIN "BLOCKED" on a leg that is
     provably clear. routability.py carries the same warning in its escape
     check; I reproduced the bug anyway.
+
+  * BLOCKED now means UNROUTABLE, not "not one of the two shapes I tried."
+    Until 2026-08-24 this walked straight-and-two-L paths only, printed the
+    bare word BLOCKED when neither fit, and I read that as the leg being
+    dead. On the user's hand placement it called XOUT blocked while a
+    1.099 mm channel (2.17 traces) sat open beside the crystal: the path
+    needs one jog, so it is 3 segments, so neither shape found it. It routes
+    in 6.01 mm on one layer with 0.298 mm of clearance.
+    The fix is not a third shape -- it is to stop proxying. When straight
+    and L both fail, this now runs gridroute's clearance-exact A* on the
+    same DRC matrix, with vias blocked so the answer stays single-layer.
+    A proxy that cannot find a path must say which paths it looked for;
+    better, it should ask the real question.
 
 Usage: xtalcheck.py <snapshot.json> [--nudge]
 `--nudge` searches for the smallest moves that open every blocked leg.
@@ -69,6 +82,96 @@ def body(des, offsets):
                      xoff=c["at_mm"][0] + dx, yoff=c["at_mm"][1] + dy)
 
 
+class _AllBlocked:
+    """A vblock that contains every cell -- forces astar to stay on one
+    layer, which is the whole question a crystal leg asks."""
+
+    def __contains__(self, _item):
+        return True
+
+
+_GR = None
+_FIELDS = {}
+
+
+def _gridroute():
+    """Import lazily: gridroute builds a 751x751 mask per Field, so nothing
+    should pay for it unless straight and L have both already failed."""
+    global _GR
+    if _GR is None:
+        import gridroute as gr
+        gr.set_width(TRACE)
+        _GR = gr
+    return _GR
+
+
+def _gr_pads(offsets):
+    """Snapshot pads -> gridroute/plancheck pad dicts.
+
+    w_mm/h_mm in a placescore snapshot are BOARD frame (pcbmetrics applies
+    the fitted transform when the snapshot is built), so rot_deg is 0 here.
+    Shape is omitted, so every pad is treated as a rectangle -- conservative
+    for round TH pads: it can only ever refuse a path, never invent one."""
+    gr = _gridroute()
+    out = []
+    for c in snap["components"]:
+        dx, dy = offsets.get(c["des"], (0.0, 0.0))
+        for p in c["pads"]:
+            out.append({"x_mm": p["at_mm"][0] + dx, "y_mm": p["at_mm"][1] + dy,
+                        "w_mm": p["w_mm"], "h_mm": p["h_mm"], "rot_deg": 0,
+                        "net": p.get("net"), "layer": 1,
+                        "_key": (c["des"], p.get("net"))})
+    return gr, out
+
+
+def astar_leg(a_k, b_k, offsets):
+    """Clearance-exact single-layer path from pad a_k to pad b_k.
+
+    Returns (length_mm, segment_count) or None. Same DRC matrix gridroute
+    routes at, so a hit here is a path plancheck will accept."""
+    gr, pads = _gr_pads(offsets)
+    net = a_k[1]
+    key = (net, tuple(sorted(offsets.items())))
+    field = _FIELDS.get(key)
+    if field is None:
+        field = gr.Field(pads, {"traces": [], "vias": []}, net)
+        _FIELDS[key] = field
+    src = [p for p in pads if p["_key"] == a_k]
+    dst = [p for p in pads if p["_key"] == b_k]
+    if not src or not dst:
+        return None
+
+    def cells(ps):
+        s = set()
+        for p in ps:
+            hx, hy = gr.pad_rect(p)
+            s.update(gr.cells_in_rect(p["x_mm"], p["y_mm"], hx, hy))
+        return s
+
+    goal = cells(dst)
+    # Same-net pads are neither obstacle nor goal for THIS leg; the field
+    # already leaves them unblocked, so only the goal set needs narrowing.
+    field.goal = [goal, set()]
+    field.vblock = _AllBlocked()
+    starts = [(i, j, 0) for i, j in cells(src)
+              if (i, j) not in field.tblock[0]]
+    if not starts:
+        starts = [(i, j, 0) for i, j in cells(src)]
+    path = gr.astar(field, starts, field.goal)
+    if path is None:
+        return None
+    pts = [(gr.pos(i), gr.pos(j)) for i, j, _ in gr.simplify(path)]
+    length = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
+    # A* starts and ends on a cell INSIDE each pad, so its raw length is pad
+    # edge to pad edge, while the straight/L branch measures centre to
+    # centre. Printing both in one column would invite a comparison that is
+    # off by half a pad at each end (2.31 vs 3.12 mm on the XIN leg -- a
+    # "shorter than straight line" result, which is impossible). Re-base it.
+    length += math.dist((src[0]["x_mm"], src[0]["y_mm"]), pts[0])
+    length += math.dist((dst[0]["x_mm"], dst[0]["y_mm"]), pts[-1])
+    return length, max(1, len(pts) - 1)
+
+
 LEGS = [("XIN   U1.21 -> X1.1", ("U1", "XIN"), ("X1", "XIN"), False),
         ("XIN   C_X1  -> X1.1", ("C_X1", "XIN"), ("X1", "XIN"), False),
         ("XOUT  U1.22 -> R_XOUT", ("U1", "XOUT"), ("R_XOUT", "XOUT"), True),
@@ -108,17 +211,27 @@ def check(offsets, verbose=False):
             if best is not None:
                 kind, length = "L", best
         if kind is None:
+            # Neither shape fits. That is a fact about the SHAPES, not about
+            # the board -- ask the router before calling the leg dead.
+            found = astar_leg(a_k, b_k, offsets)
+            if found is not None:
+                length, nseg = found
+                kind = f"jog({nseg}seg)"
+        if kind is None:
             blocked.append(name)
             if verbose:
-                print(f"  {name:24} BLOCKED")
+                print(f"  {name:24} BLOCKED  -- no single-layer path exists "
+                      f"(straight, L and A* all failed)")
         else:
             total += length
             if verbose:
-                print(f"  {name:24} {kind:8} {length:5.2f} mm")
+                print(f"  {name:24} {kind:10} {length:5.2f} mm")
     return total, blocked
 
 
 print(f"oscillator routability on TOP, single layer (need {NEED:.3f} mm):")
+print("  path shapes tried: straight, L, then clearance-exact A* "
+      "(gridroute, vias blocked)")
 tot, bad = check({}, verbose=True)
 print(f"  total {tot:.2f} mm, {len(bad)} blocked")
 
