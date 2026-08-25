@@ -1,0 +1,707 @@
+#!/usr/bin/env python3
+"""Board build state machine -- where is this board, and what happens next.
+
+    python .claude/scripts/boardstate.py status  --board <b>   # offline, instant
+    python .claude/scripts/boardstate.py brief   --board <b>   # brief the NEXT stage
+    python .claude/scripts/boardstate.py gate    --board <b>   # run this stage's gates
+    python .claude/scripts/boardstate.py advance --board <b>   # move on (gated)
+    python .claude/scripts/boardstate.py init    --board <b>
+    python .claude/scripts/boardstate.py handoff --board <b> --note "..."
+
+WHY THIS EXISTS
+---------------
+`knowledge/board-creation-workflow.md` is the reasoning; this is the part a
+session can *execute*.  A knowledge file is passive -- an agent has to know to
+read it, and nothing tells it which of the eight stages a half-built board is
+actually in.  State that lives only in a conversation is lost at the next
+session; state that lives in `boards/<b>/build-state.json` is not.
+
+THE CO-PILOT CONTRACT IS ENCODED, NOT DESCRIBED
+-----------------------------------------------
+Every stage declares an `owner`.  Stages owned by `user` or `both` carry a
+`handoff` -- the thing the agent must STOP and hand over, rather than solve.
+`advance` refuses to cross a handoff that has not been recorded, because the
+whole failure mode this workflow exists to prevent is an agent optimising
+straight through a decision that was the user's to make.
+
+`advance` also refuses on a failing blocking gate.  `--force "<reason>"` is
+allowed and the reason is written into the state file, so a knowingly-accepted
+failure stays visible instead of becoming folklore.
+
+GATES ARE REAL COMMANDS
+-----------------------
+Every entry below is a script that exists in this repo, with its real argument
+form (verified 2026-08-25 by reading each one's argparse -- a gate list of
+plausible-looking commands that error out is worse than no gate list).
+Gates that need a live document declare `doc`; the runner activates it from
+`board.json` and restores whatever was active when it started.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / ".claude" / "scripts"
+
+
+def _utf8():
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- the stages
+
+STAGES = [
+    {
+        "id": "A", "name": "Schematic v1", "owner": "agent",
+        "summary": "Block-level plan with NO coordinates; the compiler solves "
+                   "geometry against the measured symbol cache.",
+        "chain": "plan.json -> schlayout -> schplan -> schgen -> schlint",
+        "traps": [
+            "Never hand-drive eda.sch_* for a from-scratch drawing -- schgen "
+            "gates on schplan + preflight before it wipes anything.",
+            "A wire's `net` arg is a GLOBAL LABEL, so connectivity is "
+            "name-driven and routing is cosmetic. Endpoint-touch and collinear "
+            "overlap MERGE nets; crossings are safe.",
+            "No auto-annotation ever fires -- schgen forces designator = IR id.",
+        ],
+        "gates": [
+            {"label": "IR/plan validity + solver regression",
+             "cmd": ["python", "{S}/schcheck.py"], "doc": None, "blocking": True},
+            {"label": "interface support-circuit completeness",
+             "cmd": ["python", "{S}/circuitcheck.py", "--board", "{board}"],
+             "doc": None, "blocking": True},
+            {"label": "netlist vs expected + geometric lint",
+             "cmd": ["python", "{S}/schlint.py", "{boarddir}/expected.json", "--geom"],
+             "doc": "sch", "blocking": True},
+        ],
+        "handoff": None,
+    },
+    {
+        "id": "B", "name": "Placement", "owner": "both",
+        "summary": "Solve blocks, floorplan as rigid bodies, apply, score -- "
+                   "then hand to the user and read their pass back as RULES.",
+        "chain": "pcblayout -> pcbfloor -> pcbplace --apply -> placescore -> USER -> learnplace",
+        "traps": [
+            "Decide net-class WIDTHS BEFORE placing, then place to satisfy them "
+            "(gate with routability.py). Width is a placement constraint.",
+            "Re-measuring footprints is TWO commands: `pcbmetrics measure --all` "
+            "THEN `pcbmetrics bodies`. measure alone restores pads but NOT the "
+            "layer-48 package bodies, and every courtyard silently degrades.",
+            "Evaluate offline with tryplace.py before writing -- pcbplace --apply "
+            "mutates the document, so every rejected idea otherwise costs a write.",
+            "pcbplace rejects UNKNOWN PLAN KEYS as a hard error. A plan that said "
+            "`rot` where the schema says `rotation` had its angles silently "
+            "dropped and the read-back verifier still reported a match.",
+        ],
+        "gates": [
+            {"label": "hard gates / cost ranks / domain intent",
+             "cmd": ["python", "{S}/placescore.py", "--board", "{board}", "--save", "{snap}"],
+             "doc": "pcb", "blocking": True},
+            {"label": "width-aware routability (cut line + escape)",
+             "cmd": ["python", "{S}/routability.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": False},
+            {"label": "via space / channel demand",
+             "cmd": ["python", "{S}/viaspace.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": False},
+            {"label": "per-IC pin escape",
+             "cmd": ["python", "{S}/escapecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": False},
+            {"label": "satellites at the pin they serve",
+             "cmd": ["python", "{S}/servescheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": False},
+        ],
+        "handoff": "USER fine-tunes the placement by hand and LOCKS what they "
+                   "decide. Then run learnplace.py on the before/after pair and "
+                   "absorb the result as a rule -- never re-solve over it.",
+    },
+    {
+        "id": "C", "name": "Feedback -- placement changes the schematic", "owner": "both",
+        "summary": "A pin assignment made before placement is a guess; once the "
+                   "parts are down it is a measurable question. Re-open it.",
+        "chain": "pinswap (propose) -> netmove.py --apply -> re-run stage A gates",
+        "traps": [
+            "MEASURE BEFORE COMMITTING. A full MCU remap bought only 9% of "
+            "pin-to-target wirelength and was correctly REJECTED.",
+            "The assignment lives in FOUR places -- plan.json (by pin NAME), "
+            "expected.json, the live schematic stub, the live PCB PAD_NET record. "
+            "All four must move together or the next tool silently reverts it.",
+            "Never `schgen` to make a small pin change: it WIPES, and pushing to "
+            "the PCB needs Update-PCB-from-Schematic which re-places every "
+            "unlocked part off-board and strips locks.",
+        ],
+        "gates": [
+            {"label": "netlist still matches expected",
+             "cmd": ["python", "{S}/schlint.py", "{boarddir}/expected.json", "--geom"],
+             "doc": "sch", "blocking": True},
+            {"label": "interfaces still complete",
+             "cmd": ["python", "{S}/circuitcheck.py", "--board", "{board}"],
+             "doc": None, "blocking": True},
+        ],
+        "handoff": "USER approves each proposed pin move. Price every one in mm "
+                   "before proposing it.",
+    },
+    {
+        "id": "D", "name": "Widths and rules", "owner": "agent",
+        "summary": "Width is decided by measured pad geometry, PER NET not per "
+                   "class -- the ceiling is a function of pitch, not pad size.",
+        "chain": "netclasses.json -> netrules --install --apply --verify",
+        "traps": [
+            "A Track rule is a {min, default, max} TRIPLE in MIL, and min<default "
+            "is the neck-down mechanism -- it does NOT make the router taper.",
+            "The router's `layers` ships as ALL copper layers, which is exactly "
+            "why an autoroute buries signals in the inner GND planes.",
+            "Declare max_frequency_hz here -- stitching pitch defaults to 5.0 mm "
+            "and the RF corner, not the digital knee, sets it.",
+        ],
+        "gates": [
+            {"label": "live ruleset / router config / diff pairs vs declaration",
+             "cmd": ["python", "{S}/netrules.py", "--board", "{board}", "--verify"],
+             "doc": "pcb", "blocking": True},
+        ],
+        "handoff": None,
+    },
+    {
+        "id": "E", "name": "Routing -- densest component first", "owner": "both",
+        "summary": "Three passes: hand-route the densest part's critical nets and "
+                   "LOCK, autoroute the rest, finish the leftovers by hand.",
+        "chain": "USER hand-routes + locks -> checkpoint -> autoroute (UI) -> gridroute -> plancheck",
+        "traps": [
+            "DELETE EVERY DIFFERENTIAL-PAIR DECLARATION before the autoroute. A "
+            "declared pair is routed by a separate path that does not credit "
+            "existing copper -- it laid a second complete path beside correct USB "
+            "routing at 7.09 mil against an 8 mil floor.",
+            "The Auto Route DIALOG governs the run, not the document -- it "
+            "rewrites the AUTO_ROUTER record from its own widgets every time. "
+            "The handoff is a BRIEFING, not a config push.",
+            "Exclusion defends against ADDED copper; locking defends against "
+            "DELETED copper. Neither substitutes for the other -- do both.",
+            "Checkpoint first, and verify the checkpoint's -<docUuid8> suffix "
+            "against board.json pcbUuid: reading the UI over the bridge can leave "
+            "the SCHEMATIC active and silently checkpoint the wrong document.",
+        ],
+        "gates": [
+            {"label": "DRC (run pcb_Drc.check(false,true,true) -- all three args)",
+             "cmd": None, "doc": "pcb", "blocking": True,
+             "manual": "DRC must be 0 before leaving this stage."},
+            {"label": "oscillator routable on one layer",
+             "cmd": ["python", "{S}/xtalcheck.py", "{snap}"], "doc": "pcb",
+             "blocking": False},
+        ],
+        "handoff": "USER hand-routes the critical nets first and LOCKS them, then "
+                   "runs the autoroute dialog from the agent's briefing, then "
+                   "approves the finish-by-hand pass.",
+    },
+    {
+        "id": "F", "name": "Copper", "owner": "agent",
+        "summary": "Pours every layer -> verify the FILL -> stitching vias -> "
+                   "orphan-island audit. In that order.",
+        "chain": "coppergen -> getCopperRegion -> stitchvias --apply -> audit",
+        "traps": [
+            "SEQUENCING IS THE POINT: stitching must come AFTER the final route, "
+            "or the copper it was placed against moves and every via is void.",
+            "Verify the fill through getCopperRegion() -- an INSTANCE method. "
+            "rebuildCopperRegion reports success even when nothing filled.",
+            "A pour clears foreign copper automatically; a FILL does not. That is "
+            "why a heat spreader must be a Fill, and why a foreign-net pad on one "
+            "is a short no placement gate can see.",
+            "A two-layer spreader is two ISLANDS until vias bond them -- "
+            "spreadergen sizes copper and knows nothing about bonding.",
+        ],
+        "gates": [
+            {"label": "no foreign-net pad on a fill",
+             "cmd": ["python", "{S}/fillcheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
+            {"label": "orphan-island audit",
+             "cmd": ["python", "{S}/stitchvias.py", "--board", "{board}", "--audit-only"],
+             "doc": "pcb", "blocking": False},
+        ],
+        "handoff": None,
+    },
+    {
+        "id": "G", "name": "Pre-fabrication review", "owner": "both",
+        "summary": "A board is not finished when DRC is clean. Run every gate and "
+                   "report each finding with severity AND whether it blocks fab.",
+        "chain": "every schematic + PCB gate, then the reviewer's sweep",
+        "traps": [
+            "READ THE FAILURES BEFORE BELIEVING THEM -- several gates "
+            "threshold-graze on correct work. 0.25 mm courtyard is IPC-7351B "
+            "Level B, a density class, not a fab limit.",
+            "Read the DRC LOG, not the DRC count. sch_Drc.check returns only "
+            "[{type,count}] and the log container is VIRTUALISED.",
+            "A no-connect flag is a design ASSERTION, not a warning suppressor. "
+            "Clear every unconnected pin by datasheet quotation.",
+            "A rail's NAME is not its voltage -- enumerate every power SOURCE "
+            "MODE and check the worst rail against the highest load minimum.",
+            "Check the CURRENT PATH, not the net's width histogram: widest-path "
+            "bottleneck, then drop-below-W reachability to tell leaf from trunk.",
+        ],
+        "gates": [
+            {"label": "schematic: solver regression",
+             "cmd": ["python", "{S}/schcheck.py"], "doc": None, "blocking": True},
+            {"label": "schematic: interface completeness",
+             "cmd": ["python", "{S}/circuitcheck.py", "--board", "{board}"],
+             "doc": None, "blocking": True},
+            {"label": "schematic: netlist + geometry",
+             "cmd": ["python", "{S}/schlint.py", "{boarddir}/expected.json", "--geom"],
+             "doc": "sch", "blocking": True},
+            {"label": "schematic: unused-pin census (ERC)",
+             "cmd": ["python", "{S}/ncflag.py"], "doc": "sch", "blocking": False},
+            {"label": "PCB: placement gates",
+             "cmd": ["python", "{S}/placescore.py", "--board", "{board}", "--save", "{snap}"],
+             "doc": "pcb", "blocking": False},
+            {"label": "PCB: per-part datasheet layout rules",
+             "cmd": ["python", "{S}/dsrules.py", "--board", "{board}", "--snapshot", "{snap}"],
+             "doc": "pcb", "blocking": False},
+            {"label": "PCB: foreign-net pad on a fill",
+             "cmd": ["python", "{S}/fillcheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
+            {"label": "PCB: declared matched sets still matched",
+             "cmd": ["python", "{S}/groupcheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": False},
+            {"label": "PCB: rules vs declaration",
+             "cmd": ["python", "{S}/netrules.py", "--board", "{board}", "--verify"],
+             "doc": "pcb", "blocking": False},
+            {"label": "PCB: DRC (pcb_Drc.check(false,true,true))",
+             "cmd": None, "doc": "pcb", "blocking": True,
+             "manual": "must be 0 violations"},
+        ],
+        "handoff": "USER accepts or defers every open finding. Nothing ships with "
+                   "an unreviewed FAIL.",
+    },
+    {
+        "id": "H", "name": "Silkscreen x2, then ship", "owner": "both",
+        "summary": "Designators AND connector legends -- two different record "
+                   "types, and no tool reports the second one missing.",
+        "chain": "silkname --apply -> connector legends -> verify vs nets -> mfgexport",
+        "traps": [
+            "TWO PASSES. Designators are ATTR records (silkname owns them); "
+            "connector legends are free-standing pcb_PrimitiveString records, so "
+            "silkname and pcb_attr never touch them and neither reports them "
+            "missing. Found only because a human noticed.",
+            "VERIFY EACH LEGEND AGAINST THE NET, not the text -- it is the one "
+            "artifact the harness integrator trusts absolutely. Three were wrong "
+            "on an otherwise finished board (two swapped, one duplicated).",
+            "Audit for designators that are HIDDEN rather than misplaced -- the "
+            "solver never sees them. Four were invisible, including the crystal.",
+            "Verify with an OS WINDOW CAPTURE, never the preview panel: the panel "
+            "draws designators synthetically at part centres.",
+            "placePcbOrder / placeSmtComponentsOrder SPEND REAL MONEY. Never call "
+            "without explicit per-order confirmation.",
+        ],
+        "gates": [
+            {"label": "no silkscreen stroke below the 6 mil fab floor",
+             "cmd": ["python", str(ROOT / ".claude/skills/pcb-bulk-select/scripts/pcb_attr.py"),
+                     "--key", "ALL", "--where", "lineWidth<6"],
+             "doc": "pcb", "blocking": True, "expect": "matched: 0"},
+        ],
+        "handoff": "USER places the connector legends and approves the final "
+                   "artwork, then confirms the order explicitly.",
+    },
+]
+
+BY_ID = {s["id"]: s for s in STAGES}
+ORDER = [s["id"] for s in STAGES]
+
+
+# ---------------------------------------------------------------- state io
+
+def board_dir(board: str) -> pathlib.Path:
+    return ROOT / "boards" / board
+
+
+def state_path(board: str) -> pathlib.Path:
+    return board_dir(board) / "build-state.json"
+
+
+def today() -> str:
+    return _dt.date.today().isoformat()
+
+
+def load(board: str) -> dict:
+    p = state_path(board)
+    if not p.exists():
+        raise SystemExit(
+            f"no build state for {board!r}.\n"
+            f"  create it:  python .claude/scripts/boardstate.py init --board {board}\n"
+            f"  (an existing board mid-build should init then --set-stage <ID>)")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def save(board: str, st: dict) -> None:
+    state_path(board).write_text(
+        json.dumps(st, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------- rendering
+
+def show_stage(s: dict, *, full: bool) -> None:
+    own = {"agent": "AGENT", "user": "USER", "both": "AGENT + USER"}[s["owner"]]
+    print(f"\n  STAGE {s['id']} -- {s['name']}   [{own}]")
+    print(f"  {s['summary']}")
+    print(f"  chain: {s['chain']}")
+    if not full:
+        return
+    if s["traps"]:
+        print("\n  TRAPS (each one shipped a wrong board first):")
+        for t in s["traps"]:
+            print(f"    - {t}")
+    if s["handoff"]:
+        print(f"\n  HANDOFF -- stop here and hand over:\n    {s['handoff']}")
+    print("\n  GATES:")
+    for g in s["gates"]:
+        tag = "BLOCK" if g["blocking"] else "warn "
+        doc = f" [{g['doc']}]" if g.get("doc") else ""
+        if g.get("cmd"):
+            print(f"    {tag}{doc} {g['label']}")
+        else:
+            print(f"    {tag}{doc} {g['label']}  -- MANUAL: {g.get('manual','')}")
+
+
+# ---------------------------------------------------------------- gate runner
+
+def _activate(board: str, want: str) -> str | None:
+    """Switch the live app to the board's SCH or PCB document.
+
+    Imported lazily so `status` stays offline and instant.  Returns the uuid
+    that was active before, so the caller can put the user's tab back --
+    tab context governs the API (sch_* returns [] on the PCB tab), and a gate
+    run that silently leaves the wrong document active is how a later tool
+    reads the wrong board.
+    """
+    sys.path.insert(0, str(SCRIPTS))
+    from edabridge import exj                                  # noqa: PLC0415
+    b = json.loads((board_dir(board) / "board.json").read_text(encoding="utf-8"))
+    uuid = b["schUuid"] if want == "sch" else b["pcbUuid"]
+    prev = (exj("const i = await eda.dmt_SelectControl.getCurrentDocumentInfo();"
+                "return {uuid: (i && i.uuid) || null};", timeout=30) or {}).get("uuid")
+    if prev == uuid:
+        return prev
+    exj('const r = await eda.dmt_EditorControl.openDocument("%s");'
+        'await new Promise(x=>setTimeout(x,1000));'
+        'try { await eda.dmt_EditorControl.activateDocument(r && r.tabId); }'
+        'catch(e) {} await new Promise(x=>setTimeout(x,1200)); return true;'
+        % uuid, timeout=90)
+    return prev
+
+
+def run_gates(board: str, sid: str, only_offline: bool) -> tuple[int, int, list]:
+    s = BY_ID[sid]
+    snap = ROOT / ".tmp" / f"boardstate-{board}.json"
+    snap.parent.mkdir(parents=True, exist_ok=True)
+    subs = {"S": str(SCRIPTS), "board": board,
+            "boarddir": str(board_dir(board)), "snap": str(snap)}
+    passed = failed = 0
+    results = []
+    entry_doc = None
+    cur_doc = None
+    if not only_offline and any(g.get("doc") and g.get("cmd") for g in s["gates"]):
+        try:
+            first = next(g["doc"] for g in s["gates"] if g.get("doc") and g.get("cmd"))
+            entry_doc = _activate(board, first)
+            cur_doc = first
+        except Exception as e:                                  # noqa: BLE001
+            print(f"  ! could not reach the live app ({e}) -- "
+                  f"running offline gates only")
+            only_offline = True
+    for g in s["gates"]:
+        if not g.get("cmd"):
+            results.append((g["label"], "MANUAL", g.get("manual", "")))
+            print(f"  MANUAL  {g['label']} -- {g.get('manual','')}")
+            continue
+        if only_offline and g.get("doc"):
+            results.append((g["label"], "SKIP", f"needs the {g['doc']} document"))
+            print(f"  skip    {g['label']}  (needs the {g['doc']} document)")
+            continue
+        if g.get("doc") and g["doc"] != cur_doc:
+            try:
+                _activate(board, g["doc"])
+                cur_doc = g["doc"]
+            except Exception as e:                              # noqa: BLE001
+                failed += 1
+                results.append((g["label"], "ERROR", f"activate: {e}"))
+                print(f"  ERROR   {g['label']}: could not activate "
+                      f"the {g['doc']} document ({e})")
+                continue
+        cmd = [c.format(**subs) for c in g["cmd"]]
+
+        def _run():
+            return subprocess.run(cmd, cwd=ROOT, capture_output=True,
+                                  text=True, encoding="utf-8",
+                                  errors="replace", timeout=900)
+        try:
+            r = _run()
+            # A live gate can fail transiently: the app stays busy for a moment
+            # after a heavy call (schlint's netlist export made the very next
+            # getAllPrimitiveId 500 with "failed to get primitive IDs"), and a
+            # gate that flakes is worse than no gate. Retry ONCE, and only on a
+            # transport-shaped error -- never on a real gate verdict. The retry
+            # is announced, so it can never be mistaken for a clean first pass.
+            blob = (r.stdout or "") + (r.stderr or "")
+            transient = any(k in blob for k in
+                            ("HTTP 5", "BridgeError", "BridgeDisconnected",
+                             "returned null"))
+            if r.returncode != 0 and g.get("doc") and transient:
+                print(f"  ...    {g['label']}: transient bridge error, "
+                      f"settling 4 s and retrying once")
+                import time
+                time.sleep(4)
+                r = _run()
+        except Exception as e:                                   # noqa: BLE001
+            failed += 1
+            results.append((g["label"], "ERROR", str(e)))
+            print(f"  ERROR   {g['label']}: {e}")
+            continue
+        tail = [ln for ln in (r.stdout or "").strip().splitlines() if ln.strip()]
+        last = tail[-1] if tail else (r.stderr or "").strip().splitlines()[-1:] or [""]
+        last = last if isinstance(last, str) else (last[0] if last else "")
+        # An exit code is not always the criterion. `pcb_attr.py --where
+        # lineWidth<6` exits NON-ZERO when nothing matched -- and nothing
+        # matching is exactly this gate's pass condition. Where a gate declares
+        # `expect`, that string in stdout is the verdict and the exit code is
+        # ignored; otherwise exit 0 is the verdict.
+        if g.get("expect"):
+            ok = g["expect"] in (r.stdout or "")
+        else:
+            ok = r.returncode == 0
+        if ok:
+            passed += 1
+        else:
+            failed += 1
+        mark = "ok     " if ok else ("FAIL   " if g["blocking"] else "warn   ")
+        print(f"  {mark} {g['label']}")
+        if last:
+            print(f"          {last[:140]}")
+        results.append((g["label"], "ok" if ok else "fail", last[:400]))
+
+    # put the user's tab back -- leave the UI as you found it
+    if entry_doc:
+        try:
+            sys.path.insert(0, str(SCRIPTS))
+            from edabridge import exj                           # noqa: PLC0415
+            now = (exj("const i = await eda.dmt_SelectControl"
+                       ".getCurrentDocumentInfo();"
+                       "return {uuid: (i && i.uuid) || null};",
+                       timeout=30) or {}).get("uuid")
+            if now != entry_doc:
+                exj('const r = await eda.dmt_EditorControl.openDocument("%s");'
+                    'await new Promise(x=>setTimeout(x,900));'
+                    'try { await eda.dmt_EditorControl'
+                    '.activateDocument(r && r.tabId); } catch(e) {}'
+                    'return true;' % entry_doc, timeout=60)
+        except Exception:                                       # noqa: BLE001
+            pass
+    return passed, failed, results
+
+
+def blocking_failures(sid: str, results: list) -> list:
+    block = {g["label"] for g in BY_ID[sid]["gates"] if g["blocking"]}
+    return [lbl for lbl, st, _ in results if st in ("fail", "ERROR") and lbl in block]
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_init(a) -> int:
+    p = state_path(a.board)
+    if p.exists() and not a.force:
+        raise SystemExit(f"{p} already exists (use --force to reset)")
+    if not board_dir(a.board).exists():
+        raise SystemExit(f"no such board directory: {board_dir(a.board)}")
+    stage = a.set_stage or "A"
+    if stage not in BY_ID:
+        raise SystemExit(f"unknown stage {stage!r} -- one of {', '.join(ORDER)}")
+    st = {
+        "board": a.board,
+        "created": today(),
+        "stage": stage,
+        "stages": {sid: {"status": "done" if ORDER.index(sid) < ORDER.index(stage)
+                         else ("active" if sid == stage else "pending")}
+                   for sid in ORDER},
+        "handoffs": [],
+        "accepted_failures": [],
+    }
+    save(a.board, st)
+    print(f"  initialised {p.relative_to(ROOT)} at stage {stage}")
+    show_stage(BY_ID[stage], full=True)
+    return 0
+
+
+def cmd_status(a) -> int:
+    st = load(a.board)
+    sid = st["stage"]
+    print(f"\n  BOARD {st['board']}   started {st.get('created','?')}")
+    print("  " + "-" * 64)
+    for i in ORDER:
+        mk = {"done": "[x]", "active": "[>]", "pending": "[ ]"}[
+            st["stages"].get(i, {}).get("status", "pending")]
+        s = BY_ID[i]
+        own = {"agent": "agent", "user": "USER ", "both": "both "}[s["owner"]]
+        print(f"  {mk} {i}  {own}  {s['name']}")
+    show_stage(BY_ID[sid], full=False)
+    hs = [h for h in st.get("handoffs", []) if h["stage"] == sid]
+    if BY_ID[sid]["handoff"]:
+        print(f"\n  HANDOFF {'RECORDED' if hs else 'OUTSTANDING'} for stage {sid}")
+        if not hs:
+            print(f"    {BY_ID[sid]['handoff']}")
+    if st.get("accepted_failures"):
+        print(f"\n  {len(st['accepted_failures'])} knowingly-accepted failure(s):")
+        for f in st["accepted_failures"]:
+            print(f"    {f['stage']}: {f['reason']}")
+    print(f"\n  next: boardstate.py brief --board {st['board']}")
+    return 0
+
+
+def cmd_brief(a) -> int:
+    st = load(a.board)
+    show_stage(BY_ID[a.stage or st["stage"]], full=True)
+    return 0
+
+
+def unrun_blocking(sid: str, results: list, states: tuple = ()) -> list:
+    """Blocking gates that never actually ran.
+
+    A SKIPPED gate is not a PASSED gate. Reporting "no blocking failures" while
+    a blocking gate was skipped for want of a live document is the same class of
+    error this whole workflow exists to catch -- a verdict that overstates what
+    was measured.
+    """
+    block = {g["label"] for g in BY_ID[sid]["gates"] if g["blocking"]}
+    want = states or ("SKIP", "MANUAL")
+    return [lbl for lbl, stt, _ in results if stt in want and lbl in block]
+
+
+def cmd_gate(a) -> int:
+    st = load(a.board)
+    sid = a.stage or st["stage"]
+    print(f"\n  gates for stage {sid} -- {BY_ID[sid]['name']}\n")
+    _, failed, results = run_gates(a.board, sid, a.offline)
+    bad = blocking_failures(sid, results)
+    unrun = unrun_blocking(sid, results)
+    print()
+    if bad:
+        print(f"  VERDICT: {len(bad)} BLOCKING gate(s) FAILED -- {', '.join(bad)}")
+        if unrun:
+            print(f"           and {len(unrun)} blocking gate(s) NOT RUN")
+        return 1
+    if unrun:
+        print(f"  VERDICT: nothing failed, but {len(unrun)} BLOCKING gate(s) were "
+              f"NOT RUN -- this is NOT a pass:")
+        for lbl in unrun:
+            print(f"           - {lbl}")
+        return 1
+    print(f"  VERDICT: all blocking gates passed "
+          f"({failed} non-blocking issue(s))")
+    return 0
+
+
+def cmd_handoff(a) -> int:
+    st = load(a.board)
+    sid = a.stage or st["stage"]
+    st.setdefault("handoffs", []).append(
+        {"stage": sid, "date": today(), "note": a.note})
+    save(a.board, st)
+    print(f"  recorded handoff for stage {sid}: {a.note}")
+    return 0
+
+
+def cmd_advance(a) -> int:
+    st = load(a.board)
+    sid = st["stage"]
+    s = BY_ID[sid]
+    if s["handoff"] and not any(h["stage"] == sid for h in st.get("handoffs", [])):
+        if not a.force:
+            print(f"  REFUSED: stage {sid} has an unrecorded HANDOFF.\n"
+                  f"    {s['handoff']}\n"
+                  f"  Record it once the user has actually done it:\n"
+                  f"    boardstate.py handoff --board {a.board} --note \"...\"")
+            return 1
+        print(f"  WARNING: crossing stage {sid}'s handoff with --force")
+
+    if not a.skip_gates:
+        print(f"\n  running stage {sid} gates before advancing\n")
+        _, _, results = run_gates(a.board, sid, a.offline)
+        bad = (blocking_failures(sid, results)
+               + unrun_blocking(sid, results, ("SKIP",)))
+        if bad and not a.force:
+            print(f"\n  REFUSED: {len(bad)} blocking gate(s) failed -- "
+                  f"{', '.join(bad)}\n"
+                  f"  Fix them, or accept knowingly:\n"
+                  f"    boardstate.py advance --board {a.board} "
+                  f"--force \"<why this is acceptable>\"")
+            return 1
+        if bad:
+            st.setdefault("accepted_failures", []).append(
+                {"stage": sid, "date": today(),
+                 "gates": bad, "reason": a.force})
+
+    st["stages"][sid] = {"status": "done", "completed": today()}
+    if sid == ORDER[-1]:
+        save(a.board, st)
+        print(f"\n  stage {sid} done -- BOARD COMPLETE.")
+        print("  Nothing further is automatic: placePcbOrder / "
+              "placeSmtComponentsOrder spend real money and")
+        print("  need explicit per-order confirmation every time.")
+        return 0
+    nxt = ORDER[min(ORDER.index(sid) + 1, len(ORDER) - 1)]
+    st["stage"] = nxt
+    st["stages"][nxt] = {"status": "active"}
+    save(a.board, st)
+    print(f"\n  stage {sid} done -> now at stage {nxt}")
+    show_stage(BY_ID[nxt], full=True)
+    return 0
+
+
+def main() -> int:
+    _utf8()
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def common(p):
+        p.add_argument("--board", required=True)
+        return p
+
+    p = common(sub.add_parser("init", help="create the state file"))
+    p.add_argument("--set-stage", help="start at a stage other than A")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(fn=cmd_init)
+
+    p = common(sub.add_parser("status", help="offline: where are we"))
+    p.set_defaults(fn=cmd_status)
+
+    p = common(sub.add_parser("brief", help="full brief for a stage"))
+    p.add_argument("--stage")
+    p.set_defaults(fn=cmd_brief)
+
+    p = common(sub.add_parser("gate", help="run a stage's gates"))
+    p.add_argument("--stage")
+    p.add_argument("--offline", action="store_true",
+                   help="skip gates that need a live document")
+    p.set_defaults(fn=cmd_gate)
+
+    p = common(sub.add_parser("handoff", help="record that the user did their part"))
+    p.add_argument("--stage")
+    p.add_argument("--note", required=True)
+    p.set_defaults(fn=cmd_handoff)
+
+    p = common(sub.add_parser("advance", help="move to the next stage (gated)"))
+    p.add_argument("--force", metavar="REASON",
+                   help="cross a failing gate or handoff; the reason is recorded")
+    p.add_argument("--skip-gates", action="store_true")
+    p.add_argument("--offline", action="store_true")
+    p.set_defaults(fn=cmd_advance)
+
+    a = ap.parse_args()
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

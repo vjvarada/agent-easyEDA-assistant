@@ -590,14 +590,15 @@ stratos2-avionics rev B, 75 × 75 mm, 4 layer, discrete RP2350A QFN-60 at 0.4 mm
 pitch:
 
 ```
-  1531 segments   139 vias   511 pads
-    Top     1213 segs  1586.1 mm  60.8 %
-    Bottom   158 segs   432.5 mm  16.6 %
-    Inner1   105 segs   345.0 mm  13.2 %
-    Inner2    55 segs   245.0 mm   9.4 %
-  GND: 130 pads, 30 stitching vias, pours on all four layers
-  DRC: 0 errors
+  132 components   1540 segments   274 vias   511 pads
+    Top     60.8 %   Bottom 16.6 %   Inner1 13.2 %   Inner2 9.4 %
+  GND: 130 pads, 164 GND vias (134 from the stitching pass), pours on all 4 layers
+  Silk: 132 designators at 6 mil + 19 connector/board legends
+  ERC: 0 Fatal, 0 Error   |   DRC: 0 violations
 ```
+
+(Re-measured 2026-08-25 after stitching and the silkscreen passes. The earlier
+figures in this section were the pre-stitching state and read 139 vias.)
 
 ---
 
