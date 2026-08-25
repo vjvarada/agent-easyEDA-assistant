@@ -41,6 +41,8 @@ import os
 import shutil
 import sys
 import time
+import csv
+import io
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +75,51 @@ def parse_rot(s):
     return out
 
 
+def bom_designators(bom_text):
+    """Every designator named in the BOM CSV.
+
+    The BOM's Designator cell holds a COMMA-SEPARATED LIST ("C1,C2,C3") because
+    the BOM groups identical parts onto one line, while the CPL is one row per
+    placement.  Splitting the file on commas without first locating the column
+    therefore shreds the grouping -- so find the Designator column by header,
+    then split the cell.
+
+    Returns an empty set if the header cannot be found, and the caller then
+    skips reconciliation rather than dropping every placement.
+    """
+    text = bom_text or ""
+    if not text.strip():
+        return set()
+    # Must be a real CSV parse, not a str.split: the grouped cell is itself
+    # comma-separated and quoted ("C1,C2,C3"), so splitting the LINE on commas
+    # cuts the cell in half and silently returns only its first designator.
+    # (Verified: the naive version returned {C1, R1} for a 4-designator BOM,
+    # which would then have dropped C2 and C3 from the CPL as "not in the BOM".)
+    for sep in ("\t", ","):
+        try:
+            rows = list(csv.reader(io.StringIO(text), delimiter=sep))
+        except csv.Error:
+            continue
+        if not rows:
+            continue
+        head = [h.strip() for h in rows[0]]
+        col = next((i for i, h in enumerate(head)
+                    if h.lower() == "designator"), None)
+        if col is None:
+            continue
+        out = set()
+        for r in rows[1:]:
+            if col >= len(r):
+                continue
+            for d in r[col].split(","):
+                d = d.strip()
+                if d:
+                    out.add(d)
+        if out:
+            return out
+    return set()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="board")
@@ -81,6 +128,9 @@ def main():
     ap.add_argument("--out", default="")
     ap.add_argument("--skip", default="")
     ap.add_argument("--no-archive", action="store_true")
+    ap.add_argument("--keep-dnp", action="store_true",
+                    help="keep CPL rows for parts absent from the BOM "
+                         "(JLCPCB will warn that they are not in the BOM)")
     a = ap.parse_args()
     rot = parse_rot(a.rot)
     skip = {s.strip() for s in a.skip.split(",") if s.strip()}
@@ -111,11 +161,38 @@ def main():
             open(p, "w", encoding="utf-8", newline="").write(res["bom"])
             wrote.append(p)
 
+        bom_des = bom_designators(res.get("bom") or "")
+
         if "cpl" not in skip and res.get("cpl"):
             rows = [ln.split("\t") for ln in res["cpl"].splitlines() if ln.strip()]
             head = [h.strip('"') for h in rows[0]]
             idx = {h: i for i, h in enumerate(head)}
             ROT, DES = idx["Rotation"], idx["Designator"]
+
+            # ---- reconcile the CPL against the BOM -------------------------
+            # A DNP part (addIntoBom=false) is PLACED on the board, so it
+            # appears in the CPL, but it is deliberately absent from the BOM.
+            # JLCPCB compares the two and rejects the pair with
+            #   "<designators> don't exist in the BOM file"
+            # Dropping those rows is the correct fix -- they are intentionally
+            # not fitted -- but it MUST be announced. Silently deleting
+            # placements is how a part that should have been assembled goes
+            # missing, and the CPL is the file nobody re-reads.
+            if bom_des and not a.keep_dnp:
+                keep, dropped = [rows[0]], []
+                for r in rows[1:]:
+                    d = r[DES].strip('"')
+                    if d in bom_des:
+                        keep.append(r)
+                    else:
+                        dropped.append(d)
+                if dropped:
+                    print("CPL: dropped %d placement(s) absent from the BOM "
+                          "(deliberately not fitted): %s"
+                          % (len(dropped), ", ".join(sorted(dropped))))
+                    print("     --keep-dnp keeps them; JLCPCB will then warn "
+                          "that they are not in the BOM.")
+                rows = keep
             changed = []
             for r in rows[1:]:
                 des = r[DES].strip('"')
