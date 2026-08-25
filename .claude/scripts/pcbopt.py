@@ -288,16 +288,47 @@ def build_groups(cfg, comps, nets):
             span = max(span, abs(px) * (hb[2] - hb[0])
                        + abs(py) * (hb[3] - hb[1]))
         sep = max(float(g.get("separation_mm", 0.0)), span + GROUP_GAP)
+
+        # PRESERVE A GROUP THAT IS ALREADY RIGHT; only SYNTHESISE a broken one.
+        # The derivation above exists to rebuild a pair that has come apart
+        # (R_USBP/R_USBN were 7.6 mm and diagonal). Applied unconditionally it
+        # OVERWRITES hand-tuned geometry with a computed ideal: on 2026-08-24
+        # it re-spaced a pair the user had set to 0.924 mm with 10 um of pad
+        # matching out to 1.748 mm with 822 um of skew, and groupcheck then
+        # reported the group broken -- by the optimiser that was supposed to
+        # hold it together. A tool must not rebuild what already satisfies its
+        # own declaration.
+        want = float(g.get("separation_mm", 0.0))
+        cur = math.dist(comps[mem[0]]["at"], comps[mem[1]]["at"])             if len(mem) == 2 else 0.0
+        intact = (len(mem) == 2 and
+                  (want <= 0.0 or abs(cur - want) <= 0.5) and
+                  cur >= 0.2)
         rel = {}
-        for i, m in enumerate(sorted(mem)):
-            k = (i - (len(mem) - 1) / 2.0) * sep
-            rel[m] = (px * k, py * k)
+        if intact:
+            # measured offsets about the group centroid -- byte-for-byte the
+            # geometry on the board, so a rigid translation preserves it
+            cx = sum(comps[m]["at"][0] for m in mem) / len(mem)
+            cy = sum(comps[m]["at"][1] for m in mem) / len(mem)
+            for m in mem:
+                rel[m] = (comps[m]["at"][0] - cx, comps[m]["at"][1] - cy)
+            sep = cur
+        else:
+            for i, m in enumerate(sorted(mem)):
+                k = (i - (len(mem) - 1) / 2.0) * sep
+                rel[m] = (px * k, py * k)
         out[g["id"]] = {"members": sorted(mem), "rel": rel,
-                        "axis": (ux, uy), "sep": round(sep, 3)}
+                        "axis": (ux, uy), "sep": round(sep, 3),
+                        "kept": intact}
     return out
 
 
 INTENT_W = 400.0        # mm of wirelength one mm of intent violation is worth
+# An optimiser parks EXACTLY on a constraint boundary, because the last
+# micrometre of compliance is free. placescore then rounds and reports FAIL:
+# BUCK-SWITCH-NODE landed at 2.00 against "<= 2.0" and MS5611-VDD-DECAP at
+# 2.01, both from a run whose intent cost read zero. Aim at 90% of the limit so
+# the search leaves itself room; the gate keeps the real number.
+INTENT_MARGIN = 0.90
 # A satellite exists to serve ONE pin, and pcbplan.json records which. Without
 # this term pcbopt has only the DECAP rule -- "near any pin of its IC on that
 # rail" -- which is trivially satisfiable and says nothing about series
@@ -309,6 +340,81 @@ INTENT_W = 400.0        # mm of wirelength one mm of intent violation is worth
 # an objective missing a constraint.
 SERVES_W = 40.0         # penalty per mm a satellite sits beyond its pin
 SERVES_FREE = 2.0       # mm it may sit from its served pin for free
+# ALIGNMENT. passalign.py measures "is this tidy" as COLLINEAR RUNS -- maximal
+# rows/columns of passives sharing an x or a y. Every pcbopt pass used to cost
+# a few of them, because nothing in the objective knew a row existed: a 2 mm
+# wirelength gain would happily take a part 0.4 mm off its neighbour's line,
+# which is invisible to HPWL and glaring to a reviewer. Measured 2026-08-24:
+# an unconstrained run took passives-in-a-run from 50% to 29%.
+# The term is a SNAP, not a cluster force: a part already within SNAP_BAND of
+# a neighbour's axis pays for the residual offset, so it is pulled onto the
+# line; a part further off pays nothing, because it is not trying to be in
+# that row. min over neighbours, not sum -- being in ONE run is enough.
+ALIGN_W = 15.0          # mm of wirelength one mm of residual misalignment costs
+ALIGN_BAND = 1.5        # mm: closer than this to a neighbour's axis = "trying"
+ALIGN_RADIUS = 7.0      # mm: only parts this close count as row-mates
+# RING CHANNEL. HPWL, decap and serves ALL pull a satellite toward its hub, and
+# the only thing pushing back is the courtyard-overlap term -- which stops at
+# touching. So an unheld ring collapses to zero clearance and the escape
+# channel the board needs goes with it. escapecheck gates this after the fact;
+# this keeps the search from proposing it. Target is TWO trace lanes of copper
+# (w + 2*track_pad, twice, plus track_track), expressed as a courtyard gap
+# because the courtyard already carries the IPC margin on both parts.
+RING_W = 60.0
+
+
+def align_cost(comps, subset, radius=ALIGN_RADIUS, band=ALIGN_BAND):
+    """Residual mm by which near-aligned passives miss their neighbour's axis."""
+    tot = 0.0
+    for d in subset:
+        c = comps.get(d)
+        if c is None or len(c["pads"]) != 2:
+            continue
+        x, y = c["at"]
+        best = band
+        for o, co in comps.items():
+            if o == d or len(co["pads"]) != 2:
+                continue
+            ox, oy = co["at"]
+            if abs(ox - x) > radius or abs(oy - y) > radius:
+                continue
+            m = min(abs(ox - x), abs(oy - y))
+            if m < best:
+                best = m
+        # CAPPED, not gated. The first version charged the residual offset only
+        # while inside the band and nothing outside it, which made LEAVING a row
+        # free and being nearly-in-one expensive -- a perverse gradient, and the
+        # measured result was align 9.65 -> 14.72 mm with the term supposedly
+        # active in the objective. Capping at `band` instead makes the cost
+        # monotonic in tidiness: perfectly aligned pays 0, slightly off pays the
+        # offset, and unaligned pays the full band, so a part can always reduce
+        # cost by joining a row and never by fleeing one.
+        tot += best
+    return tot
+
+
+def ring_cost(comps, subset, target):
+    """Courtyard mm by which a satellite crowds a multi-pin neighbour's ring."""
+    tot = 0.0
+    for d in subset:
+        c = comps.get(d)
+        if c is None or len(c["pads"]) != 2:
+            continue
+        ax0, ay0 = c["at"][0] + c["hb"][0], c["at"][1] + c["hb"][1]
+        ax1, ay1 = c["at"][0] + c["hb"][2], c["at"][1] + c["hb"][3]
+        for o, co in comps.items():
+            if o == d or len(co["pads"]) < 4:
+                continue
+            bx0, by0 = co["at"][0] + co["hb"][0], co["at"][1] + co["hb"][1]
+            bx1, by1 = co["at"][0] + co["hb"][2], co["at"][1] + co["hb"][3]
+            gx = max(ax0 - bx1, bx0 - ax1, 0.0)
+            gy = max(ay0 - by1, by0 - ay1, 0.0)
+            if gx > target and gy > target:
+                continue
+            g = math.hypot(gx, gy)
+            if g < target:
+                tot += target - g
+    return tot
 
 
 def load_serves(board, comps):
@@ -419,8 +525,9 @@ def intent_cost(rules, comps):
             if not pa or not pb:
                 continue
             d = min(math.dist(p, q) for p in pa for q in pb)
-            if d > lim:
-                tot += d - lim
+            aim = lim * INTENT_MARGIN
+            if d > aim:
+                tot += d - aim
         else:
             ca, cb_ = comps.get(a_), comps.get(b_)
             if not ca or not cb_:
@@ -437,8 +544,9 @@ def intent_cost(rules, comps):
             gx = max(ax0 - bx1, bx0 - ax1, 0.0)
             gy = max(ay0 - by1, by0 - ay1, 0.0)
             d = math.hypot(gx, gy)
-            if d < lim:
-                tot += lim - d
+            aim = lim / INTENT_MARGIN
+            if d < aim:
+                tot += aim - d
     return tot
 
 
@@ -584,6 +692,17 @@ def main(argv):
 
     intent_rules = load_intent(a.board, comps)
     serves_map = load_serves(a.board, comps)
+    # two trace lanes of COPPER, expressed as a courtyard gap (the courtyard
+    # already carries args.margin of IPC excess on each of the two parts)
+    _nc = json.loads((HERE.parents[1] / "boards" / a.board /
+                      "netclasses.json").read_text(encoding="utf-8"))
+    _m = _nc["drc_matrix_mm"]
+    _w = _nc.get("min_trace_mil", 8) * 0.0254
+    ring_target = max(0.0, (2 * _w + _m["track_track"] + 2 * _m["track_pad"])
+                      - 2 * a.margin)
+    print(f"  ring channel target {ring_target:.3f} mm courtyard gap "
+          f"(= {2*_w + _m['track_track'] + 2*_m['track_pad']:.3f} mm copper "
+          f"= two trace lanes)")
 
     def total():
         e = all_edges(nets, comps)
@@ -593,18 +712,21 @@ def main(argv):
         ov = sum(overlap_area(comps, d) for d in comps) / 2
         it = intent_cost(intent_rules, comps)
         sv = serves_cost(serves_map, comps)
-        return (wl, xc, dp, ov, it, sv,
+        al = align_cost(comps, comps)
+        rg = ring_cost(comps, comps, ring_target)
+        return (wl, xc, dp, ov, it, sv, al, rg,
                 wl + CROSS_W * xc + DECAP_W * dp + OVERLAP_W * ov
-                + INTENT_W * it + SERVES_W * sv)
+                + INTENT_W * it + SERVES_W * sv + ALIGN_W * al + RING_W * rg)
 
-    wl0, xc0, dp0, ov0, it0, sv0, c0 = total()
+    wl0, xc0, dp0, ov0, it0, sv0, al0, rg0, c0 = total()
     print(f"pcbopt -- board {a.board}")
     print(f"  {len(comps)} parts ({sum(1 for c in comps.values() if c['lock'])} "
           f"locked), {len(nets)} routable nets, {len(decaps)} decoupling caps")
     print(f"  board {x1-x0:.1f} x {y1-y0:.1f} mm, edge keep-in {a.edge} mm")
     print(f"  START  HPWL {wl0:8.1f} mm  crossings {xc0:4d}  "
           f"decap {dp0:6.2f} mm  overlap {ov0:6.3f} mm2  "
-          f"intent {it0:5.2f} mm  serves {sv0:6.2f} mm  cost {c0:9.1f}")
+          f"intent {it0:5.2f}  serves {sv0:6.2f}  align {al0:6.2f}  "
+          f"ring {rg0:6.2f} mm  cost {c0:9.1f}")
 
     rnd = random.Random(a.seed)
     movable = [d for d, c in comps.items()
@@ -670,8 +792,11 @@ def main(argv):
                     ov = sum(overlap_area(comps, m) for m in _mem)
                     it = intent_cost(my_intent, comps)
                     sv = serves_cost(my_serves, comps)
+                    al = align_cost(comps, _mem)
+                    rg = ring_cost(comps, _mem, ring_target)
                     return (wl + CROSS_W * xc + DECAP_W * dp
-                            + OVERLAP_W * ov + INTENT_W * it + SERVES_W * sv)
+                            + OVERLAP_W * ov + INTENT_W * it + SERVES_W * sv
+                            + ALIGN_W * al + RING_W * rg)
 
                 def ok(at, _mem=mem, _g=g):
                     for m in _mem:
@@ -718,8 +843,11 @@ def main(argv):
                 ov = overlap_area(comps, _des)
                 it = intent_cost(my_intent, comps)
                 sv = serves_cost(my_serves, comps)
+                al = align_cost(comps, (_des,))
+                rg = ring_cost(comps, (_des,), ring_target)
                 return (wl + CROSS_W * xc + DECAP_W * dp + OVERLAP_W * ov
-                        + INTENT_W * it + SERVES_W * sv)
+                        + INTENT_W * it + SERVES_W * sv
+                        + ALIGN_W * al + RING_W * rg)
 
             best_at, best_c = base, local(base)
             for dx, dy in offs:
@@ -735,14 +863,15 @@ def main(argv):
                 boxed[n] = _boxed(edges[n])
             if best_at != base:
                 moves += 1
-        wl, xc, dp, ov, it, sv, c = total()
+        wl, xc, dp, ov, it, sv, al, rg, c = total()
         print(f"  pass {p+1}: {moves:3d} moved  HPWL {wl:8.1f} mm  "
               f"crossings {xc:4d}  decap {dp:6.2f} mm  overlap {ov:6.3f} mm2  "
-              f"intent {it:5.2f} mm  serves {sv:6.2f} mm  cost {c:9.1f}")
+              f"intent {it:5.2f}  serves {sv:6.2f}  align {al:6.2f}  "
+              f"ring {rg:6.2f} mm  cost {c:9.1f}")
         if moves == 0:
             break
 
-    wl, xc, dp, ov, it, sv, c = total()
+    wl, xc, dp, ov, it, sv, al, rg, c = total()
     print(f"  END    HPWL {wl:8.1f} mm  crossings {xc:4d}  "
           f"decap {dp:6.2f} mm  overlap {ov:6.3f} mm2  cost {c:9.1f}")
     print(f"  delta  HPWL {wl-wl0:+8.1f} mm  crossings {xc-xc0:+4d}  "

@@ -215,6 +215,7 @@ def cmd_install(cfg):
                                               "COMPLETION_FIRST"),
               "layers": ar.get("layers", [1, 2]),
               "ignoreNets": hand if ar.get("ignore_hand_routed", True) else []}
+    warn_undrawn(router["ignoreNets"])
 
     # Tiers the live document may still carry from an earlier config revision.
     # An orphan tier is a trap: it shows up in the UI's Track list and invites a
@@ -473,13 +474,121 @@ def cmd_verify(cfg):
     pairs = exj("return JSON.stringify(await eda.pcb_Drc.getAllDifferentialPairs());") or []
     for p in pairs:
         print(f"  diffpair {p['name']}: {p['positiveNet']}/{p['negativeNet']}")
+    drift = verify_clearance(cfg)
     if bad:
         print(f"\nOFF-TARGET ({len(bad)}):")
         for n, want, got in bad[:15]:
             print(f"  {n:14s} want {want}, got {got}")
         return 1
+    if drift:
+        return 1
     print("\nall bindings match the plan")
     return 0
+
+
+def warn_undrawn(ignore_nets):
+    """Name every ignoreNets entry with no copper on the board yet.
+
+    `ignoreNets` is how the hand-route-first workflow protects intent nets, and
+    the protection is unconditional: a listed net the router skips stays
+    unrouted whether or not anyone has drawn it. That is the RIGHT failure mode
+    -- a visible gap beats a wrong shape that passes every gate -- but only if
+    it is visible. Printing the list at --install time is what makes it so;
+    otherwise 'the run completed' and 'the RF feed is missing' look identical
+    until the post-route check.
+    """
+    if not ignore_nets:
+        return
+    try:
+        drawn = set(exj(
+            "const s = new Set();"
+            "const ids = await eda.pcb_PrimitiveLine.getAllPrimitiveId();"
+            "for (let i=0;i<ids.length;i+=60){"
+            "  const c = await eda.pcb_PrimitiveLine.get(ids.slice(i,i+60));"
+            "  for (const l of (c||[])) if (l && l.net) s.add(l.net); }"
+            "return JSON.stringify([...s]);") or [])
+    except Exception as e:                                 # noqa: BLE001
+        print(f"  (could not read existing copper: {e})")
+        return
+    undrawn = sorted(n for n in ignore_nets if n not in drawn)
+    print(f"\n  ignoreNets: {len(ignore_nets)} net(s) the autorouter will SKIP.")
+    if not undrawn:
+        print("  all of them already carry copper.")
+        return
+    print(f"  !! {len(undrawn)} of them have NO COPPER YET and will be left "
+          f"UNROUTED by the run:")
+    for n in undrawn:
+        print(f"       {n}")
+    print("  Hand-route and lock these BEFORE the autoroute, or expect them "
+          "open afterwards.")
+
+
+def verify_clearance(cfg):
+    """Live SAFE matrix vs BOTH places the plan states track-track.
+
+    The plan says the same number twice -- `clearance.track_track_mil` and
+    `drc_matrix_mm.track_track` -- and different scripts read different ones
+    (routability/viaspace/stitchvias the first; escapecheck/pcbopt the second,
+    with plancheck.R_TT hard-coding it for routecheck and gridroute). They
+    diverged on 2026-08-23 and nothing noticed for two days, because every
+    reader was individually self-consistent. A quantity stated twice needs a
+    check that they agree, and that both agree with the board.
+    """
+    src = ex("return await eda.sys_FileManager.getDocumentSource();")
+    live = None
+    for ln in src.split("\n"):
+        if "||" not in ln:
+            continue
+        head, body = ln.split("||", 1)
+        try:
+            h = json.loads(head)
+            if h.get("type") != "RULE":
+                continue
+            rid = json.loads(h["id"])
+            b = json.loads(body.rstrip("|"))
+        except Exception:                                  # noqa: BLE001
+            continue
+        if rid[1] == "SAFE" and b.get("ruleState") == "DEFAULT":
+            live = b["ruleContext"]["safeSpacing"][0]["content"][0][0]
+            break
+    print("\nVERIFY clearance:")
+    if live is None:
+        print("  UNMEASURED -- no active SAFE rule found; track-track unproven")
+        return False
+    stated = {
+        "clearance.track_track_mil": (cfg.get("clearance") or {})
+        .get("track_track_mil"),
+        "drc_matrix_mm.track_track": ((cfg.get("drc_matrix_mm") or {})
+                                      .get("track_track") or 0) / MIL,
+    }
+    print(f"  live SAFE[0][0]              {live:.4f} mil")
+    bad_keys = []
+    for k, v in stated.items():
+        if v is None:
+            print(f"  {k:28s} MISSING")
+            bad_keys.append(k)
+            continue
+        ok = abs(v - live) < 0.01
+        print(f"  {k:28s} {v:.4f} mil   {'ok' if ok else 'DRIFTED'}")
+        if not ok:
+            bad_keys.append(k)
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import plancheck                                   # noqa: PLC0415
+        pc = plancheck.R_TT / MIL
+        ok = abs(pc - live) < 0.01
+        print(f"  {'plancheck.R_TT':28s} {pc:.4f} mil   "
+              f"{'ok' if ok else 'DRIFTED'}")
+        if not ok:
+            bad_keys.append("plancheck.R_TT")
+    except Exception as e:                                 # noqa: BLE001
+        print(f"  plancheck.R_TT               unreadable ({e})")
+    if bad_keys:
+        print(f"\n  CLEARANCE DRIFT: {', '.join(bad_keys)} disagree with the "
+              f"live board. Every gate reading a drifted value judges routes "
+              f"against a clearance this board does not enforce.")
+        return True
+    return False
 
 
 def main(argv):

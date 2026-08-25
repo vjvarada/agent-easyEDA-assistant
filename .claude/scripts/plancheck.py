@@ -41,7 +41,13 @@ import sys
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-R_TT = 0.102   # track-track
+# track-track was 0.102 (4 mil) until 2026-08-23, when the board's SAFE matrix
+# cell [0][0] was raised to 5.9843 mil so the matrix is uniform. This constant
+# was not raised with it, so for two days these checkers judged track-track at
+# 4 mil on a board enforcing 6 -- passing routes its DRC rejects by 0.05 mm.
+# Exactly the R_VT defect below, repeated. Verified against the live matrix
+# 2026-08-25; `netrules.py --verify` now fails if the two ever diverge again.
+R_TT = 0.152   # track-track
 R_TP = 0.152   # track-pad
 R_VP = 0.152   # via-pad
 # via-track is 6 mil on this board's matrix, NOT the 4 mil of track-track:
