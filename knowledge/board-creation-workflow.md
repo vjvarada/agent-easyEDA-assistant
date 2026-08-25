@@ -328,6 +328,7 @@ each finding with its severity and whether it blocks fabrication.
 python .claude/scripts/schlint.py boards/<b>/expected.json --geom   # netlist + geometry
 python .claude/scripts/circuitcheck.py --board <b>                  # interface completeness
 python .claude/scripts/schcheck.py                                  # offline solver regression
+python .claude/scripts/ncflag.py                                    # unused-pin census (ERC)
 
 # --- PCB (activate the PCB document first) ---
 pcb_Drc.check(false, true, true)                                    # all three args
@@ -353,6 +354,120 @@ is how a review gets ignored. On the rev B pre-fab pass:
 
 State the density level with the number. 0.25 mm courtyard is **IPC-7351B Level B
 / Nominal**, a choice of density class, not a fab limit.
+
+### Read the DRC LOG, not the DRC count
+
+`sch_Drc.check(true, true, true)` returns only `[{type, count}]` — a **summary**.
+Acting on the count is how a review misses its own subject: on rev B the count
+went 95 → 93 after flagging 45 pins, which reads as "the fix did nothing". It had
+in fact done exactly what it should; 91 of the 93 were a different thing
+entirely.
+
+Get the real text by running with `userInterface: true` and scrolling the log
+container (`div[class^="log-container-content"]`) — it is **virtualised**, so one
+`innerText` read returns only the rows currently painted. Step `scrollTop` by
+`clientHeight` and accumulate. `.tmp/drcdump.py` in this repo is the pattern.
+
+Then classify, because two categories are structural to our generator and are
+**provably benign**:
+
+| message | count | meaning |
+|---|---|---|
+| `Wire <id> has multiple net names: X、X、X` | 91 | schgen sets `net` on **every** segment (connectivity is name-driven, §CLAUDE.md), so an N-segment net carries N identical labels |
+| `Component <id> has empty value of property "Value"` | 93 | our `name` is `={Manufacturer Part}`, so the BOM carries the **MPN** — strictly more precise than a value |
+| `Designator ... doesn't match the suggestion rule` | 56 | semantic designators (`C_MAG2`, `R_BOOT`); JLC accepts underscores |
+
+**The gate on the first one is that no wire lists two DISTINCT names.** Same name
+repeated is a label count; two different names on one wire is a **short**. Check
+it explicitly — split on `、`, `len(set(names)) > 1` must be zero — and never
+"fix" these by deleting labels: a segment that is not physically touching its
+group is held there *by its name*, and removing it silently disconnects the net.
+
+### The unused-pin pass — a no-connect is an assertion, not a suppressor
+
+EasyEDA Pro has no placed NC symbol; a no-connect is a **state on the pin**
+(`ISCH_PrimitiveComponentPin.setState_NoConnected`). `ncflag.py` finds every pin
+absent from the PADS netlist and triages it by the risk of leaving it open.
+
+**Flagging the list without reading it is worse than the warning it removes** —
+it converts a real omission into a permanent "intended" mark no later gate
+questions. Every pin gets a datasheet verdict. On rev B all 45 cleared, and the
+three the classifier called CRITICAL were cleared *by quotation*:
+
+| pin | the datasheet's own words |
+|---|---|
+| `U10.4 RST` (DS3231) | "The RST pin has an internal 50kΩ (nominal) pullup resistor to VCC" |
+| `U7.6 nRESET` (SHT31) | "if not used it is recommended to be **left floating**" |
+| `U11.5 Vref` (SN65HVD230) | pin table: "Reference **output**" |
+
+**Some pins are correct *because* they float.** MAX-M10S `VIO_SEL`: "Connect to
+GND for 1.8 V supply, or leave [open]" — and `V_IO, VIO_SEL = open → 2.7/3.3/3.6 V`.
+On a 3.3 V board **open is the required state**, not an oversight. Read the pin's
+role from the pin table, never from the net a board puts on it
+([[a-pin-role-is-not-its-net]]), and check the *dependent* pin too: MMC5983MA
+`SPI_SDO` may float only because `SPI_CS` is "Tie[d] to VDDIO for I²C Interface".
+
+Also read the INFO rows — they carry findings the WARN rows do not:
+
+- `Component <X> is a multi-part component ... lacking other part(s)` +
+  `Pad has no corresponding pin: 5、6、7、8、9、10、11、12` — the DS3231's part `.2`
+  was never placed, so **8 pads carry no pin**. Its pin table says
+  `|5-12|N.C.|No Connection. **Must be connected to ground.**|`
+- `Netlabel <N> is not connected to wire or bus` — find it; verify the net is
+  still whole in the netlist before dismissing it as decoration.
+
+### Rails: check every SOURCE MODE, not just the nominal rail
+
+A rail's name is not its voltage. Enumerate the ways the board can be powered,
+compute the rail in each, and compare against **every load's minimum** — the one
+comparison a width/ampacity check cannot make.
+
+Rev B has two: stack (+3V3 direct) and USB bench (VBUS → SS54 → +5V →
+AMS1117-3.3 → `BENCH_3V3` → SS54 ORing diode → +3V3). In bench mode the rail is
+`3.3 − Vf(SS54 @ ~0.2 A ≈ 0.33 V)` ≈ **2.97 V**, and `SN65HVD230` requires
+**3.0–3.6 V**. So CAN is out of spec on bench power and fine in flight — a
+finding that exists only because the modes were enumerated separately.
+
+Sort every load by its minimum supply voltage and check the *worst* rail against
+the *highest* minimum. Include the diode's temperature coefficient if the board
+sees cold: a Schottky gains roughly +0.1 V of Vf at −40 °C.
+
+### Logic levels across supply domains — check the revision, not the folklore
+
+Any signal crossing a supply boundary needs its actual threshold looked up. Rev B
+drives a 5 V-powered WS2812B from a 3.3 V GPIO. The folklore rule
+(VIH = 0.7·VDD = 3.5 V) would fail it; the **WS2812B-B Electrical Characteristics
+table says `VIH min = 2.7 V`**, so 3.3 V passes with 0.6 V margin. (The abs-max
+row's `VDD−0.3V` is World Semi's long-standing typo for `VSS−0.3V`.)
+
+That margin is **revision-dependent, so it is a BOM constraint**: record that a
+substitution to a non-`-B` WS2812B breaks the board, or add the series buffer.
+
+### The reviewer's sweep — questions no geometric gate asks
+
+Work these explicitly; each caught or cleared something real on rev B.
+
+1. **Boot & reset topology.** Is the reset pin actually held? RP2350 `RUN` needed
+   no external pull-up — pin table line: `RUN | Digital In (FT) | IOVDD |
+   **Pull-Up**`. Prove it from the pin table, not from the RP2040's behaviour.
+2. **UART crossover.** Walk TX→RX pin by pin. `GPIO0`(TX)→`GNSS_RXD`→`U4.RXD`
+   and `GPIO1`(RX)←`GNSS_TXD`←`U4.TXD`. Off-board pairs become ICD items.
+3. **Bus support.** Pull-ups present and on the right rail; USB-C CC pulldowns;
+   crystal load caps + series R; BOOTSEL series R.
+4. **Fill bonding.** A spreader fill on two layers is two islands until vias join
+   them — `spreadergen.py` sizes copper and knows nothing about bonding. Count
+   the vias *inside the fill polygon* (rev B: 16 in a 4×4 grid at 1.25 mm).
+   Watch the units: pads/vias read **mil**, `fillcheck` reports **mm**.
+5. **Fab-data census.** Smallest PTH, via hole + **annular ring**, slot widths,
+   min trace per layer — each against the fab's published floor, in a table.
+6. **Silkscreen legibility.** Every attribute ≥ 6 mil stroke
+   (`pcb_attr.py --key ALL --where 'lineWidth<6'` must return 0).
+7. **BOM completeness.** Zero parts without an LCSC code; every `addIntoBom=0`
+   part is *deliberately* DNP and you can say why.
+8. **Plan-vs-live divergence.** Parts deleted by hand still live in `plan.json`
+   — rev B's `TP_SWCLK`/`TP_SWDIO` are declared DNP in the plan and absent from
+   the sheet, which is why `SWCLK`/`SWDIO` are single-pin nets. Name the
+   divergence so a future regenerate does not silently resurrect them.
 
 ### Power rails — check the CURRENT PATH, not the net's widths
 
