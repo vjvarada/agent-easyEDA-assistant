@@ -58,7 +58,8 @@ the metric becomes a constraint for the next stage.
   D. WIDTHS + RULES      netclasses.json -> netrules --install --apply --verify
   E. ROUTING             densest component FIRST, by hand -> autoroute -> finish by hand
   F. COPPER              GND pours all layers -> rebuild -> stitching vias -> orphan audit
-  G. VERIFY + SHIP       DRC -> silkname -> mfgexport
+  G. PRE-FAB REVIEW      MANDATORY once-over: every schematic + PCB gate (4b)
+  H. SHIP                silkname -> mfgexport
 ```
 
 Stages C and E are where this document differs from a naive pipeline, and they
@@ -308,6 +309,75 @@ Two things to check that the solver cannot:
 2. **Verify with an OS window capture, never the preview panel** — the panel
    draws designators synthetically at part centres and cannot see real silk.
    `preview/scripts/capture-window.ps1`.
+
+---
+
+## 4b. Stage G — the pre-fabrication review (MANDATORY, USER DIRECTIVE 2026-08-25)
+
+> "You should also end the development with this re-check of all the schematics
+> and the design rules of the PCB, giving it a once-over before we actually head
+> to fabrication. This should be part of your work process."
+
+**A board is not finished when DRC is clean.** DRC proves no rule is violated; it
+cannot see a datasheet proximity, an incomplete interface, a matched pair that
+came apart, or a rail too narrow for its load. Run every gate below and report
+each finding with its severity and whether it blocks fabrication.
+
+```bash
+# --- schematic (activate the SCH document first) ---
+python .claude/scripts/schlint.py boards/<b>/expected.json --geom   # netlist + geometry
+python .claude/scripts/circuitcheck.py --board <b>                  # interface completeness
+python .claude/scripts/schcheck.py                                  # offline solver regression
+
+# --- PCB (activate the PCB document first) ---
+pcb_Drc.check(false, true, true)                                    # all three args
+python .claude/scripts/placescore.py --board <b> --save .tmp/final.json
+python .claude/scripts/dsrules.py  --board <b> --snapshot .tmp/final.json
+python .claude/scripts/fillcheck.py  --board <b>
+python .claude/scripts/groupcheck.py --board <b>
+python .claude/scripts/stitchvias.py --board <b> --audit-only
+python .claude/scripts/netrules.py --board <b> --verify
+```
+
+### Read the failures before believing them
+
+Several gates threshold-graze on correct work, and reporting a graze as a defect
+is how a review gets ignored. On the rev B pre-fab pass:
+
+| reported | actually |
+|---|---|
+| 16 courtyard overlaps | 15 clear at IPC Level C; the connector bank is a **declared, accepted** pack (`XH-CONNECTOR-BANK`) |
+| 8 parts "outside outline" | edge connectors, whose mating faces are *meant* to overhang |
+| groupcheck FAIL, USB series pair | **58.8° against a ≥60° rule** — 1.2° graze, with 2 µm pad skew |
+| schlint 4 errors | the known `SWCLK`/`SWDIO` single-pad nets — no SWD by design |
+
+State the density level with the number. 0.25 mm courtyard is **IPC-7351B Level B
+/ Nominal**, a choice of density class, not a fab limit.
+
+### Power rails — check the CURRENT PATH, not the net's widths
+
+A width histogram of a net does not answer "can it carry the load", because the
+narrow segments may be leaf entries or may be trunk. Two measurements do:
+
+1. **Widest-path bottleneck** from the source pads to every load pad (maximise
+   the minimum width along the path). That is the width the load actually sees.
+2. **Drop every segment below width W and re-run reachability.** The count of
+   pads that become unreachable tells you whether the neck is load-bearing.
+
+On rev B that distinction was the whole finding: all 19 of the +3V3 8 mil
+segments sit within 2.3–6.7 mm of the QFN and *look* like the intended pad-entry
+neck — but removing them stranded **36 of 44 pads**, so the neck was carrying
+trunk current, which the `pwr20` declaration never intended.
+
+Also verify the **connector**, not just the copper: how many pins carry the rail
+(4 each here, not one), and the per-contact rating from the connector's own
+datasheet. If that datasheet is image-only — as the PC/104 header's is — say so
+and raise it as a manual check rather than quoting a typical value as fact.
+
+Compute ampacity from IPC-2221: `I = k·ΔT^0.44·A^0.725`, k = 0.048 external /
+0.024 internal, A in mil², 1 oz = 1.378 mil thick. Quote the temperature rise
+with the number — 8 mil is 0.75 A at 10 °C and 1.02 A at 20 °C, and a figure
+without its ΔT is meaningless.
 
 ---
 
