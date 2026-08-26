@@ -51,6 +51,8 @@
     11.261
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -247,7 +249,7 @@
    ],
    "measured_from": "C_1V1",
    "pad_count": 2,
-   "instances": 13,
+   "instances": 26,
    "max_instance_deviation_mm": 0.00241,
    "body_mm": [
     -0.799,
@@ -324,7 +326,7 @@
    ],
    "measured_from": "C_5V",
    "pad_count": 2,
-   "instances": 38,
+   "instances": 76,
    "max_instance_deviation_mm": 0.00218,
    "body_mm": [
     -0.499,
@@ -408,6 +410,8 @@
     0.625
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00162,
    "body_poly_mm": [
     [
      [
@@ -495,6 +499,8 @@
     0.65
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00169,
    "body_poly_mm": [
     [
      [
@@ -563,8 +569,8 @@
    ],
    "measured_from": "D_BENCH",
    "pad_count": 2,
-   "instances": 2,
-   "max_instance_deviation_mm": 0.00083,
+   "instances": 4,
+   "max_instance_deviation_mm": 0.00177,
    "body_mm": [
     -2.57,
     -1.281,
@@ -647,6 +653,8 @@
     0.301
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -715,7 +723,7 @@
    ],
    "measured_from": "FB1",
    "pad_count": 2,
-   "instances": 2,
+   "instances": 4,
    "max_instance_deviation_mm": 0.00238,
    "body_mm": [
     -0.8,
@@ -1255,6 +1263,8 @@
     2.501
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -1462,6 +1472,8 @@
     4.807
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -1737,6 +1749,8 @@
     -0.4
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -1805,7 +1819,7 @@
    ],
    "measured_from": "J4",
    "pad_count": 2,
-   "instances": 5,
+   "instances": 10,
    "max_instance_deviation_mm": 0.0,
    "body_mm": [
     -3.751,
@@ -1901,6 +1915,8 @@
     2.313
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -2160,6 +2176,8 @@
     2.256
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -2259,6 +2277,8 @@
     2.5
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -2327,7 +2347,7 @@
    ],
    "measured_from": "L_B1",
    "pad_count": 2,
-   "instances": 2,
+   "instances": 4,
    "max_instance_deviation_mm": 0.00238,
    "body_mm": [
     -0.5,
@@ -2411,6 +2431,8 @@
     0.8
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00144,
    "body_poly_mm": [
     [
      [
@@ -2491,8 +2513,8 @@
    ],
    "measured_from": "Q1",
    "pad_count": 3,
-   "instances": 3,
-   "max_instance_deviation_mm": 0.00075,
+   "instances": 6,
+   "max_instance_deviation_mm": 0.00267,
    "body_mm": [
     -0.65,
     -1.449,
@@ -2568,7 +2590,7 @@
    ],
    "measured_from": "RP_SCL",
    "pad_count": 2,
-   "instances": 29,
+   "instances": 58,
    "max_instance_deviation_mm": 0.00211,
    "body_mm": [
     -0.5,
@@ -2645,8 +2667,8 @@
    ],
    "measured_from": "R_EX1",
    "pad_count": 2,
-   "instances": 5,
-   "max_instance_deviation_mm": 0.00122,
+   "instances": 10,
+   "max_instance_deviation_mm": 0.00204,
    "body_mm": [
     -1.0,
     -0.637,
@@ -2722,8 +2744,8 @@
    ],
    "measured_from": "R_T1",
    "pad_count": 2,
-   "instances": 2,
-   "max_instance_deviation_mm": 0.00105,
+   "instances": 4,
+   "max_instance_deviation_mm": 0.00194,
    "body_mm": [
     -0.8,
     -0.4,
@@ -2823,7 +2845,7 @@
    ],
    "measured_from": "SW1",
    "pad_count": 4,
-   "instances": 2,
+   "instances": 4,
    "max_instance_deviation_mm": 0.0,
    "body_mm": [
     -2.55,
@@ -2904,7 +2926,7 @@
    ],
    "measured_from": "TP_3V3",
    "pad_count": 1,
-   "instances": 3,
+   "instances": 6,
    "max_instance_deviation_mm": 0.00128,
    "body_source": "none"
   },
@@ -3666,6 +3688,8 @@
     3.5
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00245,
    "body_poly_mm": [
     [
      [
@@ -3909,6 +3933,8 @@
     2.25
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -4152,6 +4178,8 @@
     1.5
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00032,
    "body_poly_mm": [
     [
      [
@@ -4419,6 +4447,8 @@
     5.05
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.0,
    "body_poly_mm": [
     [
      [
@@ -4566,6 +4596,8 @@
     1.5
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 6e-05,
    "body_poly_mm": [
     [
      [
@@ -4872,6 +4904,8 @@
     1.25
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00198,
    "body_poly_mm": [
     [
      [
@@ -5007,6 +5041,8 @@
     1.001
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00103,
    "body_poly_mm": [
     [
      [
@@ -5178,6 +5214,8 @@
     1.5
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00177,
    "body_poly_mm": [
     [
      [
@@ -5421,6 +5459,8 @@
     3.75
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00083,
    "body_poly_mm": [
     [
      [
@@ -5568,6 +5608,8 @@
     1.949
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00108,
    "body_poly_mm": [
     [
      [
@@ -5691,6 +5733,8 @@
     1.45
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00076,
    "body_poly_mm": [
     [
      [
@@ -5814,6 +5858,8 @@
     0.813
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00226,
    "body_poly_mm": [
     [
      [
@@ -5913,6 +5959,8 @@
     3.251
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00026,
    "body_poly_mm": [
     [
      [
@@ -6012,6 +6060,8 @@
     1.25
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00173,
    "body_poly_mm": [
     [
      [
@@ -6159,6 +6209,8 @@
     1.95
    ],
    "body_source": "shape",
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00127,
    "body_poly_mm": [
     [
      [
@@ -6180,6 +6232,613 @@
      [
       -2.45,
       -1.9499
+     ]
+    ]
+   ]
+  },
+  "ed91c307cd3af6e2": {
+   "name": "SJ_2S-NO",
+   "uuid": "ed91c307cd3af6e2",
+   "pads": [
+    {
+     "n": "1",
+     "at_mm": [
+      -0.44998,
+      -0.0
+     ],
+     "w_mm": 0.635,
+     "h_mm": 1.27,
+     "rot_deg": 0.0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    },
+    {
+     "n": "2",
+     "at_mm": [
+      0.44918,
+      0.0
+     ],
+     "w_mm": 0.635,
+     "h_mm": 1.27,
+     "rot_deg": 0.0,
+     "shape": "RECT",
+     "hole_mm_unverified": null
+    }
+   ],
+   "pad_extent_mm": [
+    -0.7675,
+    -0.635,
+    0.7667,
+    0.635
+   ],
+   "api_bbox_mm": [
+    -1.1066,
+    -1.1016,
+    1.1066,
+    1.1016
+   ],
+   "measured_from": "JP_T1",
+   "pad_count": 2,
+   "instances": 2,
+   "max_instance_deviation_mm": 0.00107,
+   "body_mm": [
+    -1.005,
+    -1.0,
+    1.005,
+    1.0
+   ],
+   "body_source": "silk",
+   "body_poly_mm": [
+    [
+     [
+      0.7996,
+      1.0
+     ],
+     [
+      0.7996,
+      1.0
+     ],
+     [
+      0.8118,
+      0.9972
+     ],
+     [
+      0.8239,
+      0.9939
+     ],
+     [
+      0.8357,
+      0.99
+     ],
+     [
+      0.8474,
+      0.9854
+     ],
+     [
+      0.8588,
+      0.9804
+     ],
+     [
+      0.87,
+      0.9747
+     ],
+     [
+      0.8809,
+      0.9685
+     ],
+     [
+      0.8915,
+      0.9618
+     ],
+     [
+      0.9017,
+      0.9546
+     ],
+     [
+      0.9115,
+      0.9469
+     ],
+     [
+      0.921,
+      0.9387
+     ],
+     [
+      0.9301,
+      0.9301
+     ],
+     [
+      0.9387,
+      0.921
+     ],
+     [
+      0.9468,
+      0.9115
+     ],
+     [
+      0.9545,
+      0.9017
+     ],
+     [
+      0.9617,
+      0.8914
+     ],
+     [
+      0.9684,
+      0.8808
+     ],
+     [
+      0.9746,
+      0.8699
+     ],
+     [
+      0.9802,
+      0.8588
+     ],
+     [
+      0.9852,
+      0.8473
+     ],
+     [
+      0.9897,
+      0.8356
+     ],
+     [
+      0.9937,
+      0.8238
+     ],
+     [
+      0.997,
+      0.8117
+     ],
+     [
+      0.9997,
+      0.7995
+     ],
+     [
+      1.0018,
+      0.7871
+     ],
+     [
+      1.0033,
+      0.7747
+     ],
+     [
+      1.0043,
+      0.7622
+     ],
+     [
+      1.0046,
+      0.7497
+     ],
+     [
+      1.0042,
+      0.7372
+     ],
+     [
+      1.0033,
+      0.7247
+     ],
+     [
+      1.0018,
+      0.7123
+     ],
+     [
+      0.9996,
+      0.7
+     ]
+    ],
+    [
+     [
+      -1.0004,
+      0.7
+     ],
+     [
+      -1.0004,
+      0.7
+     ],
+     [
+      -1.0026,
+      0.7123
+     ],
+     [
+      -1.0041,
+      0.7247
+     ],
+     [
+      -1.005,
+      0.7372
+     ],
+     [
+      -1.0054,
+      0.7497
+     ],
+     [
+      -1.0051,
+      0.7622
+     ],
+     [
+      -1.0041,
+      0.7747
+     ],
+     [
+      -1.0026,
+      0.7871
+     ],
+     [
+      -1.0005,
+      0.7995
+     ],
+     [
+      -0.9978,
+      0.8117
+     ],
+     [
+      -0.9945,
+      0.8238
+     ],
+     [
+      -0.9905,
+      0.8356
+     ],
+     [
+      -0.986,
+      0.8473
+     ],
+     [
+      -0.981,
+      0.8588
+     ],
+     [
+      -0.9754,
+      0.8699
+     ],
+     [
+      -0.9692,
+      0.8808
+     ],
+     [
+      -0.9625,
+      0.8914
+     ],
+     [
+      -0.9553,
+      0.9017
+     ],
+     [
+      -0.9476,
+      0.9115
+     ],
+     [
+      -0.9395,
+      0.921
+     ],
+     [
+      -0.9309,
+      0.9301
+     ],
+     [
+      -0.9218,
+      0.9387
+     ],
+     [
+      -0.9123,
+      0.9469
+     ],
+     [
+      -0.9025,
+      0.9546
+     ],
+     [
+      -0.8923,
+      0.9618
+     ],
+     [
+      -0.8817,
+      0.9685
+     ],
+     [
+      -0.8708,
+      0.9747
+     ],
+     [
+      -0.8596,
+      0.9804
+     ],
+     [
+      -0.8482,
+      0.9854
+     ],
+     [
+      -0.8365,
+      0.99
+     ],
+     [
+      -0.8247,
+      0.9939
+     ],
+     [
+      -0.8126,
+      0.9972
+     ],
+     [
+      -0.8004,
+      1.0
+     ]
+    ],
+    [
+     [
+      -1.0004,
+      -0.7
+     ],
+     [
+      -1.0004,
+      -0.7
+     ],
+     [
+      -1.0026,
+      -0.7123
+     ],
+     [
+      -1.0041,
+      -0.7247
+     ],
+     [
+      -1.005,
+      -0.7372
+     ],
+     [
+      -1.0054,
+      -0.7497
+     ],
+     [
+      -1.0051,
+      -0.7622
+     ],
+     [
+      -1.0041,
+      -0.7747
+     ],
+     [
+      -1.0026,
+      -0.7871
+     ],
+     [
+      -1.0005,
+      -0.7995
+     ],
+     [
+      -0.9978,
+      -0.8117
+     ],
+     [
+      -0.9945,
+      -0.8238
+     ],
+     [
+      -0.9905,
+      -0.8356
+     ],
+     [
+      -0.986,
+      -0.8473
+     ],
+     [
+      -0.981,
+      -0.8588
+     ],
+     [
+      -0.9754,
+      -0.8699
+     ],
+     [
+      -0.9692,
+      -0.8808
+     ],
+     [
+      -0.9625,
+      -0.8914
+     ],
+     [
+      -0.9553,
+      -0.9017
+     ],
+     [
+      -0.9476,
+      -0.9115
+     ],
+     [
+      -0.9395,
+      -0.921
+     ],
+     [
+      -0.9309,
+      -0.9301
+     ],
+     [
+      -0.9218,
+      -0.9387
+     ],
+     [
+      -0.9123,
+      -0.9469
+     ],
+     [
+      -0.9025,
+      -0.9546
+     ],
+     [
+      -0.8923,
+      -0.9618
+     ],
+     [
+      -0.8817,
+      -0.9685
+     ],
+     [
+      -0.8708,
+      -0.9747
+     ],
+     [
+      -0.8596,
+      -0.9804
+     ],
+     [
+      -0.8482,
+      -0.9854
+     ],
+     [
+      -0.8365,
+      -0.99
+     ],
+     [
+      -0.8247,
+      -0.9939
+     ],
+     [
+      -0.8126,
+      -0.9972
+     ],
+     [
+      -0.8004,
+      -1.0
+     ]
+    ],
+    [
+     [
+      0.7996,
+      -1.0
+     ],
+     [
+      0.7996,
+      -1.0
+     ],
+     [
+      0.8118,
+      -0.9972
+     ],
+     [
+      0.8239,
+      -0.9939
+     ],
+     [
+      0.8357,
+      -0.99
+     ],
+     [
+      0.8474,
+      -0.9854
+     ],
+     [
+      0.8588,
+      -0.9804
+     ],
+     [
+      0.87,
+      -0.9747
+     ],
+     [
+      0.8809,
+      -0.9685
+     ],
+     [
+      0.8915,
+      -0.9618
+     ],
+     [
+      0.9017,
+      -0.9546
+     ],
+     [
+      0.9115,
+      -0.9469
+     ],
+     [
+      0.921,
+      -0.9387
+     ],
+     [
+      0.9301,
+      -0.9301
+     ],
+     [
+      0.9387,
+      -0.921
+     ],
+     [
+      0.9468,
+      -0.9115
+     ],
+     [
+      0.9545,
+      -0.9017
+     ],
+     [
+      0.9617,
+      -0.8914
+     ],
+     [
+      0.9684,
+      -0.8808
+     ],
+     [
+      0.9746,
+      -0.8699
+     ],
+     [
+      0.9802,
+      -0.8588
+     ],
+     [
+      0.9852,
+      -0.8473
+     ],
+     [
+      0.9897,
+      -0.8356
+     ],
+     [
+      0.9937,
+      -0.8238
+     ],
+     [
+      0.997,
+      -0.8117
+     ],
+     [
+      0.9997,
+      -0.7995
+     ],
+     [
+      1.0018,
+      -0.7871
+     ],
+     [
+      1.0033,
+      -0.7747
+     ],
+     [
+      1.0043,
+      -0.7622
+     ],
+     [
+      1.0046,
+      -0.7497
+     ],
+     [
+      1.0042,
+      -0.7372
+     ],
+     [
+      1.0033,
+      -0.7247
+     ],
+     [
+      1.0018,
+      -0.7123
+     ],
+     [
+      0.9996,
+      -0.7
      ]
     ]
    ]
@@ -12007,7 +12666,7 @@
   }
  },
  "doc": {
-  "uuid": "0113f815f758c8b9",
+  "uuid": "8c2df986414225b8",
   "name": null
  }
 }

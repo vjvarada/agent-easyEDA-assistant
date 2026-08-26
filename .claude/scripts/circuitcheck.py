@@ -140,6 +140,15 @@ def classify(part):
         part.cls = "TP"
         return
 
+    if des in ("JP", "SJ") or "solder jumper" in (d + " " + q).lower():
+        # A solder jumper / 0R link is a SERIES ELEMENT, not a component with
+        # a function of its own -- rules that walk a net (CAN termination,
+        # pull-up chains) have to be able to pass through it. Value 0 so any
+        # future ampacity or DC-drop check treats it as a short.
+        part.cls, part.value = "LINK", 0.0
+        part.tags.add("jumper")
+        return
+
     def is_r():
         return "resistor" in s or q.startswith("resistor") or \
             re.match(r"^\d+(\.\d+)?\s*[km]?\s*r\b", q) or "0r " in q or \
@@ -610,18 +619,43 @@ def check_can(bd: Board, rep: Report):
                 f"{x.id} {x.mfr} drives {h}/{l}")
         if not h or not l:
             continue
-        # termination: direct 120R across H/L, or split via a mid node
+        # termination: direct 120R across H/L, or split via a mid node.
+        # The terminator may sit BEHIND a solder jumper or 0R link, which is
+        # the normal way to make termination field-selectable -- so walk one
+        # series link out from each bus node first. Without this the check
+        # reports a board carrying a perfectly good split terminator as
+        # carrying none (stratos2, 2026-08-26).
+        def through_links(net):
+            nets, links = {net}, []
+            for p, pin in bd.parts_on(net, pop_only=False):
+                if p.cls != "LINK" or len(p.pins) != 2:
+                    continue
+                o = bd.other_pin_net(p, pin)
+                if o:
+                    nets.add(o)
+                    links.append(p.id)
+            return nets, links
+
+        h_nets, h_links = through_links(h)
+        l_nets, l_links = through_links(l)
+        links = h_links + l_links
+
+        def r_on(nets):
+            return [(p, pin) for n in nets
+                    for p, pin in bd.parts_on(n, pop_only=False)
+                    if p.cls == "R"]
+
         direct, split = [], []
-        for p, pin in bd.parts_on(h, pop_only=False):
-            if p.cls == "R" and bd.other_pin_net(p, pin) == l:
+        for p, pin in r_on(h_nets):
+            if bd.other_pin_net(p, pin) in l_nets:
                 direct.append(p)
-            elif p.cls == "R":
-                mid = bd.other_pin_net(p, pin)
-                if mid and any(q.cls == "R" and bd.other_pin_net(q, qp) == mid
-                               for q, qp in bd.parts_on(l, pop_only=False)):
-                    cap = [c for c, cp in bd.parts_on(mid, pop_only=False)
-                           if c.cls == "C" and bd.other_pin_net(c, cp) in bd.gnd]
-                    split.append((p, mid, cap))
+                continue
+            mid = bd.other_pin_net(p, pin)
+            if mid and any(bd.other_pin_net(q, qp) == mid
+                           for q, qp in r_on(l_nets)):
+                cap = [c for c, cp in bd.parts_on(mid, pop_only=False)
+                       if c.cls == "C" and bd.other_pin_net(c, cp) in bd.gnd]
+                split.append((p, mid, cap))
         if direct:
             for p in direct:
                 ok = p.value and 100 <= p.value <= 140
@@ -632,21 +666,27 @@ def check_can(bd: Board, rep: Report):
         elif split:
             p, mid, cap = split[0]
             ok = p.value and 55 <= p.value <= 65 and cap
-            partners = [q.id for q, qp in bd.parts_on(l, pop_only=False)
-                        if q.cls == "R" and bd.other_pin_net(q, qp) == mid]
+            partners = [q.id for q, qp in r_on(l_nets)
+                        if bd.other_pin_net(q, qp) == mid]
             allp = [p.id] + partners + [c.id for c in cap]
             pops = {bd.parts[i].pop for i in allp if i in bd.parts}
+            # A jumper-selected terminator is POPULATED by design and switched
+            # by the links, so mixed population is only a defect among the
+            # passives themselves -- the links are the intended DNP/open part.
             popnote = ("POPULATED" if pops == {True} else
                        "fitted-but-DNP" if pops == {False} else
                        "MIXED population -- fix: all-or-nothing")
+            via = f" behind link {'+'.join(links)}" if links else ""
             rep.add(dom, "CAN-TERM-120", "ERROR",
                     "PASS" if ok and "MIXED" not in popnote else "FAIL",
-                    f"split termination {'+'.join(allp)} via {mid} "
+                    f"split termination {'+'.join(allp)} via {mid}{via} "
                     f"({fmt_val(p.value,'ohm')} x2 + "
                     f"{'+'.join(fmt_val(c.value,'F') for c in cap)}), "
                     f"{popnote}")
             rep.add(dom, "CAN-TERM-120", "ERROR", "MANUAL",
-                    "populate ONLY if this node is a physical bus end; "
+                    (f"bridge ALL of {'+'.join(links)} (or none) " if links
+                     else "populate ")
+                    + "ONLY if this node is a physical bus end; "
                     "bus must total exactly two terminations (~60 ohm "
                     "measured)")
         else:
