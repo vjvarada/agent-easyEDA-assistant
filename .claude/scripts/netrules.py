@@ -377,6 +377,12 @@ return JSON.stringify(out);"""))
           f"corner={arc.get('routingCorner')}")
     if arc.get("layers") != router["layers"]:
         bad.append(f"router layers {arc.get('layers')} != {router['layers']}")
+    if sorted(arc.get("ignoreNets") or []) != sorted(router["ignoreNets"]):
+        bad.append(f"router ignoreNets is {arc.get('ignoreNets')}, "
+                   f"not the {len(router['ignoreNets'])} planned nets")
+    if arc.get("isKeep") != router["isKeep"]:
+        bad.append(f"router isKeep is {arc.get('isKeep')} "
+                   f"(want {router['isKeep']})")
     if clr:
         sc = live.get(f"SAFE:{clr['rule_name']}", {}) \
                  .get("ruleContext", {}).get("safeSpacing", [])
@@ -493,11 +499,15 @@ def cmd_verify(cfg):
         print(f"  {t:8s} {c:3d} nets @ {d.get('default_mil','?')} mil "
               f"(min {d.get('min_mil','?')})")
     for n in sorted(hand):
-        print(f"  hand     {n} -> {by.get(n)}  (excluded from autorouter)")
+        print(f"  hand     {n} -> {by.get(n)}")
     pairs = exj("return JSON.stringify(await eda.pcb_Drc.getAllDifferentialPairs());") or []
     for p in pairs:
         print(f"  diffpair {p['name']}: {p['positiveNet']}/{p['negativeNet']}")
+    stray_pairs = verify_diff_pairs(cfg, pairs)
+    unprotected = verify_protection(cfg, hand)
     drift = verify_clearance(cfg)
+    if stray_pairs or unprotected:
+        return 1
     if bad:
         print(f"\nOFF-TARGET ({len(bad)}):")
         for n, want, got in bad[:15]:
@@ -544,6 +554,145 @@ def warn_undrawn(ignore_nets):
         print(f"       {n}")
     print("  Hand-route and lock these BEFORE the autoroute, or expect them "
           "open afterwards.")
+
+
+def verify_diff_pairs(cfg, live_pairs):
+    """Does the live board's differential-pair set match the board's decision?
+
+    This board decided on 2026-08-23 that `diff_pairs` is EMPTY (see the long
+    `diff_pairs_doc` in netclasses.json): a declared pair is routed by a
+    SEPARATE path in the built-in router that ignores the per-net Track rule
+    and, once, the clearance matrix -- it drew CANL across a GND pad at 0 mil,
+    a short as fabricated. The decision was recorded and the pairs were deleted
+    live.
+
+    They came back anyway. On 2026-08-25 all four were on the board again and a
+    user autoroute re-routed USB_DP/USB_DM at 7.09 mil -- the SAME width the
+    2026-08-23 note records -- laying a second complete path beside copper that
+    was already correct. Nothing had re-added them to `diff_pairs`; declaring a
+    pair in Design > Differential Pair Manager is also how you arm Route >
+    Differential Pair Routing (Alt+D) to hand-route one, so hand-routing a pair
+    is itself the thing that re-arms the trap.
+
+    So the decision was sound, written down, and worthless: no gate compared it
+    to the live document, and a config that only the config reads decays. This
+    is that gate. It fails whether pairs appear that should not, or the
+    declared ones are missing -- the point is that the board and the decision
+    agree, not that either is empty.
+    """
+    want = {(p["positive"], p["negative"]) for p in (cfg.get("diff_pairs") or [])}
+    got = {(p["positiveNet"], p["negativeNet"]) for p in (live_pairs or [])}
+    # a pair is unordered: +/- naming is a label, not a topology difference
+    def norm(s):
+        return {frozenset(x) for x in s}
+    if norm(want) == norm(got):
+        return False
+    print("\nVERIFY differential pairs:")
+    extra = [p for p in (live_pairs or [])
+             if frozenset((p["positiveNet"], p["negativeNet"])) not in norm(want)]
+    missing = [p for p in (cfg.get("diff_pairs") or [])
+               if frozenset((p["positive"], p["negative"])) not in norm(got)]
+    if extra:
+        print(f"  !! {len(extra)} pair(s) on the board that netclasses.json "
+              f"does NOT declare:")
+        for p in extra:
+            print(f"       {p['name']}: {p['positiveNet']}/{p['negativeNet']}")
+        print("  A declared pair is routed by a separate path in the built-in "
+              "router that ignores the per-net Track rule. Delete them before "
+              "autorouting (see diff_pairs_doc), or add them to diff_pairs if "
+              "the decision has genuinely changed.")
+    if missing:
+        print(f"  !! {len(missing)} declared pair(s) NOT on the board:")
+        for p in missing:
+            print(f"       {p['name']}: {p['positive']}/{p['negative']}")
+        print("  Run --apply to create them.")
+    return True
+
+
+def verify_protection(cfg, hand):
+    """Do the hand-routed nets ACTUALLY survive an autoroute run?
+
+    Written 2026-08-25 after the user's run re-routed nets they had hand-routed,
+    including all four declared differential pairs. --verify was printing
+    "(excluded from autorouter)" beside all 29 of them and concluding "all
+    bindings match the plan" -- while the live record read ignoreNets:["GND"].
+    It never read the router record at all: `hand` comes from netclasses.json,
+    so the gate was reporting the PLAN back as though it were the board. A
+    verifier that sources its answer from the intent can only ever agree with
+    the intent.
+
+    Two independent defences, and the difference between them is the whole
+    lesson: ignoreNets is what we WRITE, but the Auto Route dialog rewrites that
+    record from its own checkbox state on every run, so our write survives only
+    until the user opens the dialog. primitiveLock is on the copper itself and
+    no dialog state can touch it. So ignoreNets drifting is expected and worth
+    re-installing; copper being unlocked is the condition that actually loses
+    work, and it is reported even when ignoreNets reads correct.
+    """
+    arc = json.loads(ex("""
+const NL=String.fromCharCode(10);
+for(const L of (await eda.sys_FileManager.getDocumentSource()).split(NL)){
+  const k=L.indexOf('||'); if(k<0||L.indexOf('{"type":"RULE"')!==0) continue;
+  let t; try{ t=JSON.parse(JSON.parse(L.slice(0,k)).id); }catch(e){ continue; }
+  if(t[1]==='AUTO_ROUTER'){ let v=L.slice(k+2);
+    if(v.charAt(v.length-1)==='|') v=v.slice(0,-1);
+    return JSON.stringify(JSON.parse(v).ruleContext||{}); }
+}
+return JSON.stringify({});"""))
+
+    live_ignore = set(arc.get("ignoreNets") or [])
+    unlisted = sorted(hand - live_ignore)
+    print("\nVERIFY autoroute protection:")
+    print(f"  live ignoreNets   : {len(live_ignore)} net(s) "
+          f"{sorted(live_ignore) if len(live_ignore) < 6 else ''}")
+    print(f"  isKeep            : {arc.get('isKeep')} "
+          f"({'keeps' if arc.get('isKeep') else 'DELETES'} existing copper)")
+
+    # locks, counted in-app: the full source is ~550 KB and blows the bridge.
+    locks = json.loads(ex("""
+const HAND = new Set(%s), NL = String.fromCharCode(10);
+const per = {};
+for (const L of (await eda.sys_FileManager.getDocumentSource()).split(NL)) {
+  if (L.indexOf('{"type":"LINE"') !== 0 && L.indexOf('{"type":"VIA"') !== 0)
+    continue;
+  const k = L.indexOf('||'); let v = L.slice(k + 2);
+  if (v.charAt(v.length - 1) === '|') v = v.slice(0, -1);
+  let b; try { b = JSON.parse(v); } catch (e) { continue; }
+  const n = b.netName || ''; if (!HAND.has(n)) continue;
+  const e = per[n] || (per[n] = [0, 0]);
+  e[0]++; if (b.locked) e[1]++;
+}
+return JSON.stringify(per);""" % json.dumps(sorted(hand))))
+
+    total = sum(v[0] for v in locks.values())
+    locked = sum(v[1] for v in locks.values())
+    loose = sorted(n for n, v in locks.items() if v[1] < v[0])
+    print(f"  copper locked     : {locked} of {total} primitive(s) on "
+          f"hand-routed nets")
+
+    if unlisted:
+        print(f"\n  !! {len(unlisted)} hand-routed net(s) are NOT in the live "
+              f"ignoreNets -- the router will re-route them:")
+        for n in unlisted:
+            print(f"       {n}")
+        print("  Fix: netrules.py --board <b> --install")
+    if loose:
+        print(f"\n  -- {len(loose)} hand-routed net(s) carry UNLOCKED copper "
+              f"({total - locked} of {total} primitives).")
+        print("  A lock stops the router DELETING copper (dialog: Existing "
+              "tracks/vias = Remove). It does NOT stop it ADDING copper: on "
+              "2026-08-25 a run laid a second complete path beside correct "
+              "USB_DP/USB_DM routing and removed nothing, so a lock would have "
+              "changed none of it. Exclusion is the defence against addition; "
+              "locking is the defence against deletion. Neither substitutes "
+              "for the other.")
+    if not unlisted and not loose:
+        print("  every hand-routed net is excluded AND locked.")
+    # Only MISSING EXCLUSION fails the gate. Unlocked copper is printed but not
+    # fatal: it is exposure to `Existing tracks = Remove`, a different failure
+    # from the one this gate exists for, and a gate that exits non-zero on a
+    # correctly-configured board is a gate people learn to ignore.
+    return bool(unlisted)
 
 
 def verify_clearance(cfg):

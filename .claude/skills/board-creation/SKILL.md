@@ -1,0 +1,166 @@
+---
+name: board-creation
+description: >-
+  Drive a PCB from idea to fabrication as a co-pilot, through the eight-stage
+  build workflow with its state machine, per-stage gates and user handoffs. Use
+  for "design a new board", "let's make a PCB for X", "start a new board",
+  "what's next on this board", "where are we with this design", "is this board
+  ready to fab", "review the board before fabrication", or any time work resumes
+  on a half-built board and you need to know which stage it is in. Also use when
+  a board reaches a stage boundary — placement done, routing done, about to
+  export — because each boundary has gates that must pass and a handoff that
+  belongs to the user, not the agent.
+---
+
+# Building a board, end to end
+
+This skill is the **executable** half of `knowledge/board-creation-workflow.md`.
+That file carries the reasoning and the evidence; this carries the procedure and
+the stop points. Read the knowledge file when you need to know *why* — read this
+to know *what to do next*.
+
+## Start every session on a board with these two commands
+
+```bash
+python .claude/scripts/edacheck.py                              # is the chain alive
+python .claude/scripts/boardstate.py status --board <b>         # where are we (offline, instant)
+```
+
+`edacheck` matters most for **board identity**: a healthy chain pointed at the
+wrong document is the one error that costs another board's work, and nothing
+else looks for it. `boardstate status` needs no bridge and answers the question
+a new session cannot otherwise answer — *which of the eight stages is this board
+actually in, and whose turn is it?*
+
+If the board has no state file yet:
+
+```bash
+python .claude/scripts/boardstate.py init --board <b>                 # new board, stage A
+python .claude/scripts/boardstate.py init --board <b> --set-stage E   # existing board mid-build
+```
+
+## The contract you are working under
+
+```
+  AGENT   proposes, measures, gates, and explains
+   USER   decides, hand-places, hand-routes the critical, and approves
+  AGENT   absorbs what the user did back into the plan AS A RULE
+```
+
+**You are a co-pilot, not an autopilot.** This is not modesty about the tooling.
+On the board this workflow was learned from, five defects passed *every*
+automated gate and were still wrong — a 0.054 mm body clash, four parts at the
+right coordinates at the wrong angle, a 90°-rotated IMU whose axis map is
+silkscreened and consumed by firmware, a GND pad shorting a heat-spreader Fill,
+and passives the user called "randomly placed, no philosophy". A solver reaches
+a *legal* state fast and is blind to whatever its score omits.
+
+Three rules follow, and they are not negotiable:
+
+1. **A human lock is a decision, not a hint.** Never re-solve over hand-tuned
+   work. `pcbplace` skips locked parts by contract; do not work around it.
+2. **When a placement metric and a domain rule disagree, the domain rule wins**
+   and the metric becomes a constraint for the next stage.
+3. **Absorb into the artifact, never into a chat message.** A directive that
+   lives only in conversation is reverted by the next compile. Teach
+   `plan.json` / `placement-intent.json` / `netclasses.json` / a knowledge file
+   to *produce* the edit, then re-verify.
+
+## Working a stage
+
+```bash
+python .claude/scripts/boardstate.py brief   --board <b>   # traps + gates for this stage
+#   ... do the work ...
+python .claude/scripts/boardstate.py gate    --board <b>   # run the gates
+python .claude/scripts/boardstate.py advance --board <b>   # move on (refuses if not ready)
+```
+
+**Always `brief` before starting a stage.** Each stage's traps are things that
+shipped a wrong board before they were written down; reading them costs seconds
+and each one cost hours to learn.
+
+`gate` activates the schematic or PCB document as each gate needs it and puts
+the user's tab back afterwards — tab context governs the API (`sch_*` silently
+returns `[]` on the PCB tab), so a gate run that left the wrong document active
+would make the *next* tool read the wrong thing.
+
+`advance` refuses in two situations, and both refusals are the point:
+
+- **A blocking gate failed.** Fix it, or accept it knowingly with
+  `--force "<reason>"` — the reason is written into `build-state.json` so an
+  accepted failure stays visible instead of becoming folklore.
+- **The stage has an unrecorded handoff.** Stages B, C, E, G and H each contain
+  a decision that belongs to the user. Record it only once they have actually
+  done it:
+
+  ```bash
+  python .claude/scripts/boardstate.py handoff --board <b> --note "user locked the QFN escapes"
+  ```
+
+**Do not record a handoff on the user's behalf to unblock yourself.** The whole
+failure mode this workflow exists to prevent is an agent optimising straight
+through a decision that was not its to make.
+
+## The eight stages, and what you actually do
+
+| | stage | you | the user |
+|---|---|---|---|
+| **A** | Schematic v1 | author a coordinate-free `plan.json`, run the compiler chain | — |
+| **B** | Placement | solve, floorplan, score, present | **fine-tunes by hand and locks** |
+| **C** | Feedback | propose pin moves, **priced in mm** | approves each one |
+| **D** | Widths + rules | measure per-net width ceilings, install, verify | — |
+| **E** | Routing | brief the autoroute dialog, finish leftovers | **hand-routes the dense part first, locks** |
+| **F** | Copper | pours → verify fill → stitch → orphan audit | — |
+| **G** | Pre-fab review | run every gate, triage every finding | accepts or defers each |
+| **H** | Silkscreen ×2 → ship | designators, then **connector legends** | places legends, confirms the order |
+
+Two stages are where the time actually goes, and both are commonly skipped:
+
+**Stage C exists because a pin assignment made before placement is a guess.**
+Once the parts are down it is a measurable question — so re-open it, and price
+every proposal in millimetres. `netmove.py` makes this surgical; `schgen` would
+wipe the sheet for a two-character change. **Measure before committing**: a full
+MCU remap once bought only 9 % of wirelength and was correctly rejected.
+
+**Stage E exists because routing resource is not uniform and is consumed
+irreversibly.** Mid-route on the reference board, Top was **89 % consumed within
+6 mm of the QFN while the board was 74 % free overall** — it was never too
+dense, it was *tangled*. The escape ring of the finest-pitch part is the
+scarcest resource on the board. Hand-route it first, lock it, then autoroute.
+
+## Things that will bite you, by stage
+
+`boardstate.py brief` prints these per stage. The three that recur most:
+
+- **Before any autoroute — delete every differential-pair declaration.** A
+  declared pair is routed by a separate path that does not credit existing
+  copper. And the Auto Route *dialog* rewrites the document's router record from
+  its own widgets every run, so the handoff is a **briefing, not a config push**.
+- **Exclusion and locking are not substitutes.** A lock stops the router
+  *deleting* copper; it does not stop it *adding* copper. Do both.
+- **Verify writes by read-back, never by return value.** `modify`, `create` and
+  `setDocumentSource` all report success and then revert.
+
+## Ending a board
+
+Stage G is mandatory and **a board is not finished when DRC is clean** — DRC
+cannot see a datasheet proximity, an incomplete interface, a matched pair that
+came apart, or a rail too narrow for its load.
+
+Report every finding with its severity *and* whether it blocks fabrication, and
+**read the failures before believing them** — several gates threshold-graze on
+correct work, and reporting a graze as a defect is how a review gets ignored.
+
+Then stop. `placePcbOrder()` and `placeSmtComponentsOrder()` **spend real money
+and need explicit per-order confirmation every time**, even if the user
+pre-approved the surrounding automation.
+
+## Where the detail lives
+
+| need | read |
+|---|---|
+| why any of this is true | `knowledge/board-creation-workflow.md` |
+| the human/agent loop, pre-autoroute briefing, 10-stage layout machine | `knowledge/pcb-layout-methodology.md` |
+| the placement run order | `knowledge/pcb-placement-pipeline.md` (Part 8) |
+| drawing the schematic | skill `schematic-generation` |
+| a rule's exact numbers and which gate enforces it | `rules.py can termination`, `rules.py --manual` |

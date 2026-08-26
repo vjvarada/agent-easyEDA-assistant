@@ -52,9 +52,22 @@ first and every later trace edit invalidates the fill).
 
 ## 0.1 Who does what — the human/agent loop
 
+> **The whole-board order of work now lives in
+> [`board-creation-workflow.md`](board-creation-workflow.md) — read that first on
+> a new board.** It carries the co-pilot principle, the placement→schematic
+> feedback stage, and the densest-first routing order. This section remains the
+> layout-stage detail of the same loop.
+
 **This is the standing division of labour for a board. USER DIRECTIVE
 2026-08-25.** The state machine above says what happens; this says who does it,
 and the handoffs are the point. **[verified — stratos2-avionics rev B]**
+
+**Routing runs densest-first, in three passes** (workflow §3): hand-route the
+densest component's critical nets and LOCK them, autoroute the remainder, then
+finish the leftovers by hand. The escape ring of the finest-pitch part is the
+scarcest resource on the board — measured mid-route on rev B, Top was **89 %
+consumed within 6 mm of U1 while the board was 74 % free overall**, with vias
+12.3× denser there. Whoever escapes the package first takes the ring.
 
 ```
   AGENT  1. Rough-place every component        stages 0-4
@@ -63,8 +76,11 @@ and the handoffs are the point. **[verified — stratos2-avionics rev B]**
    USER  4. Hand-route exactly those, and LOCK them
   AGENT  5. Verify them, write them into ignoreNets   -> netrules --install --apply
          5a. ** CHECKPOINT ** -- taken automatically by --install, verified
+         5b. ** DELETE EVERY DIFFERENTIAL-PAIR DECLARATION **  (see 0.2)
+         5c. ** BRIEF THE USER ON THE DIALOG **                (see 0.2)
    USER  6. Autoroute the remainder
-  AGENT  7. Post-route verification, pours, stitching, export
+  AGENT  7. Restore the pair declarations, if the board wants them
+         8. Post-route verification, pours, stitching, export
 ```
 
 **Step 5a is not optional and is not a reminder.** Autoroute is the single most
@@ -79,6 +95,70 @@ Verify it rather than trusting the id: compare the checkpoint's LINE/VIA/
 COMPONENT records against the live document before handing over. A checkpoint
 taken while the user is still routing captures a board that no longer exists —
 settle first (poll the document hash until it holds still), then capture.
+
+**Check the document identity on the checkpoint, not just that one was taken.**
+Reading the UI over the bridge can change the active tab: on 2026-08-25,
+opening the Auto Route dialog to read its controls left the *schematic* active,
+and the next checkpoint captured the schematic while claiming to protect the
+PCB. The tell was in the id — checkpoints are `<ms>-<docUuid8>`, so a suffix
+that changes means the document did. `boards/<b>/board.json` pins `pcbUuid`;
+compare against it and re-activate with `dmt_EditorControl.openDocument` +
+`activateDocument` before writing anything.
+
+## 0.2 The pre-autoroute briefing — what the agent MUST tell the user
+
+**The built-in router is UI-only, so the agent cannot run it and cannot see the
+dialog's state at run time.** Everything that governs a run lives in a dialog
+the user drives, and the document record we write is *not* the authority:
+
+> **The Auto Route dialog rewrites `['RULE','AUTO_ROUTER','Common']` from its own
+> widget state on every run.** Verified twice on 2026-08-25: `netrules --install`
+> wrote 29 nets into `ignoreNets`, read them back, and after the user's run the
+> record held `["GND"]` — the dialog's own Ignore-net list. Writing the record is
+> necessary for the *stored* config and worthless as protection.
+
+So the handoff is a **briefing**, not a config push. State these before step 6:
+
+| dialog control | set to | why |
+|---|---|---|
+| **Routing Nets** | `Selected Nets` (select only what needs routing) | positive control — the router cannot reach hand work. `All Nets` is the default and is what re-routes it |
+| **Existing tracks/vias** | `Keep` | `Remove` deletes hand routing and unlocked vias outright |
+| **Ignore net** | add every `hand_route_first` net | belt to `Selected Nets`' braces; this is the list the dialog actually reads |
+| **Routing layer** | per the board's layer policy | ships as all copper layers; on a SIG-GND-GND-SIG stackup that buries signals in the reference planes |
+
+**Locking is not a substitute for exclusion, and vice versa.** A lock stops the
+router *deleting* copper. It does not stop it *adding* copper: the 2026-08-25 run
+laid a complete second path beside correct USB_DP/USB_DM routing and removed
+nothing, so locks would have changed none of it. Exclusion defends against
+addition; locking defends against deletion. Do both.
+
+### Delete every differential-pair declaration before autorouting
+
+**A declared pair is routed by a separate path in the built-in router, and that
+path does not credit existing copper.** There is no pair membership on a trace —
+`groupId` is `0` on every trace in the document — so the pair declaration exists
+only as two net *names* in the DRC rule table, and the router must re-derive from
+raw geometry whether the copper on those nets already forms a routed pair. That
+inference is unreliable: on 2026-08-25 two pairs that measured identically
+(both complete, 90–100 % coupled, min gap 5.9843 mil on both, length-matched)
+got opposite treatment — one re-routed, one untouched.
+
+The separate path also ignores rules the normal one honours: it drew USB_DP/USB_DM
+at **7.09 mil** against their bound 8 mil floor — the only segments in a 578-segment
+run not using a declared tier — and, on an earlier run, put CANL across a GND pad
+at 0 mil, a short as fabricated.
+
+So: **delete the declarations before the run, recreate after if the board wants
+them.** `pcb_Drc.deleteDifferentialPair(name)` works and is verified by read-back
+plus a `DIFF_PAIR` scan of the document source. Ask before recreating — for
+USB-FS, CAN and RS-485 the knowledge base says impedance control is *not* to be
+enforced, so on those boards the declaration buys nothing and costs this.
+
+**Hand-routing a pair is itself what re-arms the trap:** declaring the pair in
+Design → Differential Pair Manager is how you enable Route → Differential Pair
+Routing (Alt+D). So the pairs come back through normal, correct user work, which
+is why `netrules --verify` now compares the live pair set against `diff_pairs`
+and fails on any difference. A decision recorded only in config decays.
 
 ### Why the handoffs sit where they do
 
