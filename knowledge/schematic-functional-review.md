@@ -120,6 +120,45 @@ Every slave must release the bus when deselected. Where the datasheet only
 *asserts* shared-bus operation without giving a high-Z leakage number, record
 that the guarantee is an assertion, not a specification.
 
+### 2.7a THE BOOT / START-UP / FIRMWARE CONTRACT — for EVERY component
+**USER DIRECTIVE 2026-08-27. APPLIES-WHEN: always, to every active part.**
+
+> *"During initial schematic development and each review step, verify
+> data-sheet requirements, not only for component placement but also for
+> boot-up, startup, and firmware behavior."*
+
+Placement rules ask *where* a part goes. This asks **what has to be true for the
+part to come alive, and what software must do before it works.** Both are
+datasheet questions; only the first has ever had tooling here. For each active
+component, answer all five:
+
+| | Question | Example of getting it wrong |
+|---|---|---|
+| **B1** | What state must its pins be in **at power-up**? | a mode/strap pin sampled once (§2.2, §2.3) |
+| **B2** | What does it do **before firmware runs**, and is that safe? | outputs high-Z, so an MCU input floats (§2.7) |
+| **B3** | Does it need a **power-up delay or sequence**? | supply ordering, `tVSL` before the first command |
+| **B4** | Is there a **non-volatile / factory-default** setting the board assumes? | see below — this is the sneaky one |
+| **B5** | What must **firmware** do that the schematic silently depends on? | protocol select, enable, calibration load |
+
+**B4 is the one that hides.** A part can be wired perfectly for the mode you
+intend and ship in a *different* mode, because the mode lives in non-volatile
+config, not in copper. On stratos2 the W25Q32JV boot flash has `/WP` and
+`/HOLD` wired as IO2/IO3 for quad mode — but *"When QE=0 (**factory default**),
+the pin is /HOLD"* <sub>(w25q32jvsniq p13)</sub>, and QE is a **non-volatile**
+bit <sub>(p9)</sub>. That is only safe because *"the RP2350 bootrom performs a
+simple best-effort XIP setup during flash scanning"* <sub>(rp2350.md:19497)</sub>
+— it boots single-lane, so QE=0 is fine, and **setting QE is a firmware step for
+quad-speed XIP, not a boot requirement.** Wire it the same way on a host without
+that bootrom and the board never boots.
+
+**Coverage is part of the check.** You cannot verify a datasheet requirement for
+a part whose datasheet you do not have. Before starting, list every active part
+(`U*`, `X*`, `Q*`, `D*`, `SW*`, `LED*`, `BT*`) and confirm each has an entry in
+the board's `datasheets/` DB. On stratos2 **eight active parts had none —
+including the QSPI boot flash, the crystal, both buttons and the LDO** — so the
+most boot-critical component on the board had never been read. Run
+`dsdb.py build` and re-check before concluding anything.
+
 ### 2.7 Floating inputs vs. MCU errata
 **APPLIES-WHEN:** any MCU input that can float (absent connector, uninserted
 card, peripheral that powers up high-Z).

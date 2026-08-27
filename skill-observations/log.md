@@ -3063,3 +3063,47 @@ before being checked properly, and each had to be retracted.
 Annealed into `knowledge/schematic-functional-review.md` (the seven check
 classes no gate covers, the evidence contract, the traps), the stage-G trap
 list in `boardstate.py`, and the CLAUDE.md knowledge table.
+
+### 2026-08-27, later — "and firmware behaviour too", plus a coverage hole
+
+The user extended the directive: verify datasheet requirements **for boot-up,
+start-up and firmware behaviour**, for every component, **during initial design
+as well as review**. Acting on it immediately found something the whole
+pipeline had missed.
+
+**The first check is coverage, and coverage had never been checked.** You
+cannot verify a datasheet requirement for a part whose datasheet you do not
+have. Enumerating every active part (`U* X* Q* D* SW* LED* BT*`) against the
+board's `datasheets/` index found **eight with no entry at all — the QSPI boot
+flash, the crystal, the LDO, both buttons, two diodes and the USB ESD array.**
+The most boot-critical component on the board, the flash the RP2350 boots from,
+had never been read. `dsdb.py build` fetched all eight in one run; they had
+simply never been requested, and **no gate compares what dsdb built against
+what the schematic contains** — the tool reports its own successes.
+
+**What the new check class caught.** The W25Q32JV has `/WP` and `/HOLD` wired as
+IO2/IO3 for quad mode, but *"When QE=0 (factory default), the pin is /HOLD"*,
+and QE is **non-volatile**. So the part ships in a mode the copper does not
+match. It is safe here only because *"the RP2350 bootrom performs a simple
+best-effort XIP setup during flash scanning"* (rp2350.md:19497) — it boots
+single-lane. Setting QE is a **firmware** step for quad-speed XIP, not a boot
+requirement. The identical copper on a host without that bootrom never boots.
+
+**What generalises.**
+
+* **A part's mode can live in non-volatile config, not in copper.** Reviewing
+  the schematic can never reveal it; only the datasheet's factory-default
+  column can. Add it to the per-part questions: *is there a non-volatile
+  setting the board's wiring assumes?*
+* **Placement rules ask where a part goes; nobody was asking what it needs to
+  come alive.** Both are datasheet questions, and only the first had tooling
+  (`component-layout-rules.json`, `dsrules.py`). The second now has §2.7a.
+* **A build tool reporting success is not coverage.** `dsdb.py build` prints
+  what it fetched; nothing ever compared that set against the board's active
+  parts. Any "did we do this for everything?" question needs a checker that
+  starts from the *requirement* list, not the *completed* list.
+
+Annealed as §2.7a of `knowledge/schematic-functional-review.md` (the five
+per-part boot questions B1-B5, with coverage as the precondition), the CLAUDE.md
+row, and memory `verify-the-boot-startup-firmware-contract-too`. Still open: a
+real coverage gate that fails when an active part has no datasheet entry.

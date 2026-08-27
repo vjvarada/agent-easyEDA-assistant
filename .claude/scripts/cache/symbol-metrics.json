@@ -3606,6 +3606,69 @@
    ]
   }
  },
+ "C5355146": {
+  "bbox": [
+   -100.5,
+   -20.5,
+   90.5,
+   30.5
+  ],
+  "name": "C5355146",
+  "pindirs": {
+   "1": 180,
+   "2": 180,
+   "3": 180,
+   "4": 180,
+   "5": 0,
+   "6": 0,
+   "7": 0,
+   "8": 0
+  },
+  "pinnames": {
+   "1": "CS#",
+   "2": "DO(IO1)",
+   "3": "WP#(IO2)",
+   "4": "GND",
+   "5": "DI(IO0)",
+   "6": "CLK",
+   "7": "HOLD# or RESET#(IO3)",
+   "8": "VCC"
+  },
+  "pins": {
+   "1": [
+    -110,
+    20
+   ],
+   "2": [
+    -110,
+    10
+   ],
+   "3": [
+    -110,
+    0
+   ],
+   "4": [
+    -110,
+    -10
+   ],
+   "5": [
+    100,
+    -10
+   ],
+   "6": [
+    100,
+    0
+   ],
+   "7": [
+    100,
+    10
+   ],
+   "8": [
+    100,
+    20
+   ]
+  }
+ },
  "C5362283": {
   "bbox": [
    -35.5,
@@ -4414,66 +4477,31 @@
    ]
   }
  },
- "C5355146": {
+ "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library": {
+  "_provenance": "MEASURED in place from the live JP_T1 and JP_T2 instances via sch_Primitive.getPrimitivesBBox, inverted through the create-rotation model; that model was validated against R_T1/C_T, whose local geometry was already cached, and both jumper instances agree independently.",
   "bbox": [
-   -100.5,
-   -20.5,
-   90.5,
-   30.5
+   -10.5,
+   -5,
+   10.5,
+   5
   ],
-  "name": "C5355146",
+  "name": "SOLDERJUMPERNO",
   "pindirs": {
    "1": 180,
-   "2": 180,
-   "3": 180,
-   "4": 180,
-   "5": 0,
-   "6": 0,
-   "7": 0,
-   "8": 0
+   "2": 0
   },
   "pinnames": {
-   "1": "CS#",
-   "2": "DO(IO1)",
-   "3": "WP#(IO2)",
-   "4": "GND",
-   "5": "DI(IO0)",
-   "6": "CLK",
-   "7": "HOLD# or RESET#(IO3)",
-   "8": "VCC"
+   "1": "1",
+   "2": "2"
   },
   "pins": {
    "1": [
-    -110,
-    20
+    -20,
+    0
    ],
    "2": [
-    -110,
-    10
-   ],
-   "3": [
-    -110,
+    20,
     0
-   ],
-   "4": [
-    -110,
-    -10
-   ],
-   "5": [
-    100,
-    -10
-   ],
-   "6": [
-    100,
-    0
-   ],
-   "7": [
-    100,
-    10
-   ],
-   "8": [
-    100,
-    20
    ]
   }
  }
