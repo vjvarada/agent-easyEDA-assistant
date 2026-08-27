@@ -35,7 +35,7 @@ import { existsSync, watch, readdirSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { ex, health, BridgeDisconnected } from '../bridge.ts';
+import { ex, health, BridgeDisconnected, listWindows, setTargetWindow, getTargetWindow } from '../bridge.ts';
 import { extractRawPcb } from '../extract.ts';
 import { captureSchematic } from '../schcapture.ts';
 import { renderPcbPreview } from '../pcb-render/index.ts';
@@ -271,6 +271,89 @@ const server = createServer(async (req, res) => {
         if (url.pathname === '/api/raw') {
             const raw = await getRaw(url.searchParams.get('refresh') === '1');
             sendJson(res, 200, { cachedAt, raw });
+            return;
+        }
+
+        // Which BOARDS are open, across every connected EasyEDA window.
+        // The PCB view reads the LIVE app, so unlike the schematic tabs (which
+        // render files on disk) the set of switchable boards is whatever is
+        // actually open -- one window per project, since openDocument does not
+        // cross projects in local-projects mode.
+        if (url.pathname === '/api/pcb/boards') {
+            const wins = await listWindows();
+            const out: Array<Record<string, unknown>> = [];
+            for (const w of wins) {
+                if (w.connected === false) continue;
+                try {
+                    const info = await ex<string>(
+                        'const p = await eda.dmt_Project.getCurrentProjectInfo();'
+                        + ' const bs = await eda.dmt_Board.getAllBoardsInfo();'
+                        + ' const c = await eda.dmt_SelectControl.getCurrentDocumentInfo();'
+                        + ' return JSON.stringify({project: p && p.friendlyName,'
+                        + ' boards: (bs||[]).map(function(b){return {name: b.name, pcb: b.pcb && b.pcb.uuid};}),'
+                        + ' activeDoc: c && c.uuid, docType: c && c.documentType});',
+                        8000, w.windowId);
+                    const d = JSON.parse(info) as Record<string, unknown>;
+                    out.push({ windowId: w.windowId, ...d });
+                } catch {
+                    // a window that will not answer is reported, not hidden --
+                    // silently dropping it looks identical to "board not open"
+                    out.push({ windowId: w.windowId, error: 'no response' });
+                }
+            }
+            // Also list the boards this repo KNOWS about, so the switcher shows
+            // the full set before the user has opened them all. A board that is
+            // not open is shown disabled rather than hidden -- an absent entry
+            // is indistinguishable from "there is no such board".
+            const known: Array<Record<string, unknown>> = [];
+            try {
+                for (const d of readdirSync(join(ROOT, '..', 'boards'), { withFileTypes: true })) {
+                    // Board dirs are often JUNCTIONS into the product repo, and
+                    // withFileTypes reports a junction as a symlink, not a
+                    // directory -- isDirectory() alone hides every junctioned
+                    // board and the switcher silently lists only local ones.
+                    if (!d.isDirectory() && !d.isSymbolicLink()) continue;
+                    const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const slug = norm(d.name);
+                    const win = out.find(w => {
+                        const proj = norm(String(w.project || ''));
+                        return proj && (proj.includes(slug) || slug.includes(proj));
+                    });
+                    known.push({
+                        board: d.name,
+                        open: !!win,
+                        windowId: win ? win.windowId : null,
+                        pcb: win ? ((win.boards as Array<{ pcb?: string }> | undefined)?.[0]?.pcb ?? null) : null,
+                    });
+                }
+            } catch { /* no boards dir -> live windows only */ }
+            sendJson(res, 200, { windows: out, known, target: getTargetWindow() });
+            return;
+        }
+
+        // Point the PCB view at one board: target its window, make its PCB the
+        // active document there, then re-extract.
+        if (url.pathname === '/api/pcb/select' && req.method === 'POST') {
+            const body = JSON.parse(await readBody(req) || '{}') as { windowId?: string; pcb?: string };
+            const wid = (body.windowId || '').replace(/[^a-z0-9-]/gi, '');
+            const pcb = (body.pcb || '').replace(/[^a-z0-9]/gi, '');
+            if (!wid) { sendJson(res, 400, { error: 'windowId required' }); return; }
+            try {
+                if (pcb) {
+                    await ex(`const t = await eda.dmt_EditorControl.openDocument('${pcb}');`
+                        + ' if (t) await eda.dmt_EditorControl.activateDocument(t);'
+                        + ' return true;', 20000, wid);
+                }
+                setTargetWindow(wid);
+                const raw = await getRaw(true);
+                broadcast({ type: 'raw-updated', cachedAt });
+                sendJson(res, 200, {
+                    ok: true, target: wid, cachedAt,
+                    summary: { components: raw.components.length, tracks: raw.tracks.length, vias: raw.vias.length },
+                });
+            } catch (e) {
+                sendJson(res, 502, { error: e instanceof Error ? e.message : String(e) });
+            }
             return;
         }
 
