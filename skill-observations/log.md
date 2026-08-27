@@ -2994,3 +2994,72 @@ wrote the new tool without it and had to rediscover it from a false positive.
   of the three were exactly as described; the third ("1–1.5× clearance") turned
   out to already hold at the 1× floor everywhere — which is only worth knowing
   because it was measured rather than assumed in either direction.
+
+---
+
+## 2026-08-27 — the manual list was the work list, and nothing was working it
+
+**stratos2-avionics rev B.** The user asked a plain question — *"you are
+confident about your schematic, right? that it will work?"* — and the honest
+answer was no, because the thing standing between "every gate is green" and
+"this will work" had never been looked at.
+
+`circuitcheck.py` is a **blocking** gate in stage G. It had been reporting, for
+weeks:
+
+```
+VERDICT: 0 error(s), 0 warning(s), 15 manual check(s) listed.
+```
+
+Exit 0. Gate green. Stage G passable. And the fifteen rows were unworked.
+Working them took one session and found a real defect: MAX-M10S `TIMEPULSE` is
+**the same pin as `SAFEBOOT_N`**, and the RP2350 GPIO on the other end of that
+net comes out of reset **pulled low**. Against the module's internal pull-up at
+its 72 kΩ maximum, the divider lands at **1.12 V — inside the undefined band**
+(V_IL 0.63 / V_IH 2.24). Typical silicon boots; the datasheet-legal corner does
+not promise to. The failure mode is a GNSS that comes up in a firmware-recovery
+mode and never gets a fix — silent, board-to-board variable, unrecoverable once
+a balloon payload is up. One 10 kΩ resistor moves every corner to ≥ 2.66 V.
+
+**The false alarms outnumbered the real finding — three to one.** A CPL/BOM
+mismatch that `mfgexport.py` already reconciles, deliberately, with the JLCPCB
+rejection message named in a comment. "Missing CAN jumpers" that were a
+**five-day-stale mirror**. "No SW nets on the PCB" produced by reading
+`component.pads`, which is always empty. Each was reported with confidence
+before being checked properly, and each had to be retracted.
+
+**What generalises.**
+
+* **A green exit code on a gate that prints a to-do list is not a pass.** The
+  gate was not wrong — it says `manual` precisely because no automated check
+  can close those rows. What was missing was anything that *forced the list to
+  be read*. Any gate whose output includes work items needs its verdict stated
+  as "N open", not as an exit code.
+* **The MCU's power-up pin state is a circuit element.** Not a software detail:
+  a resistor to ground on every net the MCU touches, present before any code
+  runs, and it belongs in the divider you compute for every strap. Three
+  classes had to combine before this defect was visible — shared-function pin,
+  reset-state pull, corner arithmetic — and any one alone reads as fine.
+* **Evaluate straps at the spec corners, never at typ.** A typical-value check
+  passes and ships an intermittent. And the undefined band between V_IL and
+  V_IH is a *failure*, not a pass.
+* **Before calling raw tool output a defect, read the repo's own repair layer.**
+  Extends `evaluate-a-tool-by-reading-its-repair-layer`: the workaround code is
+  the precise statement of both what the problem is *and* whether you still
+  have it. I had the answer in the repository and reported the bug anyway.
+* **Check a mirror's timestamp before diffing it.** `live.json` only advances
+  when `schwatch` runs; diffing a stale one invents defects in both directions.
+  When the question is about the live document, read the live document.
+* **A null return is a failed call, never a clean comparison.**
+  `netlistComparison` returned `null` in both documented argument forms; the
+  decisive check was one sharing no code with it (schematic PADS netlist vs the
+  PCB pad-net map: 91 nets, 0 differences).
+* **A reviewer who cannot tell a deliberate choice from an accident will "fix"
+  the board.** Twelve of thirteen checks passed, several *because* of a
+  decision that reads as arbitrary without the datasheet — the ADS1115 strapped
+  to VDD purely to clear the TMP117's 0x48, both PS pins at GND, `R_RS` = 0 Ω.
+  Passing checks deserve their citation as much as failing ones do.
+
+Annealed into `knowledge/schematic-functional-review.md` (the seven check
+classes no gate covers, the evidence contract, the traps), the stage-G trap
+list in `boardstate.py`, and the CLAUDE.md knowledge table.
