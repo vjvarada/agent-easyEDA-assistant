@@ -231,9 +231,26 @@ STAGES = [
                    "report each finding with severity AND whether it blocks fab.",
         "chain": "every schematic + PCB gate, then the reviewer's sweep",
         "traps": [
+            "A GREEN EXIT ON A GATE THAT PRINTS A TO-DO LIST IS NOT A PASS. "
+            "circuitcheck exits 0 while reporting 'N manual check(s) listed', "
+            "and on stratos2 those 15 rows went unworked for weeks while stage "
+            "G looked passable. The MANUAL list IS the work list: close each "
+            "row with a verbatim datasheet quote + file:line, or defer it with "
+            "a stated reason. Working it once found a GNSS that would silently "
+            "never get a fix. See knowledge/schematic-functional-review.md.",
+            "SEVEN CHECK CLASSES HAVE NO GATE AT ALL -- peripheral pin "
+            "capability, strap/mode pins AT THE SPEC CORNERS (the MCU's "
+            "power-up pull is a circuit element), shared-function pins (a "
+            "pin's second name can be a boot strap), bus address collisions, "
+            "TX/RX direction from the pin table's I/O column, shared-bus "
+            "tristate, and floating inputs vs the MCU's input-leakage errata.",
             "READ THE FAILURES BEFORE BELIEVING THEM -- several gates "
             "threshold-graze on correct work. 0.25 mm courtyard is IPC-7351B "
             "Level B, a density class, not a fab limit.",
+            "BEFORE REPORTING RAW TOOL OUTPUT AS A DEFECT, read whether this "
+            "repo's own wrapper already fixes it -- mfgexport.py already drops "
+            "the CPL rows JLCPCB rejects. And check a mirror's TIMESTAMP "
+            "before diffing it: a stale live.json invents defects both ways.",
             "Read the DRC LOG, not the DRC count. sch_Drc.check returns only "
             "[{type,count}] and the log container is VIRTUALISED.",
             "A no-connect flag is a design ASSERTION, not a warning suppressor. "
