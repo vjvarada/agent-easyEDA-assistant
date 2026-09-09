@@ -257,6 +257,16 @@ def remove_children(n: list, t: str) -> int:
     return before - len(n)
 
 
+def deepcopy(n: Any) -> Any:
+    """Deep copy of a node tree (lists; atoms are immutable)."""
+    if isinstance(n, list):
+        return [deepcopy(x) for x in n]
+    return n
+
+
+_deepcopy = deepcopy
+
+
 def new_uuid() -> str:
     return str(_uuid.uuid4())
 
@@ -384,6 +394,16 @@ def _text(n: list | None) -> str:
     return "" if n is None else str(n[1])
 
 
+def _net_ref(net: list | None) -> tuple[int | None, str] | None:
+    """(net "GND") [KiCad 10.0.6, name only] | (net 3 "GND") [older] | (net 3) -> (id|None, name)."""
+    if not net:
+        return None
+    a = atoms(net)
+    if len(a) == 1:
+        return (None, a[0]) if isinstance(a[0], str) else (int(a[0]), "")
+    return (int(a[0]) if isinstance(a[0], (int, float)) else None, str(a[-1]))
+
+
 class Footprint(Doc):
     """`.kicad_mod` footprint (also usable on a `(footprint ...)` node inside a board)."""
 
@@ -405,7 +425,7 @@ class Footprint(Doc):
                 "w": float(size[1]) if size else 0.0, "h": float(size[2]) if size else 0.0,
                 "drill": atoms(drill) if drill else None,
                 "layers": [str(a) for a in atoms(layers)] if layers else [],
-                "net": (int(net[1]), net[2]) if net else None,
+                "net": _net_ref(net),
                 "node": p,
             })
         return out

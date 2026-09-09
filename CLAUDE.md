@@ -245,6 +245,30 @@ The gateway double-unescapes, so `["a","b"].join("\n")` fails with `Invalid or u
 Use `String.fromCharCode(10)`, or return an array and join it on the Python side. Multi-line code,
 template literals, and every other escape are fine.
 
+## KiCad fork (branch `kicad`) — the files-first toolchain
+
+The `kicad` branch targets **KiCad 10.0.6** instead of EasyEDA Pro. There is no bridge: the
+agent writes `.kicad_sch` / `.kicad_pcb` / `.kicad_pro` / `.kicad_dru` directly and asks
+`kicad-cli` to judge them; the IPC API (`kicad-python` 0.8.0) is only a live accelerator
+while pcbnew is open. Plan: `knowledge/kicad-fork-plan.md`; every verified contract:
+`knowledge/kicad-semantics.md` (read it before touching any coordinate — mirror is applied
+AFTER rotation in the schematic, pad angles are ABSOLUTE in a board, a T needs a junction,
+collinear overlap does NOT merge). Set `AGENT_CACHE_DIR=.claude/scripts/cache-kicad` so
+the unchanged offline scorers read the KiCad caches.
+
+| Script | Use for |
+|---|---|
+| `kicaddoc.py` | Lossless s-expression parse/write (`--roundtrip` proves identity). `Sch/Pcb/SymLib/Footprint` wrappers. Nets in 20260206 are name-only. |
+| `kicadcli.py` | `kicad-cli` oracle: `netlist()` (`{net:[REF.PIN]}`), `erc()`/`drc()` (JSON → mm; ERC pos is mm/100, DRC pos is mm), `refill_zones()` (the only headless fill: `drc --refill-zones --save-board`; gerbers do NOT fill on the fly), `export()`, `render()`, `jobset()`. |
+| `kicadsch.py` | `.kicad_sch` builder: embeds library symbols (flattens `extends`), places instances, wires/labels/junctions/no-connects, power symbols; `pin_world()` fitted 0.0000 mm (E2). `--experiment frames|wires` re-runs the semantics experiments. |
+| `kicadpcb.py` | `.kicad_pcb` builder: footprints from `.kicad_mod` (top/bottom via `flip_to_bottom`, absolute pad angles), segments, vias, Edge.Cuts; `pad_world()`. `--experiment pcbframes`. |
+| `kicadsnap.py` | KiCad board → the snapshot JSONs the 26 offline gates read (placescore `--from`, `.tmp/all-pads.json`, `.tmp/live-geom.json`, `footprint-metrics.json` with `F.Fab` bodies + `F.CrtYd` courtyards). placescore/routability/viaspace/etc. run UNCHANGED. |
+| `kicadlib.py` | `fetch --board <b> --from-plan`: LCSC codes → `boards/<b>/lib/` via JLC2KiCadLib 1.3.1 (pads match EasyEDA to ≤0.002 mm), `kicad-cli fp/sym upgrade` (JLC2KiCadLib writes KiCad-5 legacy footprints), `${KIPRJMOD}` model paths, `LCSC Part #` field, passive pin types, lib tables, `manifest.json`. `metrics`: symbol metrics for schlayout from `.kicad_sym` (no live measuring). |
+| `schgen_k.py` | schgen IR (from the unchanged `schlayout.py`) → `.kicad_sch`; stubs + local labels / cloned power symbols + one PWR_FLAG per rail; junctions at every T; texts placed from the measured bbox; self-checks every pin against schlayout's model; verifies netlist == IR and ERC 0 errors via kicad-cli. |
+| `pcbgen_k.py` | IR + sheet → netted `.kicad_pcb` with schematic parity links and a block-row seed placement; runs `placescore` and `kicad-cli pcb drc --schematic-parity`. The headless "Update PCB from Schematic". |
+
+Verified slice: `boards/555-astable-kicad` (plan → sheet with matching netlist and 0 ERC errors → board with 0 parity issues → 3D render). Not yet ported: Freerouting DSN/SES round-trip (`dsngen`/`sesimport`), `netrules` → `.kicad_pro`/`.kicad_dru`, `mfgexport` via jobset + CPL rotation guard, preview panel extraction, file watcher, `fpvalidate`.
+
 ## Non-negotiable design safety facts (do not violate)
 
 - A **15 A heated-bed rail cannot be a trace** (needs ~12.6 mm on 1 oz) — use a copper pour or an external MOSFET module.

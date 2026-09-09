@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""schgen_k.py -- schgen IR -> `.kicad_sch` (the KiCad fork's schematic generator).
+
+Consumes the SAME IR schlayout.py compiles (parts with lcsc/x/y/rot/mirror/nets, optional
+routed wires, ports, frames, auto_flags, auto_ports, pages) and writes a KiCad 10 sheet
+through kicadsch.SheetBuilder, then proves it with kicad-cli: the exported netlist must
+equal the IR's nets (schlint's job on EasyEDA), and ERC must report no errors.
+
+    python schgen_k.py --board <b> [--ir boards/<b>/ir.json] [--out boards/<b>/<b>.kicad_sch]
+
+Contract (all verified in knowledge/kicad-semantics.md):
+  * IR units are 10 mil (0.254 mm), y-DOWN; the sheet is mm, y-DOWN -> scale only, plus a
+    translation that keeps every coordinate positive and on the 1.27 mm grid.
+  * IR `rot` (schlayout.rot_point: (x,y)->(y,-x) at 90) is the SAME rotation KiCad writes,
+    so `rot` maps 1:1. IR `mirror` is an x-negation BEFORE rotation; KiCad mirrors AFTER
+    rotation, so (rot, mirror) -> KiCad (mirror y, rot = -rot mod 360). The generator
+    checks its own prediction of every pin position against schlayout's model and refuses
+    to write if they disagree.
+  * Connectivity is by NAME, as on EasyEDA: every wired pin gets a stub wire of one grid
+    step outward (the measured pin direction) ending in a marker -- a power symbol for
+    `auto_flags` nets (Power up / Ground down, cloned from KiCad's power:VCC / power:GND so
+    the glyphs are KiCad's own), a local label otherwise. Routed `wires[]` from the IR are
+    drawn as given and get a junction wherever an endpoint lands mid-segment of another
+    wire (E1: a T without a junction is NOT connected in KiCad).
+  * Frames become a rectangle + title text on the sheet.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kicaddoc as kd  # noqa: E402
+import kicadsch as ks  # noqa: E402
+from kicaddoc import S, Sym  # noqa: E402
+import kicadlib  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+UNIT = 0.254
+GRID_UNITS = 5           # 5 x 10 mil = 1.27 mm
+STUB_UNITS = 10          # 2.54 mm stub from the pin to its marker
+MARGIN_UNITS = 100       # sheet margin
+_DIR = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}   # IR frame, y-down
+
+
+def rot_point(x, y, rot):
+    r = rot % 360
+    if r == 0:
+        return x, y
+    if r == 90:
+        return y, -x
+    if r == 180:
+        return -x, -y
+    return -y, x
+
+
+def rot_dir_cw(d, rot):
+    x, y = d
+    for _ in range((rot // 90) % 4):
+        x, y = y, -x
+    return x, y
+
+
+def dir_deg(d):
+    return {(1, 0): 0, (0, 1): 90, (-1, 0): 180, (0, -1): 270}[d]
+
+
+class Generator:
+    def __init__(self, board: str, ir: dict, project: str | None = None):
+        self.board = board
+        self.ir = ir
+        self.project = project or board
+        self.man = kicadlib.load_manifest(board)
+        cache_p = kicadlib.CACHE_DIR / "symbol-metrics.json"
+        self.metrics = json.loads(cache_p.read_text(encoding="utf-8"))
+        self.libdir = kicadlib.lib_dir(board)
+        self.b = ks.SheetBuilder(self.project, paper="A3", title=board)
+        self.b.libs = ks.LibCache([self.libdir, ks.SYMBOL_DIR])
+        self._power_templates: dict[str, list] = {}
+        self._flagged: set[str] = set()
+        self.offset = (0, 0)
+        self.errors: list[str] = []
+
+    # ---- coordinates
+    def _fit(self) -> None:
+        xs, ys = [], []
+        for p in self.ir["parts"]:
+            e = self.metrics[p["lcsc"]]
+            bb = e["bbox"]
+            xs += [p["x"] + bb[0] - 60, p["x"] + bb[2] + 60]
+            ys += [p["y"] + bb[1] - 60, p["y"] + bb[3] + 60]
+        for f in self.ir.get("frames", []):
+            bb = f["bbox"]; xs += [bb[0], bb[2]]; ys += [bb[1], bb[3]]
+        x0, y0 = min(xs), min(ys)
+        # translate by a multiple of the grid so the plan's own snap survives
+        ox = -math.floor((x0 - MARGIN_UNITS) / GRID_UNITS) * GRID_UNITS
+        oy = -math.floor((y0 - MARGIN_UNITS) / GRID_UNITS) * GRID_UNITS
+        self.offset = (ox, oy)
+
+    def mm(self, x: float, y: float) -> tuple[float, float]:
+        return (round((x + self.offset[0]) * UNIT, 4), round((y + self.offset[1]) * UNIT, 4))
+
+    # ---- parts
+    def place_parts(self) -> None:
+        for p in self.ir["parts"]:
+            e = self.metrics[p["lcsc"]]
+            m = self.man[p["lcsc"]]
+            rot = int(p.get("rot", 0)) % 360
+            mirror = bool(p.get("mirror"))
+            k_rot = (-rot) % 360 if mirror else rot
+            k_mirror = "y" if mirror else None
+            X, Y = self.mm(p["x"], p["y"])
+            fields = {"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", "")}
+            node = self.b.place(m["symbol"], p["id"], X, Y, k_rot, k_mirror, value=m.get("value", ""),
+                                footprint=m.get("footprint", ""), fields=fields,
+                                in_bom=not p.get("dnp"), dnp=bool(p.get("dnp")))
+            # self-check: KiCad pin positions vs schlayout's model
+            pred = self.b.pin_positions(p["id"])
+            for num, (px, py) in e["pins"].items():
+                lx, ly = (-px, py) if mirror else (px, py)
+                rx, ry = rot_point(lx, ly, rot)
+                want = self.mm(p["x"] + rx, p["y"] + ry)
+                got = pred.get(num)
+                if got is None or abs(got[0] - want[0]) > 0.002 or abs(got[1] - want[1]) > 0.002:
+                    self.errors.append(f"{p['id']} pin {num}: schlayout model {want} vs KiCad {got}")
+            self._place_texts(node, e, rot, mirror, X, Y)
+            p["_node"] = node
+
+    def _place_texts(self, node: list, e: dict, rot: int, mirror: bool, X: float, Y: float) -> None:
+        """Reference above / Value below a horizontal part, both to the right of a vertical one,
+        computed from the measured body bbox so labels never sit on the symbol or its stubs."""
+        x0, y0, x1, y1 = e["bbox"]
+        if mirror:
+            x0, x1 = -x1, -x0
+        corners = [rot_point(x, y, rot) for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))]
+        bx0 = min(c[0] for c in corners); bx1 = max(c[0] for c in corners)
+        by0 = min(c[1] for c in corners); by1 = max(c[1] for c in corners)
+        tall = (by1 - by0) > (bx1 - bx0)
+        if tall:
+            ref = (X + (bx1 + 5) * UNIT, Y - 2.54 * 0.5)
+            val = (X + (bx1 + 5) * UNIT, Y + 2.54 * 0.5)
+            justify = "left"
+        else:
+            ref = (X + bx0 * UNIT, Y + (by0 - 5) * UNIT)
+            val = (X + bx0 * UNIT, Y + (by1 + 5) * UNIT)
+            justify = "left"
+        for pr in kd.all_(node, "property"):
+            if pr[1] in ("Reference", "Value"):
+                x, y = ref if pr[1] == "Reference" else val
+                kd.set_atoms(kd.first(pr, "at"), [round(x, 4), round(y, 4), 0])
+                eff = kd.first(pr, "effects")
+                kd.remove_children(eff, "justify")
+                eff.append(S("justify", Sym(justify)))
+
+    # ---- stubs + markers
+    def draw_stubs(self) -> None:
+        flags = self.ir.get("auto_flags") or {}
+        for p in self.ir["parts"]:
+            e = self.metrics[p["lcsc"]]
+            rot = int(p.get("rot", 0)) % 360
+            mirror = bool(p.get("mirror"))
+            pins = self.b.pin_positions(p["id"])
+            for num, net in (p.get("nets") or {}).items():
+                if num not in pins:
+                    self.errors.append(f"{p['id']}: net {net} on unknown pin {num}")
+                    continue
+                d = _DIR[int(e["pindirs"].get(num, 0))]
+                if mirror:
+                    d = (-d[0], d[1])
+                d = rot_dir_cw(d, rot)
+                x1, y1 = pins[num]
+                x2, y2 = round(x1 + d[0] * STUB_UNITS * UNIT, 4), round(y1 + d[1] * STUB_UNITS * UNIT, 4)
+                self.b.wire(x1, y1, x2, y2)
+                kind = flags.get(net)
+                if kind in ("Power", "Ground"):
+                    self.power_marker(net, kind, x2, y2, d)
+                else:
+                    self.label(net, x2, y2, d)
+
+    def label(self, net: str, x: float, y: float, d) -> None:
+        rot = {(1, 0): 0, (-1, 0): 180, (0, -1): 90, (0, 1): 270}[d]
+        self.b.label(net, x, y, rot)
+
+    def power_marker(self, net: str, kind: str, x: float, y: float, d) -> None:
+        lib_id = self._power_symbol(net, kind)
+        if kind == "Ground":
+            rot = {(0, 1): 0, (1, 0): 90, (0, -1): 180, (-1, 0): 270}[d]
+        else:
+            rot = {(0, -1): 0, (-1, 0): 90, (0, 1): 180, (1, 0): 270}[d]
+        self.b.power(net, x, y, rot, lib=lib_id.split(":")[0])
+        # KiCad ERC wants every power net DRIVEN: one PWR_FLAG per rail/ground net, placed on
+        # the first marker's stub end, turned 90 deg from the rail glyph so the two do not overlap.
+        if net not in self._flagged:
+            self._flagged.add(net)
+            self.b.embed("power:PWR_FLAG")
+            flg = self.b.place("power:PWR_FLAG", f"#FLG{len(self._flagged):03d}", x, y, (rot + 90) % 360,
+                               value="PWR_FLAG", in_bom=False, on_board=False, hide_value=True)
+            for pr in kd.all_(flg, "property"):
+                if pr[1] == "Reference":
+                    kd._set_hide(pr, True)
+
+    def _power_symbol(self, net: str, kind: str) -> str:
+        """`power:<net>` if KiCad ships it, else a clone of power:VCC / power:GND renamed."""
+        lib_id = f"power:{net}"
+        if lib_id in self.b._embedded:
+            return lib_id
+        try:
+            self.b.embed(lib_id)
+            return lib_id
+        except KeyError:
+            pass
+        tmpl = self.b.libs.symbol("power:GND" if kind == "Ground" else "power:VCC")
+        tmpl[1] = lib_id
+        base = "GND" if kind == "Ground" else "VCC"
+        for u in kd.all_(tmpl, "symbol"):
+            if isinstance(u[1], str) and u[1].startswith(base + "_"):
+                u[1] = net + u[1][len(base):]
+        kd.set_prop(tmpl, "Value", net)
+        kd.set_prop(tmpl, "Description", f"Power symbol creates a global label with name \"{net}\"")
+        for pin in kd.walk(tmpl, "pin"):
+            nm = kd.first(pin, "name")
+            if nm is not None:
+                nm[1] = net
+        kd.first(self.b.root, "lib_symbols").append(tmpl)
+        self.b._embedded.add(lib_id)
+        self.b._pins_by_lib[lib_id] = kd.SymLib.pins(tmpl)
+        return lib_id
+
+    # ---- routed wires from the IR
+    def draw_wires(self) -> None:
+        wires = self.ir.get("wires") or []
+        segs = []
+        for w in wires:
+            x1, y1, x2, y2 = w["line"]
+            a = self.mm(x1, y1); b = self.mm(x2, y2)
+            self.b.wire(a[0], a[1], b[0], b[1])
+            segs.append((a, b))
+            if w.get("net") and w.get("label", True):
+                pass  # net identity comes from the stub labels; routed wires are cosmetic joins
+        for pt in self.ir.get("ports") or []:
+            x, y = self.mm(pt["x"], pt["y"])
+            d = _DIR[int(pt.get("rot", 0)) % 360]
+            self.label(pt["net"], x, y, d)
+        self.add_junctions()
+
+    def add_junctions(self) -> None:
+        wires = [(tuple(kd.atoms(xy)[:2]) for xy in kd.all_(kd.first(w, "pts"), "xy")) for w in self.b.root if kd.tag(w) == "wire"]
+        segs = [tuple(w) for w in wires]
+        ends: dict[tuple, int] = {}
+        for a, b in segs:
+            for p in (a, b):
+                ends[p] = ends.get(p, 0) + 1
+        junctions = set()
+        for p, n in ends.items():
+            if n >= 3:
+                junctions.add(p)
+        for p in ends:
+            for a, b in segs:
+                if p in (a, b):
+                    continue
+                if _on_segment(p, a, b):
+                    junctions.add(p)
+        for x, y in junctions:
+            self.b.junction(x, y)
+
+    # ---- frames
+    def draw_frames(self) -> None:
+        for f in self.ir.get("frames", []):
+            x0, y0, x1, y1 = f["bbox"]
+            a = self.mm(x0, y0); b = self.mm(x1, y1)
+            self.b.rect(a[0], a[1], b[0], b[1])
+            self.b.text(f.get("title") or f["name"], a[0] + 1.27, a[1] - 1.27, size=2.54)
+
+    # ---- run
+    def generate(self, out: Path) -> Path:
+        self._fit()
+        self.place_parts()
+        self.draw_stubs()
+        self.draw_wires()
+        self.draw_frames()
+        if self.errors:
+            for e in self.errors[:20]:
+                print("  ERROR", e)
+            raise SystemExit(f"{len(self.errors)} model disagreement(s); nothing written")
+        self.b.save(out)
+        return out
+
+
+def _on_segment(p, a, b, eps=1e-3) -> bool:
+    (px, py), (ax, ay), (bx, by) = p, a, b
+    cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+    if abs(cross) > eps:
+        return False
+    dot = (px - ax) * (bx - ax) + (py - ay) * (by - ay)
+    if dot < eps:
+        return False
+    L2 = (bx - ax) ** 2 + (by - ay) ** 2
+    return dot < L2 - eps
+
+
+def ir_nets(ir: dict) -> dict[str, set[str]]:
+    nets: dict[str, set[str]] = {}
+    for p in ir["parts"]:
+        for num, net in (p.get("nets") or {}).items():
+            nets.setdefault(net, set()).add(f"{p['id']}.{num}")
+    return nets
+
+
+def verify(sch: Path, ir: dict) -> bool:
+    from kicadcli import KicadCli
+    k = KicadCli()
+    live = k.netlist(sch)
+    want = ir_nets(ir)
+    got: dict[str, set[str]] = {}
+    for name, pins in live.items():
+        n = name[1:] if name.startswith("/") else name
+        if n.startswith("unconnected-"):
+            continue
+        got[n] = set(pins)
+    ok = True
+    for n, pins in sorted(want.items()):
+        if got.get(n) != pins:
+            ok = False
+            print(f"  NET MISMATCH {n}: want {sorted(pins)} got {sorted(got.get(n, []))}")
+    extra = set(got) - set(want)
+    if extra:
+        ok = False
+        print(f"  EXTRA nets in KiCad: {sorted(extra)}")
+    rep = k.erc(sch)
+    errs = [v for v in rep.violations if v.severity == "error"]
+    warns = [v for v in rep.violations if v.severity == "warning"]
+    print(f"  netlist: {len(want)} nets {'MATCH' if ok else 'DIFFER'}; ERC: {len(errs)} error(s), {len(warns)} warning(s)")
+    for v in errs[:10]:
+        print(f"    [error] {v.type}: {v.description} {[i.description for i in v.items][:2]}")
+    from collections import Counter
+    for t, c in Counter(v.type for v in warns).most_common(6):
+        print(f"    [warn x{c}] {t}")
+    return ok and not errs
+
+
+def write_project(board: str, out_sch: Path) -> Path:
+    pro = out_sch.with_suffix(".kicad_pro")
+    if not pro.exists():
+        pro.write_text(json.dumps({"meta": {"filename": pro.name, "version": 3},
+                                   "board": {"design_settings": {"defaults": {}, "rules": {}}},
+                                   "net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.25,
+                                                                 "via_diameter": 0.6, "via_drill": 0.3, "wire_width": 6, "bus_width": 12,
+                                                                 "diff_pair_gap": 0.25, "diff_pair_width": 0.2, "diff_pair_via_gap": 0.25,
+                                                                 "line_style": 0, "microvia_diameter": 0.3, "microvia_drill": 0.1,
+                                                                 "priority": 2147483647, "pcb_color": "rgba(0, 0, 0, 0.000)",
+                                                                 "schematic_color": "rgba(0, 0, 0, 0.000)"}],
+                                                    "meta": {"version": 4}},
+                                   "sheets": [], "text_variables": {}}, indent=2), encoding="utf-8")
+    return pro
+
+
+def _main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--board", required=True)
+    ap.add_argument("--ir")
+    ap.add_argument("--out")
+    ap.add_argument("--no-verify", action="store_true")
+    a = ap.parse_args()
+    bd = kicadlib.board_dir(a.board)
+    ir = json.loads(Path(a.ir or bd / "ir.json").read_text(encoding="utf-8"))
+    out = Path(a.out or bd / f"{a.board}.kicad_sch")
+    g = Generator(a.board, ir)
+    g.generate(out)
+    write_project(a.board, out)
+    r = g.b.root
+    print(f"wrote {out}: {len(ir['parts'])} parts, {len(kd.all_(r, 'wire'))} wires, "
+          f"{len(kd.all_(r, 'label')) + len(kd.all_(r, 'global_label'))} labels, {len(kd.all_(r, 'junction'))} junctions")
+    if a.no_verify:
+        return 0
+    return 0 if verify(out, ir) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(_main())

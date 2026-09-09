@@ -8,9 +8,10 @@ documented way to persist zone fills headlessly (`pcb drc --refill-zones --save-
 verified 2026-09-09: a board with its `filled_polygon` stripped came back filled, and
 `pcb export gerbers` does NOT fill on the fly -- an unfilled zone plots as nothing).
 
-JSON report positions: kicad-cli 10.0.6 writes `pos` as sheet/board mm / 100 while
-claiming `coordinate_units: "mm"` (verified in E2: a pin at 45.72 mm reports 0.4572).
-`erc()`/`drc()` scale them back so callers see millimetres.
+JSON report positions: kicad-cli 10.0.6 `sch erc` writes `pos` as sheet mm / 100 while
+claiming `coordinate_units: "mm"` (E2: a pin at 45.72 mm reports 0.4572), but `pcb drc`
+writes board mm as-is (E2b: a pad at 19.0625 mm reports 19.0625). `erc()` scales by 100,
+`drc()` does not, so callers see millimetres from both.
 
 Usage from Python:
     from kicadcli import KicadCli
@@ -36,7 +37,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 
-POS_SCALE = 100.0  # see module docstring
+ERC_POS_SCALE = 100.0  # see module docstring
+DRC_POS_SCALE = 1.0
 REQUIRED_MAJOR_MINOR = "10.0"
 
 
@@ -97,10 +99,10 @@ class Report:
         return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
-def _viol(v: dict, sheet: str | None = None) -> Violation:
+def _viol(v: dict, sheet: str | None = None, scale: float = 1.0) -> Violation:
     return Violation(
         type=v.get("type", "?"), severity=v.get("severity", "?"), description=v.get("description", ""),
-        items=[Item(i.get("description", ""), i["pos"]["x"] * POS_SCALE, i["pos"]["y"] * POS_SCALE, i.get("uuid"))
+        items=[Item(i.get("description", ""), i["pos"]["x"] * scale, i["pos"]["y"] * scale, i.get("uuid"))
                for i in v.get("items", []) if "pos" in i],
         excluded=bool(v.get("excluded", False)), sheet=sheet)
 
@@ -165,7 +167,7 @@ class KicadCli:
         vs = []
         for sheet in rep.get("sheets", []):
             for v in sheet.get("violations", []):
-                vs.append(_viol(v, sheet.get("path")))
+                vs.append(_viol(v, sheet.get("path"), ERC_POS_SCALE))
         return Report("erc", rep.get("source", str(sch)), rep.get("kicad_version", "?"), vs, raw=rep)
 
     def drc(self, pcb: str | os.PathLike, out: str | os.PathLike | None = None, schematic_parity: bool = False,

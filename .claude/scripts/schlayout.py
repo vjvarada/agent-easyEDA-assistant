@@ -74,12 +74,14 @@ from __future__ import annotations
 import collections
 import json
 import pathlib
+import os
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 sys.path.insert(0, str(HERE))
 
-CACHE = HERE / "cache" / "symbol-metrics.json"
+CACHE = CACHE_DIR / "symbol-metrics.json"
 # Sheet snap grid for part origins. 5 matches schlint.GRID and the grid the
 # live sheet actually uses -- measured, not assumed: the gcd of all 166 part
 # coordinates on Stratos-2 is 5, and 54 of them are ODD multiples of 5, so a

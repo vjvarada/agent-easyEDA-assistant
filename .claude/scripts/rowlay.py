@@ -29,6 +29,7 @@ Usage: rowlay.py <snapshot.json> <spec.json> -o <plan.json>
 import json
 import math
 import pathlib
+import os
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -37,9 +38,10 @@ sys.path.insert(0, str(HERE / ".claude" / "scripts"))
 import pcbmetrics as pm                                       # noqa: E402
 
 SC = HERE / ".claude" / "scripts"
-CAND = json.loads((SC / "cache" / "footprint-transform.json")
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (SC / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
+CAND = json.loads((CACHE_DIR / "footprint-transform.json")
                   .read_text(encoding="utf-8"))["fitted"]
-FPC = json.loads((SC / "cache" / "footprint-metrics.json")
+FPC = json.loads((CACHE_DIR / "footprint-metrics.json")
                  .read_text(encoding="utf-8"))["footprints"]
 GRID = 5 * 0.0254            # 5 mil canvas grid, measured not assumed
 ROTS = (0, 90, 180, 270)

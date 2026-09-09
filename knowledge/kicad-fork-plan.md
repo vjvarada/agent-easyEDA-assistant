@@ -223,3 +223,18 @@ Do this as a **branch `kicad` in this repo first**, not a separate repository ye
 - PCBWorld (2026-09 rev): engine-grounded tool loops score 0.65 Clean-Pass; Freerouting 0.80; freehand LLM geometry 0.02. Routing stays Freerouting + deterministic finishers; the model never emits coordinates.
 - Every code-to-KiCad tool that ships (atopile, Zener, tscircuit, SKiDL, circuit-synth, Konnect, KiCadRoutingTools) writes files and verifies with `kicad-cli`; none of the read-only MCPs and none of the SWIG plugins is a foundation.
 - This repo's own history: the hardest EasyEDA lessons (write-then-revert, permission-gated nulls, board identity, tab context, hash-polling a live document, `createNetClass` no-op, arc create lies) are all *live-app* failure classes. A file is not permission-gated, does not lie about what it contains, and diffs.
+
+---
+
+## 12. Status (updated 2026-09-10)
+
+| Phase | State | Evidence |
+|---|---|---|
+| 0 Environment + semantics | **done** (E7 CPL rotation pending a test order) | `knowledge/kicad-semantics.md`; KiCad 10.0.6 via winget; kicad-python 0.8.0 (protobuf ≥ 5.29.6); JLC2KiCadLib 1.3.1; easyeda2kicad 1.0.1 |
+| 1 Document layer | **done for read/write + snapshots**; `kicadcheck` (edacheck port) and file watcher not yet | `kicaddoc`, `kicadcli`, `kicadsch`, `kicadpcb`, `kicadsnap`; `placescore --from` PASS on a KiCad snapshot |
+| 2 Library pipeline | fetch/metrics/tables done; **`fpvalidate.py` and model audit not yet** | `kicadlib.py`; `boards/555-astable-kicad/lib` |
+| 3 Schematic pipeline | v1 done (stubs+labels+power symbols, junctions, verify); routed `wires[]`/`ports`, multi-page, watcher, `ncflag`, `schdatasheet`, `netmove` ports pending | `schgen_k.py`; 555 netlist == IR, ERC 0 errors |
+| 4 PCB pipeline | netlist→board + seed placement + DRC parity done; **`netrules`→`.kicad_pro`/`.kicad_dru`, `pcbplace-k`, `outlinegen`, `coppergen`, `tracegen`, `dsngen`/`sesimport`, `stitchvias` pending** | `pcbgen_k.py`; 555 board 0 parity issues |
+| 5 Manufacturing + 3D | render verified; jobset/CPL/BOM pending | `kicad-cli pcb render` of the 555 board |
+| 6 Directives + skills | CLAUDE.md section added; skills not yet re-pointed | |
+| 7 Second board | not started | |

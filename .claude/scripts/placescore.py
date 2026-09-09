@@ -49,6 +49,7 @@ import argparse
 import json
 import math
 import pathlib
+import os
 import sys
 import time
 
@@ -56,6 +57,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
@@ -65,7 +67,7 @@ BOTTOM = 2
 # M3 screw head / standoff radius beyond the hole barrel. A part clear of the
 # HOLE can still be crushed by the screw head or fouled by a standoff.
 SCREW_HEAD_MM = 1.4
-CACHE = HERE / "cache" / "footprint-metrics.json"
+CACHE = CACHE_DIR / "footprint-metrics.json"
 
 GROUND_HINTS = ("GND", "AGND", "DGND", "PGND", "VSS", "EARTH", "SGND")
 

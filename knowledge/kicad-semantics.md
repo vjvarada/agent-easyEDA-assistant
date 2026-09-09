@@ -112,3 +112,43 @@ footprint-metrics.json`, measured live from EasyEDA Pro (the oracle we lose afte
   `knowledge/kicad-research/01-kicad-automation-surface.md`): run DRC, plot/export, import a
   netlist, set minimum design rules, or touch the schematic. Those remain `kicad-cli` and file
   writes.
+
+## E2b — Board footprint/pad transform (`kicadpcb.py --experiment pcbframes`)
+
+Oracle: `kicad-cli pcb drc` `unconnected_items` pad positions on a SOT-23 placed at
+0/90/180/270/45° on both sides (30 pads), **0.0000 mm residual**.
+
+- `pad_world = fp_at + R(fp_rot) · pad_local_from_file`, `R = [[cos, sin], [−sin, cos]]`
+  in the y-down board frame — the same rotation as the schematic. **No implicit mirror on
+  read**: a bottom-side footprint's pad locals are stored already flipped.
+- **Pad `(at x y ANGLE)` inside a board footprint is ABSOLUTE** (library pad angle +
+  footprint rotation): on the KiCad-saved ecc83 board a footprint at −90 carries pads at
+  270 and one at 90 carries pads at 90, while the library files carry 0. A writer must add
+  the footprint rotation to every pad angle; a reader recovers the library-frame angle as
+  `file_angle − fp_rot`. Positions are NOT rotated in the file — only angles are absolute.
+- `pcb drc` JSON `pos` is plain millimetres (unlike `sch erc`, which is mm/100).
+- KiCad's bottom flip (pcbnew preference `flip_left_right: false`, the default) mirrors
+  about the X axis: local y negated, angles negated, `F.*` ↔ `B.*` layers swapped. The IPC
+  `layer` setter on a footprint does NOT flip (E2c: U1 moved to B.Cu with its locals
+  untouched) — use `flip_to_bottom()` in the file, never the IPC layer field, to move a part
+  to the back.
+- Board format 20260206 stores nets **by name only**: `(net "GND")` on pads/segments/vias,
+  no top-level `(net N "name")` table (KiCad's tolerant loader still accepts the old form).
+- **JLC2KiCadLib writes KiCad-5 legacy footprints** (`(module …)`, `(fp_arc … (angle))`,
+  `(width …)`). KiCad's library loader accepts them, but embedding one raw into a 20260206
+  board fails to load ("Expecting 'mid'"). `kicadlib.py fetch` runs `kicad-cli fp upgrade
+  --force` / `sym upgrade --force` on the converted libraries so what gets embedded is
+  what KiCad 10 writes.
+- Converted symbols type passives' pins as `input`/`unspecified`; ERC then fires
+  `pin_not_driven` on every resistor. `kicadlib.py` retypes 1–2-pin all-input/unspecified
+  symbols as `passive`. Power nets need one `power:PWR_FLAG` each or ERC reports
+  `power_pin_not_driven`; `schgen_k.py` places one per rail/ground net.
+
+## Verified vertical slice (2026-09-10, `boards/555-astable-kicad`)
+
+`plan.json` → `kicadlib fetch` (7 LCSC parts → `lib/`) → `kicadlib metrics` (symbol metrics
+from `.kicad_sym`) → `schlayout.py` (unchanged) → `schgen_k.py` → `.kicad_sch` whose
+`kicad-cli` netlist equals the IR on the first run, ERC 0 errors → `pcbgen_k.py` →
+`.kicad_pcb` (parity link per footprint) → `kicadsnap` → `placescore.py` (unchanged) PASS
+→ `kicad-cli pcb drc --schematic-parity` 0 parity issues → `kicad-cli pcb render` shows
+every STEP model in place.

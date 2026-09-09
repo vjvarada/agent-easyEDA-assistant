@@ -31,11 +31,13 @@ from __future__ import annotations
 
 import json
 import pathlib
+import os
 import sys
 import urllib.error
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 REPO = HERE.parents[1]
 BOARDS = REPO / "boards"
 sys.path.insert(0, str(HERE))
@@ -193,7 +195,7 @@ def check_preview():
 
 
 def check_symbol_cache():
-    f = HERE / "cache" / "symbol-metrics.json"
+    f = CACHE_DIR / "symbol-metrics.json"
     if not f.is_file():
         return ("fail", "no symbol-metrics cache",
                 "schlayout cannot compute geometry without it: "
@@ -217,7 +219,7 @@ def check_footprint_cache():
     physically interferes (verified 2026-08-23: two real overlaps hidden,
     one of them a 0402 inside a locked header's plastic).
     """
-    f = HERE / "cache" / "footprint-metrics.json"
+    f = CACHE_DIR / "footprint-metrics.json"
     if not f.is_file():
         return ("warn", "no footprint-metrics cache",
                 "placement gates fall back to pad extent: "

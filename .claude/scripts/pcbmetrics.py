@@ -53,6 +53,7 @@ import argparse
 import json
 import math
 import pathlib
+import os
 import sys
 import time
 
@@ -60,12 +61,13 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 sys.path.insert(0, str(HERE))
 
 from edabridge import ex, exj, preflight, DOC_PCB, DOC_FOOTPRINT  # noqa: E402
 
-CACHE = HERE / "cache" / "footprint-metrics.json"
-TRANSFORM = HERE / "cache" / "footprint-transform.json"
+CACHE = CACHE_DIR / "footprint-metrics.json"
+TRANSFORM = CACHE_DIR / "footprint-transform.json"
 
 MM = 0.0254            # 1 mil in mm; API coordinates are mil
 TOP, BOTTOM = 1, 2
