@@ -1,0 +1,114 @@
+# KiCad semantics — the verified contracts the fork's tools are built on
+
+Every fact here was established by an experiment against **KiCad 10.0.6** on 2026-09-09
+(the E-series from `knowledge/kicad-fork-plan.md` §4), with `kicad-cli` as the oracle. The
+experiment code lives in `.claude/scripts/kicadsch.py --experiment {frames,wires}` and
+`.claude/scripts/kicaddoc.py --roundtrip`; re-run them after any KiCad upgrade. Nothing
+in this file is taken from documentation alone — the ones that were (mirror order, ERC
+units) turned out to be wrong.
+
+## E1 — Wire connectivity physics (`kicadsch.py --experiment wires`)
+
+Oracle: `kicad-cli sch export netlist --format kicadsexpr` on ten single-purpose sheets.
+
+| Case | Result | Consequence for the wire solver |
+|---|---|---|
+| Two wires whose **endpoints coincide** | connected | the basic joint; same as EasyEDA |
+| A wire **ending mid-segment** of another wire, **no junction** | **NOT connected** | a T needs an explicit `(junction (at x y))` — **differs from EasyEDA**, where endpoint-touch merges. The solver must emit a junction at every T it draws |
+| Same T **with** a junction at the touch point | connected | |
+| Two **collinear overlapping** wires with no shared endpoint | **NOT connected** | the EasyEDA "collinear overlap MERGES nets" trap does not exist here; `wire_merge_lint` keeps its endpoint-touch check and drops the collinear check (a collinear overlap is a drafting defect, not a short) |
+| Two wires **crossing** (no junction) | not connected | same as EasyEDA |
+| A wire **passing through** a pin end without ending on it | **NOT connected** | a pin joins a net only when a wire ENDPOINT (or a junction/label/power symbol) sits exactly on the pin end; a stub must terminate on the pin, never run past it |
+| A **label anchored mid-segment** of a wire | attached (same net as a label at the endpoint) | labels may be dropped anywhere along a stub; the solver's lane/jog markers keep working |
+| A label **0.5 mm off** the wire | not attached | label anchor must be ON the wire polyline, exactly (grid-snapped) |
+| Two **power symbols** with the same Value, no wire between them; one placed directly on a pin end with no wire | both pins in one net named after the Value | power symbols are global nets by name — the rails-as-flags pattern carries over one-to-one; a power symbol on the pin end is a legal zero-length connection |
+| A **local label** and a **global label** with the same text on one sheet | **same net** (named after the global label, no sheet prefix) | do not rely on local/global spelling to keep two nets apart on one sheet; single-sheet designs may use either, multi-sheet designs must use global/hierarchical labels for cross-sheet nets |
+
+Net naming in the export: a labelled net is `/NAME` (sheet-path prefixed) for local labels,
+bare `NAME` for global labels and power symbols; an unlabelled net is `Net-(R1-Pad1)`; a
+single-pin net is `unconnected-(R3-Pad1)`. `schlint`'s comparison must strip the `/`
+prefix and treat `unconnected-*` as "no net".
+
+## E2 — Coordinate frames and the symbol transform (`kicadsch.py --experiment frames`)
+
+Oracle: `kicad-cli sch erc --format json` `pin_not_connected` item positions on 12
+placements (4 rotations × {none, mirror x, mirror y}) of `Transistor_BJT:Q_NPN_BCE`
+(pins on both axes), 36 pin samples, **0.0000 mm residual**.
+
+- Library space (`.kicad_sym`) is **y-up**; sheet space (`.kicad_sch`) is **y-down**, mm.
+- A pin at library `(px, py)` on a symbol at `(X, Y, rot)` with optional `(mirror x|y)` lands at
+  `world = (X, Y) + M(mirror) · R(rot) · (px, −py)`, where `R` is `[[cos, sin], [−sin, cos]]`
+  (rot in degrees, as KiCad writes it) and **the mirror is applied AFTER the rotation, in
+  sheet space**: `mirror x` negates the world y offset, `mirror y` negates the world x offset.
+  Mirror-before-rotation (the EasyEDA convention) fails every mirrored 90°/270° case.
+- `kicad-cli` ERC/DRC JSON writes `pos` as **sheet millimetres ÷ 100** while declaring
+  `"coordinate_units": "mm"` (a pin at 45.72 mm reports 0.4572). `kicadcli.py` scales by 100.
+- Default schematic grid is 1.27 mm (50 mil); library pin ends of the official symbols sit
+  on 1.27 mm multiples, so a symbol origin on the grid keeps every pin on the grid at any
+  rotation/mirror.
+
+## E3 — Write round-trip (`kicaddoc.py --roundtrip`)
+
+- `parse → dumps → parse` is identical, and the whitespace-normalised text is identical to
+  KiCad's own output, on `.kicad_sch` (20260306), `.kicad_pcb` (20260206), `.kicad_sym`
+  (20251024) and `.kicad_mod` (20260206) written by KiCad 10.0.6.
+- `kicad-cli sch erc` and `pcb drc` accept files re-written by `kicaddoc.save()`.
+- Token model that matters: quoted strings vs unquoted symbols are different tokens (pad
+  numbers `"1"` are strings, coordinates are numbers, `yes`/`no`/layer names are symbols).
+- The ERC on any sheet whose symbols reference libraries not in the global/project tables
+  reports `lib_symbol_issues` / `footprint_link_issues` warnings even though the sheet
+  embeds its `lib_symbols` — a per-project `sym-lib-table`/`fp-lib-table` naming the
+  project libraries silences them.
+
+## E5 — Converter fidelity (JLC2KiCadLib 1.3.1 vs easyeda2kicad 1.0.1 vs EasyEDA-measured pads)
+
+Eight stratos2 parts: C0402, QFN-60 0.4 mm (RP2350), USB-C receptacle, CR2032 holder,
+3.2×2.5 crystal, SOT-23, SOT-223, 2×20 TH header. Reference = `.claude/scripts/cache/
+footprint-metrics.json`, measured live from EasyEDA Pro (the oracle we lose after the fork).
+
+- **JLC2KiCadLib pad positions match the EasyEDA measurement to ≤ 0.002 mm and sizes to
+  ≤ 0.001 mm on all 8 parts** (169 pads). Pad count and numbering identical. NPTH mounting
+  holes are emitted as `np_thru_hole`. A `F.Fab` body outline is emitted on 6 of 8 (none for
+  C0402 and the TH header). Courtyard = synthesised bbox + margin (4 lines).
+- **easyeda2kicad** agrees on the copper for 7 of 8, but on the USB-C it emits the two
+  **NPTH mounting holes as plated `thru_hole`** (a real defect: plated barrels where the
+  shell wants bare holes) and shrinks custom-pad base pads to 0.005 mm; it emits **no
+  `F.Fab` body** on any part, references the `.wrl` model by default, and its 3D model
+  translation is hard-coded to zero.
+- Both write `${KIPRJMOD}`-relative model paths — JLC2KiCadLib as `$(KIPRJMOD)` (legacy
+  parenthesis syntax) — normalise to `${KIPRJMOD}` in `libfetch.py`.
+- Decision: **JLC2KiCadLib is the primary converter**; easyeda2kicad is a cross-check only,
+  run as a subprocess (AGPL). `fpvalidate.py` must check: pad count/numbers vs the EasyEDA
+  `packageDetail` JSON, NPTH vs PTH per hole, courtyard present, `F.Fab` body present (else
+  derive from the 3D bbox), model path syntax, 3D bbox vs pad extent.
+
+## E6 — Headless zone fill and export
+
+- `kicad-cli pcb drc --refill-zones --save-board` **fills every zone and writes the board**
+  (a board with its `filled_polygon` stripped came back with it restored). This is the
+  fork's headless fill path on 10.x; `kicadcli.refill_zones()` wraps it.
+- `kicad-cli pcb export gerbers` **does not fill on the fly**: the unfilled board plotted a
+  B.Cu gerber of 6.7 KB with zero `G36` regions vs 56.6 KB for the filled one. **Always
+  refill before export**; `mfgexport-k` runs `refill_zones()` first and refuses to export a
+  board with an unfilled zone.
+
+## E4 — Live IPC while pcbnew is open (`kicad-python` 0.8.0)
+
+- The API server is enabled with `"api": {"enable_server": true}` in
+  `%APPDATA%\kicad\10.0\kicad_common.json` (KiCad must not be running when it is edited).
+  The socket is `%TEMP%\kicad\api.sock` (a named pipe on Windows).
+- `kicad-python` 0.8.0 needs `protobuf >= 5.29.6`; the 5.29.5 that `pip` resolves by default
+  fails with "gencode 5.29.6 runtime 5.29.5" at import.
+- First launch of KiCad 10 opens a **"Welcome to KiCad 10.0" setup wizard** that blocks the
+  API with "KiCad is not ready to reply" until it is dismissed; `first_run_shown` in
+  `kicad.json`/`pcbnew.json` does not suppress it. Walk through it once (Next … Finish).
+- Verified round-trip (`.tmp/kicad-experiments/e4_ipc.py`): `KiCad().get_board()` on the open
+  board, `begin_commit` → `fp.position += 2.54 mm` → `update_items` → `push_commit` (shows as
+  one undo step in the GUI), `get_net_classes()` → `['Default']`, `refill_zones()` in 0.5 s,
+  `save()`; the file on disk then carries the new `(at 138.811 107.95 -90)` written by
+  pcbnew. So while the board is open, the live edit path is: edit through IPC, save through
+  IPC, then re-read the file — never write the file underneath an open editor.
+- What IPC on 10.0.6 cannot do (verified against the kipy 0.8.0 surface, see
+  `knowledge/kicad-research/01-kicad-automation-surface.md`): run DRC, plot/export, import a
+  netlist, set minimum design rules, or touch the schematic. Those remain `kicad-cli` and file
+  writes.
