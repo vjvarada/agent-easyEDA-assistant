@@ -24,7 +24,7 @@ STAGES_KICAD = [
         ],
         "gates": [
             {"label": "IR/plan validity + solver regression",
-             "cmd": ["python", "{S}/schcheck.py"], "doc": None, "blocking": True},
+             "cmd": ["python", "{S}/kicadrun.py", "--board", "{board}", "--no-refresh", "schcheck.py"], "doc": None, "blocking": True},
             {"label": "interface support-circuit completeness",
              "cmd": ["python", "{S}/circuitcheck.py", "--board", "{board}"], "doc": None, "blocking": True},
             {"label": "sheet in sync with what we wrote (no un-absorbed edits)",
@@ -163,7 +163,7 @@ STAGES_KICAD = [
             "A rail's NAME is not its voltage; enumerate every power source mode.",
         ],
         "gates": [
-            {"label": "schematic: solver regression", "cmd": ["python", "{S}/schcheck.py"], "doc": None, "blocking": True},
+            {"label": "schematic: solver regression", "cmd": ["python", "{S}/kicadrun.py", "--board", "{board}", "--no-refresh", "schcheck.py"], "doc": None, "blocking": True},
             {"label": "schematic: interface completeness", "cmd": ["python", "{S}/circuitcheck.py", "--board", "{board}"], "doc": None, "blocking": True},
             {"label": "schematic: in sync + ERC", "cmd": ["python", "{S}/kicadcli.py", "erc", "{boarddir}/{board}.kicad_sch"], "doc": None, "blocking": True},
             {"label": "libraries validated", "cmd": ["python", "{S}/fpvalidate_k.py", "--board", "{board}"], "doc": None, "blocking": True},
