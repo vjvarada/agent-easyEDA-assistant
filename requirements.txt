@@ -20,3 +20,9 @@ shapely>=2.0
 # find where a via can physically drop.
 numpy>=1.24
 scipy>=1.11
+
+# KiCad fork (branch kicad): kicad-python is the IPC client kicadroute.py uses while pcbnew is
+# open (selection + save); everything else talks to kicad-cli. Its generated protobuf code needs
+# runtime >= 5.29.6 -- an older wheel imports but fails at first call (verified 2026-09-09).
+kicad-python>=0.8.0
+protobuf>=5.29.6,<6

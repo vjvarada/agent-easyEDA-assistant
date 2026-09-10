@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""kicadtest.py -- the KiCad fork's end-to-end regression: one command that takes the 555 plan
+through every stage on a scratch board and asserts each gate, so a change to any `*_k` script is
+proven against the whole chain before it is trusted.
+
+    python kicadtest.py                 # ~1 min: schematic -> board -> rules -> outline -> route ->
+                                        #          pours -> stitch -> silk -> export, all asserted
+    python kicadtest.py --keep          # leave boards/_smoke-555 for inspection
+    python kicadtest.py --board <b>     # use another board's plan/lib as the fixture
+
+Asserts: netlist == plan and ERC 0 (schgen_k); parity 0 (pcbgen_k/pcbupdate_k); rules file parses
+(netrules_k --verify); ring closed (outlinegen_k); Freerouting 0 unrouted + KiCad DRC 0 hard
+errors (freeroute_k --import); 0 unconnected after pours (coppergen_k); silk pass writes (silkname_k);
+mfgexport_k produces the Gerber zip + BOM + CPL; the KiCad-mode solver regression passes; a
+simulated hand edit is detected by schsync_k and the guard refuses schgen_k. Prints PASS/FAIL per
+step; exit 1 on the first failure (the scratch board is kept for inspection then).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+SMOKE = "_smoke-555"
+
+
+def sh(args: list[str], must: str | None = None, env: dict | None = None, ok_codes=(0,)) -> str:
+    r = subprocess.run([sys.executable, *args], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env={**os.environ, "AGENT_CACHE_DIR": str(HERE / "cache-kicad"), **(env or {})},
+                       timeout=900)
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode not in ok_codes or (must and must not in out):
+        raise AssertionError(f"{' '.join(Path(a).name for a in args[:3])}: exit {r.returncode}"
+                             + (f", expected {must!r}" if must else "") + "\n" + out[-1500:])
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--board", default="555-astable-kicad", help="fixture board to copy plan/lib from")
+    ap.add_argument("--keep", action="store_true")
+    a = ap.parse_args()
+    src = ROOT / "boards" / a.board
+    dst = ROOT / "boards" / SMOKE
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir()
+    for f in ("plan.json", "netclasses.json", "sym-lib-table", "fp-lib-table"):
+        if (src / f).exists():
+            shutil.copy(src / f, dst / f)
+    shutil.copytree(src / "lib", dst / "lib")
+    for f in dst.glob("*-lib-table"):
+        f.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    S = str(HERE)
+    b = SMOKE
+    t0 = time.time()
+    steps = [
+        ("libraries", [f"{S}/kicadlib.py", "--board", b, "--from-plan", "metrics"], "measured"),
+        ("plan -> IR", [f"{S}/schlayout.py", f"boards/{b}/plan.json", "-o", f"boards/{b}/ir.json"], "self-check PASS"),
+        ("sheet: netlist == plan, ERC 0", [f"{S}/schgen_k.py", "--board", b], "MATCH; ERC: 0 error(s)"),
+        ("solver regression (KiCad mode)", [f"{S}/schcheck.py", f"boards/{b}/ir.json"], "SOLVER REGRESSION: PASS"),
+        ("board: parity 0", [f"{S}/pcbgen_k.py", "--board", b], "0 parity issue(s)"),
+        ("rules: project + .kicad_dru", [f"{S}/netrules_k.py", "--board", b, "--apply"], "wrote"),
+        ("rules verify (sentinel)", [f"{S}/netrules_k.py", "--board", b, "--verify"], "verify: OK"),
+        ("outline + holes", [f"{S}/outlinegen_k.py", "--board", b, "--clear", "--apply"], None),
+        ("outline drawn, ring closed", [f"{S}/outlinegen_k.py", "--board", b, "--rect", "30x30", "--at", "fit", "--radius", "2",
+                                        "--holes-in-corners", "3.2", "--margin", "3", "--apply"], "ring closed; DRC invalid_outline: 0"),
+        ("placement gates on the KiCad board", [f"{S}/kicadrun.py", "--board", b, "placescore.py"], "VERDICT"),
+        ("Freerouting: 0 unrouted, import DRC clean", [f"{S}/freeroute_k.py", "--board", b, "--passes", "10", "--import"], "0 hard error(s)"),
+        ("GND pours + refill: 0 unconnected", [f"{S}/coppergen_k.py", "--board", b, "--gnd-pours", "--apply", "--refill"], "0 unconnected, 0 hard error(s)"),
+        ("stitching vias", [f"{S}/stitchvias_k.py", "--board", b, "--apply"], "stitching via(s)"),
+        ("silkscreen", [f"{S}/silkname_k.py", "--board", b, "--apply"], "read back OK"),
+        ("board sync (parity after everything)", [f"{S}/pcbupdate_k.py", "--board", b, "--apply"], "DRC parity issues: 0"),
+        ("manufacturing export", [f"{S}/mfgexport_k.py", "--board", b, "--out", f".tmp/mfg-{b}", "--no-archive"], "cpl:"),
+        ("health check", [f"{S}/kicadcheck.py", "--board", b, "--quiet"], None),
+    ]
+    try:
+        for label, args, must in steps:
+            t = time.time()
+            # the health check exits 2 on warnings (a scratch board has no pcbplan) -- not a failure
+            sh(args, must, ok_codes=(0, 2) if "kicadcheck" in args[0] else (0,))
+            print(f"  PASS  {label}  ({time.time() - t:.1f} s)")
+        # co-editing: simulate a hand edit, expect detection + guard refusal, then absorb
+        import kicaddoc as kd
+        sch = dst / f"{b}.kicad_sch"
+        doc = kd.Sch(sch)
+        for sym in doc.symbols():
+            if kd.prop(sym, "Reference") == "R1":
+                x, y, r = kd.at(sym); kd.set_at(sym, x + 2.54, y, r)
+        doc.save(sch)
+        out = sh([f"{S}/schsync_k.py", "--board", b, "changes"], "local edit(s) since the baseline", ok_codes=(1,))
+        print("  PASS  hand edit detected by schsync_k")
+        sh([f"{S}/schgen_k.py", "--board", b], "regenerating would revert them", ok_codes=(1,))
+        print("  PASS  schgen_k guard refuses over un-absorbed edits")
+        sh([f"{S}/schlayout.py", f"boards/{b}/plan.json", "--absorb", f"boards/{b}/live.json",
+            "--absorb-out", f".tmp/{b}-absorbed.plan.json", "-o", f".tmp/{b}-absorbed.ir.json"], "exact: 7/7")
+        print("  PASS  absorb reproduces the edited sheet exactly")
+    except AssertionError as e:
+        print(f"  FAIL  {e}")
+        print(f"scratch board kept at boards/{b}")
+        return 1
+    print(f"ALL PASS in {time.time() - t0:.0f} s")
+    if not a.keep:
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.rmtree(ROOT / ".tmp" / f"mfg-{b}", ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(HERE))
+    sys.exit(main())
