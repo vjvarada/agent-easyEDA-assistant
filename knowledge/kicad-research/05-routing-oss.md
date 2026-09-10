@@ -2,6 +2,8 @@
 
 Sub-report of the "improve each step with OSS" pass. Written against the EasyEDA pipeline; for the KiCad fork the KiCadRoutingTools verdict upgrades from "port the algorithms" to "usable directly" because it reads/writes `.kicad_pcb`.
 
+**Update 2026-09-10 (report 08):** KiCad itself ships a single-layer batch finisher, Route → "Attempt Finish Selected (Autoroute)" (Shift+F), verified 13 → 3 unrouted on the 555 board with 0 clearance errors; GUI-bound, no vias. It takes the residual-finisher role ahead of KiCadRoutingTools.
+
 **Bottom line:** the only two open-source routers worth touching are **Freerouting 2.4.x** (keep as the DSN/SES oracle, turn on its new SMD-fanout pre-pass) and **KiCadRoutingTools** (MIT, Rust A*, reads/writes `.kicad_pcb` directly, Windows binaries). Everything else is a research artefact (PCBWorld, Linux-only, NC licence), a niche tool with ~1% clean-pass on normal boards (OrthoRoute), a TypeScript pipeline with no published completion numbers (tscircuit), closed (DeepPCB), or dead against KiCad 9/10 (kiutils, kicad-skip, SWIG via-stitching plugins). KiCad's PNS router is not scriptable through IPC in 9/10.
 
 ## Comparison (GitHub API 2026-09-09)

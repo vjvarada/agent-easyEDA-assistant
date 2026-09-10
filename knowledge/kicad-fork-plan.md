@@ -234,7 +234,7 @@ Do this as a **branch `kicad` in this repo first**, not a separate repository ye
 | 1 Document layer | **done for read/write + snapshots**; `kicadcheck` (edacheck port) and file watcher not yet | `kicaddoc`, `kicadcli`, `kicadsch`, `kicadpcb`, `kicadsnap`; `placescore --from` PASS on a KiCad snapshot |
 | 2 Library pipeline | fetch/metrics/tables done; **`fpvalidate.py` and model audit not yet** | `kicadlib.py`; `boards/555-astable-kicad/lib` |
 | 3 Schematic pipeline | v1 done (stubs+labels+power symbols, junctions, verify); routed `wires[]`/`ports`, multi-page, watcher, `ncflag`, `schdatasheet`, `netmove` ports pending | `schgen_k.py`; 555 netlist == IR, ERC 0 errors |
-| 4 PCB pipeline | netlist→board + seed placement + DRC parity done; **`netrules`→`.kicad_pro`/`.kicad_dru`, `pcbplace-k`, `outlinegen`, `coppergen`, `tracegen`, `dsngen`/`sesimport`, `stitchvias` pending** | `pcbgen_k.py`; 555 board 0 parity issues |
+| 4 PCB pipeline | netlist→board + seed placement + DRC parity done; **`netrules`→`.kicad_pro`/`.kicad_dru`, `pcbplace-k`, `outlinegen`, `coppergen`, `tracegen`, `dsngen`/`sesimport`, `stitchvias` pending**; routing verdict 2026-09-10: Freerouting for bulk, **KiCad's own Shift+F finisher** (E8, GUI-bound, single-layer) for the residue and the per-class single-layer pass — report 08 | `pcbgen_k.py`; 555 board 0 parity issues; E8: 13 → 3 unrouted on the 555 copy |
 | 5 Manufacturing + 3D | render verified; jobset/CPL/BOM pending | `kicad-cli pcb render` of the 555 board |
 | 6 Directives + skills | CLAUDE.md section added; skills not yet re-pointed | |
 | 7 Second board | not started | |

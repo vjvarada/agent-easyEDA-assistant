@@ -144,6 +144,17 @@ Oracle: `kicad-cli pcb drc` `unconnected_items` pad positions on a SOT-23 placed
   symbols as `passive`. Power nets need one `power:PWR_FLAG` each or ERC reports
   `power_pin_not_driven`; `schgen_k.py` places one per rail/ground net.
 
+## E8 — KiCad's native autoroute finisher (2026-09-10, KiCad 10.0.6)
+
+KiCad has no batch autorouter, but since 9.0 it has **Route → "Attempt Finish Selected (Autoroute)"** (hotkey **Shift+F**, action `pcbnew.InteractiveRouter.Autoroute`): for every ratsnest anchor on every selected pad it runs the push-and-shove "Attempt Finish" on the **active layer only** (no vias, no layer change). Verified on a copy of the 555 board:
+
+| Trigger | Result |
+|---|---|
+| IPC only: `Board.add_to_selection(footprints)` + `KiCad.run_action("pcbnew.InteractiveRouter.Autoroute")` | runs (selection is cleared) but draws **0 tracks**; the first call timed out client-side and left the router tool active, after which every API call answered "KiCad is busy" until pcbnew was killed |
+| GUI: click empty canvas, **Ctrl+A, Shift+F** with the mouse over the canvas | **34 segments, 0 vias, 13 → 3 unrouted in ≤15 s; DRC 0 clearance errors** |
+
+Rules that follow: (1) the finisher is GUI-bound — select over IPC if you like, but fire it with a Shift+F keystroke while the mouse hovers the canvas; (2) press ESC (canvas focused) after every pass, because a pad it cannot finish leaves the interactive router waiting and `CanAcceptApiCommands()` false ("busy" means *a tool is active*, not load); (3) a focusing click that lands on an item **drags it** (an Edge.Cuts line moved 19.5 mm → `invalid_outline`), so click on empty canvas and gate every GUI pass with a non-track diff of the file; (4) the KiCad 10 start wizard blocks the API server until dismissed — it fires when `SettingsDirectoryValid()` is false, a global lib table is invalid, or `do_not_show_again.data_collection_prompt` / `update_check_prompt` is false in `kicad_common.json`; set both `true`. Full write-up: `knowledge/kicad-research/08-gpt6-astra-demo-and-kicad-native-autoroute.md`.
+
 ## Verified vertical slice (2026-09-10, `boards/555-astable-kicad`)
 
 `plan.json` → `kicadlib fetch` (7 LCSC parts → `lib/`) → `kicadlib metrics` (symbol metrics

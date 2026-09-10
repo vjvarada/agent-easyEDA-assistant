@@ -269,6 +269,19 @@ def flip_to_bottom(fp: list) -> None:
         for k in kd.children(n):
             fix_node(k)
 
+    def mirror_text(n: list) -> None:
+        """KiCad writes `(effects ... (justify mirror))` on every text that lands on a back
+        layer; without it DRC raises `nonmirrored_text_on_back_layer` (seen 2026-09-10)."""
+        eff = kd.first(n, "effects")
+        if eff is None:
+            eff = S("effects")
+            n.append(eff)
+        j = kd.first(eff, "justify")
+        if j is None:
+            eff.append(S("justify", Sym("mirror")))
+        elif not any(str(a) == "mirror" for a in kd.atoms(j)):
+            j.append(Sym("mirror"))
+
     for k in kd.children(fp):
         if kd.tag(k) == "at":
             continue  # the footprint's own position stays
@@ -276,6 +289,11 @@ def flip_to_bottom(fp: list) -> None:
     lay = kd.first(fp, "layer")
     if lay is not None:
         lay[1] = swap_layer(lay[1])
+    for k in kd.children(fp):
+        if kd.tag(k) in ("property", "fp_text"):
+            l2 = kd.first(k, "layer")
+            if l2 is not None and str(l2[1]).startswith("B."):
+                mirror_text(k)
 
 
 # --------------------------------------------------------------------------- reading

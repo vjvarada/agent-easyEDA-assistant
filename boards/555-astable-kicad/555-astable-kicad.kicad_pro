@@ -6,14 +6,38 @@
   "board": {
     "design_settings": {
       "defaults": {},
-      "rules": {}
+      "rules": {
+        "min_track_width": 0.1524,
+        "min_clearance": 0.1524,
+        "min_hole_clearance": 0.254,
+        "min_copper_edge_clearance": 0.3,
+        "min_via_diameter": 0.6,
+        "min_through_hole_diameter": 0.3,
+        "min_via_annular_width": 0.15,
+        "min_connection": 0.1524
+      },
+      "track_widths": [
+        0.0,
+        0.25,
+        0.5
+      ],
+      "via_dimensions": [
+        {
+          "diameter": 0.0,
+          "drill": 0.0
+        },
+        {
+          "diameter": 0.6,
+          "drill": 0.3
+        }
+      ]
     }
   },
   "net_settings": {
     "classes": [
       {
         "name": "Default",
-        "clearance": 0.2,
+        "clearance": 0.1524,
         "track_width": 0.25,
         "via_diameter": 0.6,
         "via_drill": 0.3,
@@ -27,12 +51,94 @@
         "microvia_drill": 0.1,
         "priority": 2147483647,
         "pcb_color": "rgba(0, 0, 0, 0.000)",
-        "schematic_color": "rgba(0, 0, 0, 0.000)"
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "pwr-main",
+        "clearance": 0.2,
+        "track_width": 0.5,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.5,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 0,
+        "pcb_color": "rgb(231, 76, 60)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "sig",
+        "clearance": 0.1524,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 1,
+        "pcb_color": "rgb(52, 152, 219)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "plane",
+        "clearance": 0.2,
+        "track_width": 0.5,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.5,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 2,
+        "pcb_color": "rgb(46, 204, 113)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
       }
     ],
     "meta": {
       "version": 4
-    }
+    },
+    "netclass_assignments": {
+      "/CTRL": [
+        "sig"
+      ],
+      "/DISCH": [
+        "sig"
+      ],
+      "/LED_A": [
+        "sig"
+      ],
+      "/OUT": [
+        "sig"
+      ],
+      "/TIM": [
+        "sig"
+      ],
+      "GND": [
+        "plane"
+      ],
+      "VCC": [
+        "pwr-main"
+      ]
+    },
+    "netclass_patterns": []
   },
   "sheets": [],
   "text_variables": {}
