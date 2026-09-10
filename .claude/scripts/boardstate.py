@@ -717,7 +717,21 @@ def main() -> int:
     p.set_defaults(fn=cmd_advance)
 
     a = ap.parse_args()
+    _select_stages(a.board)
     return a.fn(a)
+
+
+def _select_stages(board: str) -> None:
+    """KiCad boards (a `.kicad_pcb`/`.kicad_sch` in the board dir) use the KiCad stage table:
+    same ids, owners and handoffs, files-first chains and gates, no live document."""
+    global STAGES, BY_ID, ORDER
+    bd = board_dir(board)
+    if (bd / f"{board}.kicad_pcb").exists() or (bd / f"{board}.kicad_sch").exists():
+        sys.path.insert(0, str(SCRIPTS))
+        from boardstate_kicad import STAGES_KICAD               # noqa: PLC0415
+        STAGES = STAGES_KICAD
+        BY_ID = {s["id"]: s for s in STAGES}
+        ORDER = [s["id"] for s in STAGES]
 
 
 if __name__ == "__main__":

@@ -164,3 +164,34 @@ pre-approved the surrounding automation.
 | the placement run order | `knowledge/pcb-placement-pipeline.md` (Part 8) |
 | drawing the schematic | skill `schematic-generation` |
 | a rule's exact numbers and which gate enforces it | `rules.py can termination`, `rules.py --manual` |
+
+## KiCad boards (branch `kicad`) -- same eight stages, files-first tools
+
+A board whose directory holds `<b>.kicad_pcb` / `<b>.kicad_sch` is a KiCad board. `boardstate.py`
+selects the KiCad stage table (`boardstate_kicad.py`) automatically: same ids, owners and handoffs,
+but every chain writes files and every gate is offline (`kicad-cli` judges; no bridge, no live
+document). Start each session with:
+
+```bash
+python .claude/scripts/kicadcheck.py --board <b>        # the edacheck of the fork: env, libs, caches, sync, parity
+python .claude/scripts/boardstate.py status --board <b>
+```
+
+The chains, stage by stage (all under `.claude/scripts/`):
+
+| Stage | KiCad chain |
+|---|---|
+| A schematic | `kicadlib --from-plan fetch/metrics/tables` -> `AGENT_CACHE_DIR=cache-kicad schlayout plan.json -o ir.json` -> `schgen_k` (netlist == plan, ERC 0; refuses over un-absorbed edits) |
+| B placement | `pcbgen_k --layers N` -> `outlinegen_k` -> `pcbplan_k --write` -> `kicadrun pcblayout pcbplan.json -o p1.json` -> `pcbplace_k p1.json --apply` -> `kicadrun pcbfloor pcbplan.json --from @snap -o p2.json` -> `pcbplace_k --apply` -> `kicadrun placescore.py`; USER fine-tunes in pcbnew and locks |
+| C feedback | `kicadrun pinswap.py` -> edit `plan.json` -> `schgen_k` -> `pcbupdate_k --apply` (never re-places) -> `ripup_k --nets <changed>` |
+| D widths | `netclasses.json` -> `netrules_k --apply` -> `--verify` |
+| E routing | `tracegen_k plan --lock` -> `freeroute_k --ignore-classes <pour-only> --import` -> `kicadroute --classes ... --apply` -> `kicadcli drc` |
+| F copper | `coppergen_k --gnd-pours --apply --refill` (+ plan JSON) -> `stitchvias_k --apply` |
+| G review | every gate (`boardstate gate --stage G`) + `fpvalidate_k`, `bomcheck_k`, the reviewer's sweep |
+| H silk + ship | `silkname_k --apply` -> legends by hand -> `mfgexport_k` (DRC-gated Gerber/BOM/CPL) |
+
+Co-editing: `schwatch_k --board <b> status|once|watch` detects eeschema saves; `schsync_k changes`
+classifies them (plan / solver / derived); `schlayout --absorb boards/<b>/live.json` folds them
+into the plan (verified exact 47/47 on n600); `schwatch_k rebaseline` clears the banner.
+Every coordinate contract is in `knowledge/kicad-semantics.md` (E1-E9) -- read it before touching
+rotation, mirror, clearance or zone semantics.

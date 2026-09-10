@@ -665,3 +665,15 @@ Declared in plan.json — `"pages": [{"key","title"},...]` + per-block
 - When sync-class APIs (getNetlistFile, importChanges) hang while primitive
   APIs answer: enumerate ALL `.lc_modal_dialog_box_5wCN6` nodes (hidden ones
   included) and close them before diagnosing anything else.
+
+## KiCad target (branch `kicad`)
+
+Same plan -> `schlayout` -> IR; the KiCad writer is `schgen_k.py --board <b>` (reads `boards/<b>/ir.json`,
+writes `<b>.kicad_sch`, embeds the JLC2KiCadLib symbols, draws stubs + local labels + power symbols +
+one PWR_FLAG per rail + junctions at every T, no_connect on routine NC pins, then proves
+`kicad-cli` netlist == IR and ERC 0). Symbol metrics come from `kicadlib --board <b> --from-plan metrics`
+(no live measuring); compile with `AGENT_CACHE_DIR=.claude/scripts/cache-kicad`. Wire physics differ
+from EasyEDA: a T needs a junction and collinear overlap does NOT merge (contract E1). Human edits in
+eeschema are detected by `schwatch_k`/`schsync_k` and absorbed by the unchanged `--absorb`; `schgen_k`
+refuses to wipe over un-absorbed edits unless `--force`. Symbol ids are stable uuid5 so the board's
+links survive a regenerate (`pcbupdate_k` syncs nets without re-placing).
