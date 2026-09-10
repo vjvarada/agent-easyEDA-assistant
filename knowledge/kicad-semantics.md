@@ -155,6 +155,22 @@ KiCad has no batch autorouter, but since 9.0 it has **Route → "Attempt Finish 
 
 Rules that follow: (1) the finisher is GUI-bound — select over IPC if you like, but fire it with a Shift+F keystroke while the mouse hovers the canvas; (2) press ESC (canvas focused) after every pass, because a pad it cannot finish leaves the interactive router waiting and `CanAcceptApiCommands()` false ("busy" means *a tool is active*, not load); (3) a focusing click that lands on an item **drags it** (an Edge.Cuts line moved 19.5 mm → `invalid_outline`), so click on empty canvas and gate every GUI pass with a non-track diff of the file; (4) the KiCad 10 start wizard blocks the API server until dismissed — it fires when `SettingsDirectoryValid()` is false, a global lib table is invalid, or `do_not_show_again.data_collection_prompt` / `update_check_prompt` is false in `kicad_common.json`; set both `true`. Full write-up: `knowledge/kicad-research/08-gpt6-astra-demo-and-kicad-native-autoroute.md`.
 
+## E9 — Rules and routers: what binds what (2026-09-10, 555 + n600 boards)
+
+| Fact | Evidence | Consequence |
+|---|---|---|
+| A `.kicad_pro` net-class `clearance` binds PADS as well as copper | n600: 36 pad-to-pad clearance errors inside U1's 0.5 mm QFN once POWER/plane classes carried 0.4 mm | `netrules_k` keeps every class at the board minimum and writes the wider routing clearance as a `.kicad_dru` rule conditioned on `A.Type == 'Track' \|\| 'Via' \|\| 'Zone'`; `dsngen_k` gives Freerouting the routing clearance from `netclasses.json` |
+| KiCad clears two items at the LARGER of their two classes' clearances | 555: a `sig` trace passed a `plane` pad at 0.152 mm, DRC wanted 0.2 | `dsngen_k` emits `(class_class (classes A B) (rule (clearance max)))` for every class pair, and obstacle pads keep their real net's class |
+| A broken `.kicad_dru` is dropped SILENTLY by `kicad-cli pcb drc` (no message on stdout or stderr, no violation) | verified with a deliberately unparseable rule | `netrules_k --verify` appends a sentinel rule (pad clearance 1000 mm) to a scratch copy and requires it to fire |
+| Freerouting `-drc report.json` is a check-only mode: it loads the DSN, writes the report and exits without routing | 2.4.1, exit 0 in 4 s, no SES | `freeroute_k --drc-only` is a separate invocation |
+| DSN `(resolution um 10)` with plain-um coordinates made Freerouting read 250 as 0.0625 mm | log: "DSN=250.0 -> board=2500 (0.0625 mm)" | `dsngen_k` writes `(resolution um 1)`; `sesimport_k` honours whatever resolution the session states |
+| Freerouting necks a trace to the PAD width on entry, below any tier floor | n600: 0.186 mm into a 0.2 mm board minimum, 0.224 mm against a 0.25 mm tier min | tier `min_mm` = the board floor; `sesimport_k` raises only sub-board-minimum segments (never to the class width) |
+| A via Freerouting leaves on an UNROUTED net has copper on one layer only | n600: 6 `via_dangling` on the 10 unrouted nets | `sesimport_k` drops vias that segments reach on fewer than 2 layers |
+| `drc --schematic-parity` reports a pad with NO net as `net_conflict` when the sheet names it `unconnected-(REF-PIN-PadN)` | n600: 5 NC pins | `pcbgen_k` writes KiCad's own unconnected-* net names on open pads |
+| A footprint with no schematic symbol is an `extra_footprint` unless it carries `(attr board_only ...)` | 555: 4 mounting holes | `outlinegen_k` sets `board_only exclude_from_pos_files exclude_from_bom` |
+| A back-layer text without `(justify mirror)` is a `nonmirrored_text_on_back_layer` warning | 555 flip test | `kicadpcb.flip_to_bottom` mirrors property/fp_text on B.* layers |
+| Zone fill reaches Gerbers only through `drc --refill-zones --save-board` (E6) | 555/n600 pours | `coppergen_k --refill`, and `mfgexport_k` refills any unfilled zone before the DRC gate |
+
 ## Verified vertical slice (2026-09-10, `boards/555-astable-kicad`)
 
 `plan.json` → `kicadlib fetch` (7 LCSC parts → `lib/`) → `kicadlib metrics` (symbol metrics
