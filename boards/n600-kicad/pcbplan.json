@@ -1,0 +1,230 @@
+{
+ "_doc": "DRAFT pcbplan for n600-kicad, derived by pcbplan_k.py from ir.json: one block per schematic block, anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set _edited: true so the generator never overwrites it.",
+ "_edited": false,
+ "board": "n600-kicad",
+ "clearance_mm": 0.5,
+ "blocks": [
+  {
+   "name": "input filter (CM choke + X-cap)",
+   "anchor": "L1",
+   "parts": [
+    {
+     "id": "J1"
+    },
+    {
+     "id": "C14"
+    }
+   ]
+  },
+  {
+   "name": "reverse polarity + soft start",
+   "anchor": "Q9",
+   "parts": [
+    {
+     "id": "Q7",
+     "serves": "Q9.1"
+    },
+    {
+     "id": "Q8",
+     "serves": "Q9.1"
+    },
+    {
+     "id": "Q10",
+     "serves": "Q9.1"
+    }
+   ]
+  },
+  {
+   "name": "soft-start gate network",
+   "anchor": "R5",
+   "parts": [
+    {
+     "id": "R4",
+     "serves": "R5.1"
+    },
+    {
+     "id": "C15",
+     "serves": "R5.1"
+    },
+    {
+     "id": "D3",
+     "serves": "R5.1"
+    }
+   ]
+  },
+  {
+   "name": "bus protection + bulk",
+   "anchor": "D4",
+   "parts": [
+    {
+     "id": "C10"
+    }
+   ]
+  },
+  {
+   "name": "bus decoupling (hot loop)",
+   "anchor": "C9",
+   "parts": [
+    {
+     "id": "C4"
+    },
+    {
+     "id": "C5"
+    },
+    {
+     "id": "C6"
+    },
+    {
+     "id": "C7"
+    },
+    {
+     "id": "C8"
+    }
+   ]
+  },
+  {
+   "name": "A89307 controller",
+   "anchor": "U1",
+   "parts": []
+  },
+  {
+   "name": "A89307 decoupling",
+   "anchor": "C3",
+   "parts": [
+    {
+     "id": "C13"
+    },
+    {
+     "id": "C11"
+    }
+   ]
+  },
+  {
+   "name": "charge pump",
+   "anchor": "C2",
+   "parts": [
+    {
+     "id": "C1"
+    }
+   ]
+  },
+  {
+   "name": "half-bridge U",
+   "anchor": "Q2",
+   "parts": [
+    {
+     "id": "Q1",
+     "serves": "Q2.5"
+    }
+   ]
+  },
+  {
+   "name": "half-bridge V",
+   "anchor": "Q4",
+   "parts": [
+    {
+     "id": "Q3",
+     "serves": "Q4.5"
+    }
+   ]
+  },
+  {
+   "name": "half-bridge W",
+   "anchor": "Q6",
+   "parts": [
+    {
+     "id": "Q5",
+     "serves": "Q6.5"
+    }
+   ]
+  },
+  {
+   "name": "bus current shunt (Kelvin)",
+   "anchor": "RS1",
+   "parts": []
+  },
+  {
+   "name": "PWM 10V pull-up + clamp",
+   "anchor": "R1",
+   "parts": [
+    {
+     "id": "D1",
+     "serves": "R1.2"
+    }
+   ]
+  },
+  {
+   "name": "SPD attenuator + clamp",
+   "anchor": "R3",
+   "parts": [
+    {
+     "id": "R2",
+     "serves": "R3.1"
+    },
+    {
+     "id": "C12",
+     "serves": "R3.1"
+    },
+    {
+     "id": "D2",
+     "serves": "R3.1"
+    }
+   ]
+  },
+  {
+   "name": "FG tach buffer",
+   "anchor": "Q11",
+   "parts": [
+    {
+     "id": "R7",
+     "serves": "Q11.1"
+    },
+    {
+     "id": "R6"
+    },
+    {
+     "id": "R8",
+     "serves": "Q11.3"
+    }
+   ]
+  },
+  {
+   "name": "mode straps + fault",
+   "anchor": "R9",
+   "parts": [
+    {
+     "id": "R10"
+    },
+    {
+     "id": "R11"
+    }
+   ]
+  },
+  {
+   "name": "motor phases U/V/W",
+   "anchor": "J2",
+   "parts": []
+  },
+  {
+   "name": "signal connector",
+   "anchor": "J3",
+   "parts": []
+  }
+ ],
+ "_serves_audit": [
+  "input filter (CM choke + X-cap): J1 is a bus member (shares ['VBAT_RAW', 'GND_RAW'] with L1)",
+  "input filter (CM choke + X-cap): C14 is a bus member (shares ['VBAT_F', 'GND'] with L1)",
+  "bus protection + bulk: C10 is a bus member (shares ['VBB', 'GND'] with D4)",
+  "bus decoupling (hot loop): C4 is a bus member (shares ['VBB', 'GND'] with C9)",
+  "bus decoupling (hot loop): C5 is a bus member (shares ['VBB', 'GND'] with C9)",
+  "bus decoupling (hot loop): C6 is a bus member (shares ['VBB', 'GND'] with C9)",
+  "bus decoupling (hot loop): C7 is a bus member (shares ['VBB', 'GND'] with C9)",
+  "bus decoupling (hot loop): C8 is a bus member (shares ['VBB', 'GND'] with C9)",
+  "A89307 decoupling: C13 is a bus member (shares ['GND'] with C3)",
+  "A89307 decoupling: C11 is a bus member (shares ['GND'] with C3)",
+  "charge pump: C1 is a bus member (shares no net with C2)",
+  "FG tach buffer: R6 is a bus member (shares no net with Q11)",
+  "mode straps + fault: R10 is a bus member (shares ['GND'] with R9)",
+  "mode straps + fault: R11 is a bus member (shares no net with R9)"
+ ]
+}

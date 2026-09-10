@@ -252,6 +252,14 @@ def rect_gap(a, b):
 # snapshot: read the live board (P0) or load one from disk
 # --------------------------------------------------------------------------
 def read_live():
+    # KiCad fork: with KICAD_PCB set, "the live board" is that file (kicadsnap builds the same
+    # snapshot dict the bridge path builds), so every script that calls read_live() -- pcbfloor,
+    # pcbopt, silkname, learnplace, routability, viaspace, servescheck... -- runs on a KiCad
+    # board unchanged. `kicadrun.py` sets it (plus AGENT_CACHE_DIR) for one command.
+    kicad_pcb = os.environ.get("KICAD_PCB")
+    if kicad_pcb:
+        import kicadsnap
+        return kicadsnap.snapshot(kicad_pcb)
     from edabridge import ex, exj, preflight, DOC_PCB
     preflight()
     # getCurrentDocumentInfo() returns documentType/uuid/tabId/
