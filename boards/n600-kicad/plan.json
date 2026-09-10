@@ -8,7 +8,7 @@
   "max_row_width": 2600,
   "grid": 5
  },
- "route": false,
+ "route": true,
  "blocks": [
   {
    "name": "input filter (CM choke + X-cap)",
@@ -20,7 +20,8 @@
     },
     {
      "id": "L1",
-     "lcsc": "C9900012272"
+     "lcsc": "C9900012272",
+     "rot": 90
     },
     {
      "id": "C14",
@@ -666,5 +667,5 @@
    ]
   }
  ],
- "_comment_kicad": "route:false for the KiCad target: schgen_k draws stubs + labels (connectivity by name, contract E1) and does not draw solver wires yet; the EasyEDA solver's routed wires crossed L1 under the KiCad symbol metrics (schcheck SHORT/WIRE-THROUGH-BODY)."
+ "_comment_kicad": "route:true: schgen_k draws the wiring solver's output (contract E1: junctions at every T). L1 (CM choke C9900012272) has its pins on the top/bottom edges in the KiCad symbol, so it is rotated 90 in the power-chain row: pins 1/4 face J1 on the left, 2/3 face the load on the right; unrotated, the solver's wires crossed its body (schcheck WIRE-THROUGH-BODY)."
 }

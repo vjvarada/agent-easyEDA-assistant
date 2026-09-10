@@ -127,5 +127,6 @@
  "auto_flags": {
   "VCC": "Power",
   "GND": "Ground"
- }
+ },
+ "auto_route": true
 }

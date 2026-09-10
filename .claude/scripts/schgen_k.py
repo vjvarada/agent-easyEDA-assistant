@@ -183,18 +183,6 @@ class Generator:
                     self.power_marker(net, kind, x2, y2, d)
                 else:
                     self.label(net, x2, y2, d)
-            # ncflag policy (knowledge: a no-connect flag is a DESIGN ASSERTION): only ROUTINE
-            # pin names (NC/DNC/RSVD...) are flagged automatically; every other open pin stays
-            # an ERC finding for a human to clear with a datasheet quote.
-            import re
-            netted = set((p.get("nets") or {}).keys())
-            names = {pin["number"]: pin["name"] for pin in self.b._pins_by_lib[self.b.placed[p["id"]]["lib_id"]]}
-            for num, (x, y) in pins.items():
-                if num in netted:
-                    continue
-                if re.fullmatch(r"(?i)(NC|N\.?C\.?|N/C|DNC|NIC|RSVD|RESERVED)\d*", (names.get(num) or "").strip()):
-                    self.b.no_connect(x, y)
-                    self._nc_flags = getattr(self, "_nc_flags", 0) + 1
 
     def label(self, net: str, x: float, y: float, d) -> None:
         rot = {(1, 0): 0, (-1, 0): 180, (0, -1): 90, (0, 1): 270}[d]
@@ -260,6 +248,99 @@ class Generator:
         self.b._pins_by_lib[lib_id] = kd.SymLib.pins(emb)
         return lib_id
 
+    def flag_nc_pins(self) -> None:
+        """ncflag policy (a no-connect flag is a DESIGN ASSERTION): only ROUTINE pin names
+        (NC/DNC/RSVD...) get an automatic no_connect; every other open pin stays an ERC finding
+        for a human to clear with a datasheet quote. Runs in both wiring modes."""
+        import re
+        self._nc_flags = 0
+        for p in self.ir["parts"]:
+            pins = self.b.pin_positions(p["id"])
+            netted = set((p.get("nets") or {}).keys())
+            names = {pin["number"]: pin["name"] for pin in self.b._pins_by_lib[self.b.placed[p["id"]]["lib_id"]]}
+            for num, (x, y) in pins.items():
+                if num in netted:
+                    continue
+                if re.fullmatch(r"(?i)(NC|N\.?C\.?|N/C|DNC|NIC|RSVD|RESERVED)\d*", (names.get(num) or "").strip()):
+                    self.b.no_connect(x, y)
+                    self._nc_flags += 1
+
+    # ---- the overlap-free wiring solver (schgen.build_routed_wires), drawn as KiCad wires
+    def draw_solver(self) -> None:
+        """auto_route IRs: run the UNCHANGED EasyEDA wiring solver offline (schcheck does the
+        same) and draw its output -- polyline wires, ports as local labels, flags as power
+        symbols, captions as labels -- in KiCad terms. Junctions follow from the geometry."""
+        os.environ.setdefault("AGENT_CACHE_DIR", str(Path(__file__).resolve().parent / "cache-kicad"))
+        import schgen as eg
+        import schpreview as ep
+        parts = self.ir["parts"]
+        placed = ep.synth_placed(parts, ep.load_cache())
+        wires, ports, flags, labels = eg.build_routed_wires(parts, placed, self.ir.get("auto_ports"), self.ir.get("auto_flags"))
+        end_dir: dict[tuple, tuple] = {}
+        for w in wires:
+            pts = [tuple(w["line"][i:i + 2]) for i in range(0, len(w["line"]), 2)]
+            for a, b in zip(pts, pts[1:]):
+                if a == b:
+                    continue
+                A, B = self.mm(*a), self.mm(*b)
+                self.b.wire(A[0], A[1], B[0], B[1])
+                dx = (b[0] > a[0]) - (b[0] < a[0]); dy = (b[1] > a[1]) - (b[1] < a[1])
+                end_dir[b] = (dx, dy)
+                end_dir.setdefault(a, (-dx, -dy))
+
+        def outward(x, y, dx=None, dy=None):
+            d = (dx, dy) if dx is not None and (dx or dy) else end_dir.get((x, y), (1, 0))
+            return d
+
+        for f in flags:
+            x, y = self.mm(f["x"], f["y"])
+            self.power_marker(f["net"], f["kind"], x, y, outward(f["x"], f["y"]))
+        for p in ports:
+            x, y = self.mm(p["x"], p["y"])
+            self.label(p["net"], x, y, outward(p["x"], p["y"]))
+        for lb in labels:
+            x, y = self.mm(lb["x"], lb["y"])
+            self.label(lb["net"], x, y, outward(lb["x"], lb["y"], lb.get("dx"), lb.get("dy")))
+        # EVERY WIRE GROUP NEEDS A NAME. EasyEDA merges same-named wires by the wire's own net
+        # param, so the solver names a net ONCE; a KiCad net split into two wire groups (555:
+        # TIM's C1/R2 side vs the U1 side) is two nets until each group carries a label.
+        parent: dict[tuple, tuple] = {}
+
+        def find(p):
+            while parent.setdefault(p, p) != p:
+                parent[p] = parent[parent[p]]
+                p = parent[p]
+            return p
+
+        def union(a, b):
+            parent[find(a)] = find(b)
+
+        segs = []
+        for w in wires:
+            pts = [tuple(w["line"][i:i + 2]) for i in range(0, len(w["line"]), 2)]
+            for a, b in zip(pts, pts[1:]):
+                union(a, b)
+                segs.append((a, b))
+        for a, b in segs:
+            for p in list(parent):
+                if p not in (a, b) and _on_segment(p, a, b, eps=1e-6):
+                    union(p, a)
+        named: set[tuple] = set()
+        for m in ports + flags + labels:
+            named.add(find((m["x"], m["y"])))
+        added = 0
+        for w in wires:
+            end = (w["line"][-2], w["line"][-1])
+            g = find(end)
+            if g in named or not w.get("net"):
+                continue
+            named.add(g)
+            x, y = self.mm(*end)
+            self.label(w["net"], x, y, outward(*end))
+            added += 1
+        self.add_junctions()
+        self._solver_stats = (len(wires), len(ports), len(flags), len(labels) + added)
+
     # ---- routed wires from the IR
     def draw_wires(self) -> None:
         wires = self.ir.get("wires") or []
@@ -309,8 +390,12 @@ class Generator:
     def generate(self, out: Path) -> Path:
         self._fit()
         self.place_parts()
-        self.draw_stubs()
-        self.draw_wires()
+        if self.ir.get("auto_route"):
+            self.draw_solver()   # routed sheet: the wiring solver's wires, ports, flags, captions
+        else:
+            self.draw_stubs()    # labels-first sheet: one stub + label/power symbol per pin
+            self.draw_wires()
+        self.flag_nc_pins()
         self.draw_frames()
         if self.errors:
             for e in self.errors[:20]:

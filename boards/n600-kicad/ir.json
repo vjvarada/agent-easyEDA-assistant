@@ -934,5 +934,6 @@
   "VCP": "Power",
   "VREG": "Power",
   "GND": "Ground"
- }
+ },
+ "auto_route": true
 }
