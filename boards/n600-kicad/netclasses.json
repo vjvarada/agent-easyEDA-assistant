@@ -1,0 +1,179 @@
+{
+  "_doc": "Net-class rules-as-code for the N600 fan controller, KiCad proving run (2026-09-10). Translated from boards/n600-fan-controller/netclass.json (EasyEDA-era schema) into the netrules schema: classes carry width+clearance+nets, router_tiers carry the {min,default,max} width triple, plane nets are poured. Sizing basis (spec.md 3.1/3.3): bus 12.5 A @ 12 V (16.7 A @ 9 V), phase 10.3 A RMS; 4-layer 2 oz. POWER_BUS and PHASE are POUR-ONLY in the final board (a 15 A rail cannot be a trace) -- for the routing ORACLE they route at 3 mm so completion can be measured; the pours replace those traces in the copper plan.",
+  "rule_display_unit": "mm",
+  "stackup": "JLC 4-layer 1.6 mm, 2 oz outer",
+  "min_trace_mil": 7.874,
+  "drc_matrix_mm": {
+    "track_track": 0.2,
+    "track_pad": 0.2,
+    "via_pad": 0.2,
+    "hole_any": 0.3,
+    "copper_zone": 0.3,
+    "outline": 0.5,
+    "_source": "netclass.json _rule_items: signal 0.20 mm clearance (2 oz floor), power 0.40 mm; JLC 2 oz outer minimum 0.2 mm"
+  },
+  "vias": {
+    "default": "0.9/0.4mm",
+    "power_transitions": ">=4 vias"
+  },
+  "classes": [
+    {
+      "name": "POWER_BUS",
+      "width_mm": 3.0,
+      "clearance_mm": 0.4,
+      "color": "#E74C3C",
+      "nets": [
+        "VBAT_RAW",
+        "VBAT_F",
+        "VPROT_S",
+        "VBB"
+      ],
+      "router_tier": "pwr3000",
+      "why": "12.5-17 A; pour only in the final board, 0.4 mm clearance"
+    },
+    {
+      "name": "PHASE",
+      "width_mm": 3.0,
+      "clearance_mm": 0.4,
+      "color": "#E67E22",
+      "nets": [
+        "PH_U",
+        "PH_V",
+        "PH_W"
+      ],
+      "router_tier": "pwr3000",
+      "why": "10-14 A RMS switching nodes; keep symmetric, away from gate/sense"
+    },
+    {
+      "name": "GROUND_RAW",
+      "width_mm": 3.0,
+      "clearance_mm": 0.4,
+      "color": "#2C3E50",
+      "nets": [
+        "GND_RAW"
+      ],
+      "router_tier": "pwr3000",
+      "why": "return before the CM choke; isolated from GND -- never merge the pours"
+    },
+    {
+      "name": "GATE",
+      "width_mm": 0.3,
+      "clearance_mm": 0.2,
+      "color": "#9B59B6",
+      "nets": [
+        "GHA",
+        "GHB",
+        "GHC",
+        "GLA",
+        "GLB",
+        "GLC",
+        "PGATE"
+      ],
+      "router_tier": "gate30",
+      "why": "53.7 mA drive; short and tight to the FET"
+    },
+    {
+      "name": "SENSE",
+      "width_mm": 0.3,
+      "clearance_mm": 0.2,
+      "color": "#16A085",
+      "nets": [
+        "LSS"
+      ],
+      "router_tier": "gate30",
+      "why": "Kelvin off the shunt"
+    },
+    {
+      "name": "CHARGE_PUMP",
+      "width_mm": 0.5,
+      "clearance_mm": 0.2,
+      "color": "#F39C12",
+      "nets": [
+        "VCP",
+        "CP1",
+        "CP2"
+      ],
+      "router_tier": "cp50",
+      "why": "switching node at VBB+6.8 V; caps tight to the pins"
+    },
+    {
+      "name": "SIGNAL",
+      "width_mm": 0.25,
+      "clearance_mm": 0.2,
+      "color": "#3498DB",
+      "nets": [
+        "SPD",
+        "FG",
+        "FG_G",
+        "FG_OUT",
+        "DIR",
+        "BRAKE",
+        "FAULT",
+        "PWM_IO",
+        "VREG"
+      ],
+      "router_tier": "sig25",
+      "why": "low current; VREG wants a quiet single-point reference"
+    }
+  ],
+  "plane": {
+    "name": "plane",
+    "nets": [
+      "GND"
+    ],
+    "width_mm": 3.0,
+    "clearance_mm": 0.4,
+    "note": "GND = solid pours; GND_RAW is a SEPARATE island (CM choke) and is poured by hand, never by --gnd-pours"
+  },
+  "router_tiers": {
+    "tiers": {
+      "sig25": {
+        "min_mm": 0.2,
+        "default_mm": 0.25,
+        "max_mm": 0.5,
+        "min_mil": 8,
+        "default_mil": 10,
+        "max_mil": 20
+      },
+      "gate30": {
+        "min_mm": 0.2,
+        "default_mm": 0.3,
+        "max_mm": 0.5,
+        "min_mil": 7.874,
+        "default_mil": 12,
+        "max_mil": 20
+      },
+      "cp50": {
+        "min_mm": 0.2,
+        "default_mm": 0.5,
+        "max_mm": 1.0,
+        "min_mil": 7.874,
+        "default_mil": 20,
+        "max_mil": 40
+      },
+      "pwr3000": {
+        "min_mm": 1.0,
+        "default_mm": 3.0,
+        "max_mm": 6.0,
+        "min_mil": 40,
+        "default_mil": 118,
+        "max_mil": 236
+      }
+    },
+    "_doc": "Width triples in mm. min is the pad-entry floor: Freerouting necks a trace to the pad width on entry, so every tier's min is the board floor (0.2 mm, 2 oz) and only default/max differ per class."
+  },
+  "net_tier": {},
+  "hand_route_first": {
+    "nets": {}
+  },
+  "diff_pairs": [],
+  "autorouter": {
+    "layers": [
+      "F.Cu",
+      "In1.Cu",
+      "In2.Cu",
+      "B.Cu"
+    ],
+    "ignore_extra": []
+  }
+}

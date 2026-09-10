@@ -138,6 +138,16 @@ def main() -> int:
         return (t["net"],) + (a + b if a <= b else b + a)
     keep_t = [t for t in traces if tkey(t) not in ek]
     keep_v = [v for v in vias if (v["net"],) + tuple(round(x, 2) for x in v["at"]) not in ev]
+    # a via Freerouting left on an UNROUTED net has copper on one layer only (the route stopped
+    # there); KiCad flags it via_dangling. Keep only vias that segments reach on >= 2 layers.
+    def layers_at(v):
+        x, y = v["at"]
+        return {t["layer"] for t in traces if t["net"] == v["net"]
+                and (abs(t["a"][0] - x) < 0.01 and abs(t["a"][1] - y) < 0.01 or abs(t["b"][0] - x) < 0.01 and abs(t["b"][1] - y) < 0.01)}
+    dangling = [v for v in keep_v if len(layers_at(v)) < 2]
+    if dangling:
+        print(f"dropped {len(dangling)} dangling via(s) on unfinished routes: {sorted({v['net'] for v in dangling})}")
+        keep_v = [v for v in keep_v if v not in dangling]
     nets = sorted({t["net"] for t in keep_t})
     print(f"session: {len(traces)} segment(s), {len(vias)} via(s); new: {len(keep_t)} segment(s), {len(keep_v)} via(s) on {len(nets)} net(s): {', '.join(nets)}")
     if not a.apply:
@@ -145,6 +155,19 @@ def main() -> int:
         return 0
     via = meta.get("via") or {"size": 0.6, "drill": 0.3}
     layers = meta.get("layers") or ["F.Cu", "B.Cu"]
+    # FLOOR GUARD: Freerouting necks a trace to the PAD width on entry (0.186 mm into a QFN pad
+    # against a 0.2 mm board minimum, n600 2026-09-10). Only the board minimum is enforced here,
+    # never the class width -- fattening routed copper eats the router's clearance margins.
+    pro_p = pcb_p.with_suffix(".kicad_pro")
+    floor = 0.0
+    if pro_p.exists():
+        floor = float((((kd.load_pro(pro_p).get("board") or {}).get("design_settings") or {}).get("rules") or {}).get("min_track_width") or 0)
+    bumped = 0
+    for t in keep_t:
+        if floor and t["width"] < floor - 1e-9:
+            t["width"] = round(floor, 4); bumped += 1
+    if bumped:
+        print(f"floor guard: {bumped} segment(s) narrower than the board minimum {floor} mm raised to it")
     at = insert_point(pcb.root)
     nodes = []
     for t in keep_t:

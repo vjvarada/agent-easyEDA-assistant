@@ -179,6 +179,18 @@ class Generator:
                     self.power_marker(net, kind, x2, y2, d)
                 else:
                     self.label(net, x2, y2, d)
+            # ncflag policy (knowledge: a no-connect flag is a DESIGN ASSERTION): only ROUTINE
+            # pin names (NC/DNC/RSVD...) are flagged automatically; every other open pin stays
+            # an ERC finding for a human to clear with a datasheet quote.
+            import re
+            netted = set((p.get("nets") or {}).keys())
+            names = {pin["number"]: pin["name"] for pin in self.b._pins_by_lib[self.b.placed[p["id"]]["lib_id"]]}
+            for num, (x, y) in pins.items():
+                if num in netted:
+                    continue
+                if re.fullmatch(r"(?i)(NC|N\.?C\.?|N/C|DNC|NIC|RSVD|RESERVED)\d*", (names.get(num) or "").strip()):
+                    self.b.no_connect(x, y)
+                    self._nc_flags = getattr(self, "_nc_flags", 0) + 1
 
     def label(self, net: str, x: float, y: float, d) -> None:
         rot = {(1, 0): 0, (-1, 0): 180, (0, -1): 90, (0, 1): 270}[d]

@@ -62,6 +62,7 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
     # KiCad's OWN net names for parity: a local label makes "/NAME", a power symbol "NAME".
     # Read them from the sheet's netlist and map every IR net through the pins it carries.
     netname: dict[str, str] = {}
+    pin_to_live: dict[str, str] = {}
     if sch is not None:
         from kicadcli import KicadCli
         live = KicadCli().netlist(sch_path)
@@ -89,21 +90,26 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
         W = H = max(side, 20)
     else:
         W, H = outline
-    b.outline_rect(0, 0, W, H)
+    margin = 3.0  # >= the 0.5 mm edge clearance with room for the human to work
 
     # seed: one row per block
-    y = 3.0
+    y = margin
+    ymax = 0.0
     for name, parts in blocks.items():
-        x = 3.0
+        x = margin
         row_h = 0.0
         for p in parts:
             node, (x0, y0, x1, y1), m = nodes[p["id"]]
-            if x - x0 + (x1 - x0) > W - 3:
-                x = 3.0
+            if x - x0 + (x1 - x0) > W - margin:
+                x = margin
                 y += row_h + gap
                 row_h = 0.0
             cx, cy = x - x0, y - y0
+            # every pad carries the sheet's own net name -- including KiCad's `unconnected-(REF-PIN-PadN)`
+            # names for open pins, or `drc --schematic-parity` reports a net_conflict on each of them
             pad_nets = {num: netname.get(net, net) for num, net in (p.get("nets") or {}).items()}
+            for num, ln in ((k.split(".", 1)[1], v) for k, v in pin_to_live.items() if k.startswith(p["id"] + ".")):
+                pad_nets.setdefault(num, ln)
             b.place(m["footprint"], p["id"], round(cx, 3), round(cy, 3), 0, "F.Cu", value=m.get("value", ""),
                     pad_nets=pad_nets, node=node,
                     fields={"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", "")})
@@ -116,7 +122,12 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
                 fp.insert(i + 2, S("sheetfile", sch_path.name))
             x += (x1 - x0) + gap
             row_h = max(row_h, y1 - y0)
+            ymax = max(ymax, y + row_h)
         y += row_h + gap * 2
+    if outline is None and ymax + margin > H:
+        # the row packing overran the area guess: grow the outline so no seed part sits on the edge
+        H = math.ceil((ymax + margin) / 5) * 5
+    b.outline_rect(0, 0, W, H)
     out = bd / f"{board}.kicad_pcb"
     b.save(out)
     print(f"wrote {out}: {len(ir['parts'])} footprints, outline {W}x{H} mm, {len(blocks)} block rows")

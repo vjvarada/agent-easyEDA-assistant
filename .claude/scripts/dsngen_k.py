@@ -132,9 +132,18 @@ def project_rules(board: str, pcb: kd.Pcb) -> dict:
     pro_p = kicadlib.board_dir(board) / f"{board}.kicad_pro"
     pro = kd.load_pro(pro_p) if pro_p.exists() else {}
     ns = pro.get("net_settings") or {}
-    classes = {c["name"]: c for c in ns.get("classes", [])}
+    classes = {c["name"]: dict(c) for c in ns.get("classes", [])}
     default = classes.get("Default") or {"track_width": 0.25, "clearance": 0.2, "via_diameter": 0.6, "via_drill": 0.3}
     assign = {n: v[0] for n, v in (ns.get("netclass_assignments") or {}).items() if v}
+    # the project class carries the BOARD clearance (pads included); the routing clearance the
+    # router must keep for its own copper is netclasses.json's clearance_mm (netrules_k writes it
+    # to the .kicad_dru as a track/via/zone rule) -- give Freerouting that one
+    nc_p = kicadlib.board_dir(board) / "netclasses.json"
+    if nc_p.exists():
+        nc = json.loads(nc_p.read_text(encoding="utf-8"))
+        for c in list(nc.get("classes") or []) + ([nc["plane"]] if nc.get("plane") else []):
+            if c.get("name") in classes and c.get("clearance_mm"):
+                classes[c["name"]]["clearance"] = float(c["clearance_mm"])
     return {"default": default, "classes": classes, "assign": assign,
             "via": (float(default.get("via_diameter", 0.6)), float(default.get("via_drill", 0.3)))}
 

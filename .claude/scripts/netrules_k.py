@@ -109,7 +109,9 @@ def kicad_class(cfg: dict, cls: dict, priority: int) -> dict:
         rgb = f"rgb({r}, {g}, {b})"
     return {
         "name": cls["name"],
-        "clearance": _round(cls.get("clearance_mm") or (cfg.get("drc_matrix_mm") or {}).get("track_track", 0.152)),
+        # the class carries the BOARD clearance; a wider routing clearance goes to the .kicad_dru
+        # as a track/via/zone rule (see build()), so fine-pitch pads on the net are not failed
+        "clearance": _round((cfg.get("drc_matrix_mm") or {}).get("track_track", cls.get("clearance_mm") or 0.152)),
         "track_width": _round(width),
         "via_diameter": _round(vd),
         "via_drill": _round(vh),
@@ -197,14 +199,24 @@ def build(cfg: dict, board: str, pro: dict, board_nets: set[str]) -> tuple[dict,
         for n, why in hand.items():
             lines.append(f"#   {n}: {why}")
         lines.append("")
+    board_clr = _round(matrix.get("track_track", 0.152))
     for cls in classes:
         t = tier_of(cfg, cls)
-        if not t:
-            continue
-        lines += [f'(rule "width_{cls["name"]}"',
-                  f'\t(condition "A.NetClass == \'{cls["name"]}\'")',
-                  f'\t(constraint track_width (min {_round(t["min_mm"])}mm) (opt {_round(t["default_mm"])}mm) (max {_round(t["max_mm"])}mm))',
-                  ")", ""]
+        if t:
+            lines += [f'(rule "width_{cls["name"]}"',
+                      f'\t(condition "A.NetClass == \'{cls["name"]}\'")',
+                      f'\t(constraint track_width (min {_round(t["min_mm"])}mm) (opt {_round(t["default_mm"])}mm) (max {_round(t["max_mm"])}mm))',
+                      ")", ""]
+        c = _round(cls.get("clearance_mm") or board_clr)
+        if c > board_clr + 1e-9:
+            # A class clearance in the .kicad_pro binds PADS too, and a 0.4 mm power clearance
+            # then fails every fine-pitch footprint that carries that net (n600: 36 pad-to-pad
+            # errors inside U1's QFN). The class keeps the board minimum; the wider clearance is
+            # a rule on the copper the routers lay -- tracks, vias, zones -- which is what it means.
+            lines += [f'(rule "clearance_{cls["name"]}"',
+                      f'\t(condition "A.NetClass == \'{cls["name"]}\' && (A.Type == \'Track\' || A.Type == \'Via\' || A.Type == \'Zone\')")',
+                      f'\t(constraint clearance (min {c}mm))',
+                      ")", ""]
     for plan_name, tier_name in (cfg.get("net_tier") or {}).items():
         cls_name = class_of_plan_net.get(plan_name)
         if not cls_name:
