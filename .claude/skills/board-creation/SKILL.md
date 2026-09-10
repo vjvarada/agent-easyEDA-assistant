@@ -195,3 +195,8 @@ classifies them (plan / solver / derived); `schlayout --absorb boards/<b>/live.j
 into the plan (verified exact 47/47 on n600); `schwatch_k rebaseline` clears the banner.
 Every coordinate contract is in `knowledge/kicad-semantics.md` (E1-E9) -- read it before touching
 rotation, mirror, clearance or zone semantics.
+
+Pin moves after placement (stage C) are one command on KiCad: `netmove_k --board <b> --move "NET:U1.9->U1.25" --apply`
+(plan -> IR -> sheet -> board -> ripup, guarded). A glanceable status page: `kicadstatus.py --board <b>`
+-> `.tmp/<b>-status.html` (Simple Browser); there is no preview server for KiCad boards -- pcbnew and
+eeschema are the human's view and git is the checkpoint.

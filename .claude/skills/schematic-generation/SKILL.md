@@ -677,3 +677,6 @@ from EasyEDA: a T needs a junction and collinear overlap does NOT merge (contrac
 eeschema are detected by `schwatch_k`/`schsync_k` and absorbed by the unchanged `--absorb`; `schgen_k`
 refuses to wipe over un-absorbed edits unless `--force`. Symbol ids are stable uuid5 so the board's
 links survive a regenerate (`pcbupdate_k` syncs nets without re-placing).
+`route:true` plans get the wiring solver's wires drawn in KiCad (every wire group carries a label);
+`pages:[{key,title}]` + per-block `page` produce a root sheet plus one child `.kicad_sch` per page with
+global labels. Netlist == plan and ERC 0 are verified on the root by `schgen_k` either way.
