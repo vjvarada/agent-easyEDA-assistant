@@ -35,7 +35,8 @@ sys.path.insert(0, str(HERE))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
 from kicaddoc import S, Sym  # noqa: E402
-from coppergen_k import layer_name, board_nets, net_on_board, via_node, insert_at, expand  # noqa: E402
+from coppergen_k import layer_name, board_nets, net_on_board, insert_at, expand  # noqa: E402
+import kicadboard as kb  # noqa: E402
 from pcbplace_k import anchor_transform, current  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -79,7 +80,7 @@ def plancheck_plan(plan: dict, pcb: kd.Pcb) -> dict:
     anchor = current(pcb).get(plan["anchor"]["designator"]) if plan.get("anchor") else None
     mirrored = bool(anchor and anchor["layer"] == "B.Cu")
     xf = (lambda p: list(anchor_transform(anchor, float(p[0]), float(p[1])))) if anchor else (lambda p: [float(p[0]), float(p[1])])
-    inv = {"F.Cu": "TOP", "B.Cu": "BOTTOM"}
+    inv = kb.LAYER_ALIAS
     out = {"name": plan.get("name", "plan"), "traces": [], "vias": []}
     for tr in plan.get("traces", []):
         lay = layer_name(tr["layer"], mirrored)
@@ -104,11 +105,8 @@ def main() -> int:
     plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
     nets = board_nets(pcb)
     pro_p = bd / f"{a.board}.kicad_pro"
-    floor = 0.0
-    if pro_p.exists():
-        floor = float((((kd.load_pro(pro_p).get("board") or {}).get("design_settings") or {}).get("rules") or {}).get("min_track_width") or 0)
-    from dsngen_k import copper_layers
-    layers = copper_layers(pcb)
+    floor = kb.min_track_width(pro_p)
+    layers = kb.copper_layers(pcb)
     segs = segments_from(plan, pcb, nets, floor, a.lock)
     via_plan = {"name": plan.get("name"), "anchor": plan.get("anchor"), "vias": plan.get("vias", []), "via_arrays": plan.get("via_arrays", [])}
     vias = expand(via_plan, pcb, nets, layers)
@@ -153,7 +151,7 @@ def main() -> int:
     pcb.save(pcb_p)
     from kicadcli import KicadCli
     rep = KicadCli().drc(pcb_p)
-    hard = [v for v in rep.violations if v.severity == "error" and v.type != "unconnected_items"]
+    hard = kb.drc_hard(rep)
     print(f"wrote {pcb_p.name}; DRC {len(rep.unconnected)} unconnected, {len(hard)} hard error(s)")
     for t, n in rep.by_type().items():
         print(f"   {n:4} {t}")

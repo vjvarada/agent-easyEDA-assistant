@@ -32,23 +32,10 @@ import kicadlib  # noqa: E402
 import kicadpcb as kp  # noqa: E402
 from kicaddoc import S  # noqa: E402
 from kicadcli import KicadCli  # noqa: E402
+import kicadboard as kb  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-
-def sheet_symbols(sch: kd.Sch) -> dict[str, dict]:
-    sheet_uuid = kd.first(sch.root, "uuid")[1]
-    out = {}
-    for s in sch.symbols():
-        ref = kd.prop(s, "Reference") or ""
-        lib_id = s[1] if isinstance(s[1], str) else str(kd.first(s, "lib_id")[1])
-        if not ref or ref.startswith("#") or lib_id.startswith("power:"):
-            continue
-        out[ref] = {"uuid": kd.first(s, "uuid")[1], "path": f"/{sheet_uuid}/{kd.first(s, 'uuid')[1]}",
-                    "value": kd.prop(s, "Value") or "", "footprint": kd.prop(s, "Footprint") or "",
-                    "lcsc": kd.prop(s, "LCSC Part #") or kd.prop(s, "LCSC") or "", "datasheet": kd.prop(s, "Datasheet") or ""}
-    return out
 
 
 def main() -> int:
@@ -59,12 +46,11 @@ def main() -> int:
     a = ap.parse_args()
     bd = kicadlib.board_dir(a.board)
     sch_p, pcb_p = bd / f"{a.board}.kicad_sch", bd / f"{a.board}.kicad_pcb"
-    sch, pcb = kd.Sch(sch_p), kd.Pcb(pcb_p)
+    pcb = kd.Pcb(pcb_p)
     import schsync_k
     syms = schsync_k.sheet_symbols(a.board)   # page-aware paths
     live = KicadCli().netlist(sch_p)
     pin_net = {pin: n for n, pins in live.items() for pin in pins}
-    nc = schsync_k.nc_pins_all(a.board)
     man = kicadlib.load_manifest(a.board)
     by_ref = {kp.footprint_info(fp)["ref"]: fp for fp in pcb.footprints()}
 
@@ -125,8 +111,7 @@ def main() -> int:
         ymax = max(max(p[1], q[1]) for p, q in segs) if segs else 0.0
         xmin = min(min(p[0], q[0]) for p, q in segs) if segs else 0.0
         fplib = kp.FootprintLib(project_libs={kicadlib.LIB_NICK: kicadlib.lib_dir(a.board) / f"{kicadlib.LIB_NICK}.pretty"})
-        layers = sum(1 for _i, n, t in pcb.layers() if n.endswith(".Cu") and t == "signal") or 2
-        b = kp.BoardBuilder(copper_layers=layers, fplib=fplib)
+        b = kp.BoardBuilder(copper_layers=kb.copper_layer_count(pcb), fplib=fplib)
         x = xmin
         for ref in added:
             info = syms[ref]
@@ -173,7 +158,7 @@ def main() -> int:
         rep = KicadCli().drc(pcb_p, schematic_parity=True)
         print(f"parity repair: {fixes} pad net(s) set from KiCad's own verdict")
     print(f"wrote {pcb_p.name}; DRC parity issues: {len(rep.parity)}; {len(rep.unconnected)} unconnected; "
-          f"{rep.count('error') - len(rep.unconnected)} other error(s)")
+          f"{len(kb.drc_hard(rep))} other error(s)")
     for v in rep.parity[:8]:
         print("   ", v.type, v.description[:100])
     return 1 if rep.parity else 0

@@ -30,13 +30,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicadlib  # noqa: E402
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CACHE = HERE / "cache-kicad"
 
 
 def refresh(board: str) -> Path:
-    import kicadsnap
     pcb = kicadlib.board_dir(board) / f"{board}.kicad_pcb"
     snap_p = pcb.with_suffix(".snapshot.json")
     r = subprocess.run([sys.executable, str(HERE / "kicadsnap.py"), str(pcb), "--all", "--snapshot", str(snap_p)],

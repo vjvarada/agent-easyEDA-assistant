@@ -81,7 +81,30 @@ def env_checks(r: Report) -> bool:
               "kicad_common.json api.enable_server = true")
     running = "pcbnew.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq pcbnew.exe"], capture_output=True, text=True).stdout
     r.add("pcbnew", None if running else True, "RUNNING (kicadroute refuses; the file may be edited under you)" if running else "not running")
+    annealing_check(r)
     return True
+
+
+def annealing_check(r: Report) -> None:
+    """The self-annealing loop only works if someone reads the log: surface the OPEN count and the
+    age of the last review, so a growing backlog is a WARN at session start rather than folklore."""
+    import datetime
+    root = HERE.parents[1]
+    log = root / "skill-observations" / "log.md"
+    stamp = root / "skill-observations" / "last-review-date.txt"
+    if not log.exists():
+        return
+    n_open = log.read_text(encoding="utf-8").count("**Status:** OPEN")
+    age = None
+    if stamp.exists():
+        try:
+            age = (datetime.date.today() - datetime.date.fromisoformat(stamp.read_text(encoding="utf-8").strip())).days
+        except ValueError:
+            age = None
+    stale = age is None or age > 30
+    r.add("annealing log", None if (stale or n_open > 10) else True,
+          f"{n_open} OPEN observation(s); last review {age if age is not None else '?'} d ago",
+          "review skill-observations/log.md, action or archive entries, bump last-review-date.txt")
 
 
 def board_checks(r: Report, board: str) -> None:
@@ -120,10 +143,14 @@ def board_checks(r: Report, board: str) -> None:
         if not b.exists():
             r.add("sheet sync", None, "no baseline.json", "schgen_k writes one; or schsync_k baseline")
         else:
-            bh = json.loads(b.read_text(encoding="utf-8")).get("_source", {}).get("hash")
+            src = json.loads(b.read_text(encoding="utf-8")).get("_source", {})
+            bh = src.get("hash")
             h = schsync_k.sheet_hash(files["kicad_sch"])
             r.add("sheet sync", True if bh == h else None, "sheet matches the baseline" if bh == h else "SHEET EDITED since baseline -- absorb before regenerating",
                   "schsync_k changes; schlayout --absorb live.json")
+            if "verified" in src:
+                r.add("sheet verified", True if src["verified"] else None, "netlist == IR and ERC 0 at the last schgen_k" if src["verified"]
+                      else "the last schgen_k run FAILED verification (netlist/ERC) -- the sheet on disk is not proven", "schgen_k --board <b>")
     if files["kicad_sch"].exists() and files["kicad_pcb"].exists():
         pcb = kd.Pcb(files["kicad_pcb"])
         srefs = set(schsync_k.sheet_symbols(board))   # every page

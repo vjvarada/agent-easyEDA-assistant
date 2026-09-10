@@ -26,6 +26,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[2]
 FR_DIR = Path(os.environ.get("LOCALAPPDATA", "")) / "freerouting"
 
@@ -111,7 +114,7 @@ def main() -> int:
         if r.returncode:
             return r.returncode
     if ses.exists():
-        ses.unlink()
+        ses.replace(ses.with_suffix(".ses.prev"))   # the last good session survives a failed run
     if a.drc_only:
         code, log = run(dsn, ses, a.passes, a.threads, ic, False, dsn.with_suffix(".fr-drc.json"), a.timeout, [])
         print(f"Freerouting DRC report -> {dsn.with_suffix('.fr-drc.json')}")

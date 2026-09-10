@@ -1,0 +1,33 @@
+{
+ "board": "555-astable-kicad",
+ "created": "2026-09-10",
+ "stage": "G",
+ "stages": {
+  "A": {
+   "status": "done"
+  },
+  "B": {
+   "status": "done"
+  },
+  "C": {
+   "status": "done"
+  },
+  "D": {
+   "status": "done"
+  },
+  "E": {
+   "status": "done"
+  },
+  "F": {
+   "status": "done"
+  },
+  "G": {
+   "status": "active"
+  },
+  "H": {
+   "status": "pending"
+  }
+ },
+ "handoffs": [],
+ "accepted_failures": []
+}

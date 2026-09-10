@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
+import kicadboard as kb  # noqa: E402
 from kicaddoc import S  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -109,13 +110,6 @@ def existing_vias(pcb: kd.Pcb) -> set[tuple]:
     return out
 
 
-def insert_point(root: list) -> int:
-    """Before the first zone/embedded_fonts so the file reads the way KiCad writes it."""
-    for i, n in enumerate(root):
-        if isinstance(n, list) and kd.tag(n) in ("zone", "embedded_fonts"):
-            return i
-    return len(root)
-
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -130,8 +124,6 @@ def main() -> int:
     pcb = kd.Pcb(pcb_p)
     traces, vias = read_session(ses, meta)
     ek, ev = existing_keys(pcb), existing_vias(pcb)
-    keep_t = [t for t in traces if ((t["net"],) + (t["a"] + t["b"] if t["a"] <= t["b"] else t["b"] + t["a"])) not in
-              {(n,) + tuple(round(v, 2) for v in rest) for (n, *rest) in ek}]
     # keys were rounded to 2 dp; compare on the same rounding
     def tkey(t):
         a = tuple(round(v, 2) for v in t["a"]); b = tuple(round(v, 2) for v in t["b"])
@@ -159,16 +151,14 @@ def main() -> int:
     # against a 0.2 mm board minimum, n600 2026-09-10). Only the board minimum is enforced here,
     # never the class width -- fattening routed copper eats the router's clearance margins.
     pro_p = pcb_p.with_suffix(".kicad_pro")
-    floor = 0.0
-    if pro_p.exists():
-        floor = float((((kd.load_pro(pro_p).get("board") or {}).get("design_settings") or {}).get("rules") or {}).get("min_track_width") or 0)
+    floor = kb.min_track_width(pro_p)
     bumped = 0
     for t in keep_t:
         if floor and t["width"] < floor - 1e-9:
             t["width"] = round(floor, 4); bumped += 1
     if bumped:
         print(f"floor guard: {bumped} segment(s) narrower than the board minimum {floor} mm raised to it")
-    at = insert_point(pcb.root)
+    at = kb.insert_at(pcb.root, before=kb.BEFORE_ZONES)   # tracks go before the zones, as KiCad writes them
     nodes = []
     for t in keep_t:
         nodes.append(S("segment", S("start", t["a"][0], t["a"][1]), S("end", t["b"][0], t["b"][1]), S("width", t["width"]),
@@ -182,7 +172,7 @@ def main() -> int:
     print(f"wrote {pcb_p.name}: now {len(pcb2.segments())} segment(s), {len(pcb2.vias())} via(s)")
     from kicadcli import KicadCli
     rep = KicadCli().drc(pcb_p)
-    hard = [v for v in rep.violations if v.severity == "error" and v.type not in ("unconnected_items",)]
+    hard = kb.drc_hard(rep)
     print(f"DRC: {len(rep.unconnected)} unconnected, {len(hard)} hard error(s), {rep.count('warning')} warning(s)")
     for t, n in rep.by_type().items():
         print(f"   {n:4} {t}")

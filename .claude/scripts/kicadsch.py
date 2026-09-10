@@ -38,7 +38,6 @@ from kicaddoc import S, Sym  # noqa: E402
 SCH_VERSION = 20260306
 GENERATOR = "agent-easyeda-assistant"
 GENERATOR_VERSION = "kicad-fork"
-GRID = 1.27  # 50 mil, the KiCad schematic default grid
 ERC_POS_SCALE = 100.0  # kicad-cli 10.0.6 ERC/DRC JSON `pos` = mm / 100 (verified in E2)
 
 KICAD_SHARE = Path(os.environ.get("KICAD10_SHARE", str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/KiCad/10.0/share/kicad")))

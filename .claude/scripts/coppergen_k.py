@@ -38,7 +38,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
-import kicadpcb as kp  # noqa: E402
 from kicaddoc import S, Sym  # noqa: E402
 from pcbplace_k import anchor_transform, current  # noqa: E402
 from dsngen_k import outline_segments, chain, copper_layers  # noqa: E402
@@ -46,32 +45,7 @@ from dsngen_k import outline_segments, chain, copper_layers  # noqa: E402
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-ALIAS = {"TOP": "F.Cu", "BOTTOM": "B.Cu"}
-ALIAS.update({f"INNER{n}": f"In{n}.Cu" for n in range(1, 33)})
-FLIP = {"F.Cu": "B.Cu", "B.Cu": "F.Cu"}
-
-
-def layer_name(name: str, mirrored: bool) -> str:
-    n = ALIAS.get(name.upper(), name)
-    if mirrored:
-        n = FLIP.get(n, n)
-    return n
-
-
-def board_nets(pcb: kd.Pcb) -> set[str]:
-    out = set()
-    for node in kd.walk(pcb.root, "net"):
-        ref = kd._net_ref(node)
-        if ref and ref[1]:
-            out.add(ref[1])
-    return out
-
-
-def net_on_board(name: str, nets: set[str]) -> str:
-    for cand in (name, "/" + name):
-        if cand in nets:
-            return cand
-    sys.exit(f"net {name!r} is not on the board (have: {sorted(nets)[:12]}...)")
+from kicadboard import layer_name, net_names as board_nets, require_net as net_on_board, insert_at, drc_hard  # noqa: E402,F401
 
 
 def pts_node(points) -> list:
@@ -154,13 +128,6 @@ def gnd_pour_plan(board: str, pcb: kd.Pcb, layers: list[str], want_layers: list[
     return {"name": "gnd-pours", "pours": pours}
 
 
-def insert_at(root: list) -> int:
-    for i, n in enumerate(root):
-        if isinstance(n, list) and kd.tag(n) == "embedded_fonts":
-            return i
-    return len(root)
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--board", required=True)
@@ -215,7 +182,7 @@ def main() -> int:
         filled = sum(1 for z in kd.Pcb(pcb_p).zones() if kd.first(z, "filled_polygon") is not None)
         print(f"refilled: {filled}/{len(kd.Pcb(pcb_p).zones())} zone(s) carry a filled_polygon")
     rep = k.drc(pcb_p)
-    hard = [v for v in rep.violations if v.severity == "error" and v.type != "unconnected_items"]
+    hard = drc_hard(rep)
     print(f"DRC: {len(rep.unconnected)} unconnected, {len(hard)} hard error(s), {rep.count('warning')} warning(s)")
     for t, n in rep.by_type().items():
         print(f"   {n:4} {t}")

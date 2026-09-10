@@ -37,8 +37,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadpcb as kp  # noqa: E402
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 LAYER_ID = {"F.Cu": 1, "B.Cu": 2, "In1.Cu": 15, "In2.Cu": 16, "In3.Cu": 17, "In4.Cu": 18}
-LAYER_NAME_EASY = {1: "TOP", 2: "BOTTOM", 15: "INNER1", 16: "INNER2"}
 CACHE_DIR = Path(os.environ.get("AGENT_CACHE_DIR") or (Path(__file__).resolve().parent / "cache-kicad"))
 KICAD_TRANSFORM = {"axis": "y", "order": "before", "sense": "ydown_cw"}
 

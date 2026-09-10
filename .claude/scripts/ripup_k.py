@@ -24,6 +24,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 COPPER = ("segment", "arc", "via")
 
 
@@ -40,10 +43,10 @@ def main() -> int:
     pcb = kd.Pcb(pcb_p)
     want = {n for n in a.nets.split(",") if n}
     if a.classes:
-        pro = kd.load_pro(bd / f"{a.board}.kicad_pro")
-        assign = (pro.get("net_settings") or {}).get("netclass_assignments") or {}
+        import kicadboard as kb
+        assign = kb.netclass_assignments(bd / f"{a.board}.kicad_pro")   # {} when there is no project file
         cls = {c for c in a.classes.split(",") if c}
-        want |= {n for n, v in assign.items() if v and v[0] in cls}
+        want |= {n for n, c in assign.items() if c in cls}
     doomed, kept_locked = [], 0
     per_net: Counter = Counter()
     for n in pcb.root:

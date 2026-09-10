@@ -38,7 +38,6 @@ import io
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 import zipfile
@@ -77,9 +76,7 @@ def parse_rot(s: str) -> dict[str, tuple]:
     return out
 
 
-def copper_layers(pcb: kd.Pcb) -> list[str]:
-    from dsngen_k import copper_layers as _cl
-    return _cl(pcb)
+from kicadboard import copper_layers  # noqa: E402
 
 
 def export_gerbers(k: KicadCli, pcb_p: Path, work: Path, layers: list[str]) -> list[Path]:
@@ -172,7 +169,7 @@ def main() -> int:
         print(f"{len(unfilled)} zone(s) have no fill -- refilling headlessly first")
         k.refill_zones(pcb_p)
     rep = k.drc(pcb_p, schematic_parity=sch_p.exists())
-    errors = rep.count("error") + len(rep.unconnected) + len(rep.parity)
+    errors = rep.count("error")   # Report.count() already includes unconnected + parity items
     print(f"DRC: {rep.count('error')} error(s), {len(rep.unconnected)} unconnected, {len(rep.parity)} parity, {rep.count('warning')} warning(s)")
     for t, n in rep.by_type().items():
         print(f"   {n:4} {t}")

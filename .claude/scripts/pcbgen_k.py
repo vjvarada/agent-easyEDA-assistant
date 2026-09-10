@@ -2,7 +2,10 @@
 """pcbgen_k.py -- schematic IR + generated sheet -> a NETTED `.kicad_pcb` with a seed placement
 (the KiCad fork's "Update PCB from Schematic", which has no headless form on KiCad 10.x).
 
-    python pcbgen_k.py --board <b> [--outline WxH] [--layers 2|4] [--apply]
+    python pcbgen_k.py --board <b> [--outline WxH] [--layers 2|4] [--force]
+
+Refuses to overwrite an existing `.kicad_pcb` (a placed board is synced by `pcbupdate_k`, never
+regenerated); `--force` re-seeds it. Exit 1 when the new board has parity issues.
 
 What it writes:
   * every IR part as a footprint from the board's `lib/jlc.pretty` (manifest lookup), with
@@ -30,7 +33,8 @@ import kicadlib  # noqa: E402
 import kicadsnap  # noqa: E402
 from kicaddoc import S  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def fp_extent(node: list) -> tuple[float, float, float, float]:
@@ -154,7 +158,7 @@ def gates(board: str, pcb: Path) -> int:
     print(f"DRC: {rep.count('error')} error(s), {rep.count('warning')} warning(s), {len(rep.unconnected)} unconnected, {len(rep.parity)} parity issue(s)")
     for t, n in rep.by_type().items():
         print(f"   {n:4} {t}")
-    return 0
+    return 1 if rep.parity else 0
 
 
 def _main() -> int:
@@ -163,7 +167,11 @@ def _main() -> int:
     ap.add_argument("--board", required=True)
     ap.add_argument("--outline", help="WxH in mm, e.g. 40x30")
     ap.add_argument("--layers", type=int, default=2)
+    ap.add_argument("--force", action="store_true", help="overwrite an existing .kicad_pcb (re-seeds the placement)")
     a = ap.parse_args()
+    existing = kicadlib.board_dir(a.board) / f"{a.board}.kicad_pcb"
+    if existing.exists() and not a.force:
+        sys.exit(f"{existing.name} exists -- sync it with pcbupdate_k --apply, or re-seed with --force")
     outline = tuple(float(v) for v in a.outline.lower().split("x")) if a.outline else None
     pcb = generate(a.board, outline, a.layers)
     return gates(a.board, pcb)

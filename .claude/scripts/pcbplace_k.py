@@ -46,7 +46,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
 import kicadpcb as kp  # noqa: E402
-from kicaddoc import S  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -216,8 +215,8 @@ def main() -> int:
     if not a.apply:
         print("dry run only -- re-run with --apply")
         return 0
-    copper = sum(1 for _i, _n, t in pcb.layers() if t == "signal" and _n.endswith(".Cu"))
-    write_moves(pcb, moves, a.board, copper or 2)
+    import kicadboard as kb
+    write_moves(pcb, moves, a.board, kb.copper_layer_count(pcb))
     pcb.save(pcb_path)
     print(f"wrote {pcb_path.name}")
     return verify(pcb_path, moves)

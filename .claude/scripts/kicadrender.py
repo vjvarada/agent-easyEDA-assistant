@@ -22,6 +22,9 @@ sys.path.insert(0, str(HERE))
 import kicadlib  # noqa: E402
 from kicadcli import KicadCli  # noqa: E402
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 VIEWS = {
     "top": ["--side", "top", "--rotate", "0,0,0", "--zoom", "1.0"],
     "bottom": ["--side", "bottom", "--rotate", "0,0,0", "--zoom", "1.0"],

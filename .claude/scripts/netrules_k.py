@@ -60,29 +60,7 @@ def load(board: str) -> tuple[dict, Path]:
     return json.loads(p.read_text(encoding="utf-8")), p
 
 
-def board_net_names(pcb_path: Path) -> set[str]:
-    """Every net name the board carries (20260206 boards have no net table; nets live on
-    pads/segments/vias/zones as `(net "NAME")`)."""
-    names: set[str] = set()
-    for node in kd.walk(kd.Pcb(pcb_path).root, "net"):
-        ref = kd._net_ref(node)
-        if ref and ref[1]:
-            names.add(ref[1])
-    names.discard("")
-    return names
-
-
-def match_nets(plan_nets: list[str], board_nets: set[str]) -> tuple[dict[str, str], list[str]]:
-    """plan name -> KiCad name; the second value lists plan nets the board does not carry."""
-    out, missing = {}, []
-    for n in plan_nets:
-        for cand in (n, "/" + n):
-            if cand in board_nets:
-                out[n] = cand
-                break
-        else:
-            missing.append(n)
-    return out, missing
+from kicadboard import net_names as board_net_names, match_nets  # noqa: E402
 
 
 def via_dims(cfg: dict) -> tuple[float, float]:
@@ -285,7 +263,6 @@ def verify(board: str) -> int:
             print(f".kicad_dru names class {m.group(1)} that the project lacks"); ok = False
     assigned = pro["net_settings"].get("netclass_assignments") or {}
     bound_classes = {c[0] for v in assigned.values() for c in [v]}
-    sentinel_class = next((c for c in names if c != "Default" and [c] in assigned.values()), None)
     with tempfile.TemporaryDirectory(prefix="netrules_k-") as td:
         tdp = Path(td)
         shutil.copy(pcb_p, tdp / pcb_p.name)

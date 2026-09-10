@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
+import kicadboard as kb  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -125,13 +126,8 @@ def main() -> int:
     if run([sys.executable, str(HERE / "pcbupdate_k.py"), "--board", a.board, "--apply"]):
         return 1
     moved = ",".join(sorted({e[0] for e in edits}))
-    board_nets = set()
-    pcb = kd.Pcb(bd / f"{a.board}.kicad_pcb")
-    for node in kd.walk(pcb.root, "net"):
-        r = kd._net_ref(node)
-        if r and r[1]:
-            board_nets.add(r[1])
-    kn = ",".join(n if n in board_nets else ("/" + n if "/" + n in board_nets else n) for n in moved.split(","))
+    board_nets = kb.net_names(bd / f"{a.board}.kicad_pcb")
+    kn = ",".join(kb.match_net(n, board_nets) or n for n in moved.split(","))
     run([sys.executable, str(HERE / "ripup_k.py"), "--board", a.board, "--nets", kn, "--apply"])
     return run([sys.executable, str(HERE / "kicadcli.py"), "drc", str(bd / f"{a.board}.kicad_pcb")])
 

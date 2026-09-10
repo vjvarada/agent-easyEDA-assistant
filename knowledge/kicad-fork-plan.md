@@ -228,6 +228,16 @@ Do this as a **branch `kicad` in this repo first**, not a separate repository ye
 
 ## 12. Status (updated 2026-09-10)
 
+**Streamlining pass (2026-09-10 pm):** shared `kicadboard.py` (net names, net matching, copper
+layers, insertion point, project readers, `drc_hard`) replaces 6+5+2+2+4 duplicated helpers;
+`pcbgen_k` refuses to overwrite an existing board without `--force` and exits 1 on parity issues;
+`mfgexport_k` no longer double-counts unconnected/parity items; `freeroute_k` keeps the previous
+`.ses` as `.ses.prev`; `schgen_k` stamps `baseline.json` with `verified`; every script sets UTF-8
+stdout. `kicadtest.py` 20/20 after the pass. Owner gates moved into a fail-closed `PreToolUse`
+hook (`.claude/hooks/plan-guard.mjs`, from vjvarada/coding-agent-setup); CLAUDE.md shrank from
+120 KB to ~41 KB with the per-file/per-script contracts in `knowledge/AGENTS.md` and
+`.claude/scripts/AGENTS.md`.
+
 | Phase | State | Evidence |
 |---|---|---|
 | 0 Environment + semantics | **done** (E7 CPL rotation pending a test order) | `knowledge/kicad-semantics.md`; KiCad 10.0.6 via winget; kicad-python 0.8.0 (protobuf ≥ 5.29.6); JLC2KiCadLib 1.3.1; easyeda2kicad 1.0.1 |

@@ -42,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
+import kicadboard as kb  # noqa: E402
 import kicadpcb as kp  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -61,10 +62,7 @@ def uy(v_mm: float) -> str:
 
 # --------------------------------------------------------------------------- board readers
 
-def copper_layers(pcb: kd.Pcb) -> list[str]:
-    names = [n for _i, n, t in pcb.layers() if n.endswith(".Cu") and t in ("signal", "mixed", "power", "jumper")]
-    inner = sorted((n for n in names if n.startswith("In")), key=lambda s: int("".join(ch for ch in s if ch.isdigit()) or 0))
-    return (["F.Cu"] if "F.Cu" in names else []) + inner + (["B.Cu"] if "B.Cu" in names else [])
+from kicadboard import copper_layers  # noqa: E402,F401  (re-exported: stitchvias_k/tracegen_k import it from here)
 
 
 def arc_points(a, m, b, n: int = 8) -> list[tuple[float, float]]:
@@ -134,7 +132,7 @@ def project_rules(board: str, pcb: kd.Pcb) -> dict:
     ns = pro.get("net_settings") or {}
     classes = {c["name"]: dict(c) for c in ns.get("classes", [])}
     default = classes.get("Default") or {"track_width": 0.25, "clearance": 0.2, "via_diameter": 0.6, "via_drill": 0.3}
-    assign = {n: v[0] for n, v in (ns.get("netclass_assignments") or {}).items() if v}
+    assign = kb.netclass_assignments(pro_p)
     # the project class carries the BOARD clearance (pads included); the routing clearance the
     # router must keep for its own copper is netclasses.json's clearance_mm (netrules_k writes it
     # to the .kicad_dru as a track/via/zone rule) -- give Freerouting that one
@@ -331,14 +329,8 @@ def main() -> int:
     ignore |= set(((nc.get("hand_route_first") or {}).get("nets") or {}).keys())
     ignore |= set(((nc.get("autorouter") or {}).get("ignore_extra") or []))
     # plan names -> KiCad names ("/TIM")
-    pcb = kd.Pcb(kicadlib.board_dir(a.board) / f"{a.board}.kicad_pcb")
-    present = set()
-    for node in kd.walk(pcb.root, "net"):
-        ref = kd._net_ref(node)
-        if ref and ref[1]:
-            present.add(ref[1])
-    fix = lambda s: {(n if n in present else ("/" + n if "/" + n in present else n)) for n in s}
-    planes, ignore = fix(planes), fix(ignore)
+    present = kb.net_names(kicadlib.board_dir(a.board) / f"{a.board}.kicad_pcb")
+    planes, ignore = kb.map_names(planes, present), kb.map_names(ignore, present)
     text, meta = build(a.board, planes, ignore, {c for c in a.ignore_classes.split(",") if c}, a.route_planes)
     out = Path(a.out) if a.out else ROOT / ".tmp" / f"{a.board}.dsn"
     out.parent.mkdir(parents=True, exist_ok=True)

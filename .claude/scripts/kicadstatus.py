@@ -26,6 +26,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 def run(cmd: list[str], env: dict | None = None, timeout: int = 900) -> str:
     r = subprocess.run([sys.executable, *cmd], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",

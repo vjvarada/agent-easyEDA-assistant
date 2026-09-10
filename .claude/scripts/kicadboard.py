@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""kicadboard.py -- the board-level helpers every KiCad PCB tool shares, ONE implementation each.
+
+Before 2026-09-10 the fork carried six copies of "collect the board's net names", five
+divergent copies of "match a plan net to its KiCad name" (dict / sys.exit / set-map / inline
+ternary), two `copper_layers`, two `insert_at` with DIFFERENT stop tokens (so copper written by
+coppergen_k and by sesimport_k landed on different sides of the zones), and four layer-alias
+maps. One quantity stated twice always drifts; import from here.
+
+    import kicadboard as kb
+    p = kb.paths(board)                        # {"dir","pcb","sch","pro","dru","netclasses"}
+    nets = kb.net_names(pcb)                   # every (net "NAME") on pads/segments/vias/zones
+    kb.require_net("GND", nets)                # "GND" or "/GND", else sys.exit with the list
+    kb.copper_layers(pcb)                      # ["F.Cu", "In1.Cu", ..., "B.Cu"]
+    kb.insert_at(root)                         # index before embedded_fonts (after zones)
+    kb.insert_at(root, before=kb.BEFORE_ZONES) # index before the first zone (segments/vias)
+    kb.drc_hard(rep)                           # error-severity violations, unconnected/parity apart
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kicaddoc as kd  # noqa: E402
+import kicadlib  # noqa: E402
+
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+# ---- layer names: the offline EasyEDA solvers speak TOP/BOTTOM/INNER_n, KiCad speaks F.Cu/B.Cu/Inn.Cu
+ALIAS = {"TOP": "F.Cu", "BOTTOM": "B.Cu"}
+ALIAS.update({f"INNER{n}": f"In{n}.Cu" for n in range(1, 33)})
+ALIAS.update({f"INNER_{n}": f"In{n}.Cu" for n in range(1, 33)})
+LAYER_ALIAS = {"F.Cu": "TOP", "B.Cu": "BOTTOM"}
+LAYER_ALIAS.update({f"In{n}.Cu": f"INNER_{n}" for n in range(1, 33)})
+FLIP = {"F.Cu": "B.Cu", "B.Cu": "F.Cu"}
+
+BEFORE_ZONES = ("zone", "embedded_fonts")
+BEFORE_FONTS = ("embedded_fonts",)
+
+
+def layer_name(name: str, mirrored: bool = False) -> str:
+    """EasyEDA or KiCad layer name -> KiCad name, flipped F/B when the anchor is on the back."""
+    n = ALIAS.get(name.upper(), name)
+    if mirrored:
+        n = FLIP.get(n, n)
+    return n
+
+
+def paths(board: str) -> dict[str, Path]:
+    bd = kicadlib.board_dir(board)
+    return {"dir": bd, "pcb": bd / f"{board}.kicad_pcb", "sch": bd / f"{board}.kicad_sch",
+            "pro": bd / f"{board}.kicad_pro", "dru": bd / f"{board}.kicad_dru", "netclasses": bd / "netclasses.json"}
+
+
+# ---- nets (20260206 boards have no net table; nets live on pads/segments/vias/zones)
+def net_names(pcb: kd.Pcb | Path | str) -> set[str]:
+    doc = pcb if isinstance(pcb, kd.Pcb) else kd.Pcb(Path(pcb))
+    out: set[str] = set()
+    for node in kd.walk(doc.root, "net"):
+        ref = kd._net_ref(node)
+        if ref and ref[1]:
+            out.add(ref[1])
+    out.discard("")
+    return out
+
+
+def match_net(name: str, nets: set[str]) -> str | None:
+    """Plan name -> KiCad name: a local label is "/NAME", a power/global net is "NAME"."""
+    for cand in (name, "/" + name):
+        if cand in nets:
+            return cand
+    return None
+
+
+def require_net(name: str, nets: set[str]) -> str:
+    k = match_net(name, nets)
+    if k is None:
+        sys.exit(f"net {name!r} is not on the board (have: {sorted(nets)[:12]}...)")
+    return k
+
+
+def match_nets(names, nets: set[str]) -> tuple[dict[str, str], list[str]]:
+    """{plan name: KiCad name} plus the plan names the board does not carry."""
+    out, missing = {}, []
+    for n in names:
+        k = match_net(n, nets)
+        if k is None:
+            missing.append(n)
+        else:
+            out[n] = k
+    return out, missing
+
+
+def map_names(names, nets: set[str]) -> set[str]:
+    """Best-effort set map (unknown names pass through unchanged) for ignore/plane lists."""
+    return {match_net(n, nets) or n for n in names}
+
+
+# ---- layers
+def copper_layers(pcb: kd.Pcb) -> list[str]:
+    names = [n for _i, n, t in pcb.layers() if n.endswith(".Cu") and t in ("signal", "mixed", "power", "jumper")]
+    inner = sorted((n for n in names if n.startswith("In")), key=lambda s: int("".join(ch for ch in s if ch.isdigit()) or 0))
+    return (["F.Cu"] if "F.Cu" in names else []) + inner + (["B.Cu"] if "B.Cu" in names else [])
+
+
+def copper_layer_count(pcb: kd.Pcb) -> int:
+    return len(copper_layers(pcb)) or 2
+
+
+# ---- where new copper goes in the file (KiCad's own order: footprints, graphics, tracks, zones, fonts)
+def insert_at(root: list, before: tuple[str, ...] = BEFORE_FONTS) -> int:
+    for i, n in enumerate(root):
+        if isinstance(n, list) and kd.tag(n) in before:
+            return i
+    return len(root)
+
+
+# ---- project (.kicad_pro) readers
+def load_pro(pro_p: Path) -> dict:
+    return kd.load_pro(pro_p) if pro_p.exists() else {}
+
+
+def min_track_width(pro_p: Path) -> float:
+    return float((((load_pro(pro_p).get("board") or {}).get("design_settings") or {}).get("rules") or {}).get("min_track_width") or 0)
+
+
+def netclass_assignments(pro_p: Path) -> dict[str, str]:
+    """{net: class} from the project's netclass_assignments (each value is a one-element list)."""
+    ns = load_pro(pro_p).get("net_settings") or {}
+    return {n: v[0] for n, v in (ns.get("netclass_assignments") or {}).items() if v}
+
+
+# ---- DRC verdicts (kicadcli.Report keeps unconnected and parity in their own lists; count() sums all three)
+def drc_hard(rep) -> list:
+    """Error-severity violations that are NOT unconnected items or parity: the ones that block copper."""
+    return [v for v in rep.violations if v.severity == "error" and not v.excluded]
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="print a board's nets and copper layers")
+    ap.add_argument("--board", required=True)
+    a = ap.parse_args()
+    p = paths(a.board)
+    doc = kd.Pcb(p["pcb"])
+    print("layers:", copper_layers(doc))
+    print("nets:", sorted(net_names(doc)))

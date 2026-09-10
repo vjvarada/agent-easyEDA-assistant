@@ -38,6 +38,9 @@ import kicadsch as ks  # noqa: E402
 from kicaddoc import S, Sym  # noqa: E402
 import kicadlib  # noqa: E402
 
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[2]
 UNIT = 0.254
 GRID_UNITS = 5           # 5 x 10 mil = 1.27 mm
@@ -62,10 +65,6 @@ def rot_dir_cw(d, rot):
     for _ in range((rot // 90) % 4):
         x, y = y, -x
     return x, y
-
-
-def dir_deg(d):
-    return {(1, 0): 0, (0, 1): 90, (-1, 0): 180, (0, -1): 270}[d]
 
 
 class Generator:
@@ -353,7 +352,6 @@ class Generator:
             self.label(w["net"], x, y, outward(*end))
             added += 1
         self.add_junctions()
-        self._solver_stats = (len(wires), len(ports), len(flags), len(labels) + added)
 
     # ---- routed wires from the IR
     def draw_wires(self) -> None:
@@ -363,9 +361,7 @@ class Generator:
             x1, y1, x2, y2 = w["line"]
             a = self.mm(x1, y1); b = self.mm(x2, y2)
             self.b.wire(a[0], a[1], b[0], b[1])
-            segs.append((a, b))
-            if w.get("net") and w.get("label", True):
-                pass  # net identity comes from the stub labels; routed wires are cosmetic joins
+            segs.append((a, b))   # net identity comes from the stub labels; routed wires are cosmetic joins
         for pt in self.ir.get("ports") or []:
             x, y = self.mm(pt["x"], pt["y"])
             d = _DIR[int(pt.get("rot", 0)) % 360]
@@ -555,6 +551,9 @@ def _main() -> int:
     ok = True if a.no_verify else verify(out, ir)
     # what we last wrote, so schsync_k/schwatch_k can tell a human edit from our own output
     live = schsync_k.write_live(a.board)
+    # the baseline is what we last wrote even when verification failed (or the next run would read
+    # our own output as a human edit), but it says so: kicadcheck/kicadstatus surface `verified`
+    live.setdefault("_source", {})["verified"] = bool(ok)
     (bd / "baseline.json").write_text(json.dumps(live, indent=1), encoding="utf-8")
     if (bd / "changes.json").exists():
         (bd / "changes.json").unlink()

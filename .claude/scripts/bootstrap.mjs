@@ -107,6 +107,18 @@ if (!up) {
 		failed.push('preview server did not come up on :3737 within 15s');
 }
 
+// ---- annealing backlog (the loop only works if someone reads the log) ---------
+try {
+	const { readFileSync } = await import('node:fs');
+	const log = readFileSync(new URL('../../skill-observations/log.md', import.meta.url), 'utf8');
+	const open = (log.match(/\*\*Status:\*\* OPEN/g) || []).length;
+	const stamp = readFileSync(new URL('../../skill-observations/last-review-date.txt', import.meta.url), 'utf8').trim();
+	const age = Math.round((Date.now() - Date.parse(stamp)) / 86400000);
+	if (open > 10 || !(age <= 30))
+		console.log(`annealing log: ${open} OPEN observation(s), last reviewed ${age} d ago -- review skill-observations/log.md`);
+}
+catch { /* no log, nothing to report */ }
+
 // ---- report -----------------------------------------------------------------
 if (!did.length && !failed.length) {
 	console.log('agent bootstrap: ok (deps present, preview server up on :3737)');

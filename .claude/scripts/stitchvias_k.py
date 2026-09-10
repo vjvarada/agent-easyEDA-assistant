@@ -33,9 +33,7 @@ from dsngen_k import outline_segments  # noqa: E402
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-LAYER_ALIAS = {"F.Cu": "TOP", "B.Cu": "BOTTOM"}
-LAYER_ALIAS.update({f"In{n}.Cu": f"INNER_{n}" for n in range(1, 33)})
-ALIAS_BACK = {v: k for k, v in LAYER_ALIAS.items()}
+from kicadboard import LAYER_ALIAS, copper_layers  # noqa: E402
 
 
 def kicad_raw(pcb_path: Path) -> dict:
@@ -96,7 +94,7 @@ def main() -> int:
     bd = kicadlib.board_dir(a.board)
     pcb_p = bd / f"{a.board}.kicad_pcb"
     pcb = kd.Pcb(pcb_p)
-    from dsngen_k import copper_layers, project_rules
+    from dsngen_k import project_rules
     layers = a.layers or ",".join(LAYER_ALIAS[l] for l in copper_layers(pcb))
     via = a.via or "{:g}/{:g}".format(*project_rules(a.board, pcb)["via"])
     nets = {kd._net_ref(n)[1] for n in kd.walk(pcb.root, "net") if kd._net_ref(n)}

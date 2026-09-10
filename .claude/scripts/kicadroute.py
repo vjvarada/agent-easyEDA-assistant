@@ -38,6 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
+import kicadboard as kb  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -179,18 +180,13 @@ def main() -> int:
     a = ap.parse_args()
     bd = kicadlib.board_dir(a.board)
     pcb_p = bd / f"{a.board}.kicad_pcb"
-    pro = kd.load_pro(bd / f"{a.board}.kicad_pro") if (bd / f"{a.board}.kicad_pro").exists() else {}
-    assign = {n: v[0] for n, v in ((pro.get("net_settings") or {}).get("netclass_assignments") or {}).items() if v}
+    assign = kb.netclass_assignments(bd / f"{a.board}.kicad_pro")
     want_classes = {c for c in a.classes.split(",") if c}
     want_nets = {n for n in a.nets.split(",") if n}
     if want_classes:
         want_nets |= {n for n, c in assign.items() if c in want_classes}
     pre_doc = kd.Pcb(pcb_p)
-    board_nets = set()
-    for node in kd.walk(pre_doc.root, "net"):
-        ref = kd._net_ref(node)
-        if ref and ref[1]:
-            board_nets.add(ref[1])
+    board_nets = kb.net_names(pre_doc)
     if want_nets - board_nets:
         sys.exit(f"nets not on the board: {sorted(want_nets - board_nets)}")
     target = sorted(want_nets) if want_nets else sorted(n for n in board_nets if not n.startswith("unconnected-"))
@@ -265,7 +261,7 @@ def main() -> int:
     seg1, via1 = counts(pcb_p)
     from kicadcli import KicadCli
     rep = KicadCli().drc(pcb_p)
-    hard = [v for v in rep.violations if v.severity == "error" and v.type != "unconnected_items"]
+    hard = kb.drc_hard(rep)
     print(f"Shift+F: +{seg1 - seg0} segment(s), +{via1 - via0} via(s); non-track diff clean; "
           f"DRC {len(rep.unconnected)} unconnected, {len(hard)} hard error(s)")
     for t, n in rep.by_type().items():
