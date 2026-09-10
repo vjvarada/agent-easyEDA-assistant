@@ -204,9 +204,11 @@ class SheetBuilder:
             out[pin["number"]] = pin_world(pin["x"], pin["y"], p["x"], p["y"], p["rot"], p["mirror"])
         return out
 
-    def power(self, net: str, x: float, y: float, rot: float = 0, ref: str | None = None, lib: str = "power") -> list:
-        """A power symbol (`power:GND`, `power:+3V3` ...). Its Value IS the net name."""
-        lib_id = f"{lib}:{net}"
+    def power(self, net: str, x: float, y: float, rot: float = 0, ref: str | None = None, lib: str = "power",
+              lib_id: str | None = None) -> list:
+        """A power symbol (`power:GND`, `power:+3V3` ...). Its Value IS the net name; `lib_id`
+        overrides the symbol used (a project-library clone for a rail KiCad does not ship)."""
+        lib_id = lib_id or f"{lib}:{net}"
         ref = ref or f"#PWR{len([r for r in self.placed if r.startswith('#PWR')]) + 1:03d}"
         node = self.place(lib_id, ref, x, y, rot, value=net, in_bom=False, on_board=False)
         # KiCad hides the reference of power symbols

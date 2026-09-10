@@ -206,7 +206,7 @@ class Generator:
             rot = {(0, 1): 0, (1, 0): 90, (0, -1): 180, (-1, 0): 270}[d]
         else:
             rot = {(0, -1): 0, (-1, 0): 90, (0, 1): 180, (1, 0): 270}[d]
-        self.b.power(net, x, y, rot, lib=lib_id.split(":")[0])
+        self.b.power(net, x, y, rot, lib_id=lib_id)
         # KiCad ERC wants every power net DRIVEN: one PWR_FLAG per rail/ground net, placed on
         # the first marker's stub end, turned 90 deg from the rail glyph so the two do not overlap.
         if net not in self._flagged:
@@ -228,21 +228,36 @@ class Generator:
             return lib_id
         except KeyError:
             pass
+        # A rail KiCad does not ship is cloned INTO THE PROJECT LIBRARY (jlc.kicad_sym) as
+        # PWR_<net>, so the embedded copy matches a real library symbol -- an embedded
+        # `power:<net>` that no library holds is an ERC lib_symbol_issues warning per instance
+        # (50 on n600 before this).
+        name = f"PWR_{net}"
+        lib_id = f"{kicadlib.LIB_NICK}:{name}"
+        if lib_id in self.b._embedded:
+            return lib_id
         tmpl = self.b.libs.symbol("power:GND" if kind == "Ground" else "power:VCC")
-        tmpl[1] = lib_id
+        tmpl[1] = name
         base = "GND" if kind == "Ground" else "VCC"
         for u in kd.all_(tmpl, "symbol"):
             if isinstance(u[1], str) and u[1].startswith(base + "_"):
-                u[1] = net + u[1][len(base):]
+                u[1] = name + u[1][len(base):]
         kd.set_prop(tmpl, "Value", net)
         kd.set_prop(tmpl, "Description", f"Power symbol creates a global label with name \"{net}\"")
         for pin in kd.walk(tmpl, "pin"):
             nm = kd.first(pin, "name")
             if nm is not None:
                 nm[1] = net
-        kd.first(self.b.root, "lib_symbols").append(tmpl)
+        lib_p = self.libdir / f"{kicadlib.LIB_NICK}.kicad_sym"
+        lib = kd.SymLib(lib_p)
+        if name not in lib.names():
+            lib.root.append(kd.deepcopy(tmpl))
+            lib.save(lib_p)
+        emb = kd.deepcopy(tmpl)
+        emb[1] = lib_id
+        kd.first(self.b.root, "lib_symbols").append(emb)
         self.b._embedded.add(lib_id)
-        self.b._pins_by_lib[lib_id] = kd.SymLib.pins(tmpl)
+        self.b._pins_by_lib[lib_id] = kd.SymLib.pins(emb)
         return lib_id
 
     # ---- routed wires from the IR
