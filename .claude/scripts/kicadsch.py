@@ -132,9 +132,14 @@ def _flatten(child: list, parent: list, name: str) -> list:
 
 
 class SheetBuilder:
-    def __init__(self, project: str, paper: str = "A3", title: str | None = None, uuid: str | None = None):
+    def __init__(self, project: str, paper: str = "A3", title: str | None = None, uuid: str | None = None,
+                 instance_path: str | None = None, child: bool = False):
         self.project = project
         self.uuid = uuid or kd.new_uuid()
+        # symbol instance paths: "/<root uuid>" on a root sheet, "/<root>/<sheet node uuid>" on a
+        # child page (KiCad hierarchical convention); a child file carries no sheet_instances
+        self.instance_path = instance_path or ("/" + self.uuid)
+        self.child = child
         self.root = S("kicad_sch",
                       S("version", SCH_VERSION),
                       S("generator", GENERATOR),
@@ -190,7 +195,7 @@ class SheetBuilder:
             if p["unit"].endswith(f"_{unit}_1") or p["unit"].endswith("_0_1"):
                 node.append(S("pin", p["number"], S("uuid", kd.new_uuid())))
         node.append(S("instances", S("project", self.project,
-                                     S("path", "/" + self.uuid, S("reference", ref), S("unit", unit)))))
+                                     S("path", self.instance_path, S("reference", ref), S("unit", unit)))))
         self.root.append(node)
         self.placed[ref] = {"lib_id": lib_id, "x": x, "y": y, "rot": rot, "mirror": mirror, "unit": unit, "node": node}
         return node
@@ -259,14 +264,33 @@ class SheetBuilder:
         self.root.append(node)
         return node
 
+    # ---- hierarchical sheets (multi-page)
+    def sheet(self, name: str, file: str, x: float, y: float, w: float, h: float, page: int,
+              uuid: str | None = None) -> list:
+        """A `(sheet ...)` node on a ROOT sheet pointing at a child file; KiCad numbers pages
+        through the (instances (project (path "/<root>" (page N)))) block."""
+        u = uuid or kd.new_uuid()
+        node = S("sheet", S("at", x, y), S("size", w, h), S("exclude_from_sim", Sym("no")), S("in_bom", Sym("yes")),
+                 S("on_board", Sym("yes")), S("dnp", Sym("no")), S("fields_autoplaced", Sym("yes")),
+                 S("stroke", S("width", 0.1524), S("type", Sym("solid"))), S("fill", S("color", 0, 0, 0, 0.0)),
+                 S("uuid", u),
+                 S("property", "Sheetname", name, S("at", x, y - 0.7, 0),
+                   S("effects", S("font", S("size", 1.524, 1.524)), S("justify", Sym("left"), Sym("bottom")))),
+                 S("property", "Sheetfile", file, S("at", x, y + h + 0.6, 0),
+                   S("effects", S("font", S("size", 1.524, 1.524)), S("justify", Sym("left"), Sym("top")))),
+                 S("instances", S("project", self.project, S("path", "/" + self.uuid, S("page", str(page))))))
+        self.root.append(node)
+        return node
+
     # ---- finish
     def finish(self) -> list:
-        self.root.append(S("sheet_instances", S("path", "/", S("page", "1"))))
+        if not self.child:
+            self.root.append(S("sheet_instances", S("path", "/", S("page", "1"))))
         self.root.append(S("embedded_fonts", Sym("no")))
         return self.root
 
     def save(self, path: str | os.PathLike) -> Path:
-        if kd.first(self.root, "sheet_instances") is None:
+        if kd.first(self.root, "embedded_fonts") is None:
             self.finish()
         kd.save(path, self.root)
         return Path(path)

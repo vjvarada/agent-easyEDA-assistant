@@ -44,25 +44,22 @@ def paths(board: str) -> dict[str, Path]:
 
 
 def sheet_hash(sch: Path) -> str:
+    board = sch.stem
+    if (sch.parent / f"{board}.kicad_sch") == sch and (sch.parent / f"{board}.sheetmeta.json").exists():
+        return sheet_hash_all(board)
     b = sch.read_bytes()
     return f"{len(b)}:{hashlib.sha1(b).hexdigest()[:7]}"
 
 
-def pull(board: str) -> dict:
-    p = paths(board)
-    sch = kd.Sch(p["sch"])
-    meta = json.loads(p["meta"].read_text(encoding="utf-8")) if p["meta"].exists() else {"offset": [0, 0], "unit": UNIT}
-    ox, oy = meta.get("offset", [0, 0])
-    unit = float(meta.get("unit", UNIT))
+def _pull_sheet(sch_p: Path, ox: float, oy: float, unit: float, page: str | None) -> dict:
+    sch = kd.Sch(sch_p)
 
     def units(x: float, y: float) -> tuple[float, float]:
         return (round(x / unit - ox, 2), round(y / unit - oy, 2))
 
-    parts, markers = [], []
+    parts, markers, wires, frames, texts = [], [], [], [], []
     for s in sch.symbols():
-        lib_id = s[1] if len(s) > 1 and isinstance(s[1], str) else kd.first(s, "lib_id")[1]
-        if not isinstance(lib_id, str):
-            lib_id = str(kd.first(s, "lib_id")[1])
+        lib_id = s[1] if len(s) > 1 and isinstance(s[1], str) else str(kd.first(s, "lib_id")[1])
         ref = kd.prop(s, "Reference") or ""
         X, Y, krot = kd.at(s)
         x, y = units(X, Y)
@@ -72,7 +69,7 @@ def pull(board: str) -> dict:
             if "PWR_FLAG" in lib_id:
                 continue
             kind = "Netflag-Ground" if value.upper() in GROUNDS else "Netflag-Power"
-            markers.append({"kind": kind, "net": value, "x": x, "y": y, "rot": krot})
+            markers.append({"kind": kind, "net": value, "x": x, "y": y, "rot": krot, "page": page})
             continue
         mirror = mirror_node is not None
         rot = (-krot) % 360 if mirror else krot % 360
@@ -80,29 +77,50 @@ def pull(board: str) -> dict:
                       "x": x, "y": y, "rot": rot, "mirror": mirror, "uniqueId": (kd.first(s, "uuid") or ["", ""])[1],
                       "subPart": lib_id, "name": lib_id.split(":")[-1], "mpn": None, "mfr": None,
                       "footprint": (kd.prop(s, "Footprint") or "").split(":")[-1], "value": kd.prop(s, "Value") or "",
-                      "dnp": kd.first(s, "dnp") is not None and str(kd.atoms(kd.first(s, "dnp"))[0]) == "yes"})
+                      "dnp": kd.first(s, "dnp") is not None and str(kd.atoms(kd.first(s, "dnp"))[0]) == "yes",
+                      "page": page})
     for lab in sch.labels():
         X, Y, rot = kd.at(lab)
         x, y = units(X, Y)
         markers.append({"kind": {"label": "Netport", "global_label": "Netport-Global", "hierarchical_label": "Netport-Hier"}[kd.tag(lab)],
-                        "net": lab[1], "x": x, "y": y, "rot": rot})
-    wires = []
+                        "net": lab[1], "x": x, "y": y, "rot": rot, "page": page})
     for w in sch.wires():
         pts = [kd.atoms(xy) for xy in kd.all_(kd.first(w, "pts"), "xy")]
         if len(pts) >= 2:
             a = units(float(pts[0][0]), float(pts[0][1])); b = units(float(pts[-1][0]), float(pts[-1][1]))
-            wires.append({"line": [a[0], a[1], b[0], b[1]], "net": ""})
-    frames, texts = [], []
+            wires.append({"line": [a[0], a[1], b[0], b[1]], "net": "", "page": page})
     for r in kd.all_(sch.root, "rectangle"):
         a = kd.atoms(kd.first(r, "start")); b = kd.atoms(kd.first(r, "end"))
         x0, y0 = units(float(a[0]), float(a[1])); x1, y1 = units(float(b[0]), float(b[1]))
-        frames.append({"x": min(x0, x1), "y": min(y0, y1), "w": abs(x1 - x0), "h": abs(y1 - y0)})
+        frames.append({"x": min(x0, x1), "y": min(y0, y1), "w": abs(x1 - x0), "h": abs(y1 - y0), "page": page})
     for t in kd.all_(sch.root, "text"):
         X, Y, _r = kd.at(t)
         x, y = units(X, Y)
         eff = kd.first(t, "effects"); font = kd.first(eff, "font") if eff is not None else None
         size = float(kd.atoms(kd.first(font, "size"))[0]) / unit if font is not None and kd.first(font, "size") is not None else 5
-        texts.append({"x": x, "y": y, "text": t[1], "size": round(size, 1)})
+        texts.append({"x": x, "y": y, "text": t[1], "size": round(size, 1), "page": page})
+    return {"parts": parts, "markers": markers, "wires": wires, "frames": frames, "texts": texts}
+
+
+def pull(board: str) -> dict:
+    """Every page of the sheet -> one live.json (parts/markers/wires/frames/texts carry a `page`
+    key on a multi-page board, None on a single sheet)."""
+    p = paths(board)
+    meta = json.loads(p["meta"].read_text(encoding="utf-8")) if p["meta"].exists() else {"offset": [0, 0], "unit": UNIT}
+    unit = float(meta.get("unit", UNIT))
+    out = {"parts": [], "markers": [], "wires": [], "frames": [], "texts": []}
+    for key, sch_p, _prefix in pages(board):
+        if not sch_p.exists():
+            continue
+        off = (meta.get("pages") or {}).get(key, {}).get("offset") if key else meta.get("offset", [0, 0])
+        ox, oy = off or [0, 0]
+        got = _pull_sheet(sch_p, ox, oy, unit, key)
+        for k in out:
+            out[k] += got[k]
+    if all(x.get("page") is None for x in out["parts"]):
+        for k in out:
+            for x in out[k]:
+                x.pop("page", None)
     netlist = None
     try:
         from kicadcli import KicadCli
@@ -114,8 +132,19 @@ def pull(board: str) -> dict:
             netlist[n[1:] if n.startswith("/") else n] = sorted(pins)
     except Exception as e:  # noqa: BLE001
         print(f"WARN: no netlist ({e})")
-    return {"parts": parts, "markers": markers, "wires": wires, "frames": frames, "texts": texts, "netlist": netlist,
-            "_source": {"sch": str(p["sch"]), "hash": sheet_hash(p["sch"]), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}}
+    out["netlist"] = netlist
+    out["_source"] = {"sch": str(p["sch"]), "hash": sheet_hash_all(board), "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    return out
+
+
+def sheet_hash_all(board: str) -> str:
+    """Hash over every page file, so a child-page edit moves the fingerprint too."""
+    h = hashlib.sha1()
+    n = 0
+    for _key, sch_p, _prefix in pages(board):
+        if sch_p.exists():
+            b = sch_p.read_bytes(); h.update(b); n += len(b)
+    return f"{n}:{h.hexdigest()[:7]}"
 
 
 def write_live(board: str) -> dict:
@@ -178,9 +207,6 @@ def main() -> int:
     return 1 if n else 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
-
 
 def nc_pins(sch: "kd.Sch") -> set[str]:
     """`REF.PIN` for every pin under a no_connect flag. KiCad's netlist export still lists such a
@@ -211,3 +237,54 @@ def nc_pins(sch: "kd.Sch") -> set[str]:
             if any(abs(wx - nx) < 0.02 and abs(wy - ny) < 0.02 for nx, ny in ncs):
                 out.add(f"{ref}.{pin['number']}")
     return out
+
+
+def pages(board: str) -> list[tuple[str | None, Path, str]]:
+    """[(page key or None, sheet path, instance path prefix)] -- the root alone on a single-page
+    board; on a multi-page board the root's `(sheet)` nodes name the child files and their uuids
+    make the symbol instance path `/<root>/<sheet node>`."""
+    p = paths(board)
+    root = kd.Sch(p["sch"])
+    root_uuid = kd.first(root.root, "uuid")[1]
+    nodes = kd.all_(root.root, "sheet")
+    if not nodes:
+        return [(None, p["sch"], f"/{root_uuid}")]
+    out = [(None, p["sch"], f"/{root_uuid}")]
+    for n in nodes:
+        f = kd.prop(n, "Sheetfile") or ""
+        name = kd.prop(n, "Sheetname") or f
+        out.append((name, p["dir"] / f, f"/{root_uuid}/{kd.first(n, 'uuid')[1]}"))
+    return out
+
+
+def sheet_symbols(board: str) -> dict[str, dict]:
+    """ref -> {uuid, path, sheetname, sheetfile, value, footprint, lcsc, datasheet, page} across
+    every page -- the ONE place the board's `(path ...)` links are computed."""
+    out = {}
+    for key, sch_p, prefix in pages(board):
+        if not sch_p.exists():
+            continue
+        sch = kd.Sch(sch_p)
+        for s in sch.symbols():
+            ref = kd.prop(s, "Reference") or ""
+            lib_id = s[1] if isinstance(s[1], str) else str(kd.first(s, "lib_id")[1])
+            if not ref or ref.startswith("#") or lib_id.startswith("power:"):
+                continue
+            u = kd.first(s, "uuid")[1]
+            out[ref] = {"uuid": u, "path": f"{prefix}/{u}", "sheetname": "/" if key is None else f"/{key}/",
+                        "sheetfile": sch_p.name, "page": key,
+                        "value": kd.prop(s, "Value") or "", "footprint": kd.prop(s, "Footprint") or "",
+                        "lcsc": kd.prop(s, "LCSC Part #") or kd.prop(s, "LCSC") or "", "datasheet": kd.prop(s, "Datasheet") or ""}
+    return out
+
+
+def nc_pins_all(board: str) -> set[str]:
+    out: set[str] = set()
+    for _key, sch_p, _prefix in pages(board):
+        if sch_p.exists():
+            out |= nc_pins(kd.Sch(sch_p))
+    return out
+
+
+if __name__ == "__main__":
+    sys.exit(main())

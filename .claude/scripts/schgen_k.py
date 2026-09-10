@@ -69,18 +69,30 @@ def dir_deg(d):
 
 
 class Generator:
-    def __init__(self, board: str, ir: dict, project: str | None = None):
+    def __init__(self, board: str, ir: dict, project: str | None = None, page: str | None = None,
+                 multipage: bool = False, flagged: set[str] | None = None):
         self.board = board
         self.ir = ir
         self.project = project or board
+        self.page = page              # page key on a multi-page board, else None
+        self.multipage = multipage    # cross-page nets need GLOBAL labels
+        # one PWR_FLAG per rail on the WHOLE schematic: a shared set across pages (two flags on
+        # one rail is an ERC pin_to_pin error, seen on the 2-page n600 test)
+        self._flagged_shared = flagged
         self.man = kicadlib.load_manifest(board)
         cache_p = kicadlib.CACHE_DIR / "symbol-metrics.json"
         self.metrics = json.loads(cache_p.read_text(encoding="utf-8"))
         self.libdir = kicadlib.lib_dir(board)
-        self.b = ks.SheetBuilder(self.project, paper="A3", title=board)
+        if page:
+            self.b = ks.SheetBuilder(self.project, paper="A3", title=f"{board} - {page}",
+                                     uuid=stable_uuid(board, f"page:{page}"),
+                                     instance_path=f"/{stable_uuid(board, '')}/{stable_uuid(board, f'sheetnode:{page}')}",
+                                     child=True)
+        else:
+            self.b = ks.SheetBuilder(self.project, paper="A3", title=board, uuid=stable_uuid(board, ""))
         self.b.libs = ks.LibCache([self.libdir, ks.SYMBOL_DIR])
         self._power_templates: dict[str, list] = {}
-        self._flagged: set[str] = set()
+        self._flagged: set[str] = self._flagged_shared if self._flagged_shared is not None else set()
         self.offset = (0, 0)
         self.errors: list[str] = []
 
@@ -186,7 +198,9 @@ class Generator:
 
     def label(self, net: str, x: float, y: float, d) -> None:
         rot = {(1, 0): 0, (-1, 0): 180, (0, -1): 90, (0, 1): 270}[d]
-        self.b.label(net, x, y, rot)
+        # a local label is one sheet's scope; on a multi-page board every signal name must
+        # reach across pages, so labels become global (power symbols already are)
+        self.b.label(net, x, y, rot, kind="global" if self.multipage else "label")
 
     def power_marker(self, net: str, kind: str, x: float, y: float, d) -> None:
         lib_id = self._power_symbol(net, kind)
@@ -401,7 +415,6 @@ class Generator:
             for e in self.errors[:20]:
                 print("  ERROR", e)
             raise SystemExit(f"{len(self.errors)} model disagreement(s); nothing written")
-        kd.first(self.b.root, "uuid")[1] = stable_uuid(self.board, "")
         self.b.save(out)
         return out
 
@@ -501,15 +514,44 @@ def _main() -> int:
                 print(f"  [{c.get('absorb', '?'):7}] {c['text']}")
             sys.exit(f"{len(ch['changes'])} local edit(s) on the sheet since the baseline -- regenerating would "
                      f"revert them. Absorb them (schlayout --absorb boards/{a.board}/live.json) or pass --force.")
-    g = Generator(a.board, ir)
-    g.generate(out)
+    meta = {"unit": UNIT, "grid": GRID_UNITS, "generator": "schgen_k",
+            "written": __import__("time").strftime("%Y-%m-%dT%H:%M:%S")}
+    pages = ir.get("pages") or []
+    if pages:
+        # MULTI-PAGE: one child file per page (parts/frames tagged with that page key), a root
+        # sheet of `(sheet)` nodes with stable ids, global labels across pages
+        keys = [pg["key"] for pg in pages]
+        root = ks.SheetBuilder(a.board, paper="A3", title=a.board, uuid=stable_uuid(a.board, ""))
+        root.libs = ks.LibCache([kicadlib.lib_dir(a.board), ks.SYMBOL_DIR])
+        meta["pages"] = {}
+        counts = []
+        flagged_rails: set[str] = set()
+        for i, pg in enumerate(pages):
+            key = pg["key"]
+            sub = dict(ir)
+            sub["parts"] = [p for p in ir["parts"] if (p.get("page") or keys[0]) == key]
+            sub["frames"] = [f for f in (ir.get("frames") or []) if (f.get("page") or keys[0]) == key]
+            if not sub["parts"]:
+                continue
+            g = Generator(a.board, sub, page=key, multipage=True, flagged=flagged_rails)
+            child = out.with_name(f"{a.board}-{key}.kicad_sch")
+            g.generate(child)
+            meta["pages"][key] = {"offset": list(g.offset), "file": child.name, "title": pg.get("title", key)}
+            root.sheet(pg.get("title", key), child.name, 25.4 + 60 * i, 25.4, 50.8, 25.4, i + 2,
+                       uuid=stable_uuid(a.board, f"sheetnode:{key}"))
+            counts.append(f"{key}: {len(sub['parts'])} parts, {len(kd.all_(g.b.root, 'wire'))} wires")
+        root.save(out)
+        meta["offset"] = [0, 0]
+        print(f"wrote {out} (root) + {len(meta['pages'])} page(s): " + "; ".join(counts))
+    else:
+        g = Generator(a.board, ir)
+        g.generate(out)
+        meta["offset"] = list(g.offset)
+        r = g.b.root
+        print(f"wrote {out}: {len(ir['parts'])} parts, {len(kd.all_(r, 'wire'))} wires, "
+              f"{len(kd.all_(r, 'label')) + len(kd.all_(r, 'global_label'))} labels, {len(kd.all_(r, 'junction'))} junctions")
     write_project(a.board, out)
-    (bd / f"{a.board}.sheetmeta.json").write_text(json.dumps(
-        {"offset": list(g.offset), "unit": UNIT, "grid": GRID_UNITS, "generator": "schgen_k",
-         "written": __import__("time").strftime("%Y-%m-%dT%H:%M:%S")}, indent=1), encoding="utf-8")
-    r = g.b.root
-    print(f"wrote {out}: {len(ir['parts'])} parts, {len(kd.all_(r, 'wire'))} wires, "
-          f"{len(kd.all_(r, 'label')) + len(kd.all_(r, 'global_label'))} labels, {len(kd.all_(r, 'junction'))} junctions")
+    (bd / f"{a.board}.sheetmeta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     ok = True if a.no_verify else verify(out, ir)
     # what we last wrote, so schsync_k/schwatch_k can tell a human edit from our own output
     live = schsync_k.write_live(a.board)

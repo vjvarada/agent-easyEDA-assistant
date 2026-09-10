@@ -53,12 +53,10 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
     man = kicadlib.load_manifest(board)
     sch_path = bd / f"{board}.kicad_sch"
     sch = kd.Sch(sch_path) if sch_path.exists() else None
-    sym_uuid = {}
+    sym_uuid: dict[str, dict] = {}
     if sch is not None:
-        sheet_uuid = kd.first(sch.root, "uuid")[1]
-        for s in sch.symbols():
-            ref = kd.prop(s, "Reference")
-            sym_uuid[ref] = f"/{sheet_uuid}/{kd.first(s, 'uuid')[1]}"
+        import schsync_k
+        sym_uuid = schsync_k.sheet_symbols(board)   # page-aware: /<root>/<sheet node>/<symbol>
     # KiCad's OWN net names for parity: a local label makes "/NAME", a power symbol "NAME".
     # Read them from the sheet's netlist and map every IR net through the pins it carries.
     netname: dict[str, str] = {}
@@ -66,7 +64,7 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
     nc_pins: set[str] = set()
     if sch is not None:
         import schsync_k
-        nc_pins = schsync_k.nc_pins(sch)
+        nc_pins = schsync_k.nc_pins_all(board)
         from kicadcli import KicadCli
         live = KicadCli().netlist(sch_path)
         pin_to_live = {pin: n for n, pins in live.items() for pin in pins}
@@ -121,10 +119,11 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
             fp = b.refs[p["id"]]
             if p["id"] in sym_uuid:
                 # KiCad writes (path ...) after (uuid ...)/(at ...)
+                info = sym_uuid[p["id"]]
                 i = fp.index(kd.first(fp, "at")) + 1
-                fp.insert(i, S("path", sym_uuid[p["id"]]))
-                fp.insert(i + 1, S("sheetname", "/"))
-                fp.insert(i + 2, S("sheetfile", sch_path.name))
+                fp.insert(i, S("path", info["path"]))
+                fp.insert(i + 1, S("sheetname", info["sheetname"]))
+                fp.insert(i + 2, S("sheetfile", info["sheetfile"]))
             x += (x1 - x0) + gap
             row_h = max(row_h, y1 - y0)
             ymax = max(ymax, y + row_h)

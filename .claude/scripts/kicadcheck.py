@@ -125,8 +125,8 @@ def board_checks(r: Report, board: str) -> None:
             r.add("sheet sync", True if bh == h else None, "sheet matches the baseline" if bh == h else "SHEET EDITED since baseline -- absorb before regenerating",
                   "schsync_k changes; schlayout --absorb live.json")
     if files["kicad_sch"].exists() and files["kicad_pcb"].exists():
-        sch, pcb = kd.Sch(files["kicad_sch"]), kd.Pcb(files["kicad_pcb"])
-        srefs = {kd.prop(s, "Reference") for s in sch.symbols() if not (kd.prop(s, "Reference") or "#").startswith("#")}
+        pcb = kd.Pcb(files["kicad_pcb"])
+        srefs = set(schsync_k.sheet_symbols(board))   # every page
         prefs = {kd.prop(f, "Reference") for f in pcb.footprints()}
         r.add("board identity", bool(srefs & prefs), f"{len(srefs & prefs)} refs shared, {len(srefs - prefs)} sheet-only, {len(prefs - srefs)} board-only",
               "pcbupdate_k --apply")

@@ -60,11 +60,11 @@ def main() -> int:
     bd = kicadlib.board_dir(a.board)
     sch_p, pcb_p = bd / f"{a.board}.kicad_sch", bd / f"{a.board}.kicad_pcb"
     sch, pcb = kd.Sch(sch_p), kd.Pcb(pcb_p)
-    syms = sheet_symbols(sch)
+    import schsync_k
+    syms = schsync_k.sheet_symbols(a.board)   # page-aware paths
     live = KicadCli().netlist(sch_p)
     pin_net = {pin: n for n, pins in live.items() for pin in pins}
-    import schsync_k
-    nc = schsync_k.nc_pins(sch)
+    nc = schsync_k.nc_pins_all(a.board)
     man = kicadlib.load_manifest(a.board)
     by_ref = {kp.footprint_info(fp)["ref"]: fp for fp in pcb.footprints()}
 
@@ -79,20 +79,21 @@ def main() -> int:
         cur = kd.first(fp, "path")
         if cur is None or cur[1] != info["path"]:
             kd.remove_children(fp, "path"); kd.remove_children(fp, "sheetname"); kd.remove_children(fp, "sheetfile")
-            fp.insert(at_i, S("path", info["path"])); fp.insert(at_i + 1, S("sheetname", "/")); fp.insert(at_i + 2, S("sheetfile", sch_p.name))
+            fp.insert(at_i, S("path", info["path"])); fp.insert(at_i + 1, S("sheetname", info["sheetname"])); fp.insert(at_i + 2, S("sheetfile", info["sheetfile"]))
             relinked += 1
         # pad nets
         for pad in kd.all_(fp, "pad"):
             num = str(pad[1])
-            want = None if f"{ref}.{num}" in nc else pin_net.get(f"{ref}.{num}")
+            want = pin_net.get(f"{ref}.{num}")
             have = kd._net_ref(kd.first(pad, "net"))
             have = have[1] if have else ""
             if want is None:
-                # a NO-CONNECT pin: the netlist still exports it as unconnected-(...), but parity
-                # expects the pad to carry NO net (n600: five NC pads reported 'No corresponding
-                # pin found'). Other pins absent from the netlist keep whatever they have.
-                if have and (f"{ref}.{num}" in nc or have.startswith("unconnected-")):
-                    net_changes.append(f"{ref}.{num}: {have} -> (no net, no-connect)")
+                # a pin the netlist does not list keeps what it has; stale unconnected-* names are
+                # cleared. NO-CONNECT pins are NOT special-cased here: KiCad's parity wanted their
+                # unconnected-* net on one sheet and no net on another (n600, 2026-09-10), so the
+                # parity REPAIR pass below takes KiCad's own verdict instead of a guessed rule.
+                if have.startswith("unconnected-"):
+                    net_changes.append(f"{ref}.{num}: {have} -> (no net)")
                     kd.remove_children(pad, "net")
                 continue
             if want == have:
@@ -138,7 +139,7 @@ def main() -> int:
                            fields={"LCSC Part #": info["lcsc"], "Datasheet": info["datasheet"]})
             b.root.remove(node)
             i = node.index(kd.first(node, "at")) + 1
-            node.insert(i, S("path", info["path"])); node.insert(i + 1, S("sheetname", "/")); node.insert(i + 2, S("sheetfile", sch_p.name))
+            node.insert(i, S("path", info["path"])); node.insert(i + 1, S("sheetname", info["sheetname"])); node.insert(i + 2, S("sheetfile", info["sheetfile"]))
             pcb.root.append(node)
             x += 6.0
             print(f"  added {ref} parked at ({x - 6.0:.1f}, {ymax + 8.0:.1f})")
@@ -148,6 +149,29 @@ def main() -> int:
         print(f"  removed {extra}")
     pcb.save(pcb_p)
     rep = KicadCli().drc(pcb_p, schematic_parity=True)
+    # PARITY REPAIR: KiCad's own verdict decides the pad nets it could not agree with --
+    # "Pad missing net given by schematic (X)" -> set X; "No corresponding pin found" -> clear.
+    import re
+    fixes = 0
+    by_ref2 = {kp.footprint_info(fp)["ref"]: fp for fp in pcb.footprints()}
+    for v in rep.parity:
+        m = re.search(r"Pad missing net given by schematic \((.+)\)", v.description or "")
+        for it in v.items:
+            pm = re.match(r"Pad (\S+) \[.*?\] of (\S+)", it.description or "")
+            if not pm or pm.group(2) not in by_ref2:
+                continue
+            for pad in kd.all_(by_ref2[pm.group(2)], "pad"):
+                if str(pad[1]) != pm.group(1):
+                    continue
+                kd.remove_children(pad, "net")
+                if m:
+                    lay = kd.first(pad, "layers")
+                    pad.insert(pad.index(lay) + 1 if lay is not None else len(pad), S("net", m.group(1)))
+                fixes += 1
+    if fixes:
+        pcb.save(pcb_p)
+        rep = KicadCli().drc(pcb_p, schematic_parity=True)
+        print(f"parity repair: {fixes} pad net(s) set from KiCad's own verdict")
     print(f"wrote {pcb_p.name}; DRC parity issues: {len(rep.parity)}; {len(rep.unconnected)} unconnected; "
           f"{rep.count('error') - len(rep.unconnected)} other error(s)")
     for v in rep.parity[:8]:
