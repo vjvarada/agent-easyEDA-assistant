@@ -156,6 +156,11 @@ def snapshot(pcb_path: str | os.PathLike) -> dict:
                          "at_mm": [p["wx"], p["wy"]], "w_mm": round(w, 4), "h_mm": round(h, 4),
                          "rot_deg": p["rot"], "shape": _shape_token(p["shape"]),
                          "hole": _pad_hole(p)})
+        if pads and all(p["hole"] and not p["net"] for p in pads):
+            # a bare mounting-hole footprint (MountingHole:*, outlinegen_k) is not a COMPONENT
+            # to the placement gates -- in EasyEDA a hole was a standalone NPTH pad, and treating
+            # it as a part made placescore report it clashing with its own hole (555, 2026-09-10)
+            continue
         comps.append({
             "des": info["ref"], "at_mm": [round(info["x"], 4), round(info["y"], 4)],
             "rot": info["rot"], "layer": LAYER_ID.get(info["layer"], 1), "lock": info["locked"],
