@@ -74,3 +74,13 @@ boards/*/*.snapshot.json
 boards/*/*-backups/
 boards/*/fp-info-cache
 .claude/scripts/cache-kicad/
+
+# KiCad fork: transient co-editing state (baseline.json + sheetmeta are tracked)
+boards/*-kicad/live.json
+boards/*-kicad/changes.json
+boards/*-kicad/edits.jsonl
+boards/*-kicad/*.snapshot.json
+.tmp/
+boards/*/.history/
+boards/*/~*.lck
+boards/*/*.kicad_prl

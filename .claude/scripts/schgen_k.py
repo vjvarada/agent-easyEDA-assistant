@@ -127,6 +127,10 @@ class Generator:
                 if got is None or abs(got[0] - want[0]) > 0.002 or abs(got[1] - want[1]) > 0.002:
                     self.errors.append(f"{p['id']} pin {num}: schlayout model {want} vs KiCad {got}")
             self._place_texts(node, e, rot, mirror, X, Y)
+            # STABLE identity (Copperhead's convention, adopted): the symbol uuid is uuid5 of
+            # "<board>/<ref>", so a regenerated sheet keeps every board footprint's schematic
+            # `(path ...)` valid and `pcbupdate_k` can sync nets without re-placing anything.
+            kd.first(node, "uuid")[1] = stable_uuid(self.board, p["id"])
             p["_node"] = node
 
     def _place_texts(self, node: list, e: dict, rot: int, mirror: bool, X: float, Y: float) -> None:
@@ -297,8 +301,14 @@ class Generator:
             for e in self.errors[:20]:
                 print("  ERROR", e)
             raise SystemExit(f"{len(self.errors)} model disagreement(s); nothing written")
+        kd.first(self.b.root, "uuid")[1] = stable_uuid(self.board, "")
         self.b.save(out)
         return out
+
+
+def stable_uuid(board: str, ref: str) -> str:
+    import uuid as _uuid
+    return str(_uuid.uuid5(_uuid.NAMESPACE_URL, f"agent-easyeda-assistant/kicad/{board}/{ref}"))
 
 
 def _on_segment(p, a, b, eps=1e-3) -> bool:
@@ -376,19 +386,37 @@ def _main() -> int:
     ap.add_argument("--ir")
     ap.add_argument("--out")
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--force", action="store_true", help="regenerate even over un-absorbed human edits")
     a = ap.parse_args()
     bd = kicadlib.board_dir(a.board)
     ir = json.loads(Path(a.ir or bd / "ir.json").read_text(encoding="utf-8"))
     out = Path(a.out or bd / f"{a.board}.kicad_sch")
+    # THE GUARD: this generator WIPES the sheet. If the human edited it in eeschema since the
+    # last baseline, refuse -- absorb the edits into the plan first (schlayout --absorb) or --force.
+    import schsync_k
+    if out.exists() and (bd / "baseline.json").exists() and not a.force:
+        ch = schsync_k.changes(a.board, schsync_k.pull(a.board))
+        if ch["changes"]:
+            for c in ch["changes"][:12]:
+                print(f"  [{c.get('absorb', '?'):7}] {c['text']}")
+            sys.exit(f"{len(ch['changes'])} local edit(s) on the sheet since the baseline -- regenerating would "
+                     f"revert them. Absorb them (schlayout --absorb boards/{a.board}/live.json) or pass --force.")
     g = Generator(a.board, ir)
     g.generate(out)
     write_project(a.board, out)
+    (bd / f"{a.board}.sheetmeta.json").write_text(json.dumps(
+        {"offset": list(g.offset), "unit": UNIT, "grid": GRID_UNITS, "generator": "schgen_k",
+         "written": __import__("time").strftime("%Y-%m-%dT%H:%M:%S")}, indent=1), encoding="utf-8")
     r = g.b.root
     print(f"wrote {out}: {len(ir['parts'])} parts, {len(kd.all_(r, 'wire'))} wires, "
           f"{len(kd.all_(r, 'label')) + len(kd.all_(r, 'global_label'))} labels, {len(kd.all_(r, 'junction'))} junctions")
-    if a.no_verify:
-        return 0
-    return 0 if verify(out, ir) else 1
+    ok = True if a.no_verify else verify(out, ir)
+    # what we last wrote, so schsync_k/schwatch_k can tell a human edit from our own output
+    live = schsync_k.write_live(a.board)
+    (bd / "baseline.json").write_text(json.dumps(live, indent=1), encoding="utf-8")
+    if (bd / "changes.json").exists():
+        (bd / "changes.json").unlink()
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

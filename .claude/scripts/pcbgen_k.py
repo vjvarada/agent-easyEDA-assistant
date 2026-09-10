@@ -63,7 +63,10 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
     # Read them from the sheet's netlist and map every IR net through the pins it carries.
     netname: dict[str, str] = {}
     pin_to_live: dict[str, str] = {}
+    nc_pins: set[str] = set()
     if sch is not None:
+        import schsync_k
+        nc_pins = schsync_k.nc_pins(sch)
         from kicadcli import KicadCli
         live = KicadCli().netlist(sch_path)
         pin_to_live = {pin: n for n, pins in live.items() for pin in pins}
@@ -109,6 +112,8 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
             # names for open pins, or `drc --schematic-parity` reports a net_conflict on each of them
             pad_nets = {num: netname.get(net, net) for num, net in (p.get("nets") or {}).items()}
             for num, ln in ((k.split(".", 1)[1], v) for k, v in pin_to_live.items() if k.startswith(p["id"] + ".")):
+                if f"{p['id']}.{num}" in nc_pins:
+                    continue  # a no-connect pin's pad carries NO net (parity semantics)
                 pad_nets.setdefault(num, ln)
             b.place(m["footprint"], p["id"], round(cx, 3), round(cy, 3), 0, "F.Cu", value=m.get("value", ""),
                     pad_nets=pad_nets, node=node,
