@@ -153,6 +153,15 @@ def draw(pcb: kd.Pcb, x0: float, y0: float, w: float, h: float, r: float, holes:
         for pr in kd.all_(fp, "property"):
             if pr[1] in ("Reference", "Value"):
                 kd._set_hide(pr, True)
+        # a hole has no schematic symbol: `board_only` is KiCad's own "not in schematic" flag,
+        # without it `drc --schematic-parity` reports every hole as an extra_footprint (seen 2026-09-10)
+        attr = kd.first(fp, "attr")
+        if attr is None:
+            attr = S("attr")
+            fp.insert(fp.index(kd.first(fp, "at")) + 1, attr)
+        for flag in ("board_only", "exclude_from_pos_files", "exclude_from_bom"):
+            if not any(str(x) == flag for x in kd.atoms(attr)):
+                attr.append(Sym(flag))
         pcb.root.append(fp)
     return n_edges, len(holes)
 
