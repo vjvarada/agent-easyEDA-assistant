@@ -23,7 +23,8 @@ KiCad names F.Cu/B.Cu/In1.Cu):
 }
 KiCad zone priority: HIGHER wins (the opposite of the EasyEDA clamp problem: here a new pour can
 outrank an existing one, so a heat spreader may be a pour). Every zone/fill this tool writes
-carries `(name "coppergen:<plan>:<n>")` so `--clear` removes exactly its own copper.
+carries `(name "coppergen:<plan>:<n>")` and every via a uuid5 of (plan, x, y), so `--clear` removes
+exactly its own copper, vias included.
 
 Net names are matched to the board (`GND`, or `/NAME` for a local label); an unknown net is
 refused, never created.
@@ -73,9 +74,17 @@ def fill_node(net: str, layer: str, points, name: str) -> list:
              S("layer", layer), S("net", net), S("uuid", kd.new_uuid()), S("name", name))
 
 
-def via_node(net: str, x: float, y: float, size: float, drill: float, layers: list[str]) -> list:
+def via_uuid(plan_name: str, x: float, y: float) -> str:
+    """Deterministic id for a plan's via: --clear recomputes it from the via's own (at) and needs
+    no sidecar; KiCad vias have no (name) node to tag, unlike zones and gr_polys."""
+    import uuid as _uuid
+    return str(_uuid.uuid5(_uuid.NAMESPACE_URL, f"coppergen:{plan_name}:via:{round(x, 4)}:{round(y, 4)}"))
+
+
+def via_node(net: str, x: float, y: float, size: float, drill: float, layers: list[str], plan_name: str | None = None) -> list:
+    uid = via_uuid(plan_name, x, y) if plan_name else kd.new_uuid()
     return S("via", S("at", round(x, 4), round(y, 4)), S("size", size), S("drill", drill),
-             S("layers", layers[0], layers[-1]), S("net", net), S("uuid", kd.new_uuid()))
+             S("layers", layers[0], layers[-1]), S("net", net), S("uuid", uid))
 
 
 def expand(plan: dict, pcb: kd.Pcb, nets: set[str], layers: list[str]) -> list[list]:
@@ -111,7 +120,7 @@ def expand(plan: dict, pcb: kd.Pcb, nets: set[str], layers: list[str]) -> list[l
                              "drill": arr.get("drill", 0.3), "diameter": arr.get("diameter", 0.6)})
     for v in vias:
         x, y = xf(v["at"])
-        nodes.append(via_node(net_on_board(v["net"], nets), x, y, v.get("diameter", 0.6), v.get("drill", 0.3), layers))
+        nodes.append(via_node(net_on_board(v["net"], nets), x, y, v.get("diameter", 0.6), v.get("drill", 0.3), layers, plan_name=name))
     return nodes
 
 
@@ -145,7 +154,13 @@ def main() -> int:
         tag = f"coppergen:{a.clear}:"
         mine = [n for n in pcb.root if isinstance(n, list) and kd.tag(n) in ("zone", "gr_poly")
                 and (kd.first(n, "name") or ["", ""])[1].startswith(tag)]
-        print(f"{'removing' if a.apply else 'would remove'} {len(mine)} item(s) of plan {a.clear!r} (vias are not tagged; remove those by hand)")
+        for n in pcb.root:
+            if isinstance(n, list) and kd.tag(n) == "via":
+                at, uid = kd.first(n, "at"), kd.first(n, "uuid")
+                if at is not None and uid is not None and str(uid[1]) == via_uuid(a.clear, float(at[1]), float(at[2])):
+                    mine.append(n)
+        print(f"{'removing' if a.apply else 'would remove'} {len(mine)} item(s) of plan {a.clear!r} "
+              f"({sum(1 for n in mine if kd.tag(n) == 'via')} via(s) by their deterministic uuid)")
         if a.apply:
             for n in mine:
                 pcb.root.remove(n)

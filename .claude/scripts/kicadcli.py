@@ -123,10 +123,18 @@ class KicadCli:
         return p.stdout + p.stderr
 
     # ---- engine questions
+    @staticmethod
+    def scratch(src: Path, suffix: str) -> Path:
+        """Where a report for `src` goes: .tmp/kicadcli/<name><suffix>. Read-only questions (netlist,
+        ERC, DRC) must not dirty boards/<b>/ -- the git tree is the checkpoint."""
+        d = Path(__file__).resolve().parents[2] / ".tmp" / "kicadcli"
+        d.mkdir(parents=True, exist_ok=True)
+        return d / (src.stem + suffix)
+
     def netlist(self, sch: str | os.PathLike, out: str | os.PathLike | None = None) -> dict[str, list[str]]:
         """{net_name: sorted ["REF.PIN", ...]} from KiCad's own connectivity engine."""
         sch = Path(sch)
-        out = Path(out) if out else sch.with_suffix(".net")
+        out = Path(out) if out else self.scratch(sch, ".net")
         self.run(["sch", "export", "netlist", "--format", "kicadsexpr", "-o", str(out), str(sch)])
         n = kd.load(out)
         nets: dict[str, list[str]] = {}
@@ -138,9 +146,8 @@ class KicadCli:
     def netlist_components(self, sch: str | os.PathLike) -> dict[str, dict]:
         """{ref: {value, footprint, lib, part, fields{...}}} from the netlist export."""
         sch = Path(sch)
-        out = sch.with_suffix(".net")
-        if not out.exists():
-            self.run(["sch", "export", "netlist", "--format", "kicadsexpr", "-o", str(out), str(sch)])
+        out = self.scratch(sch, ".net")
+        self.run(["sch", "export", "netlist", "--format", "kicadsexpr", "-o", str(out), str(sch)])
         n = kd.load(out)
         comps = {}
         for c in kd.children(kd.first(n, "components")):
@@ -163,7 +170,7 @@ class KicadCli:
 
     def erc(self, sch: str | os.PathLike, out: str | os.PathLike | None = None) -> Report:
         sch = Path(sch)
-        out = Path(out) if out else sch.with_suffix(".erc.json")
+        out = Path(out) if out else self.scratch(sch, ".erc.json")
         self.run(["sch", "erc", "--format", "json", "--severity-all", "-o", str(out), str(sch)])
         rep = json.loads(out.read_text(encoding="utf-8"))
         vs = []
@@ -175,7 +182,7 @@ class KicadCli:
     def drc(self, pcb: str | os.PathLike, out: str | os.PathLike | None = None, schematic_parity: bool = False,
             all_track_errors: bool = False) -> Report:
         pcb = Path(pcb)
-        out = Path(out) if out else pcb.with_suffix(".drc.json")
+        out = Path(out) if out else self.scratch(pcb, ".drc.json")
         args = ["pcb", "drc", "--format", "json", "--severity-all", "-o", str(out)]
         if schematic_parity:
             args.append("--schematic-parity")
@@ -191,7 +198,7 @@ class KicadCli:
     def refill_zones(self, pcb: str | os.PathLike) -> Report:
         """Fill every zone and SAVE the board (the only headless fill path on 10.x)."""
         pcb = Path(pcb)
-        out = pcb.with_suffix(".drc.json")
+        out = self.scratch(pcb, ".refill.drc.json")
         self.run(["pcb", "drc", "--refill-zones", "--save-board", "--format", "json", "--severity-all", "-o", str(out), str(pcb)])
         rep = json.loads(out.read_text(encoding="utf-8"))
         return Report("drc", str(pcb), rep.get("kicad_version", "?"), [_viol(v) for v in rep.get("violations", [])],

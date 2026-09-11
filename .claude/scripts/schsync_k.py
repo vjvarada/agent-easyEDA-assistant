@@ -163,6 +163,10 @@ def changes(board: str, live: dict | None = None) -> dict:
                 "counts": _counts(live), "changes": [], "note": "no baseline -- run schgen_k (writes one) or `baseline`"}
     base = json.loads(p["baseline"].read_text(encoding="utf-8"))
     recs = schsync.changes_structured(base, live)
+    if live.get("netlist") is None or base.get("netlist") is None:
+        # kicad-cli failed on one side: the connectivity diff is UNKNOWN, not clean
+        recs.append({"kind": "netlist", "tag": "derived", "id": "*", "text": "netlist unavailable on "
+                     + ("the live sheet" if live.get("netlist") is None else "the baseline") + " -- connectivity NOT compared; run kicadcli.py netlist"})
     out = {"board": board, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "hash": live["_source"]["hash"], "baseline": True,
            "counts": _counts(live), "changes": recs}
     p["changes"].write_text(json.dumps(out, indent=1), encoding="utf-8")

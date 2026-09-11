@@ -52,8 +52,11 @@ def validate(board: str) -> list[dict]:
         fp_name = (m.get("footprint") or "").split(":")[-1]
         try:
             sym = symlib.symbol(sym_name)
-        except Exception:  # noqa: BLE001
+        except KeyError:
             sym = None
+        except Exception as e:  # noqa: BLE001
+            f("ERROR", f"symbol library failed to read {sym_name!r}: {type(e).__name__}: {e}")
+            continue
         if sym is None:
             f("ERROR", f"symbol {sym_name!r} not in {libdir.name}/jlc.kicad_sym")
             continue

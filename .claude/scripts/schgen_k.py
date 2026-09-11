@@ -82,6 +82,7 @@ class Generator:
         cache_p = kicadlib.CACHE_DIR / "symbol-metrics.json"
         self.metrics = json.loads(cache_p.read_text(encoding="utf-8"))
         self.libdir = kicadlib.lib_dir(board)
+        self._pending_lib: list[list] = []   # PWR_<net> clones, flushed to jlc.kicad_sym only once the sheet is proven
         if page:
             self.b = ks.SheetBuilder(self.project, paper="A3", title=f"{board} - {page}",
                                      uuid=stable_uuid(board, f"page:{page}"),
@@ -249,11 +250,7 @@ class Generator:
             nm = kd.first(pin, "name")
             if nm is not None:
                 nm[1] = net
-        lib_p = self.libdir / f"{kicadlib.LIB_NICK}.kicad_sym"
-        lib = kd.SymLib(lib_p)
-        if name not in lib.names():
-            lib.root.append(kd.deepcopy(tmpl))
-            lib.save(lib_p)
+        self._pending_lib.append(kd.deepcopy(tmpl))
         emb = kd.deepcopy(tmpl)
         emb[1] = lib_id
         kd.first(self.b.root, "lib_symbols").append(emb)
@@ -411,8 +408,25 @@ class Generator:
             for e in self.errors[:20]:
                 print("  ERROR", e)
             raise SystemExit(f"{len(self.errors)} model disagreement(s); nothing written")
+        self._flush_lib()
         self.b.save(out)
         return out
+
+    def _flush_lib(self) -> None:
+        """Write the cloned power symbols into the project library -- after the error check, so an
+        aborted run leaves the library untouched."""
+        if not self._pending_lib:
+            return
+        lib_p = self.libdir / f"{kicadlib.LIB_NICK}.kicad_sym"
+        lib = kd.SymLib(lib_p)
+        have = set(lib.names())
+        added = 0
+        for tmpl in self._pending_lib:
+            if tmpl[1] not in have:
+                lib.root.append(tmpl); have.add(tmpl[1]); added += 1
+        if added:
+            lib.save(lib_p)
+        self._pending_lib = []
 
 
 def stable_uuid(board: str, ref: str) -> str:
