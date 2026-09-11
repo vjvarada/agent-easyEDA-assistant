@@ -1,0 +1,13 @@
+{
+ "board": "n600-kicad",
+ "recorded": "2026-09-11",
+ "hard_errors": 0,
+ "crossings": 56,
+ "rows_pct": 100,
+ "orientation_pct": 94,
+ "twins_mm": 0.0,
+ "fill_pct": 29,
+ "spine_reversals": 0,
+ "isolated": 0,
+ "seconds": 16
+}

@@ -170,6 +170,29 @@ def run_pipeline(board: str, a, seed: int) -> dict:
     sh([f"{S}/ripup_k.py", "--board", board, "--zones", "--auto-locked", "--apply"], quiet=True)
     if not a.route_only:
         print(f"[{board}] 2  pcblayout (satellites at their served pins)")
+        if not a.legacy_floor:
+            sh([f"{S}/kicadrun.py", "--board", board, "kicadboard.py", "--board", board], ok=(0, 1, 2), quiet=True)   # fresh snapshot
+            snap_r = json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))
+            # CANONICAL SEED: the composition must depend on the plan, not on the previous placement.
+            # pcblayout's crossing term sees every other part where it currently is, so its tiles
+            # differ run to run unless the context is the same every run: block i's anchor at
+            # (60 i, 0) rot 0, its members stacked under it, strays in a row after the blocks.
+            plan_r = json.loads((p["dir"] / "pcbplan.json").read_text(encoding="utf-8"))
+            locked = {c["des"] for c in snap_r["components"] if c.get("lock")}
+            seed, seen = [], set()
+            for i, blk in enumerate(plan_r["blocks"]):
+                for j, des in enumerate([blk["anchor"]] + [q["id"] for q in blk["parts"]]):
+                    if des in locked or des in seen:
+                        continue
+                    seen.add(des)
+                    seed.append({"designator": des, "at": [60.0 * i, 8.0 * j], "rotation": 0})
+            for k, c in enumerate(sorted(x["des"] for x in snap_r["components"] if x["des"] not in seen and x["des"] not in locked)):
+                seed.append({"designator": c, "at": [60.0 * len(plan_r["blocks"]) + 6.0 * k, 0.0], "rotation": 0})
+            reset = {"name": "canonical-seed", "_doc": "autolayout_k: the composition depends on the plan, not on the previous placement",
+                     "placements": seed}
+            if reset["placements"]:
+                (ROOT / ".tmp" / f"{board}-reset.place.json").write_text(json.dumps(reset, indent=1), encoding="utf-8")
+                sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-reset.place.json", "--apply"], "re-read OK", quiet=True)
         sh([f"{S}/kicadrun.py", "--board", board, "pcblayout.py", f"boards/{board}/pcbplan.json", "--from", "@snap", "--own-block",
             "-o", f".tmp/{board}-layout.place.json"], ok=(0, 1), quiet=True)   # 1 = bus members without `serves` (pcbopt places those)
         sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-layout.place.json", "--apply"], "re-read OK", quiet=True)
@@ -179,26 +202,50 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             # inside it sprawls to fill it. Clear it, let pcbfloor size a compact envelope
             # from the block area, and fit the real outline to the result in 4b.
             sh([f"{S}/outlinegen_k.py", "--board", board, "--clear", "--apply"], ok=(0, 1), quiet=True)
-        print(f"[{board}] 3  pcbfloor (blocks as rigid bodies)")
-        sh([f"{S}/kicadrun.py", "--board", board, "pcbfloor.py", f"boards/{board}/pcbplan.json", "--from", "@snap",
-            "--density", str(a.density), "-o", f".tmp/{board}-floor.place.json"], quiet=True)
-        sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-floor.place.json", "--apply"], "re-read OK", quiet=True)
-        print(f"[{board}] 4  pcbopt (rotation + net separation + routing feedback), seed {seed}")
-        out = sh([f"{S}/kicadrun.py", "--board", board, "pcbopt.py", "--board", board, "--from", "@snap", "--passes", str(a.passes),
-                  "--seed", str(seed), *([] if a.no_rotate else ["--rotate"]), "--out", f".tmp/{board}-opt.place.json"])
-        if "0 part(s) would move" not in out:
-            sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-opt.place.json", "--apply"], "re-read OK", quiet=True)
-        if a.fit_outline and not any(c.get("lock") for c in json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))["components"]):
-            # nothing is pinned by a human, so the outline is the seed's guess: shrink it to the
-            # placement (3 mm margin, 2 mm corners) so pours, routing and the render mean something
+        if a.legacy_floor:
+            print(f"[{board}] 3  pcbfloor (blocks as rigid bodies)")
+            sh([f"{S}/kicadrun.py", "--board", board, "pcbfloor.py", f"boards/{board}/pcbplan.json", "--from", "@snap",
+                "--density", str(a.density), "-o", f".tmp/{board}-floor.place.json"], quiet=True)
+            sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-floor.place.json", "--apply"], "re-read OK", quiet=True)
+            print(f"[{board}] 4  pcbopt (rotation + net separation + routing feedback), seed {seed}")
+            out = sh([f"{S}/kicadrun.py", "--board", board, "pcbopt.py", "--board", board, "--from", "@snap", "--passes", str(a.passes),
+                      "--seed", str(seed), *([] if a.no_rotate else ["--rotate"]), "--out", f".tmp/{board}-opt.place.json"])
+            if "0 part(s) would move" not in out:
+                sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-opt.place.json", "--apply"], "re-read OK", quiet=True)
             snap = json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))
             xs = [q["at_mm"][0] for c in snap["components"] for q in c["pads"]]
             ys = [q["at_mm"][1] for c in snap["components"] for q in c["pads"]]
-            w, h = (max(xs) - min(xs)) + 2 * a.fit_margin + 2, (max(ys) - min(ys)) + 2 * a.fit_margin + 2
-            print(f"[{board}] 4b outline fitted to the placement: {w:.0f} x {h:.0f} mm")
-            sh([f"{S}/outlinegen_k.py", "--board", board, "--clear", "--apply"], ok=(0, 1), quiet=True)
-            sh([f"{S}/outlinegen_k.py", "--board", board, "--rect", f"{w:.1f}x{h:.1f}", "--at", "fit", "--radius", "2",
-                "--margin", str(a.fit_margin), "--apply"], ok=(0, 1), quiet=True)
+            ext = [min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1]
+        else:
+            # THE COMPOSITION: rigid tiles (pcblayout's, row templates, twins stamped from one
+            # template) on a power spine along the top edge, a control shelf under it, connectors
+            # on the edges, everything on the grid. Rotation by rat's nest, geometry by template.
+            print(f"[{board}] 3  pcbcompose (power spine + control shelf, rigid tiles, twins stamped)")
+            out = sh([f"{S}/kicadrun.py", "--board", board, "pcbcompose.py", f"boards/{board}/pcbplan.json", "--from", "@snap",
+                      "-o", f".tmp/{board}-compose.place.json"], ok=(0, 1))
+            for l in out.splitlines():
+                if l.startswith("  spine:") or l.startswith("  extent") or "twin(s)" in l:
+                    print("     " + l.strip())
+            sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-compose.place.json", "--apply"], "re-read OK", quiet=True)
+            ext = json.loads((ROOT / ".tmp" / f"{board}-compose.place.json").read_text(encoding="utf-8"))["_extent_mm"]
+        if a.fit_outline and not any(c.get("lock") for c in json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))["components"]):
+            # nothing is pinned by a human, so the outline is the seed's guess: fit it round the
+            # COURTYARD extent (bodies, not pads: the choke can is 4x its pad span) with the margin,
+            # 2 mm corners and, unless --holes 0, a mounting hole in each corner
+            m = a.fit_margin
+            for attempt in range(4):
+                w, h = (ext[2] - ext[0]) + 2 * m, (ext[3] - ext[1]) + 2 * m
+                sh([f"{S}/outlinegen_k.py", "--board", board, "--clear", "--apply"], ok=(0, 1), quiet=True)
+                sh([f"{S}/outlinegen_k.py", "--board", board, "--rect", f"{w:.1f}x{h:.1f}", "--at", f"{ext[0] - m:.1f},{ext[1] - m:.1f}",
+                    "--radius", "2", *(["--holes-in-corners", str(a.holes), "--margin", "4"] if a.holes else []), "--apply"], ok=(0, 1), quiet=True)
+                if not a.holes:
+                    break
+                chk = sh([f"{S}/kicadrun.py", "--board", board, "placescore.py"], ok=(0, 1), quiet=True)
+                clash = next((l for l in chk.splitlines() if l.strip().startswith("mounting-hole clash")), "")
+                if clash.split()[2:3] == ["0"]:
+                    break
+                m += 1.5    # the holes move out with the outline, the parts stay
+            print(f"[{board}] 4b outline fitted to the placement: {w:.0f} x {h:.0f} mm (margin {m:.1f})" + (f", {a.holes} mm corner holes" if a.holes else ""))
         print(f"[{board}] 5  placement gates")
         ps = sh([f"{S}/kicadrun.py", "--board", board, "placescore.py"], ok=(0, 1), quiet=True)   # 1 = hard violations, reported
         verdict = [l for l in ps.splitlines() if l.startswith("VERDICT")]
@@ -206,6 +253,9 @@ def run_pipeline(board: str, a, seed: int) -> dict:
         rt = sh([f"{S}/kicadrun.py", "--board", board, "--no-refresh", "routability.py", "--board", board, "--from", "@snap"], ok=(0, 1), quiet=True)
         rv = [l for l in rt.splitlines() if l.startswith("VERDICT")]
         print("      routability:", rv[0][:140] if rv else "?")
+        td = sh([f"{S}/kicadrun.py", "--board", board, "--no-refresh", "tidyscore.py", "--out", f".tmp/{board}-tidy.json"], ok=(0, 1), quiet=True)
+        tv = [l for l in td.splitlines() if l.startswith("TIDY")]
+        print("      tidiness:   ", tv[0][:160] if tv else "?")
         if a.place_only:
             return {"board": board, "placed": True}
     # ---- 6 copper intent: decide the polygon nets now, pour them AFTER the traces exist
@@ -315,6 +365,9 @@ def main() -> int:
     ap.add_argument("--fr-passes", type=int, default=12, help="Freerouting optimisation passes per group")
     ap.add_argument("--fr-timeout", type=int, default=1200)
     ap.add_argument("--no-rotate", action="store_true")
+    ap.add_argument("--legacy-floor", action="store_true",
+                    help="place with pcbfloor + pcbopt (cost minimiser) instead of pcbcompose (the composition)")
+    ap.add_argument("--holes", type=float, default=3.2, help="corner mounting holes on a fitted outline, mm (0 = none)")
     ap.add_argument("--no-fit-outline", dest="fit_outline", action="store_false",
                     help="keep the existing outline even when no part is locked (default: fit it to the placement)")
     ap.add_argument("--fit-margin", type=float, default=3.0)

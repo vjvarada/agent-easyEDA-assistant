@@ -228,6 +228,17 @@ Do this as a **branch `kicad` in this repo first**, not a separate repository ye
 
 ## 12. Status (updated 2026-09-10)
 
+**Composed placement (2026-09-11 night):** the user's second verdict on the n600 render was still
+"untidy", and the diagnosis was that a cost minimiser cannot produce what a professional board is
+made of -- a straight power bar, stamped repeated blocks, aligned rows, connectors on edges with the
+outline drawn round the content. `pcbcompose.py` now does exactly that (rigid tiles, power spine, control
+shelf, twins stamped, 0.5 mm grid; rotation by rat's nest + board area) and replaces pcbfloor+pcbopt in
+`autolayout_k` (`--legacy-floor` keeps the old path); `tidyscore.py` turns the by-eye judgement into six
+numbers and `placetest --place-only` holds them. n600: 117 x 65 mm, placescore PASS, rows 100 %, twins
+0.0 mm, spine 0 reversals, HPWL 743 vs 820 mm for the minimiser. The rotation-convention trap found on the way
+(a rigid rotation must use the pad transform, not a fixed matrix) is in the pcbcompose row of
+`.claude/scripts/AGENTS.md`. Routing resumes on this placement.
+
 **Automatic layout engine (2026-09-11):** `autolayout_k` runs the whole layout after the user's locked
 parts: rip-up (pipeline locks removed, human locks kept) -> `pcblayout --own-block` -> `pcbfloor` with
 power-flow ranks, connector edge bands and matched repeated blocks -> `pcbopt --rotate` with block

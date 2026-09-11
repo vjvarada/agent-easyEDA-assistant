@@ -1339,6 +1339,42 @@ constraints actually bind. Every "why" below is a defect that happened.
     the only DRC category should be **Connection Error** — anything else is a
     real defect.
 
+### 8.5 A placement is a COMPOSITION, not a cost minimum [verified 2026-09-11, KiCad n600]
+
+Two full runs of the minimiser pipeline (pcblayout -> pcbfloor with flow ranks -> pcbopt with
+cohesion, rotation and routing feedback) produced legal, cheap-to-route placements that the user
+rejected on sight, twice. The second one had 1 overlap, 114 crossings and a 90 x 95 mm outline,
+and it still looked like a scatter: six FETs in three different arrangements, a bulk cap on the
+far side of the bridges from the input, connectors on the far edge of an oversized envelope,
+passives at random rotations. None of that is fixable by a weight, because none of what a
+professional board is made of is a cost minimum:
+
+| what the eye wants | why no per-part cost finds it |
+|---|---|
+| the power path as a straight bar (in -> filter -> protection -> bus -> bridges -> out) | a flow BIAS gives a gradient; a line is a constraint |
+| identical circuits with identical geometry, in a column at one pitch | a re-solve per instance lands differently every time (Jones's "sore thumb") |
+| small parts in rows, one orientation, pads on one axis | alignment is worth ~0 mm of wire; it is a template, not a term |
+| connectors on the edges, the outline drawn round the content | a box fitted round a minimiser's result is whatever the result was |
+
+`pcbcompose.py` builds the board the way a person does: rigid tiles (pcblayout's IC+satellites,
+row templates for small-part blocks, repeated blocks stamped from one template), a power SPINE
+laid along the top edge in flow order with same-signature neighbours as a column across the
+flow, a control SHELF of aligned rows under it, W/E/S connectors on the edges, everything on the
+grid. Electrical precedence survives: intra-tile geometry is pcblayout's (serves, faces, escape
+corridors), tile rotation is chosen by rat's-nest cost plus board area, and the gates
+(placescore, routability) run unchanged afterwards. Measured on n600 against the minimiser it
+replaced: HPWL 743 vs 820 mm, MST crossings 56 vs 57 -- a lower routing cost, and a board that
+reads as designed. `tidyscore.py` holds the by-eye judgement as numbers (rows 100 %, orientation
+94 %, twins 0.0 mm, spine 0 reversals) so the engine cannot trade them away again.
+
+Two traps found on the way. (a) A "rigid" whole-block rotation must use the board's own pad
+transform: pcbfloor's fixed (cos, sin) matrix rotates member ORIGINS the opposite way from their
+pads at 90/270 under KiCad's ydown_cw convention, so its blocks silently came apart -- the
+matched look "lost by pcbopt" was partly lost by the rotation itself. (b) A power PART is one
+with pad copper on a power net (>= 3 mm2), not one that touches power nets: the controller
+senses three phase nets on 0.27 mm2 pads, and the auto plane heuristic calls a 32-pin bus a
+plane; both put the wrong blocks on the spine until the definitions were fixed.
+
 ### The rules that generalise off this board
 
 - **A gap should be either tight or useful** (§1.3), and a narrow gap is only a

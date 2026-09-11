@@ -671,8 +671,10 @@ def main(argv):
         shared[des] = [x + bb[0], y + bb[1], x + bb[2], y + bb[3]]
     warn, placements = [], []
     for block in plan["blocks"]:
+        # --own-block: each block is solved in ISOLATION -- the members other blocks landed at
+        # their stale anchors are not obstacles either (they walked C10 58 mm from D4 on n600)
         got = solve_block(block, live, cache, clearance, warn, grid, planes,
-                          movable, done, shared)
+                          movable, done, dict(shared) if args.own_block else shared)
         print(f"{block['name']}  anchor {block['anchor']}  "
               f"{len(got)} part(s)")
         for g in got:
