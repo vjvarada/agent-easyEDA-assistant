@@ -1,0 +1,84 @@
+(footprint "Test-Point-0.5mm"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 2.494 0.1755 0)
+		(layer "F.SilkS")
+		(hide yes)
+		(uuid "617b120c-8e56-4a3f-b7cc-5fa9f7783c58")
+		(effects
+			(font
+				(size 0.4875 0.447)
+				(thickness 0.1525)
+			)
+		)
+	)
+	(property "Value" ""
+		(at 0 0 180)
+		(layer "F.Fab")
+		(uuid "9b0f3b11-253c-4de3-a0bd-f06436c43446")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 180)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "6916a97f-223b-4c6b-a831-211726cdd37a")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 180)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -0.5 -0.5)
+		(end 0.5 0.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "9af56b98-7269-4cc8-9714-9021e810efba")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 180)
+		(layer "F.Fab")
+		(uuid "a78a8070-cc70-4ae0-b4fb-46b11f8a04b6")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.1)
+			)
+		)
+	)
+	(pad "1" smd circle
+		(at 0 0)
+		(size 0.5 0.5)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(thermal_bridge_angle 90)
+		(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
+	)
+	(embedded_fonts no)
+)

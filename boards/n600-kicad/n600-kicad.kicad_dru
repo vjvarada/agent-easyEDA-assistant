@@ -7,7 +7,7 @@
 )
 
 (rule "clearance_POWER_BUS"
-	(condition "A.NetClass == 'POWER_BUS' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'POWER_BUS' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )
 
@@ -17,7 +17,7 @@
 )
 
 (rule "clearance_PHASE"
-	(condition "A.NetClass == 'PHASE' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'PHASE' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )
 
@@ -27,7 +27,7 @@
 )
 
 (rule "clearance_GROUND_RAW"
-	(condition "A.NetClass == 'GROUND_RAW' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'GROUND_RAW' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )
 
@@ -36,9 +36,14 @@
 	(constraint track_width (min 0.2mm) (opt 0.3mm) (max 0.5mm))
 )
 
-(rule "width_SENSE"
-	(condition "A.NetClass == 'SENSE'")
-	(constraint track_width (min 0.2mm) (opt 0.3mm) (max 0.5mm))
+(rule "width_LS_RETURN"
+	(condition "A.NetClass == 'LS_RETURN'")
+	(constraint track_width (min 0.2mm) (opt 3.0mm) (max 6.0mm))
+)
+
+(rule "clearance_LS_RETURN"
+	(condition "A.NetClass == 'LS_RETURN' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Zone')")
+	(constraint clearance (min 0.4mm))
 )
 
 (rule "width_CHARGE_PUMP"
@@ -52,6 +57,6 @@
 )
 
 (rule "clearance_plane"
-	(condition "A.NetClass == 'plane' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'plane' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )

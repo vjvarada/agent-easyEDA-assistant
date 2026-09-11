@@ -1,0 +1,197 @@
+{
+ "_doc": "USER placement constraints for stratos2-avionics rev B (75x75 frame). These parts are locked on the live board and MUST stay at these positions unless the user says otherwise. Solvers skip locked parts by contract; if the board is ever rebuilt/reimported, re-apply this file with pcbplace and re-lock. Recorded 2026-08-21 from the user's hand-placement pass. Test points carry a 'silk_alias': their Designator attribute is hidden and a free silk STRING with the net name sits beside the pad (user placed+named them 2026-08-21; designators stay TP_* for the schematic link and BOM/CPL). 2026-08-24: the IMU group was RELEASED at the user's request -- see `released`. The 17 entries that remain are the user's standing keep-list: connectors, battery, SD, antenna, USB, LED, switches and the three test points.",
+ "frame": "board center = (0,0); outline 75x75 r=3; NPTH 3.2mm at (+-32.5,+-32.5)",
+ "placements": [
+  {
+   "designator": "BT1",
+   "at": [
+    -22.987,
+    -16.51
+   ],
+   "rotation": 0,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J1",
+   "at": [
+    -0.001,
+    -31.75
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "note": "moved 1.35 mm further inboard by the user 2026-08-23 so wires can be loaded from the other side too. This pushed J1's courtyard onto D1, Q1, R_RTCINT, C_RTC1 and R_ARM (7 overlap pairs, 5.905 mm2); pcbopt cleared them."
+  },
+  {
+   "designator": "J10",
+   "at": [
+    29.972,
+    2.794
+   ],
+   "rotation": 270,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J2",
+   "at": [
+    -27.94,
+    4.191
+   ],
+   "rotation": 270,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J3",
+   "at": [
+    30.099,
+    21.971
+   ],
+   "rotation": 90,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J4",
+   "at": [
+    29.972,
+    -5.969
+   ],
+   "rotation": 270,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J5",
+   "at": [
+    -34.29,
+    22.479
+   ],
+   "rotation": 90,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J6",
+   "at": [
+    0.0,
+    32.766
+   ],
+   "rotation": 180,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J7",
+   "at": [
+    29.972,
+    -13.716
+   ],
+   "rotation": 270,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J8",
+   "at": [
+    29.972,
+    -21.463
+   ],
+   "rotation": 270,
+   "layer": "TOP"
+  },
+  {
+   "designator": "J9",
+   "at": [
+    29.972,
+    10.541
+   ],
+   "rotation": 270,
+   "layer": "TOP"
+  },
+  {
+   "designator": "LED1",
+   "at": [
+    -10.922,
+    33.782
+   ],
+   "rotation": 0,
+   "layer": "TOP"
+  },
+  {
+   "designator": "SW1",
+   "at": [
+    12.446,
+    33.02
+   ],
+   "rotation": 0,
+   "layer": "TOP"
+  },
+  {
+   "designator": "SW2",
+   "at": [
+    20.066,
+    33.02
+   ],
+   "rotation": 0,
+   "layer": "TOP"
+  },
+  {
+   "designator": "TP_3V3",
+   "at": [
+    -19.064,
+    35.904
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "silk_alias": "3V3"
+  },
+  {
+   "designator": "TP_5V",
+   "at": [
+    -24.064,
+    35.904
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "silk_alias": "5V"
+  },
+  {
+   "designator": "TP_GND",
+   "at": [
+    -29.064,
+    35.904
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "silk_alias": "GND"
+  }
+ ],
+ "imu_axes": {
+  "_doc": "BMI088 sensing-axes mapping at U2's mounted orientation (rot 0, top layer, pin 1 at package bottom-left). Verified against datasheet p56 fig 8.3 AND the orientation/gravity table (panel 1). Silk arrows + X/Y letters drawn at U2.",
+  "sensor_plus_X": "board -X (west)",
+  "sensor_plus_Y": "board -Y (south)",
+  "sensor_plus_Z": "board +Z (up, out of top layer)",
+  "origin": "U2 package center = board (-6.00, -3.00) as of 2026-08-24. It was (0,0) until the RP2350 took the board centre. THE AXES MAPPING IS UNCHANGED (it depends on rotation, which is pinned at 0), but the LEVER ARM is not: flight software that assumed the IMU sat at the board origin now needs this offset to resolve angular-rate-to-linear-acceleration coupling."
+ },
+ "edge_overhang_expected": {
+  "_doc": "placescore reads the outline from the BOARD record. These are LOCKED edge connectors and are SUPPOSED to reach the board edge, so they flag every run BY DESIGN. The list grew from 3 to 8 on 2026-08-23 when outline_local() started applying the IPC margin to the measured layer-48 BODY as well as to the copper -- previously a body-dominated part's courtyard WAS its raw body, with zero margin, which is the bug that hid U10 sitting 0.054 mm from BT1's plastic.",
+  "outside_outline": [
+   "J2",
+   "J3",
+   "J4",
+   "J6",
+   "J7",
+   "J8",
+   "J9",
+   "J10"
+  ],
+  "edge_clearance_under_0p5mm": {},
+  "verdict": "EXPECTED -- do not 'fix' these; they are user-locked edge connectors."
+ },
+ "released": {
+  "_doc": "Constraints the USER lifted, with the date and the reason. Kept rather than deleted: a released constraint is a decision, and the next session must be able to see that it was made deliberately rather than lost.",
+  "2026-08-24": {
+   "parts": [
+    "C_IMU1",
+    "C_IMU2",
+    "U2"
+   ],
+   "why": "The user asked for the RP2350 at the board centre instead of the IMU, on the grounds that a central IMU is not the best arrangement for autorouting. Measured and confirmed: with the hub at its optimum the board is -4.8% rat's-nest MST and -4% crossings. U2 moved from (0,0) to (-6.00,-3.00).",
+   "still_binding": "ROTATION. U2 stays at rot 0 -- see placement-intent.json IMU-AXES-FIXED. Translation was released; orientation was not."
+  }
+ }
+}

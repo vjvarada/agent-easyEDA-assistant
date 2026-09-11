@@ -121,10 +121,24 @@ def main() -> int:
         return 0
     size, drill = (float(v) for v in via.split("/"))
     from coppergen_k import via_node, insert_at
-    nodes = []
+    from viaclear_k import CopperIndex
+    idx = CopperIndex(pcb, json.loads((bd / "netclasses.json").read_text(encoding="utf-8")))
+    nodes, dropped = [], 0
     for v in pts:
         x, y = (v["at"] if isinstance(v, dict) else v)[:2]
-        nodes.append(via_node(net, float(x), float(y), size, drill, copper_layers(pcb)))
+        x, y = float(x), float(y)
+        # the grid audit sees fills and top/bottom tracks; the index sees every pad SHAPE, every
+        # layer's tracks and every hole (run 5: three stitching vias 0.11-0.19 mm from copper)
+        if not idx.via_ok(x, y, size, drill, net):
+            dropped += 1
+            continue
+        idx.add_via(x, y, size, drill, net)
+        nodes.append(via_node(net, x, y, size, drill, copper_layers(pcb)))
+    if dropped:
+        print(f"{dropped} candidate(s) dropped by the copper index (pad shapes, inner-layer tracks, holes)")
+    if not nodes:
+        print("no vias survive the copper index -- nothing written")
+        return 0
     i = insert_at(pcb.root)
     pcb.root[i:i] = nodes
     pcb.save(pcb_p)

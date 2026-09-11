@@ -1,6 +1,6 @@
 {
  "_doc": "DRAFT pcbplan for n600-kicad, derived by pcbplan_k.py from ir.json: one block per schematic block, anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set _edited: true so the generator never overwrites it.",
- "_edited": false,
+ "_edited": true,
  "board": "n600-kicad",
  "clearance_mm": 0.5,
  "blocks": [
@@ -156,12 +156,6 @@
    "flow": 2.0
   },
   {
-   "name": "bus current shunt (Kelvin)",
-   "anchor": "RS1",
-   "parts": [],
-   "flow": 4
-  },
-  {
    "name": "PWM 10V pull-up + clamp",
    "anchor": "R1",
    "parts": [
@@ -236,6 +230,13 @@
    "parts": [],
    "flow": 2.4,
    "edge": "S"
+  },
+  {
+   "name": "bus current shunt (Kelvin)",
+   "anchor": "RS1",
+   "parts": [],
+   "flow": 3.4,
+   "attach": "Q6.1"
   }
  ],
  "_serves_audit": [
@@ -253,8 +254,9 @@
   "FG tach buffer: R6 is a bus member (shares no net with Q11)",
   "mode straps + fault: R10 serves the anchor's rail pin R9.2 (shares only ['GND'])",
   "mode straps + fault: R11 is a bus member (shares no net with R9)",
-  "flow: input filter (CM choke + X-cap) (W) -> ... -> motor phases U/V/W (E); ranks input filter (CM c=0.0, reverse polarity +=1.4, A89307 controller=2.0, half-bridge U=2.0, half-bridge V=2.0, half-bridge W=2.0, soft-start gate ne=2.4, bus protection + b=2.4, bus decoupling (ho=2.4, A89307 decoupling=2.4, charge pump=2.4, PWM 10V pull-up + =2.4, FG tach buffer=2.4, signal connector=2.4, motor phases U/V/W=3.0, bus current shunt =4, SPD attenuator + c=4, mode straps + faul=4",
+  "flow: input filter (CM choke + X-cap) (W) -> ... -> motor phases U/V/W (E); ranks input filter (CM c=0.0, reverse polarity +=1.4, A89307 controller=2.0, half-bridge U=2.0, half-bridge V=2.0, half-bridge W=2.0, soft-start gate ne=2.4, bus protection + b=2.4, bus decoupling (ho=2.4, A89307 decoupling=2.4, charge pump=2.4, PWM 10V pull-up + =2.4, FG tach buffer=2.4, signal connector=2.4, motor phases U/V/W=3.0, bus current shunt =3.4, SPD attenuator + c=4, mode straps + faul=4",
   "bus decoupling (hot loop): 6 decoupling cap(s) distributed to their loads",
   "A89307 decoupling: 3 cap(s) merged into A89307 controller (same stem)"
- ]
+ ],
+ "_edit_note": "2026-09-12: RS1 (the 10 A low-side return shunt) is its own block with attach: Q6.1 -- it sits against the low-side source column, at its foot, before GND. Flow-ranked past J2 the return crossed VBB and all three phases; folded into half-bridge W it broke the U/V/W twin template."
 }

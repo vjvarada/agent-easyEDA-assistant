@@ -154,6 +154,13 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
     layers = copper_layers(pcb)
     if not layers:
         sys.exit("board has no copper layers")
+    # the GND plane layer is not a routing layer: netclasses.json autorouter.layers lists the
+    # layers the router may use; every other copper layer is exported (type power), which
+    # Freerouting treats as a plane and never routes on (a plane with signal traces through it
+    # is no plane: 9 unreachable GND pads and 4 starved thermals on the composed n600)
+    _nc_p = kicadlib.board_dir(board) / "netclasses.json"
+    _nc = json.loads(_nc_p.read_text(encoding="utf-8")) if _nc_p.exists() else {}
+    route_layers = set(((_nc.get("autorouter") or {}).get("layers") or layers))
     rules = project_rules(board, pcb)
     if max_width:
         # cap the ROUTING width: a 3 mm power class cannot be threaded between 0.5 mm-pitch parts,
@@ -181,6 +188,14 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
     nets: dict[str, list[str]] = {}
     obstacles: dict[str, list[str]] = {}
     obstacle_class: dict[str, str] = {}  # an obstacle pad keeps its real net's class, so its clearance holds
+    from viaclear_k import pad_shape as _ps
+    from coppergen_k import via_uuid as _via_uuid
+    _shapes: dict[int, object] = {}
+
+    def _shape(q):
+        if id(q) not in _shapes:
+            _shapes[id(q)] = _ps(q)
+        return _shapes[id(q)]
     i = 0
     for fp in pcb.footprints():
         info = kp.footprint_info(fp)
@@ -203,6 +218,10 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
         for p in fpads:
             i += 1
             net = p["net"][1] if p["net"] else ""
+            if net and any(q is not p and (q["net"][1] if q["net"] else "") == net and _shape(q).area > _shape(p).area + 1e-6
+                           and _shape(q).intersection(_shape(p)).area > 0.5 * _shape(p).area for q in fpads):
+                continue   # a pad mostly inside a bigger same-net pad of its own footprint (PowerPAK's second "8", the
+                           # tab's pin stubs): ONE pin, not two overlapping ones Freerouting counts as a violation
             w, h, rot = float(p["w"]), float(p["h"]), float(p["rot"]) % 360
             if p["kind"] == "np_thru_hole" or (p["drill"] and not net and p["kind"] != "smd"):
                 keepouts.append((p["wx"], p["wy"], max(w, h) / 2))
@@ -261,11 +280,58 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
          '  (parser (string_quote ") (space_in_quoted_tokens on) (host_cad KiCad-files-first))',
          "  (resolution um 1)", "  (unit um)", "  (structure"]  # values ARE um: with `um 10` Freerouting read 250 as 0.0625 mm
     for name in layers:
-        L.append(f"    (layer {name} (type signal))")
+        L.append(f"    (layer {name} (type {'signal' if name in route_layers else 'power'}))")
     L.append("    (boundary (path pcb 0 " + " ".join(f"{u(x)} {uy(y)}" for x, y in outline) + "))")
     for x, y, r in keepouts:
         for lay in layers:
             L.append(f'    (keepout "npth" (circle {lay} {u(2 * r)} {u(x)} {uy(y)}))')
+    pv_keepouts: list[str] = []
+    for v in pcb.vias():
+        a = kd.atoms(kd.first(v, "at")); vu = kd.first(v, "uuid"); vsz = kd.first(v, "size")
+        if vu is not None and str(kd.atoms(vu)[0]) == _via_uuid("powerpoly", float(a[0]), float(a[1])):
+            dia = (float(vsz[1]) if vsz is not None else via_size) + 2 * float(d.get("clearance", 0.2))
+            for lay in layers:
+                pv_keepouts.append(f'    (keepout "via" (circle {lay} {u(dia)} {u(float(a[0]))} {uy(float(a[1]))}))')
+    L += pv_keepouts
+    # netted zones on a routing layer -- the power polygons poured BEFORE routing. A routable
+    # net's zone is a (plane ...): Freerouting connects the pins it covers and routes only the
+    # pins outside it (the thin branches). An obstacle net's zone is a keepout for everyone
+    # else on that layer. Plane-net (GND) zones are neither: the fill flows round whatever
+    # the router draws through them.
+    zone_planes = 0
+    net_by_idx = {}
+    for n in kd.all_(pcb.root, "net"):
+        na = kd.atoms(n)
+        if len(na) >= 2:
+            net_by_idx[int(na[0])] = str(na[1])
+    for z in pcb.zones():
+        zref = kd._net_ref(kd.first(z, "net"))
+        zn = (zref[1] if zref and zref[1] else net_by_idx.get(zref[0] if zref else -1, "")) or ""
+        if not zn or zn in planes:
+            continue
+        zl = kd.first(z, "layers") or kd.first(z, "layer")
+        poly = kd.first(z, "polygon")
+        if zl is None or poly is None:
+            continue
+        # the FILLED shape when the zone has been filled: it already clears every foreign pad, via
+        # and track, so Freerouting starts with no violation; the outline only as a fallback
+        filled: dict[str, list] = {}
+        for fpg in kd.all_(z, "filled_polygon"):
+            fl = kd.first(fpg, "layer")
+            fpts = [kd.atoms(q) for q in kd.all_(kd.first(fpg, "pts"), "xy")]
+            if fl is not None and len(fpts) >= 3:
+                filled.setdefault(str(kd.atoms(fl)[0]), []).append(fpts)
+        outline = [kd.atoms(q) for q in kd.all_(kd.first(poly, "pts"), "xy")]
+        for lay in [str(l) for l in kd.atoms(zl)]:
+            if lay not in route_layers or lay not in layers:
+                continue
+            for zpts in (filled.get(lay) or [outline]):
+                body = " ".join(f"{u(float(x))} {uy(float(y))}" for x, y in zpts)
+                if zn in routable:
+                    L.append(f'    (plane "{zn}" (polygon {lay} 0 {body}))')
+                else:
+                    L.append(f'    (keepout "zone" (polygon {lay} 0 {body}))')
+                zone_planes += 1
     L += [f"    (rule (width {u(float(d.get('track_width', 0.25)))}) (clearance {u(float(d.get('clearance', 0.2)))})"
           f" (clearance {u(float(d.get('clearance', 0.2)) / 2)} (type smd_smd)))",
           f'    (via "{via_name}")', "  )", "  (placement", "    (component BOARD (place B1 0 0 front 0))", "  )",
@@ -310,18 +376,19 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
         narrow = {n: round(net_cap[n], 3) for n in members if n in routable and n in net_cap and net_cap[n] < cw - 1e-6}
         wide = [n for n in members if n not in narrow]
         cv = f" (circuit (use_via {class_via.get(cname, via_name)}))"
+        cclr = float(d.get("clearance", 0.2))   # the FLOOR: a class clearance in the DSN binds pads of that class too
         if wide:
             L.append(f'    (class {_ident(cname)} ' + " ".join(f'"{n}"' for n in wide)
-                     + cv + f" (rule (width {u(cw)}) (clearance {u(float(c.get('clearance', 0.2)))})))")
-            used_classes[_ident(cname)] = float(c.get("clearance", 0.2))
+                     + cv + f" (rule (width {u(cw)}) (clearance {u(cclr)})))")
+            used_classes[_ident(cname)] = cclr
         by_w: dict[float, list[str]] = {}
         for n, w in narrow.items():
             by_w.setdefault(w, []).append(n)
         for w, ns in sorted(by_w.items()):
             dname = f"{_ident(cname)}_w{int(round(w * 1000))}"
             L.append(f'    (class {dname} ' + " ".join(f'"{n}"' for n in ns)
-                     + cv + f" (rule (width {u(w)}) (clearance {u(float(c.get('clearance', 0.2)))})))")
-            used_classes[dname] = float(c.get("clearance", 0.2))
+                     + cv + f" (rule (width {u(w)}) (clearance {u(cclr)})))")
+            used_classes[dname] = cclr
             for n in ns:
                 capped[n] = w
         emitted.update(members)
@@ -367,7 +434,13 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
         if net not in routable and net not in ignore:
             continue
         a = kd.atoms(kd.first(v, "at"))
+        vu = kd.first(v, "uuid")
         vsz = kd.first(v, "size")
+        if vu is not None and str(kd.atoms(vu)[0]) == _via_uuid("powerpoly", float(a[0]), float(a[1])):
+            # a power via array sits inside its own pour/pad. As a same-net via Freerouting counts every
+            # one as a hole-clearance violation (run 8: 86) and stalls; left out entirely it routes over
+            # them (run 9: 78 hard errors). So: a KEEPOUT disc the via's size plus the clearance.
+            continue
         vnm = f"V{int(round(float(vsz[1]) * 1000))}" if vsz is not None else via_name
         if vnm not in via_sets:
             via_sets[vnm] = (float(vsz[1]), float((kd.first(v, "drill") or [0, via_drill])[1]))
@@ -380,7 +453,8 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
             "via": {"size": via_size, "drill": via_drill, "name": via_name},
             "vias": {nm: {"size": vd, "drill": vh} for nm, (vd, vh) in via_sets.items()},
             "routable_nets": sorted(routable), "ignored_nets": sorted(ignore), "plane_nets": sorted(planes),
-            "single_pin_nets": single, "keepouts": len(keepouts), "protected_wires": len(wires) - fvias, "protected_vias": fvias}
+            "single_pin_nets": single, "keepouts": len(keepouts), "zone_planes": zone_planes,
+            "protected_wires": len(wires) - fvias, "protected_vias": fvias}
     return "\n".join(L) + "\n", meta
 
 

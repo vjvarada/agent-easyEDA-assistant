@@ -73,7 +73,7 @@ def load_manifest(board: str) -> dict:
 
 def fetch(board: str, codes: list[str], force: bool = False) -> dict:
     man = load_manifest(board)
-    todo = [c for c in dict.fromkeys(codes) if force or c not in man]
+    todo = [c for c in dict.fromkeys(codes) if (force or c not in man) and not c.startswith("SYS:")]
     ld = lib_dir(board)
     ld.mkdir(parents=True, exist_ok=True)
     if todo:
@@ -257,8 +257,8 @@ def codes_from_plan(board: str) -> list[str]:
     for b in plan.get("blocks", []):
         for p in b.get("parts", []):
             c = p.get("lcsc")
-            if c and c.startswith("C") and c not in out:
-                out.append(c)
+            if c and (c.startswith("C") or c.startswith("SYS:")) and c not in out:
+                out.append(c)   # SYS:<uuid>@<lib> ids (EasyEDA system/custom devices) are hand-made lib entries: measured, never fetched
     return out
 
 

@@ -54,7 +54,9 @@ TILE_GAP = 2.0        # mm between tiles (shelf and spine)
 SPINE_GAP = 2.5       # mm between spine tiles along the flow axis
 EDGE_W = 3.0          # per mm a connector's pads sit away from its edge
 DOWNSTREAM_MM = 15.0  # virtual pull point for nets that continue down the spine
-SHELF_Y_W = 0.6       # per mm of shelf depth: prefer the slot nearest the spine
+SHELF_Y_W = 0.3       # per mm of shelf depth: prefer the slot nearest the spine
+BEYOND_W = 0.8        # per mm a shelf slot starts past the chain's end: the shelf lives UNDER the chain,
+                      # not beside the output connector (SPD/PWM rows drifted under J2, one part isolated)
 BBOX_W = 2.0          # per mm the assembly's bounding box grows for a shelf tile: stay compact
 ROW_TURN_W = 4.0      # mm of rat's nest a ROW tile pays to stand on end: shelf rows read best horizontal
 AREA_W = 0.1          # mm of rat's nest one mm2 of spine bounding box is worth: board area costs
@@ -229,8 +231,9 @@ def separate(pose, anchor, comps, cache, clearance, rounds=6):
             ba = part_box(cache[comps[a]["footprint"]], pose[a][:2], pose[a][2], pose[a][3])
             for b in order[i + 1:]:
                 bb = part_box(cache[comps[b]["footprint"]], pose[b][:2], pose[b][2], pose[b][3])
-                px = min(ba[2], bb[2]) - max(ba[0], bb[0]) + clearance
-                py = min(ba[3], bb[3]) - max(ba[1], bb[1]) + clearance
+                pc = pair_clearance(cache[comps[a]["footprint"]], cache[comps[b]["footprint"]], clearance)
+                px = min(ba[2], bb[2]) - max(ba[0], bb[0]) + pc
+                py = min(ba[3], bb[3]) - max(ba[1], bb[1]) + pc
                 if px <= 0 or py <= 0:
                     continue
                 dx, dy, rot, layer = pose[b]
@@ -282,6 +285,84 @@ def align_members(pose, anchor, comps, cache, clearance):
                         bx, by = cand[:2]
 
 
+FINE_CORRIDOR = 2.8   # mm from a fine-pitch part's courtyard to anything else: its fan-out (a 2.0 mm stub, a 0.6 mm
+                      # via, 0.2 mm clearance) lives there; satellites hugged to 1.5 mm left U1's west pins without vias (run 10)
+FINE_PITCH_MM = 0.65
+
+
+def is_fine(entry) -> bool:
+    pads = [p for p in entry.get("pads", []) if p.get("kind", "smd") == "smd"]
+    small = [p for p in pads if float(p.get("w_mm", 1)) * float(p.get("h_mm", 1)) < 1.0]
+    if len(pads) < 8 or len(small) < 2:
+        return False
+    pts = [tuple(p["at_mm"]) for p in small]
+    return min(math.dist(a, b) for i, a in enumerate(pts) for b in pts[i + 1:]) <= FINE_PITCH_MM
+
+
+def pair_clearance(a_entry, b_entry, clearance) -> float:
+    return max(clearance, FINE_CORRIDOR) if (is_fine(a_entry) or is_fine(b_entry)) else clearance
+
+
+HUG_STEP = 0.25    # mm per slide step toward the served pad
+HUG_MAX = 12.0     # mm: how far a satellite may be pulled in
+
+
+def hug_served(pose, serves, comps, cache, clearance):
+    """A satellite is AT the pin it serves (pipeline rule 1.8, hug distance): after alignment each
+    served member slides toward its served pad, one axis at a time, while every courtyard stays
+    clear. pcblayout leaves a decoupling cap 7-10 mm from the drain it serves when it has to
+    clear the other FET first; the hug closes that gap without moving the anchor."""
+    def box(m, pz):
+        return part_box(cache[comps[m]["footprint"]], pz[:2], pz[2], pz[3])
+
+    def legal(m, pz):
+        bx = box(m, pz)
+        for o in pose:
+            if o == m:
+                continue
+            ob = box(o, pose[o])
+            pc = pair_clearance(cache[comps[m]["footprint"]], cache[comps[o]["footprint"]], clearance)
+            if (bx[0] < ob[2] + pc - 1e-6 and bx[2] > ob[0] - pc + 1e-6
+                    and bx[1] < ob[3] + pc - 1e-6 and bx[3] > ob[1] - pc + 1e-6):
+                return False
+        return True
+
+    def pad_xy(m, pin):
+        for n, x, y in part_pads(cache[comps[m]["footprint"]], pose[m][:2], pose[m][2], pose[m][3]):
+            if n == pin:
+                return (x, y)
+        return None
+
+    def nearest_pad(m, tgt):
+        pts = [(x, y) for _n, x, y in part_pads(cache[comps[m]["footprint"]], pose[m][:2], pose[m][2], pose[m][3])]
+        return min(pts, key=lambda q: math.dist(q, tgt)) if pts else pose[m][:2]
+
+    for m, sv in serves.items():
+        tdes, _, tpin = sv.partition(".")
+        if m not in pose or tdes not in pose:
+            continue
+        tgt = pad_xy(tdes, tpin)
+        if tgt is None:
+            continue
+        moved = 0.0
+        while moved < HUG_MAX:
+            mine = nearest_pad(m, tgt)
+            dx, dy = tgt[0] - mine[0], tgt[1] - mine[1]
+            steps = sorted(((abs(dx), (math.copysign(HUG_STEP, dx), 0.0)), (abs(dy), (0.0, math.copysign(HUG_STEP, dy)))), reverse=True)
+            done = False
+            for mag, (sx, sy) in steps:
+                if mag <= HUG_STEP:
+                    continue
+                cand = (round(pose[m][0] + sx, 3), round(pose[m][1] + sy, 3), pose[m][2], pose[m][3])
+                if legal(m, cand):
+                    pose[m] = cand
+                    moved += HUG_STEP
+                    done = True
+                    break
+            if not done:
+                break
+
+
 def build_tiles(plan, snap, cache, netclasses):
     comps = {c["des"]: c for c in snap["components"]}
     nets = ps.collect_nets(snap)
@@ -324,12 +405,14 @@ def build_tiles(plan, snap, cache, netclasses):
                         comps[m]["rot"], comps[m]["layer"]) for m in members}
             separate(pose, anchor, comps, cache, clearance)
             align_members(pose, anchor, comps, cache, clearance)
+            hug_served(pose, {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}, comps, cache, clearance)
             t = Tile(b["name"], anchor, members, pose, comps, cache)
             t.template = "pcblayout"
         t.sig, t.role = sig, role
         t.edge = b.get("edge")
+        t.attach = b.get("attach")   # "Q6.1": this block sits AGAINST that pad's part, not on the spine/shelf
         t.flow = float(b.get("flow") or 0.0)
-        t.kind = "edge" if t.edge else ("power" if any(is_power_part(m) for m in members) else "signal")
+        t.kind = "edge" if t.edge else ("attach" if t.attach else ("power" if any(is_power_part(m) for m in members) else "signal"))
         tiles.append(t)
         sigs.setdefault(sig, []).append(t)
     # strays: parts in no block become one-part tiles on the shelf
@@ -397,7 +480,8 @@ def nest_cost(pins, idx, planes, virtual=None):
 # ---------------------------------------------------------------- the composition
 def compose(tiles, planes, power_k, args):
     spine = [t for t in tiles if not t.locked and (t.kind == "power" or t.edge in ("W", "E"))]
-    shelf = [t for t in tiles if not t.locked and t not in spine and t.edge != "S"]
+    attached = [t for t in tiles if not t.locked and t.kind == "attach"]
+    shelf = [t for t in tiles if not t.locked and t not in spine and t not in attached and t.edge != "S"]
     south = [t for t in tiles if not t.locked and t.edge == "S"]
     fixed = [t for t in tiles if t.locked]
     report = []
@@ -505,6 +589,7 @@ def compose(tiles, planes, power_k, args):
             cursor += w + SPINE_GAP
         chain_bottom = max((t.box()[3] for u in units if len(u) == 1 for t in u), default=0.0)
     spine_w = max((t.box()[2] for t in placed), default=0.0)
+    chain_right = max((t.box()[2] for u in units if len(u) == 1 and not u[0].edge for t in u), default=spine_w)
     spine_bottom = max((t.box()[3] for t in placed), default=0.0)
     chain_bottom = chain_bottom or spine_bottom
 
@@ -583,14 +668,16 @@ def compose(tiles, planes, power_k, args):
                 for left, top in slots_in(row, tw, th):
                     x, y = left - b[0], top - b[1]
                     grow = max(0.0, top + th - ext_bottom)
-                    c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + BBOX_W * grow + turn + 0.01 * left
+                    beyond = BEYOND_W * max(0.0, left - chain_right)
+                    c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + BBOX_W * grow + turn + beyond + 0.01 * left
                     if best is None or c < best[0] - 1e-9:
                         best = (c, d, x, y, ri)
             if rows[-1]["tiles"]:      # a fresh row under the last one
                 nr = {"top": rows[-1]["top"] + rows[-1]["h"] + TILE_GAP, "h": 0.0, "tiles": []}
                 for left, top in slots_in(nr, tw, th):
                     x, y = left - b[0], top - b[1]
-                    c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + BBOX_W * th + turn + 0.01 * left
+                    beyond = BEYOND_W * max(0.0, left - chain_right)
+                    c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + BBOX_W * th + turn + beyond + 0.01 * left
                     if best is None or c < best[0] - 1e-9:
                         best = (c, d, x, y, len(rows))
         c, d, x, y, ri = best
@@ -601,6 +688,57 @@ def compose(tiles, planes, power_k, args):
         rows[ri]["h"] = max(rows[ri]["h"], t.box()[3] - rows[ri]["top"])
         placed.append(t)
         ext_bottom = max(t.box()[3] for t in placed)
+
+    # ---- 3b attached tiles: `attach: "Q6.1"` puts the block AGAINST that pad's part, its own pin
+    # on the pad's net nearest the pad, wherever round the host it fits (the current-sense shunt
+    # at the foot of the low-side source column; flow-ranked it landed past the connector and the
+    # 10 A return had to cross every phase and the bus)
+    for t in attached:
+        des, _, pin = t.attach.partition(".")
+        host = next((u for u in placed if des in u.members), None)
+        net = next((q["net"] for q in t.comps.get(des, {}).get("pads", []) if str(q["n"]) == pin), None) if host else None
+        tgt = next(((px, py) for n, px, py, m in host.pins() if m == des and n == net), None) if host else None
+        if tgt is None:
+            report.append(f"WARNING: {t.name} attaches to {t.attach} but that pad is not placed; the block is left where it was")
+            continue
+        hb = host.box()
+        idx = placed_pins(placed)
+        best = None
+        for d in ROTS:
+            tw, th = t.size(d)
+            b = rot_box(t.box0, d)
+            for side in ("W", "E", "N", "S"):
+                for k in range(-10, 11):
+                    off = k * GRID * 2
+                    if side == "W":
+                        left, top = hb[0] - TILE_GAP - tw, tgt[1] - th / 2 + off
+                    elif side == "E":
+                        left, top = hb[2] + TILE_GAP, tgt[1] - th / 2 + off
+                    elif side == "N":
+                        left, top = tgt[0] - tw / 2 + off, hb[1] - TILE_GAP - th
+                    else:
+                        left, top = tgt[0] - tw / 2 + off, hb[3] + TILE_GAP
+                    x, y = round((left - b[0]) / GRID) * GRID, round((top - b[1]) / GRID) * GRID
+                    bb = t.box(d, x, y)
+                    if bb[0] < -1e-6 or bb[1] < -1e-6:
+                        continue
+                    if any(bb[0] < ob[2] + TILE_GAP - 1e-6 and bb[2] > ob[0] - TILE_GAP + 1e-6
+                           and bb[1] < ob[3] + TILE_GAP - 1e-6 and bb[3] > ob[1] - TILE_GAP + 1e-6
+                           for ob in (o.box() for o in placed)):
+                        continue
+                    pins = t.pins(d, x, y)
+                    mine = [(px, py) for n, px, py, m in pins if n == net]
+                    dist = min(math.dist(q, tgt) for q in mine) if mine else 0.0
+                    c = dist + 0.2 * nest_cost(pins, idx, planes)
+                    if best is None or c < best[0] - 1e-9:
+                        best = (c, d, x, y)
+        if best is None:
+            report.append(f"WARNING: no room for {t.name} against {t.attach}; the block is left where it was")
+            continue
+        _c, d, x, y = best
+        t.d, t.x, t.y = d, x, y
+        placed.append(t)
+        report.append(f"  {t.name} attached to {t.attach} ({_c:.1f} mm from its pin)")
 
     # ---- 4 south-edge connectors under the shelf, x at the centroid of what they connect to
     bottom = max((t.box()[3] for t in placed), default=0.0)

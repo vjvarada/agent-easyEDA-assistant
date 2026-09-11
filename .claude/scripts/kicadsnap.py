@@ -267,7 +267,8 @@ def metrics_cache(pcb_path: str | os.PathLike, margin_note: str = "IPC-7351B Lev
             pads.append({"n": p["number"], "at_mm": [round(p["x"], 4), round(p["y"], 4)],
                          "w_mm": round(p["w"], 4), "h_mm": round(p["h"], 4), "rot_deg": lib_rot,
                          "shape": _shape_token(p["shape"]),
-                         "hole_mm": (round(float(p["drill"][0]), 4) if p["drill"] else None),
+                         "hole_mm": (round(max(float(v) for v in p["drill"] if not isinstance(v, str) and not hasattr(v, "startswith")), 4)
+                                if p["drill"] and any(not hasattr(v, "startswith") for v in p["drill"]) else None),   # (drill 1.1) or (drill oval 1.1 1.7)
                          "kind": p["kind"]})
         if pads:
             ext = [min(p["at_mm"][0] - _hw(p)[0] for p in pads), min(p["at_mm"][1] - _hw(p)[1] for p in pads),

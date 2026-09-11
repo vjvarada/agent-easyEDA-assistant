@@ -1,0 +1,10 @@
+{
+ "unit": 0.254,
+ "grid": 5,
+ "generator": "schgen_k",
+ "written": "2026-09-12T00:38:50",
+ "offset": [
+  -85,
+  10875
+ ]
+}

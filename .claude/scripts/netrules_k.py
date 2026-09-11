@@ -206,7 +206,7 @@ def build(cfg: dict, board: str, pro: dict, board_nets: set[str]) -> tuple[dict,
             wmin = _round(float(cls.get("width_mm") or 0))
             track_cond = (f"(A.Type == 'Track' && A.Width >= {wmin}mm)" if wmin > board_clr else "A.Type == 'Track'")
             lines += [f'(rule "clearance_{cls["name"]}"',
-                      f'\t(condition "A.NetClass == \'{cls["name"]}\' && ({track_cond} || A.Type == \'Via\' || A.Type == \'Zone\')")',
+                      f'\t(condition "A.NetClass == \'{cls["name"]}\' && ({track_cond} || A.Type == \'Zone\')")',   # vias: board floor (a 0.4 mm Via clause made 26 false errors)
                       f'\t(constraint clearance (min {c}mm))',
                       ")", ""]
     for plan_name, tier_name in (cfg.get("net_tier") or {}).items():

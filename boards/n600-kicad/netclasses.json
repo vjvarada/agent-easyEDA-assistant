@@ -75,15 +75,15 @@
       "why": "53.7 mA drive; short and tight to the FET"
     },
     {
-      "name": "SENSE",
-      "width_mm": 0.3,
-      "clearance_mm": 0.2,
+      "name": "LS_RETURN",
+      "width_mm": 3.0,
+      "clearance_mm": 0.4,
       "color": "#16A085",
       "nets": [
         "LSS"
       ],
-      "router_tier": "gate30",
-      "why": "Kelvin off the shunt"
+      "router_tier": "pwr3000",
+      "why": "LSS is the low-side SOURCE return of all three bridges into the shunt (10 A RMS): a polygon over Q2/Q4/Q6 sources + RS1.1; the Kelvin branch to U1 pins 1/7 is the thin trace the router draws from that polygon (fine-pitch pads are excluded from the polygon). It was 0.3 mm 'Kelvin off the shunt' -- the sense pins are the same net as the return, and the class must size the return."
     },
     {
       "name": "CHARGE_PUMP",
@@ -125,7 +125,12 @@
     ],
     "width_mm": 3.0,
     "clearance_mm": 0.4,
-    "note": "GND = solid pours; GND_RAW is a SEPARATE island (CM choke) and is poured by hand, never by --gnd-pours"
+    "note": "GND = solid pours; GND_RAW is a SEPARATE island (CM choke) and is poured by hand, never by --gnd-pours",
+    "layers": [
+      "In1.Cu",
+      "B.Cu"
+    ],
+    "_layers_note": "GND pours: In1.Cu is THE plane (solid, no signals routed on it), B.Cu a second pour; F.Cu carries the power polygons and parts and gets NO ground pour -- a top pour fragments round every trace (4 starved thermals, 9 unreachable GND pads, 2026-09-11)."
   },
   "router_tiers": {
     "tiers": {
@@ -172,10 +177,10 @@
   "autorouter": {
     "layers": [
       "F.Cu",
-      "In1.Cu",
       "In2.Cu",
       "B.Cu"
     ],
-    "ignore_extra": []
+    "ignore_extra": [],
+    "_layers_note": "In1.Cu is the GND plane: dsngen_k marks it (type power) so Freerouting never routes on it."
   }
 }

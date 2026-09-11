@@ -141,9 +141,18 @@ class BoardBuilder:
     # ---- footprints
     def place(self, lib_id: str, ref: str, x: float, y: float, rot: float = 0, layer: str = "F.Cu",
               value: str = "", pad_nets: dict[str, str] | None = None, fields: dict[str, str] | None = None,
-              locked: bool = False, node: list | None = None) -> list:
+              locked: bool = False, node: list | None = None, dnp: bool = False) -> list:
         fp = kd._deepcopy(node) if node is not None else self.fplib.node(lib_id)
         fp[1] = lib_id
+        value = value.replace("{slash}", "/")   # a symbol NAME escapes '/', a footprint VALUE does not: parity compares the unescaped text
+        if dnp:   # the sheet's (dnp yes)(in_bom no) must be mirrored here or --schematic-parity flags every DNP part twice
+            attr = kd.first(fp, "attr")
+            if attr is None:
+                attr = kd.S("attr")
+                fp.append(attr)
+            for tok in ("dnp", "exclude_from_bom"):
+                if not any(str(x) == tok for x in kd.atoms(attr)):
+                    attr.append(kd.Sym(tok))
         kd.remove_children(fp, "version")
         kd.remove_children(fp, "generator")
         kd.remove_children(fp, "generator_version")

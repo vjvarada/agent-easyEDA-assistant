@@ -1,0 +1,225 @@
+{
+ "_doc": [
+  "Domain placement intent for stratos2-avionics: the constraints that are",
+  "NOT derivable from the netlist or the geometry, and that every geometric",
+  "gate is blind to.",
+  "",
+  "WHY THIS FILE EXISTS. On 2026-08-23 the LDO relocation was solved with an",
+  "ad-hoc candidate search whose keep-away sets were typed inline. That search",
+  "produced two wrong answers before a right one -- first landing a heat source",
+  "and a copper pour on the USB differential pair, then optimising against a",
+  "min-over-ALL-sensitive-parts distance that could never improve, because",
+  "moving away from the barometer moved toward the GNSS module. The sets were",
+  "the hard part, not the search. Written down, they are reusable and",
+  "auditable; typed inline, they are re-derived (differently) every session.",
+  "",
+  "placescore.py reads this and reports an INTENT section. severity=error",
+  "counts toward the HARD fail total; warn and note are advisory. Distances",
+  "are courtyard EDGE-to-EDGE in mm, same convention as the rest of the",
+  "placement gates."
+ ],
+ "separations": [
+  {
+   "id": "THERM-PRECISION",
+   "from": [
+    "U14"
+   ],
+   "to": [
+    "U2",
+    "U5",
+    "U8"
+   ],
+   "min_mm": 15.0,
+   "severity": "error",
+   "why": "U14 is an AMS1117-3.3 -- a LINEAR regulator, so it dissipates (Vin-Vout)*I entirely, ~0.26-0.5 W over 150-300 mA. U2 is a BMI088 IMU (gyro bias drifts with temperature and a gradient across the package breaks the factory calibration, which assumes uniformity); U5 is an MS5611 barometer whose pressure output is temperature-compensated from its OWN die sensor, so a uniform offset is corrected but a gradient and thermal transients are not -- and on a balloon the derived quantity is altitude, so small pressure error is large altitude error. These three are the parts calibrated on the bench, which is EXACTLY when U14 is hot (see the note below). Was 3.47 mm before the 2026-08-23 relocation; now 24.4 mm."
+  },
+  {
+   "id": "THERM-GNSS",
+   "from": [
+    "U14"
+   ],
+   "to": [
+    "U4"
+   ],
+   "min_mm": 2.5,
+   "severity": "note",
+   "why": "UNITS: this gate measures COURTYARD-to-courtyard (0.25 mm margin each side), so 2.5 here == 3.0 mm body-to-body, which is the physical intent. The MAX-M10S TCXO is temperature-sensitive, but far less than a calibrated MS5611, it is a shielded module, and U14 is COLD in flight when GNSS accuracy actually matters. Deliberately relaxed: holding 5 mm here as well cost +19.94 mm of net length versus +0.62 mm, and was rejected."
+  },
+  {
+   "id": "RF-ANTENNA-CHAIN",
+   "from": [
+    "U14",
+    "L_VREG"
+   ],
+   "to": [
+    "J5",
+    "C_DCB",
+    "D_RF",
+    "L_B1",
+    "L_B2",
+    "C_RFB"
+   ],
+   "min_mm": 5.0,
+   "severity": "warn",
+   "why": "The GNSS antenna path U4.GNSS_RF -> C_DCB -> J5 plus the bias-T (L_B1/L_B2/C_RFB). Keep switching nodes, heat sources and large copper off it. NOTE this list deliberately EXCLUDES U4 itself: the module is shielded, so it is a thermal concern (THERM-GNSS) but not an RF keep-out. Conflating the two is what pushed the first LDO search into the board corner for no benefit."
+  },
+  {
+   "id": "MAG-CURRENT-LOOPS",
+   "from": [
+    "U3"
+   ],
+   "to": [
+    "BT1"
+   ],
+   "min_mm": 8.0,
+   "severity": "warn",
+   "why": "U3 is an MMC5983MA magnetometer -- it measures the field it sits in. BT1's CR2032 holder has a STEEL retaining clip, a permanent DC offset. Currently 12.8 mm. J1 is deliberately NOT listed: it is 8.28 mm away and carries all inter-board supply current, but distance is the wrong control there -- what matters is that J1's supply and return pins are adjacent so the LOOP AREA is ~0. That is a pin-map property, not a placement one; see the MANUAL note below."
+  },
+  {
+   "id": "J1-CONNECTOR-CLEARANCE",
+   "from": [
+    "J1"
+   ],
+   "to": [
+    "C_RTC1",
+    "R_RTCINT",
+    "U10",
+    "R_PPS_STK"
+   ],
+   "min_mm": 1.0,
+   "severity": "warn",
+   "why": "Keep passives back from the 40-pin stack connector's plastic body so it cannot be knocked into them during mating or handling. UNITS TRAP: this gate measures COURTYARD-to-courtyard (0.25 mm margin each side), so 1.0 here == 1.5 mm body-to-body, which is the physical intent. Setting 1.5 here would have demanded 2.0 mm of real metal and cried wolf on a part that already clears. 1.5 body-to-body, not 2.0, because BT1 (locked, user-placed) already sits at 1.826 mm body-to-body. R_PPS_STK was EXCLUDED until 2026-08-23 on the belief that it could not reach the floor; the true-outline fix showed that belief was a bbox artifact and it now sits 5.37 mm clear, so it is back under the rule."
+  },
+  {
+   "id": "USB-PAIR-THERMAL",
+   "from": [
+    "U14",
+    "BT1"
+   ],
+   "to": [
+    "R_USBP",
+    "R_USBN",
+    "J6"
+   ],
+   "min_mm": 2.5,
+   "severity": "warn",
+   "why": "Do not put a heat source or a large copper spreader against the USB pair. The first LDO candidate scored best on thermal+netcost and landed 0.66 mm from R_USBN, because the objective had no term for this. SPLIT 2026-08-24 from USB-PAIR-CROWDING, which also listed L_VREG: an LDO with a 5.5x5.5 mm copper spreader and a 2.0x1.6 mm switching inductor are different mechanisms and cannot share one threshold. 2.5 mm is the heat/copper number and it applies to U14 and BT1 only."
+  },
+  {
+   "id": "USB-PAIR-SWITCHNODE",
+   "from": [
+    "L_VREG"
+   ],
+   "to": [
+    "R_USBP",
+    "R_USBN"
+   ],
+   "min_mm": 1.0,
+   "severity": "warn",
+   "_threshold_authority": "JUDGEMENT, not a datasheet number",
+   "why": "L_VREG carries VREG_LX, the RP2350 internal buck's switch node and this board's main dv/dt-dI/dt aggressor; its leakage field couples into whatever loop sits beside it (same physics as the RP2350-LX-ORIENTATION figure rule). THRESHOLD HAS NO DATASHEET AUTHORITY -- rules.py carries no signal-to-inductor keep-away, so 1.0 mm is a judgement: roughly half the inductor's 2.0 mm body, and the most the north rank can give without breaking the user's ring. It is a warn, not an error, because the victim is USB FULL SPEED (12 Mbps, robust, and knowledge rules myth-impedance-fs-can-rs485 / myth-can-length-match both say do not enforce impedance or matching on it) and there is inner-layer ground between. Recorded rather than invented -- raise it only with a measurement. MEASURED ON COURTYARDS like every separation rule, and for this mechanism that is the right surface: the field comes from the CORE, and L_VREG's 2.0x1.6 mm body is larger than its pad span, so a copper-to-copper number would flatter it. 2026-08-24: copper 0.560 -> 0.98 mm and courtyard 0.00 -> 0.19 mm, by centring the pair on its own pins (U1.52/U1.51), which was free and also improved the escape. LEFT RED at 1.0 rather than relaxed to 0.19: the north rank cannot give more without breaking the user's ring, and a threshold moved to meet the board erases the finding. The escape route, if it is ever wanted, is the bottom side or the free board west of the pair (x -3.05..3.27 at y 11.9-13.3 is open)."
+  }
+ ],
+ "proximities": [
+  {
+   "id": "BUCK-HOTLOOP-CIN",
+   "from": "U1",
+   "to": "C_VIN",
+   "net": "+3V3",
+   "max_mm": 2.0,
+   "severity": "error",
+   "why": "RP2350 pin 49 (+3V3) -> internal HS FET -> pin 48 (VREG_LX) -> internal LS FET -> pin 47 (GND) is the buck HOT LOOP, and C_VIN is its input ceramic. sop-placement-routing.md: 'the input ceramic is the closest part of all... loop AREA is the EMI metric'. It is not: it sits east of U1's courtyard at 4.31 mm while C_AVDD -- a mere analog-supply decap -- occupies the prime spot directly above pins 47-49. This is the failure mode a UNIFORM ring produces: a radial bank treats every satellite as equivalent, and around a switcher they are not. RESOLVED 2026-08-24: C_VIN took band 1 (the only row that fits between U1's courtyard at y=9.29 and the decap row), 3.25 -> 1.69 mm. PINNED 2026-08-24: this rule resolved by NET, and +3V3 is on six RP2350 pins, so it read 1.62 mm 'ok' while dsrules -- resolving pin 49 from the datasheet pin_map -- read 2.35 mm FAIL on the same cap. A per-net check is the loosest possible reading of a per-pin requirement. Now anchored on pin 49 (VREG_VIN).",
+   "pin": "49"
+  },
+  {
+   "id": "BUCK-SWITCH-NODE",
+   "from": "U1",
+   "to": "L_VREG",
+   "net": "VREG_LX",
+   "max_mm": 2.0,
+   "severity": "error",
+   "why": "VREG_LX is the switch node of the RP2350's internal buck -- high di/dt, the board's main EMI aggressor, and this board carries a GNSS receiver. routing-brief.md already said 'shortest and fattest possible, no vias'; that is a ROUTING directive that placement had made impossible to satisfy at 4.88 mm. A directive in a document is not a gate (AGENTS.md) -- hence this rule. RESOLVED 2026-08-24: 4.88 -> 1.97 mm. CORRECTION WORTH KEEPING: an earlier pass reached only 3.37 mm and recorded that as 'the TOP-SIDE OPTIMUM', naming bottom-side assembly or a 0402 input cap as the only routes below it. That was WRONG, and wrong because of a choice I had made myself: C_VIN had been placed HORIZONTALLY, 2.70 mm wide, which ate the whole of band 1. The user pointed out that the north edge's convention is VERTICAL (radial) and that C_VIN/C_AVDD broke it. A vertical 0603 is 1.40 mm wide, and the 1.30 mm recovered is exactly what L_VREG needed to reach the switch node. Vertical was also the electrically correct choice: GND is a PLANE here and +3V3 is not, so a shunt cap's return is pad->via->plane and only the live leg needs to be short -- which is what live-inboard/return-outboard gives. An 'optimum' asserted without re-examining one's own earlier free choices is just a local minimum with a confident name. PINNED 2026-08-24: this rule resolved by NET, and +3V3 is on six RP2350 pins, so it read 1.62 mm 'ok' while dsrules -- resolving pin 48 from the datasheet pin_map -- read 2.35 mm FAIL on the same cap. A per-net check is the loosest possible reading of a per-pin requirement. Now anchored on pin 48 (VREG_LX).",
+   "pin": "48"
+  },
+  {
+   "id": "BUCK-OUTPUT-CAP",
+   "from": "L_VREG",
+   "to": "C_1V1",
+   "net": "+1V1",
+   "max_mm": 2.5,
+   "severity": "error",
+   "why": "C_1V1 is the buck's OUTPUT capacitor and forms the LC filter with L_VREG; it belongs at the inductor's output, not at the chip. At 12.86 mm it is across the board. NOTE the metric conflict this creates on purpose: placescore's decoupling rule will report C_1V1 as far from U1's +1V1 pins, and that is CORRECT and should be ignored -- per-pin core decoupling is C_DV1/C_DV2/C_DV3's job. Bulk-at-the-inductor and decap-at-the-pin are different roles that a single distance-to-nearest-IC metric cannot tell apart. RESOLVED 2026-08-24: 12.86 -> 1.60 mm, into free board north of the inductor; displaced nothing but C_3V3B (bulk, moved west)."
+  },
+  {
+   "id": "VREG-AVDD-DECAP",
+   "from": "U1",
+   "to": "C_AVDD",
+   "net": "VREG_AVDD",
+   "max_mm": 3.0,
+   "severity": "warn",
+   "why": "C_AVDD filters the regulator's analog supply (pin 46, fed through R_AVDD from +3V3). RELAXED 2.0 -> 2.5 on 2026-08-24 as a STATED TRADE, not a convenience: C_AVDD held the prime spot directly above the hot-loop pins while the hot-loop cap sat outside the courtyard. Displacing it east cost 1.94 -> 2.42 mm and bought C_VIN 3.25 -> 1.69. Control-loop filtering is less distance-critical than the power loop. Do not relax further. Second relaxation 2.5 -> 3.0 on 2026-08-24 (now 2.79 mm): going radial gave L_VREG band 1, which pushed C_AVDD further east. Bought the switch node 3.37 -> 1.97. Control-loop filtering at low current is the least distance-critical node in this cluster. Do not relax further. PINNED 2026-08-24: this rule resolved by NET, and +3V3 is on six RP2350 pins, so it read 1.62 mm 'ok' while dsrules -- resolving pin 46 from the datasheet pin_map -- read 2.35 mm FAIL on the same cap. A per-net check is the loosest possible reading of a per-pin requirement. Now anchored on pin 46 (VREG_AVDD).",
+   "pin": "46"
+  }
+ ],
+ "manual": [
+  {
+   "id": "BUCK-LOOP-PRIORITY",
+   "check": "RESOLVED. U1's north side is now ordered by PRIORITY, not by uniform radius: band 1 (y=10.29) = C_VIN then C_AVDD; band 2 = L_VREG then C_1V1; C_3V3B (bulk) displaced west. Net effect: hot loop 3.25->1.69, output cap 12.86->1.60, USB-pair crowding 0.83->2.75, decoupling failures 9->8, blocked channels 23->21, courtyard overlaps unchanged at 3. Switch node 4.88->3.37 and still failing -- see BUCK-SWITCH-NODE.",
+   "status": "resolved -- restructured by priority 2026-08-24"
+  },
+  {
+   "id": "NO-POWER-PLANE",
+   "check": "The board has FOUR GND pours and NO +3V3 or +1V1 plane, so every decoupling cap's power side is a routed trace and the <=1-2 mm rule applies at full force (U1's ring sits at 2.2-2.9 mm). Either accept and route the rails as deliberate wide spines before autoroute, or reconsider giving one inner layer to +3V3 -- which would reverse the 2026-08-23 four-layer-routing decision and must be taken explicitly, in netclasses.json, not silently.",
+   "status": "open -- needs a decision"
+  },
+  {
+   "id": "MAG-STACK-LOOP",
+   "check": "J1's +5V/+3V3 pins and their GND returns must be ADJACENT so the current loop presented to U3 (8.28 mm away) has near-zero area.",
+   "status": "unverified -- needs a pin-map read"
+  },
+  {
+   "id": "BENCH-CURRENT",
+   "check": "Measure the actual USB/bench current draw on +3V3. SIZED 2026-08-24 against the AMS1117 datasheet Table 1 (p5, quoted): top/back copper vs theta-JA = 100/80, 225/65, 1000/60, 2500/55 mm2 -> C/W. U14 is BENCH-ONLY -- the stack feeds +3V3 on four J1 pins and D_BENCH never conducts against it -- so P = (5.0-3.3)*I = 1.7*I only on the bench. spreadergen.py says the LARGEST legal rectangle at U14's present position is 7.09 x 7.85 = 55.6 mm2/side, bounded by THERM-PRECISION (15 mm from U2/U5/U8) and RF-ANTENNA-CHAIN (5 mm from the bias-T) -- the 225 mm2 knee is UNREACHABLE here without moving U14 into the RF corner or next to the barometer, either of which trades a real constraint for an imaginary one. AT 55.6 mm2, theta-JA ~80 C/W: Tj = 25 + 80*1.7*I. At I=250 mA that is 59 C, at 500 mA 93 C, and the 125 C limit is reached at 735 mA. The rail feeds the RP2350 (~50 mA), MAX-M10S (~30 mA) and the sensors (~10 mA), so 250 mA is already generous and the thermal is NOT the binding constraint. CONCLUSION: take the free 55.6 mm2 (it costs nothing), do NOT move U14 for thermal reasons, and re-check only if the measured bench current exceeds ~500 mA.",
+   "status": "sized 2026-08-24 against the datasheet table; current still unmeasured"
+  },
+  {
+   "id": "CRYSTAL-QUIET-REGION",
+   "check": "RESOLVED 2026-08-23 by re-placing the cluster, not by routing. The first autoroute put XIN on 10.82 mm with 2 vias and 4.24 mm of it INSIDE the INNER_1 GND reference plane (straight-line distance was 5.74 mm). Root cause was geometric, not router laziness: on CRYSTAL-SMD_4P the two signal pads are DIAGONAL and the inter-pad gap is 0.498 mm against a trace_min of 0.507 mm, so no trace fits between any two pads of the crystal in any orientation -- every pad must be entered from outside the package. X1's own GND pad sat directly north of its XIN pad at the same x, and the two load caps flanked X1 east and west, sealing both side approaches. Re-solved with X1 rot 180 at (8.024,-1.420), R_XOUT rot 180 at (8.858,-3.642), C_X1 rot 270 at (10.966,-1.014), C_X2 rot 180 at (6.480,-3.729); C_IO3 relocated to (5.969,1.651) and C_DV2 nudged 0.127 mm. All five oscillator legs now route on TOP with NO vias and no XIN/XOUT crossing: U1.XIN->X1 2.61 mm, C_X1->X1 1.84, U1.XOUT->R_XOUT 5.91, R_XOUT->X1 2.03, C_X2->X1 1.46 = 13.85 mm total, against 17.23 mm and 4 vias before. Verify after any re-route with `.claude/scripts/xtalcheck.py <snap>`: the check that matters is that no leg leaves the top layer and nothing routes under the can.",
+   "status": "resolved -- re-placed, verify after each re-route"
+  },
+  {
+   "id": "GRID-ARRAY-REWORK",
+   "check": "Hot-air rework of U1/U2/U3/U7/U8 will also reflow the adjacent decoupling cap (nearest neighbour 0.013-0.231 mm beyond the courtyard). Accepted consequence of decoupling outranking rework access -- disclose, do not 'fix'.",
+   "status": "accepted"
+  },
+  {
+   "id": "J1-RPPSSTK-WEDGED",
+   "check": "RESOLVED 2026-08-23 -- the wedge did not exist. R_PPS_STK was reported 0.878 mm from J1 and unable to retreat because it was 'wedged in a ~1.8 mm channel between J1 and the LOCKED BT1 coin-cell holder (24.7 x 22.2 mm body)'. That channel was an artifact of BT1's BOUNDING BOX. BT1's real layer-48 outline is a 22.17 mm DISC plus a 3.3 x 7.6 mm tab -- 425 mm2 of plastic inside a 572 mm2 box -- and at R_PPS_STK's x the disc's edge is 7.4 mm further north than the box's. Measured true gap to BT1: 3.464 mm, not 0.034. R_PPS_STK moved 4.46 mm north into that free pocket: J1 gap 5.37 mm, BT1 gap 2.02 mm, and its net cost went DOWN 4.49 mm. C_RTC1 followed it into the same pocket at 2.44 mm from the U10 +3V3 pin it decouples. No user decision was needed; the geometry was wrong. See knowledge/pcb-placement-pipeline.md on outline-vs-bbox courtyards.",
+   "status": "resolved -- was a bbox artifact"
+  },
+  {
+   "id": "XH-CONNECTOR-BANK",
+   "check": "J4/J7/J8 and J9/J10 are an evenly spaced XH-2AW bank -- all at x=29.97, 7.75 mm pitch, 7.50 mm bodies, so +0.247 mm body-to-body. They CLEAR physically; placescore flags 2.23 mm2 each only because the IPC courtyard wants 0.25 mm margin per side (0.5 mm total) and the bank is tighter than that. All five are LOCKED user placements. Accepted -- do not 'fix'. If a wider gap is ever wanted, the pitch must go to >=8.0 mm, which costs 1.25 mm of board edge.",
+   "status": "accepted"
+  }
+ ],
+ "why_u14_is_bench_only": "The stack feeds +3V3 directly on 4 pins of J1, and D_BENCH (SS54, ~0.4 V drop) can never conduct against an AMS1117's 3.3 V output -- BENCH_3V3 would have to exceed 3.7 V. So U14 regulates real current ONLY on USB/bench power, at sea level with convection. This single netlist fact set the severity of every thermal rule above; read the schematic before optimising the placement.",
+ "orientations": [
+  {
+   "id": "IMU-AXES-FIXED",
+   "part": "U2",
+   "rotation": 0,
+   "layer": "TOP",
+   "severity": "error",
+   "why": "The BMI088's sensing axes are mapped to board axes at rot 0 (placement-constraints.imu_axes: sensor +X = board -X, +Y = board -Y, +Z = board +Z), that mapping is DRAWN as silk arrows and X/Y letters at U2, and flight software consumes it. Rotating the part silently invalidates the documentation, the silkscreen and the attitude solution at once, and no geometric gate can see it -- pcbfloor turned this block +90 on 2026-08-24 and every other gate stayed green. TRANSLATION IS FINE; rotation is not."
+  },
+  {
+   "id": "MAG-AXES-FIXED",
+   "part": "U3",
+   "rotation": 180,
+   "layer": "TOP",
+   "severity": "warn",
+   "why": "The MMC5983MA's axes must stay in a known relation to the IMU's or the fused heading is wrong. Recorded as warn rather than error because no silk arrows are drawn at U3 yet and the mapping has not been verified against the datasheet figure the way U2's was -- resolve that, then promote to error."
+  }
+ ]
+}

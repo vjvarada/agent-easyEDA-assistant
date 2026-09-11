@@ -258,17 +258,35 @@ def run_pipeline(board: str, a, seed: int) -> dict:
         print("      tidiness:   ", tv[0][:160] if tv else "?")
         if a.place_only:
             return {"board": board, "placed": True}
-    # ---- 6 copper intent: decide the polygon nets now, pour them AFTER the traces exist
-    # (a polygon poured first is cut by every signal trace routed through it; poured last it
-    # merges with the locked power traces and fills whatever is still free around them)
-    print(f"[{board}] 6  power/thermal polygon plan")
-    sh([f"{S}/powerpoly_k.py", "--board", board, "--write"], quiet=True)
+    # ---- 6 copper intent: the power copper is DRAWN (powerpoly_k: pad-fields + grid bars between
+    # the high-current terminals) and poured NOW, before anything else exists on the board:
+    # fan-out, ground vias and the router all treat it as what it is, and dsngen_k exports it
+    # as (plane ...) so Freerouting connects the pins it covers and routes only the thin branches
+    print(f"[{board}] 6  power copper: terminals + bars per high-current net")
+    out = sh([f"{S}/powerpoly_k.py", "--board", board, "--write"], quiet=True)
+    for line in out.splitlines():
+        if line.startswith("  ") and ("mm2" in line or "nothing" in line or "!!" in line):
+            print("     ", line.strip()[:170])
     plan = json.loads((p["dir"] / "powerpoly.plan.json").read_text(encoding="utf-8"))
     polygon_nets = {q["net"] for q in plan["pours"]}
-    print(f"      {len(plan['pours'])} polygon(s) planned: {', '.join(sorted(polygon_nets))}")
+    print(f"      {len(plan['pours'])} polygon(s), {len(plan.get('vias', []))} via(s) for: {', '.join(sorted(polygon_nets))}")
+    if plan["pours"]:
+        print(f"[{board}] 6a pour them (before fan-out, ground vias and routing)")
+        sh([f"{S}/coppergen_k.py", "--board", board, str(p["dir"] / "powerpoly.plan.json"), "--apply"], ok=(0, 1), quiet=True)
+        KicadCli().refill_zones(p["pcb"])   # FILLED now: fan-out and ground vias ask viaclear_k, which indexes the fills (a GND via inside a phase bar cut it in half, run 12)
     # ---- 6b fan-out: every fine-pitch part gets its escape stubs before any router runs
     print(f"[{board}] 6b fan-out of fine-pitch parts (locked escape stubs)")
-    sh([f"{S}/fanout_k.py", "--board", board, "--apply"], ok=(0, 1))
+    sh([f"{S}/fanout_k.py", "--board", board, "--apply", "--via"], ok=(0, 1))
+    # ---- 6c ground vias BEFORE any router runs: when the outer layer carries no plane pour,
+    # every GND pad needs its via to the inner plane, and it must be there before Freerouting
+    # fills the space (placed after routing, 13 of 31 pads found no clear spot within 2 mm)
+    plane_layers = (nc.get("plane") or {}).get("layers")
+    no_top_pour = bool(plane_layers) and "F.Cu" not in plane_layers
+    if no_top_pour:
+        print(f"[{board}] 6c ground vias for every plane-net pad (the plane is on {', '.join(plane_layers)}; F.Cu has no pour)")
+        sh([f"{S}/gndvias_k.py", "--board", board, "--apply", "--all", "--rounds", "1"], ok=(0, 1), quiet=True)
+    if polygon_nets:
+        KicadCli().refill_zones(p["pcb"])   # the fills now carry the fan-out and ground vias: dsngen exports the FILLED shapes
     # ---- 7 routing in order: power (polygon) nets first as LOCKED traces, then the classes
     board_nets = kb.net_names(p["pcb"])
     routable = {n for n in board_nets if not n.startswith("unconnected-")}
@@ -289,19 +307,18 @@ def run_pipeline(board: str, a, seed: int) -> dict:
               + (f" at <= {a.power_width} mm (the polygon carries the current)" if cap else ""))
         sh([f"{S}/freeroute_k.py", "--board", board, "--passes", str(a.fr_passes), "--ignore", ",".join(ignore),
             "--import", *cap, *(["--lock"] if g["lock"] else [])], ok=(0, 1), timeout=a.fr_timeout)
-    print(f"[{board}] 7b pour: power/thermal polygons + plane pours, refill")
-    if plan["pours"]:
-        sh([f"{S}/coppergen_k.py", "--board", board, str(p["dir"] / "powerpoly.plan.json"), "--apply"], ok=(0, 1), quiet=True)
-    sh([f"{S}/coppergen_k.py", "--board", board, "--gnd-pours", "--apply"], ok=(0, 1), quiet=True)
+    print(f"[{board}] 7b plane pours + refill")
+    sh([f"{S}/coppergen_k.py", "--board", board, "--gnd-pours", *(["--layers", ",".join(plane_layers)] if plane_layers else []), "--apply"],
+       ok=(0, 1), quiet=True)
     k.refill_zones(p["pcb"])
     rep = k.drc(p["pcb"])
     left = unconnected_nets(rep)
-    if any(n in planes for n in left) or any(v.type == "starved_thermal" for v in rep.violations):
-        print(f"[{board}] 7c plane pads the fill could not reach -> gndvias_k")
-        sh([f"{S}/gndvias_k.py", "--board", board, "--apply"], ok=(0, 1), quiet=True)
+    if no_top_pour or any(n in planes for n in left) or any(v.type == "starved_thermal" for v in rep.violations):
+        print(f"[{board}] 7c plane pads -> gndvias_k" + (" --all (no plane pour on F.Cu: every GND pad gets its via)" if no_top_pour else ""))
+        sh([f"{S}/gndvias_k.py", "--board", board, "--apply", *(["--all"] if no_top_pour else [])], ok=(0, 1), quiet=True)
         rep = k.drc(p["pcb"])
         left = unconnected_nets(rep)
-    retry = sorted(n for n in left if n not in planes)
+    retry = sorted(n for n in left if n not in planes and n not in poly_k)   # polygon nets are done: their copper is the pour
     if retry:
         print(f"[{board}] 7d second Freerouting pass on the {len(retry)} net(s) still open")
         sh([f"{S}/freeroute_k.py", "--board", board, "--passes", str(2 * a.fr_passes), "--ignore", ",".join(sorted((routable - set(retry)) | planes)),

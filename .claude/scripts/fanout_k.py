@@ -42,7 +42,9 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 STEP_DEG = 18.0
 MAX_DEG = 45.0
 TURN_LEN = 1.2
+TURN_LEN_ALT = 2.0   # every other pin's turned segment is longer: DOG-BONE vias stagger in two rows
 TIP_EXTRA = 0.35
+VIA_REACH = (0.0, 0.4, 0.8, 1.2)   # how much further the via may sit past the stub end if the end is blocked
 
 
 def _seg_dist(p, a, b) -> float:
@@ -57,7 +59,7 @@ def _seg_seg(a, b, c, d) -> float:
     return min(_seg_dist(a, c, d), _seg_dist(b, c, d), _seg_dist(c, a, b), _seg_dist(d, a, b))
 
 
-def plan(board: str, pitch_max: float) -> tuple[list, list[str]]:
+def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, list[str]]:
     p = kb.paths(board)
     nc = json.loads(p["netclasses"].read_text(encoding="utf-8")) if p["netclasses"].exists() else {}
     m = nc.get("drc_matrix_mm") or {}
@@ -99,17 +101,45 @@ def plan(board: str, pitch_max: float) -> tuple[list, list[str]]:
     except Exception:  # noqa: BLE001
         inside = lambda x, y: True
 
-    def clear(a, b, hw, net) -> bool:
-        if not (inside(*a) and inside(*b)):
+    vsz, vdr = (float(v) for v in ((nc.get("vias") or {}).get("signal") or (nc.get("vias") or {}).get("default") or "0.6/0.3mm")
+                .replace("mm", "").split("/"))
+    vr = vsz / 2.0
+    c_via = float(m.get("hole_any", 0.3))
+    vias = []   # (x, y, r, net) -- existing + planned
+    for v in pcb.vias():
+        at = kd.first(v, "at"); n = kd._net_ref(kd.first(v, "net"))
+        vias.append((float(at[1]), float(at[2]), float(kd.first(v, "size")[1]) / 2.0, n[1] if n else ""))
+
+    from viaclear_k import CopperIndex
+    idx = CopperIndex(pcb, nc)
+    stub_layer = "F.Cu"   # pads as their real shapes: the capsule model put a via 0.13 mm from an 0603 corner
+
+    def via_clear(x, y, net) -> bool:
+        if not inside(x, y) or not idx.via_ok(x, y, vsz, vdr, net):
             return False
-        for pa, pb, hm, pn in allpads:
-            if pn != net and _seg_seg(a, b, pa, pb) < hw + hm + clr:
-                return False
-        for c, d, hw2, sn in segs:
-            if sn != net and _seg_seg(a, b, c, d) < hw + hw2 + clr:
+        for c, d, hw2, sn in segs:   # the stubs planned in this run (not on the index yet)
+            if sn != net and _seg_dist((x, y), c, d) < vr + hw2 + clr:
                 return False
         return True
 
+    def clear(a, b, hw, net) -> bool:
+        if not (inside(*a) and inside(*b)):
+            return False
+        # the real pad shapes (rectangles): the capsule model let a turned stub sit 0.153 mm from
+        # the neighbouring pin's corner, and Freerouting then refused every net near it (run 7: 88
+        # "holeClearance" violations, all fan-out stubs vs pins)
+        if not idx.seg_ok(a, b, 2 * hw, net, stub_layer):
+            return False
+        for c, d, hw2, sn in segs:
+            if sn != net and _seg_seg(a, b, c, d) < hw + hw2 + clr:
+                return False
+        for vx, vy, r2, vn in vias:
+            if vn != net and _seg_dist((vx, vy), a, b) < hw + r2 + clr:
+                return False
+        return True
+
+    from coppergen_k import via_node
+    layers = kb.copper_layers(pcb)
     nodes, report = [], []
     for info, pads in fps:
         smd = [q for q in pads if q["kind"] == "smd" and max(float(q["w"]), float(q["h"])) < 1.5]
@@ -128,7 +158,7 @@ def plan(board: str, pitch_max: float) -> tuple[list, list[str]]:
             else:
                 side, normal, along = ("S" if dy > 0 else "N"), (0.0, 1.0 if dy > 0 else -1.0), dx
             sides.setdefault(side, []).append((along, q, normal))
-        made = refused = 0
+        made = refused = with_via = 0
         for side, items in sides.items():
             items.sort(key=lambda t: t[0])
             n = len(items)
@@ -158,22 +188,43 @@ def plan(board: str, pitch_max: float) -> tuple[list, list[str]]:
                 else:
                     tx, ty = 1.0, 0.0
                 theta = math.radians(max(-MAX_DEG, min(MAX_DEG, STEP_DEG * k)))
-                for th in (theta, theta / 2.0):
-                    if abs(th) < 1e-9:
-                        break
+                turn_len = (TURN_LEN_ALT if (with_vias and i % 2) else TURN_LEN)
+                turned = None
+                for th in (theta, theta / 2.0, 0.0):
                     dxu, dyu = nx * math.cos(th) + tx * math.sin(th), ny * math.cos(th) + ty * math.sin(th)
-                    e2 = (e1[0] + dxu * TURN_LEN, e1[1] + dyu * TURN_LEN)
+                    e2 = (e1[0] + dxu * turn_len, e1[1] + dyu * turn_len)
                     if clear(e1, e2, hw, net):
                         out.append((e1, e2))
+                        turned = (dxu, dyu)
                         break
+                via_at = None
+                if with_vias:
+                    # DOG-BONE: the via at the stub's end (or a little further along it) -- the QFN
+                    # escape is then SOLVED before any router runs; the router starts from a 0.6 mm
+                    # via in open board, never from a 0.28 mm pin between two others
+                    end = out[-1][1]
+                    dxu, dyu = turned if turned else (nx, ny)
+                    for extra in VIA_REACH:
+                        vx, vy = end[0] + dxu * extra, end[1] + dyu * extra
+                        if via_clear(vx, vy, net) and (extra == 0.0 or clear(end, (vx, vy), hw, net)):
+                            via_at = (round(vx, 3), round(vy, 3))
+                            if extra > 0.0:
+                                out.append((end, (vx, vy)))
+                            break
                 for a, b in out:
                     uid = kb.auto_uuid("fanout", net, round(a[0], 4), round(a[1], 4), round(b[0], 4), round(b[1], 4))
                     lay = "B.Cu" if any(str(l) == "B.Cu" for l in q["layers"]) and not any(str(l) == "F.Cu" for l in q["layers"]) else "F.Cu"
                     nodes.append(S("segment", S("start", round(a[0], 4), round(a[1], 4)), S("end", round(b[0], 4), round(b[1], 4)),
                                    S("width", width), S("locked", Sym("yes")), S("layer", lay), S("net", net), S("uuid", uid)))
                     segs.append((a, b, hw, net))
+                if via_at:
+                    nodes.append(via_node(net, via_at[0], via_at[1], vsz, vdr, layers, plan_name="fanout"))
+                    vias.append((via_at[0], via_at[1], vr, net))
+                    idx.add_via(via_at[0], via_at[1], vsz, vdr, net)
+                    with_via += 1
                 made += 1
         report.append(f"{info['ref']:5} {info['lib_id'].split(':')[-1][:34]:34} pitch {pitch:.2f} mm  {made} pin(s) fanned out"
+                      + (f", {with_via} with a dog-bone via" if with_vias else "")
                       + (f", {refused} refused (no clear straight stub)" if refused else ""))
     return nodes, report
 
@@ -183,9 +234,10 @@ def main() -> int:
     ap.add_argument("--board", required=True)
     ap.add_argument("--pitch", type=float, default=0.65, help="parts at or below this pad pitch get a fan-out (mm)")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--via", action="store_true", help="dog-bone: a via at every stub end (staggered), so the escape is solved before routing")
     a = ap.parse_args()
     p = kb.paths(a.board)
-    nodes, report = plan(a.board, a.pitch)
+    nodes, report = plan(a.board, a.pitch, with_vias=a.via)
     for line in report:
         print("  " + line)
     print(f"{len(nodes)} stub segment(s) {'written' if a.apply else 'would be written'}")

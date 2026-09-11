@@ -117,7 +117,7 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
                 if f"{p['id']}.{num}" in nc_pins:
                     continue  # a no-connect pin's pad carries NO net (parity semantics)
                 pad_nets.setdefault(num, ln)
-            b.place(m["footprint"], p["id"], round(cx, 3), round(cy, 3), 0, "F.Cu", value=m.get("value", ""),
+            b.place(m["footprint"], p["id"], round(cx, 3), round(cy, 3), 0, "F.Cu", value=m.get("value", ""), dnp=bool(p.get("dnp")),
                     pad_nets=pad_nets, node=node,
                     fields={"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", "")})
             fp = b.refs[p["id"]]

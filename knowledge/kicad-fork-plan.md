@@ -269,3 +269,21 @@ hook (`.claude/hooks/plan-guard.mjs`, from vjvarada/coding-agent-setup); CLAUDE.
 | 5 Manufacturing + 3D | render verified; `mfgexport_k` (Gerber/drill zip, JLC BOM, JLC CPL, DRC-gated) **done 2026-09-10**; E7 rotation test order pending | `kicad-cli pcb render` of the 555 board |
 | 6 Directives + skills | CLAUDE.md fork table; board-creation + schematic-generation skills carry KiCad sections; `boardstate_kicad` stage table with offline gates; `kicadcheck` | 2026-09-10 |
 | 7 Second board | **n600 fan controller run end to end 2026-09-10** (`boards/n600-kicad`): 47 parts / 29 nets, 4 layers; sheet ERC 0, board parity 0, Freerouting on the non-pour classes + GND pours on 4 layers -> 0 hard DRC errors; Gerber/BOM/CPL exported (`--force`, 57 unconnected = pour-only power nets awaiting a copper plan + 10 signal leftovers). Placement is the seed rows: the placement solvers' write-back and a human pass are the next work | E9 in `kicad-semantics.md` lists the eight rule/router facts this run taught |
+
+
+**2026-09-12 — routing engine rework + Stratos 2 in KiCad.** The user looked at the first fully
+routed n600 lab board and asked whether it was really good; it was not (see `.claude/scripts/AGENTS.md`,
+"routing engine" row, and `knowledge/kicad-semantics.md` E10). The power copper is now DRAWN by
+`powerpoly_k` (terminals, grid bars, layer choice, via arrays, pin lanes) and poured before routing;
+one clearance oracle (`viaclear_k`) serves every via/stub tool; the DSN carries the pours as planes;
+the shunt is placed by `attach`; fine-pitch parts keep a fan-out corridor. Stratos 2 avionics now
+exists in KiCad in two forms under `boards/stratos2-avionics-kicad/`: the REBUILT board (product
+`plan.json` -> `resolvepins_k` -> schlayout -> `schgen_k` (netlist 89 nets == plan, ERC: only two
+"input not driven" on the USB ESD array) -> `pcbgen_k` -> EasyEDA placement + outline via
+`easyedaimport_k` -> parity 0, pad-for-pad within 0.05 mm on 510/514 pads) and the one-to-one
+REPLICA (`stratos2-avionics-easyeda-replica.kicad_pcb`, KiCad's own importer: every track, via,
+zone and silk item of the EasyEDA board). Two EasyEDA-only devices (solder jumper, 0.5 mm test
+point) are hand-made lib entries keyed by their `SYS:` ids. Open: the last thin branches round n600's
+controller, routing the rebuilt Stratos board with the engine against `routing-brief.md`, the
+design-animation capture, and moving `boards/stratos2-avionics-kicad` into the product repo behind a
+junction like its EasyEDA sibling.

@@ -79,6 +79,7 @@ class Generator:
         # one rail is an ERC pin_to_pin error, seen on the 2-page n600 test)
         self._flagged_shared = flagged
         self.man = kicadlib.load_manifest(board)
+        self.board = board
         cache_p = kicadlib.CACHE_DIR / "symbol-metrics.json"
         self.metrics = json.loads(cache_p.read_text(encoding="utf-8"))
         self.libdir = kicadlib.lib_dir(board)
@@ -136,6 +137,8 @@ class Generator:
                 rx, ry = rot_point(lx, ly, rot)
                 want = self.mm(p["x"] + rx, p["y"] + ry)
                 got = pred.get(num)
+                if got is None and num not in (p.get("nets") or {}):
+                    continue   # a pin on an unplaced unit of a multi-unit symbol (DS3231's NC unit) with no net: nothing to check
                 if got is None or abs(got[0] - want[0]) > 0.002 or abs(got[1] - want[1]) > 0.002:
                     self.errors.append(f"{p['id']} pin {num}: schlayout model {want} vs KiCad {got}")
             self._place_texts(node, e, rot, mirror, X, Y)
@@ -264,6 +267,10 @@ class Generator:
         for a human to clear with a datasheet quote. Runs in both wiring modes."""
         import re
         self._nc_flags = 0
+        # the plan's `nc_pins` ["U7.6", ...] are DISPOSITIONED open pins (a reviewer's datasheet-backed
+        # decision, e.g. the Stratos stage-G ledger) -- they get the flag; every other open pin stays an ERC error
+        plan_p = kicadlib.board_dir(self.board) / "plan.json"
+        extra = set((json.loads(plan_p.read_text(encoding="utf-8")).get("nc_pins") or [])) if plan_p.exists() else set()
         for p in self.ir["parts"]:
             pins = self.b.pin_positions(p["id"])
             netted = set((p.get("nets") or {}).keys())
@@ -271,7 +278,7 @@ class Generator:
             for num, (x, y) in pins.items():
                 if num in netted:
                     continue
-                if re.fullmatch(r"(?i)(NC|N\.?C\.?|N/C|DNC|NIC|RSVD|RESERVED)\d*", (names.get(num) or "").strip()):
+                if f"{p['id']}.{num}" in extra or re.fullmatch(r"(?i)(NC|N\.?C\.?|N/C|DNC|NIC|RSVD|RESERVED)\d*", (names.get(num) or "").strip()):
                     self.b.no_connect(x, y)
                     self._nc_flags += 1
 
@@ -385,6 +392,44 @@ class Generator:
         for x, y in junctions:
             self.b.junction(x, y)
 
+    def lint_wires_vs_pins(self) -> None:
+        """A wire may END on a pin (that is how it connects) and it may run along a row of pins of
+        ITS OWN net (a rail through a regulator's two VOUT pins). It may never pass through a pin of
+        another net: KiCad connects a pin that lies on a wire, so the nets merge silently
+        (Stratos 2, 2026-09-12: J1's GND collector rail ran through D1 pin 1 and CANH became GND).
+        The wire's net is read from what sits at its endpoints: a pin (IR net), a label, a power
+        symbol. A segment with no such evidence is not judged."""
+        segs = [tuple(tuple(float(v) for v in kd.atoms(xy)[:2]) for xy in kd.all_(kd.first(w, "pts"), "xy"))
+                for w in self.b.root if kd.tag(w) == "wire"]
+        at_pt: dict[tuple, set] = {}
+        pin_net: dict[tuple, str] = {}
+        for p in self.ir["parts"]:
+            nets = p.get("nets") or {}
+            for num, pt in self.b.pin_positions(p["id"]).items():
+                q = (round(float(pt[0]), 3), round(float(pt[1]), 3))
+                if num in nets:
+                    at_pt.setdefault(q, set()).add(nets[num])
+                    pin_net[q] = nets[num]
+        for n in self.b.root:
+            tag = kd.tag(n)
+            if tag in ("label", "global_label", "hierarchical_label"):
+                a = kd.atoms(kd.first(n, "at")); at_pt.setdefault((round(float(a[0]), 3), round(float(a[1]), 3)), set()).add(str(kd.atoms(n)[0]))
+            elif tag == "symbol" and (kd.prop(n, "Reference") or "").startswith("#PWR"):
+                a = kd.atoms(kd.first(n, "at")); at_pt.setdefault((round(float(a[0]), 3), round(float(a[1]), 3)), set()).add(str(kd.prop(n, "Value")))
+        for p in self.ir["parts"]:
+            nets = p.get("nets") or {}
+            for num, pt in self.b.pin_positions(p["id"]).items():
+                q = (round(float(pt[0]), 3), round(float(pt[1]), 3))
+                for a, b in segs:
+                    ra, rb = (round(a[0], 3), round(a[1], 3)), (round(b[0], 3), round(b[1], 3))
+                    if q in (ra, rb) or not _on_segment(q, a, b):
+                        continue
+                    evidence = at_pt.get(ra, set()) | at_pt.get(rb, set())
+                    mine = nets.get(num)
+                    if evidence and (mine is None or mine not in evidence):
+                        self.errors.append(f"wire ({a[0]:.2f},{a[1]:.2f})-({b[0]:.2f},{b[1]:.2f}) [{'/'.join(sorted(evidence))}] passes THROUGH "
+                                           f"{p['id']} pin {num} [{mine or 'open'}] at ({q[0]:.2f},{q[1]:.2f})")
+
     # ---- frames
     def draw_frames(self) -> None:
         for f in self.ir.get("frames", []):
@@ -403,6 +448,7 @@ class Generator:
             self.draw_stubs()    # labels-first sheet: one stub + label/power symbol per pin
             self.draw_wires()
         self.flag_nc_pins()
+        self.lint_wires_vs_pins()
         self.draw_frames()
         if self.errors:
             for e in self.errors[:20]:

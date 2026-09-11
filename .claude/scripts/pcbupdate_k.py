@@ -89,7 +89,7 @@ def main() -> int:
             lay = kd.first(pad, "layers")
             pad.insert(pad.index(lay) + 1 if lay is not None else len(pad), S("net", want))
         # fields
-        for key, val in (("Value", info["value"]), ("LCSC Part #", info["lcsc"]), ("Datasheet", info["datasheet"])):
+        for key, val in (("Value", info["value"].replace("{slash}", "/")), ("LCSC Part #", info["lcsc"]), ("Datasheet", info["datasheet"])):   # a symbol NAME escapes '/', a footprint value does not
             if val and (kd.prop(fp, key) or "") != val:
                 kd.set_prop(fp, key, val, hide=(key != "Value"))
                 field_changes += 1
