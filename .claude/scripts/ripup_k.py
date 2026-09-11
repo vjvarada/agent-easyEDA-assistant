@@ -36,6 +36,8 @@ def main() -> int:
     ap.add_argument("--nets", default="")
     ap.add_argument("--classes", default="")
     ap.add_argument("--zones", action="store_true")
+    ap.add_argument("--auto-locked", action="store_true",
+                    help="also remove copper the PIPELINE locked (autolayout's first-class pass; uuid = its own geometry); human locks are still kept")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args()
     bd = kicadlib.board_dir(a.board)
@@ -60,8 +62,10 @@ def main() -> int:
         if want and net not in want:
             continue
         if kd.first(n, "locked") is not None:
-            kept_locked += 1
-            continue
+            import kicadboard as kb
+            if not (a.auto_locked and kb.is_auto_locked(n)):
+                kept_locked += 1
+                continue
         doomed.append(n)
         per_net[f"{t}:{net}"] += 1
     print(f"{'removing' if a.apply else 'would remove'} {len(doomed)} item(s); {kept_locked} locked item(s) kept")

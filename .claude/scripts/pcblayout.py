@@ -607,6 +607,8 @@ def main(argv):
                    help="report the derived placement, write nothing")
     p.add_argument("--from", dest="src",
                    help="use a saved board snapshot instead of the bridge")
+    p.add_argument("--own-block", action="store_true",
+                   help="collide only with the block's own parts and LOCKED parts (pre-floorplan mode)")
     p.add_argument("--no-holistic", action="store_true",
                    help="zero the crossing/escape terms and skip the sweep "
                         "(A/B measurement of the holistic upgrade)")
@@ -654,6 +656,11 @@ def main(argv):
     shared = {}
     for des, c in live.items():
         if des in movable:
+            continue
+        # --own-block: before a floorplan the other blocks' anchors sit wherever the seed left
+        # them, and settling against them walked a bus cap 49 mm from the FET pin it serves
+        # (n600). Only LOCKED parts are obstacles then; pcbfloor keeps the blocks apart after.
+        if args.own_block and not c.get("lock"):
             continue
         e = cache.get(c.get("footprint") or "")
         if not e:

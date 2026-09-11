@@ -365,6 +365,11 @@ def orient_blocks(names, geo, bp, P, planes, pinned, bw, bh, passes=4,
     return deltas
 
 
+FLOW_META = {"flow": {}, "edge": {}, "repeat": {}}   # set by main() from the plan: rank, edge, repeat-key
+FLOW_W = 0.2        # mm of attractor pull per mm a block sits off its flow column (a bias, not a column)
+REPEAT_W = 0.4      # per mm a repeated block sits off its twin's column
+
+
 def mask_place(names, geo, comps, cache, snap, planes, locked_blocks,
                obstacles, bw, bh, ox, oy, gap, res=0.5, step=1.0):
     """Silhouette packing: blocks occupy their MEMBER footprints, not their
@@ -480,7 +485,14 @@ def mask_place(names, geo, comps, cache, snap, planes, locked_blocks,
         m0 = base_mask(n)
         best = None
         st = max(int(round(step / res)), 1)
-        for d in (0, 90, 180, 270):
+        flow = FLOW_META["flow"].get(n)
+        nranks = FLOW_META.get("nranks") or 1
+        edge = FLOW_META["edge"].get(n)
+        rkey = FLOW_META["repeat"].get(n)
+        twin = next((P[m] for m in P if m != n and FLOW_META["repeat"].get(m) == rkey), None) if rkey else None
+        twin_rot = next((deltas[m] for m in deltas if m != n and FLOW_META["repeat"].get(m) == rkey), None) if rkey else None
+        rots = (twin_rot,) if twin_rot is not None else (0, 90, 180, 270)
+        for d in rots:
             mk = np.rot90(m0, ROTK[d])
             h, w = mk.shape
             if h > H or w > W:
@@ -489,6 +501,11 @@ def mask_place(names, geo, comps, cache, snap, planes, locked_blocks,
                     for net, c_ in net_pins[n].items() if net in attract}
             for cy in range(0, H - h + 1, st):
                 for cx in range(0, W - w + 1, st):
+                    # an EDGE block (a connector) lives in its edge band, nowhere else
+                    if edge == "W" and cx > st: continue
+                    if edge == "E" and cx < W - w - st: continue
+                    if edge == "N" and cy > st: continue
+                    if edge == "S" and cy < H - h - st: continue
                     if np.any(brd[cy:cy + h, cx:cx + w] & mk):
                         continue
                     ctr = (cx * res + (w * res) / 2,
@@ -501,6 +518,12 @@ def mask_place(names, geo, comps, cache, snap, planes, locked_blocks,
                     # attractor terms still dominate once anything is
                     # placed.
                     cost = 0.02 * (ctr[0] + ctr[1])
+                    # POWER FLOW: rank r of R wants its block in column (r+0.5)/R of the board
+                    if flow is not None:
+                        cost += FLOW_W * abs(ctr[0] - bw * (flow + 0.5) / nranks)
+                    # REPEATED blocks (three half-bridges) share a column, same rotation
+                    if twin is not None:
+                        cost += REPEAT_W * abs(ctr[0] - twin[0])
                     for net, off in offs.items():
                         sx, sy, k = attract[net]
                         cost += math.dist((ctr[0] + off[0], ctr[1] + off[1]),
@@ -522,7 +545,10 @@ def mask_place(names, geo, comps, cache, snap, planes, locked_blocks,
         # ties to already-placed pull a block in early; AREA breaks the
         # tie so the big pieces land before the space fragments (rtc,
         # 900 mm2, failed to fit when it came last)
+        # flow rank first (the input side of the chain lands first and pulls the rest), then
+        # ties to what is placed, then AREA
         remaining.sort(key=lambda n: (
+            FLOW_META["flow"].get(n, 99),
             -tie_to_placed(n),
             -(geo[n]["bb"][2] - geo[n]["bb"][0])
             * (geo[n]["bb"][3] - geo[n]["bb"][1])))
@@ -773,6 +799,21 @@ def main(argv):
               f"corner cutouts")
 
     edge_blocks = {n for n, g in geo.items() if g["anchor"].startswith("J")}
+    # flow ranks / edges / repeated-block keys from the plan (pcbplan_k writes them)
+    flows = {b["name"]: float(b["flow"]) for b in plan["blocks"] if b.get("flow") is not None and b["name"] in geo}
+    if flows:
+        order = sorted(set(flows.values()))
+        FLOW_META["flow"] = {n: order.index(v) for n, v in flows.items()}
+        FLOW_META["nranks"] = len(order)
+    FLOW_META["edge"] = {b["name"]: b["edge"] for b in plan["blocks"] if b.get("edge") and b["name"] in geo}
+    sig = {}
+    for n, g in geo.items():
+        key = tuple(sorted(comps[m].get("footprint", "") for m in g["members"] if m in comps))
+        sig.setdefault(key, []).append(n)
+    FLOW_META["repeat"] = {n: i for i, (k, ns) in enumerate(sig.items()) if len(ns) > 1 for n in ns}
+    if FLOW_META["flow"] or FLOW_META["edge"] or FLOW_META["repeat"]:
+        print(f"  flow ranks {len(FLOW_META['flow'])}, edge blocks {FLOW_META['edge']}, repeated groups "
+              f"{len(set(FLOW_META['repeat'].values()))}")
 
     # PRIMARY: silhouette packing (form-fitting masks + connectivity-driven
     # greedy). Falls through to the box pipeline only if a block fits

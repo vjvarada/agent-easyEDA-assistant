@@ -9,12 +9,16 @@
    "anchor": "L1",
    "parts": [
     {
-     "id": "J1"
+     "id": "J1",
+     "serves": "L1.1"
     },
     {
-     "id": "C14"
+     "id": "C14",
+     "serves": "L1.2"
     }
-   ]
+   ],
+   "flow": 0.0,
+   "edge": "W"
   },
   {
    "name": "reverse polarity + soft start",
@@ -32,7 +36,8 @@
      "id": "Q10",
      "serves": "Q9.1"
     }
-   ]
+   ],
+   "flow": 1.4
   },
   {
    "name": "soft-start gate network",
@@ -50,54 +55,38 @@
      "id": "D3",
      "serves": "R5.1"
     }
-   ]
+   ],
+   "flow": 2.4
   },
   {
    "name": "bus protection + bulk",
    "anchor": "D4",
    "parts": [
     {
-     "id": "C10"
+     "id": "C10",
+     "serves": "D4.1"
     }
-   ]
-  },
-  {
-   "name": "bus decoupling (hot loop)",
-   "anchor": "C9",
-   "parts": [
-    {
-     "id": "C4"
-    },
-    {
-     "id": "C5"
-    },
-    {
-     "id": "C6"
-    },
-    {
-     "id": "C7"
-    },
-    {
-     "id": "C8"
-    }
-   ]
+   ],
+   "flow": 2.4
   },
   {
    "name": "A89307 controller",
    "anchor": "U1",
-   "parts": []
-  },
-  {
-   "name": "A89307 decoupling",
-   "anchor": "C3",
    "parts": [
     {
-     "id": "C13"
+     "id": "C13",
+     "serves": "U1.17"
     },
     {
-     "id": "C11"
+     "id": "C11",
+     "serves": "U1.17"
+    },
+    {
+     "id": "C3",
+     "serves": "U1.23"
     }
-   ]
+   ],
+   "flow": 2.0
   },
   {
    "name": "charge pump",
@@ -106,7 +95,8 @@
     {
      "id": "C1"
     }
-   ]
+   ],
+   "flow": 2.4
   },
   {
    "name": "half-bridge U",
@@ -115,8 +105,17 @@
     {
      "id": "Q1",
      "serves": "Q2.5"
+    },
+    {
+     "id": "C4",
+     "serves": "Q1.5"
+    },
+    {
+     "id": "C7",
+     "serves": "Q1.5"
     }
-   ]
+   ],
+   "flow": 2.0
   },
   {
    "name": "half-bridge V",
@@ -125,8 +124,17 @@
     {
      "id": "Q3",
      "serves": "Q4.5"
+    },
+    {
+     "id": "C5",
+     "serves": "Q3.5"
+    },
+    {
+     "id": "C8",
+     "serves": "Q3.5"
     }
-   ]
+   ],
+   "flow": 2.0
   },
   {
    "name": "half-bridge W",
@@ -135,13 +143,23 @@
     {
      "id": "Q5",
      "serves": "Q6.5"
+    },
+    {
+     "id": "C6",
+     "serves": "Q5.5"
+    },
+    {
+     "id": "C9",
+     "serves": "Q5.5"
     }
-   ]
+   ],
+   "flow": 2.0
   },
   {
    "name": "bus current shunt (Kelvin)",
    "anchor": "RS1",
-   "parts": []
+   "parts": [],
+   "flow": 4
   },
   {
    "name": "PWM 10V pull-up + clamp",
@@ -151,7 +169,8 @@
      "id": "D1",
      "serves": "R1.2"
     }
-   ]
+   ],
+   "flow": 2.4
   },
   {
    "name": "SPD attenuator + clamp",
@@ -169,7 +188,8 @@
      "id": "D2",
      "serves": "R3.1"
     }
-   ]
+   ],
+   "flow": 4
   },
   {
    "name": "FG tach buffer",
@@ -186,45 +206,55 @@
      "id": "R8",
      "serves": "Q11.3"
     }
-   ]
+   ],
+   "flow": 2.4
   },
   {
    "name": "mode straps + fault",
    "anchor": "R9",
    "parts": [
     {
-     "id": "R10"
+     "id": "R10",
+     "serves": "R9.2"
     },
     {
      "id": "R11"
     }
-   ]
+   ],
+   "flow": 4
   },
   {
    "name": "motor phases U/V/W",
    "anchor": "J2",
-   "parts": []
+   "parts": [],
+   "flow": 3.0,
+   "edge": "E"
   },
   {
    "name": "signal connector",
    "anchor": "J3",
-   "parts": []
+   "parts": [],
+   "flow": 2.4,
+   "edge": "S"
   }
  ],
  "_serves_audit": [
-  "input filter (CM choke + X-cap): J1 is a bus member (shares ['VBAT_RAW', 'GND_RAW'] with L1)",
-  "input filter (CM choke + X-cap): C14 is a bus member (shares ['VBAT_F', 'GND'] with L1)",
-  "bus protection + bulk: C10 is a bus member (shares ['VBB', 'GND'] with D4)",
-  "bus decoupling (hot loop): C4 is a bus member (shares ['VBB', 'GND'] with C9)",
-  "bus decoupling (hot loop): C5 is a bus member (shares ['VBB', 'GND'] with C9)",
-  "bus decoupling (hot loop): C6 is a bus member (shares ['VBB', 'GND'] with C9)",
-  "bus decoupling (hot loop): C7 is a bus member (shares ['VBB', 'GND'] with C9)",
-  "bus decoupling (hot loop): C8 is a bus member (shares ['VBB', 'GND'] with C9)",
-  "A89307 decoupling: C13 is a bus member (shares ['GND'] with C3)",
-  "A89307 decoupling: C11 is a bus member (shares ['GND'] with C3)",
+  "input filter (CM choke + X-cap): J1 serves the anchor's rail pin L1.1 (shares only ['VBAT_RAW', 'GND_RAW'])",
+  "input filter (CM choke + X-cap): C14 serves the anchor's rail pin L1.2 (shares only ['VBAT_F', 'GND'])",
+  "bus protection + bulk: C10 serves the anchor's rail pin D4.1 (shares only ['VBB', 'GND'])",
+  "bus decoupling (hot loop): C4 serves the anchor's rail pin C9.1 (shares only ['VBB', 'GND'])",
+  "bus decoupling (hot loop): C5 serves the anchor's rail pin C9.1 (shares only ['VBB', 'GND'])",
+  "bus decoupling (hot loop): C6 serves the anchor's rail pin C9.1 (shares only ['VBB', 'GND'])",
+  "bus decoupling (hot loop): C7 serves the anchor's rail pin C9.1 (shares only ['VBB', 'GND'])",
+  "bus decoupling (hot loop): C8 serves the anchor's rail pin C9.1 (shares only ['VBB', 'GND'])",
+  "A89307 decoupling: C13 serves the anchor's rail pin C3.2 (shares only ['GND'])",
+  "A89307 decoupling: C11 serves the anchor's rail pin C3.2 (shares only ['GND'])",
   "charge pump: C1 is a bus member (shares no net with C2)",
   "FG tach buffer: R6 is a bus member (shares no net with Q11)",
-  "mode straps + fault: R10 is a bus member (shares ['GND'] with R9)",
-  "mode straps + fault: R11 is a bus member (shares no net with R9)"
+  "mode straps + fault: R10 serves the anchor's rail pin R9.2 (shares only ['GND'])",
+  "mode straps + fault: R11 is a bus member (shares no net with R9)",
+  "flow: input filter (CM choke + X-cap) (W) -> ... -> motor phases U/V/W (E); ranks input filter (CM c=0.0, reverse polarity +=1.4, A89307 controller=2.0, half-bridge U=2.0, half-bridge V=2.0, half-bridge W=2.0, soft-start gate ne=2.4, bus protection + b=2.4, bus decoupling (ho=2.4, A89307 decoupling=2.4, charge pump=2.4, PWM 10V pull-up + =2.4, FG tach buffer=2.4, signal connector=2.4, motor phases U/V/W=3.0, bus current shunt =4, SPD attenuator + c=4, mode straps + faul=4",
+  "bus decoupling (hot loop): 6 decoupling cap(s) distributed to their loads",
+  "A89307 decoupling: 3 cap(s) merged into A89307 controller (same stem)"
  ]
 }

@@ -148,12 +148,19 @@ def project_rules(board: str, pcb: kd.Pcb) -> dict:
 
 # --------------------------------------------------------------------------- main
 
-def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[str], route_planes: bool) -> tuple[str, dict]:
+def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[str], route_planes: bool,
+          max_width: float | None = None) -> tuple[str, dict]:
     pcb = kd.Pcb(kicadlib.board_dir(board) / f"{board}.kicad_pcb")
     layers = copper_layers(pcb)
     if not layers:
         sys.exit("board has no copper layers")
     rules = project_rules(board, pcb)
+    if max_width:
+        # cap the ROUTING width: a 3 mm power class cannot be threaded between 0.5 mm-pitch parts,
+        # and its copper comes from powerpoly_k's polygon poured over the route afterwards
+        for c in rules["classes"].values():
+            c["track_width"] = min(float(c.get("track_width", 0.25)), max_width)
+        rules["default"]["track_width"] = min(float(rules["default"].get("track_width", 0.25)), max_width)
     for c in ignore_classes:
         ignore |= {n for n, cl in rules["assign"].items() if cl == c}
     if route_planes:
@@ -162,13 +169,38 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
 
     padstacks: dict[tuple, str] = {}
     pins, keepouts = [], []
+    # PAD-ENTRY CAP. A wire enters a pin along the pin's axis; its edge must clear the neighbouring
+    # pin by the board floor, so the widest wire a pin admits is 2 * (distance from the pin centre
+    # to the nearest foreign pad's edge - clearance). Freerouting does NOT neck a class-width wire
+    # down to that (n600 U1, 0.5 mm pitch: every 1 mm power/charge-pump pin stayed unrouted while
+    # its 0.25-0.3 mm neighbours routed), so a net whose pins admit less than its class width is
+    # routed in a derived class at the cap; the polygon poured afterwards supplies the copper.
+    floor_clr = float(rules["default"].get("clearance", 0.2))
+    min_w = float(rules["default"].get("track_width", 0.25))
+    net_cap: dict[str, float] = {}
     nets: dict[str, list[str]] = {}
     obstacles: dict[str, list[str]] = {}
     obstacle_class: dict[str, str] = {}  # an obstacle pad keeps its real net's class, so its clearance holds
     i = 0
     for fp in pcb.footprints():
         info = kp.footprint_info(fp)
-        for p in kp.footprint_pads_world(fp):
+        fpads = kp.footprint_pads_world(fp)
+        for p in fpads:
+            pn = p["net"][1] if p["net"] else ""
+            if not pn or pn.startswith("unconnected-"):
+                continue
+            px, py = float(p["wx"]), float(p["wy"])
+            best = None
+            for q in fpads:
+                qn = q["net"][1] if q["net"] else ""
+                if q is p or qn == pn:
+                    continue
+                d = ((float(q["wx"]) - px) ** 2 + (float(q["wy"]) - py) ** 2) ** 0.5 - max(float(q["w"]), float(q["h"])) / 2
+                best = d if best is None else min(best, d)
+            if best is not None:
+                cap = max(min_w, 2 * (best - floor_clr))
+                net_cap[pn] = min(net_cap.get(pn, 1e9), cap)
+        for p in fpads:
             i += 1
             net = p["net"][1] if p["net"] else ""
             w, h, rot = float(p["w"]), float(p["h"]), float(p["rot"]) % 360
@@ -212,6 +244,19 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
     d = rules["default"]
     via_size, via_drill = rules["via"]
     via_name = f"V{int(round(via_size * 1000))}"
+    # every distinct via a class declares becomes its own padstack; the class's `(circuit
+    # (use_via ...))` (KiCad's own DSN export writes the same) makes Freerouting use it
+    via_sets: dict[str, tuple[float, float]] = {via_name: (via_size, via_drill)}
+    class_via: dict[str, str] = {}
+    for cname, c in rules["classes"].items():
+        vd, vh = float(c.get("via_diameter", via_size) or via_size), float(c.get("via_drill", via_drill) or via_drill)
+        nm = f"V{int(round(vd * 1000))}"
+        via_sets.setdefault(nm, (vd, vh))
+        class_via[cname] = nm
+    for v in pcb.vias():   # existing vias (protected wiring) need their padstack declared too
+        vsz, vdr = kd.first(v, "size"), kd.first(v, "drill")
+        if vsz is not None:
+            via_sets.setdefault(f"V{int(round(float(vsz[1]) * 1000))}", (float(vsz[1]), float(vdr[1]) if vdr is not None else via_drill))
     L = ['(pcb "kicad-oracle"',
          '  (parser (string_quote ") (space_in_quoted_tokens on) (host_cad KiCad-files-first))',
          "  (resolution um 1)", "  (unit um)", "  (structure"]  # values ARE um: with `um 10` Freerouting read 250 as 0.0625 mm
@@ -242,37 +287,68 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
             else:
                 L.append(f"      (shape (rect {lay} {u(-w / 2)} {u(-h / 2)} {u(w / 2)} {u(h / 2)}))")
         L.append("      (attach off))")
-    L.append(f"    (padstack {via_name}")
-    for lay in layers:
-        L.append(f"      (shape (circle {lay} {u(via_size)}))")
-    L += ["      (attach off))", "  )", "  (network"]
+    for nm, (vd, _vh) in via_sets.items():
+        L.append(f"    (padstack {nm}")
+        for lay in layers:
+            L.append(f"      (shape (circle {lay} {u(vd)}))")
+        L.append("      (attach off))")
+    L += ["  )", "  (network"]
     for net, members in sorted(routable.items()) + sorted(obstacles.items()):
         L.append(f'    (net "{net}" (pins ' + " ".join(members) + "))")
     emitted = set()
     used_classes: dict[str, float] = {}
+    capped: dict[str, float] = {}
     for cname, c in rules["classes"].items():
         if cname == "Default":
             continue
+        cw = float(c.get("track_width", 0.25))
         members = [n for n in sorted(routable) if rules["assign"].get(n) == cname]
         members += [o for o in sorted(obstacles) if obstacle_class.get(o) == cname]
         if not members:
             continue
-        L.append(f'    (class {_ident(cname)} ' + " ".join(f'"{n}"' for n in members)
-                 + f" (rule (width {u(float(c.get('track_width', 0.25)))}) (clearance {u(float(c.get('clearance', 0.2)))})))")
+        # nets whose pins admit less than the class width go to a derived class at their cap
+        narrow = {n: round(net_cap[n], 3) for n in members if n in routable and n in net_cap and net_cap[n] < cw - 1e-6}
+        wide = [n for n in members if n not in narrow]
+        cv = f" (circuit (use_via {class_via.get(cname, via_name)}))"
+        if wide:
+            L.append(f'    (class {_ident(cname)} ' + " ".join(f'"{n}"' for n in wide)
+                     + cv + f" (rule (width {u(cw)}) (clearance {u(float(c.get('clearance', 0.2)))})))")
+            used_classes[_ident(cname)] = float(c.get("clearance", 0.2))
+        by_w: dict[float, list[str]] = {}
+        for n, w in narrow.items():
+            by_w.setdefault(w, []).append(n)
+        for w, ns in sorted(by_w.items()):
+            dname = f"{_ident(cname)}_w{int(round(w * 1000))}"
+            L.append(f'    (class {dname} ' + " ".join(f'"{n}"' for n in ns)
+                     + cv + f" (rule (width {u(w)}) (clearance {u(float(c.get('clearance', 0.2)))})))")
+            used_classes[dname] = float(c.get("clearance", 0.2))
+            for n in ns:
+                capped[n] = w
         emitted.update(members)
-        used_classes[_ident(cname)] = float(c.get("clearance", 0.2))
+    if capped:
+        print(f"pad-entry cap: {len(capped)} net(s) routed narrower than their class -- "
+              + ", ".join(f"{n} {w:.2f}" for n, w in sorted(capped.items())[:8]) + (" ..." if len(capped) > 8 else ""))
     rest = [n for n in sorted(routable) + sorted(obstacles) if n not in emitted]
     if rest:
         L.append("    (class Default " + " ".join(f'"{n}"' for n in rest)
                  + f" (rule (width {u(float(d.get('track_width', 0.25)))}) (clearance {u(float(d.get('clearance', 0.2)))})))")
         used_classes["Default"] = float(d.get("clearance", 0.2))
-    # KiCad clears two items at the LARGER of their classes' clearances; Freerouting uses the
-    # routed net's own class unless told the pair rule. Without this a `sig` trace passed a
-    # `plane` pad at 0.152 mm against KiCad's 0.2 (555 board, 2026-09-10).
+    # Cross-class pairs clear at the BOARD FLOOR. A DSN class clearance binds that class's PADS
+    # as well as its wires, and a pair rule at max() then walls in every signal pin that sits
+    # 0.25 mm from a 0.4 mm-class power pin (n600 U1: 20 % of nets unrouted, 392 "violations").
+    # KiCad's own model (netrules_k, E9) is the same: project classes at the floor, the wide
+    # clearance only on that class's copper via the .kicad_dru. The class's OWN rule above still
+    # holds its wires apart from its own pads, and KiCad DRC judges the rest after import.
+    # (The 555 case this replaced -- a `sig` trace 0.152 mm from a `plane` pad -- is covered
+    # because the floor here is the board's track/pad clearance, not a class's smaller value.)
     names = sorted(used_classes)
+    # the floor is the BOARD minimum (the project Default class, which netrules_k keeps at the
+    # drc_matrix track clearance), never a class's smaller own value: the 555's `sig` class says
+    # 0.152 and KiCad still wants 0.2 to a plane pad
+    floor = max(float(d.get("clearance", 0.2)), min(used_classes.values()) if used_classes else 0.0)
     for i1, a1 in enumerate(names):
         for a2 in names[i1 + 1:]:
-            L.append(f"    (class_class (classes {a1} {a2}) (rule (clearance {u(max(used_classes[a1], used_classes[a2]))})))")
+            L.append(f"    (class_class (classes {a1} {a2}) (rule (clearance {u(floor)})))")
     L.append("  )")
     # existing copper as protected wiring
     wires = []
@@ -291,13 +367,18 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
         if net not in routable and net not in ignore:
             continue
         a = kd.atoms(kd.first(v, "at"))
-        wires.append(f'    (via {via_name} {u(float(a[0]))} {uy(float(a[1]))} (net "{net}") (type protect))')
+        vsz = kd.first(v, "size")
+        vnm = f"V{int(round(float(vsz[1]) * 1000))}" if vsz is not None else via_name
+        if vnm not in via_sets:
+            via_sets[vnm] = (float(vsz[1]), float((kd.first(v, "drill") or [0, via_drill])[1]))
+        wires.append(f'    (via {vnm} {u(float(a[0]))} {uy(float(a[1]))} (net "{net}") (type protect))')
         fvias += 1
     if wires:
         L += ["  (wiring", *wires, "  )"]
     L.append(")")
     meta = {"board": board, "unit": "um", "resolution": 1, "y_negated": True, "layers": layers,
             "via": {"size": via_size, "drill": via_drill, "name": via_name},
+            "vias": {nm: {"size": vd, "drill": vh} for nm, (vd, vh) in via_sets.items()},
             "routable_nets": sorted(routable), "ignored_nets": sorted(ignore), "plane_nets": sorted(planes),
             "single_pin_nets": single, "keepouts": len(keepouts), "protected_wires": len(wires) - fvias, "protected_vias": fvias}
     return "\n".join(L) + "\n", meta
@@ -319,6 +400,7 @@ def main() -> int:
     ap.add_argument("-o", "--out")
     ap.add_argument("--planes", help="comma list of nets modelled as planes (default: netclasses.json plane.nets, else GND)")
     ap.add_argument("--route-planes", action="store_true", help="route the plane nets as traces too")
+    ap.add_argument("--max-width", type=float, help="cap every class routing width (mm); the polygon supplies the copper")
     ap.add_argument("--ignore", default="", help="comma list of nets to keep off the router (obstacles + protected copper)")
     ap.add_argument("--ignore-classes", default="", help="comma list of KiCad net classes to keep off the router")
     a = ap.parse_args()
@@ -331,7 +413,7 @@ def main() -> int:
     # plan names -> KiCad names ("/TIM")
     present = kb.net_names(kicadlib.board_dir(a.board) / f"{a.board}.kicad_pcb")
     planes, ignore = kb.map_names(planes, present), kb.map_names(ignore, present)
-    text, meta = build(a.board, planes, ignore, {c for c in a.ignore_classes.split(",") if c}, a.route_planes)
+    text, meta = build(a.board, planes, ignore, {c for c in a.ignore_classes.split(",") if c}, a.route_planes, a.max_width)
     out = Path(a.out) if a.out else ROOT / ".tmp" / f"{a.board}.dsn"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")

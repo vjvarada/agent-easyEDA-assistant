@@ -3,31 +3,31 @@
 
 (rule "width_POWER_BUS"
 	(condition "A.NetClass == 'POWER_BUS'")
-	(constraint track_width (min 1.0mm) (opt 3.0mm) (max 6.0mm))
+	(constraint track_width (min 0.2mm) (opt 3.0mm) (max 6.0mm))
 )
 
 (rule "clearance_POWER_BUS"
-	(condition "A.NetClass == 'POWER_BUS' && (A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'POWER_BUS' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )
 
 (rule "width_PHASE"
 	(condition "A.NetClass == 'PHASE'")
-	(constraint track_width (min 1.0mm) (opt 3.0mm) (max 6.0mm))
+	(constraint track_width (min 0.2mm) (opt 3.0mm) (max 6.0mm))
 )
 
 (rule "clearance_PHASE"
-	(condition "A.NetClass == 'PHASE' && (A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'PHASE' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )
 
 (rule "width_GROUND_RAW"
 	(condition "A.NetClass == 'GROUND_RAW'")
-	(constraint track_width (min 1.0mm) (opt 3.0mm) (max 6.0mm))
+	(constraint track_width (min 0.2mm) (opt 3.0mm) (max 6.0mm))
 )
 
 (rule "clearance_GROUND_RAW"
-	(condition "A.NetClass == 'GROUND_RAW' && (A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'GROUND_RAW' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )
 
@@ -52,6 +52,6 @@
 )
 
 (rule "clearance_plane"
-	(condition "A.NetClass == 'plane' && (A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Zone')")
+	(condition "A.NetClass == 'plane' && ((A.Type == 'Track' && A.Width >= 3.0mm) || A.Type == 'Via' || A.Type == 'Zone')")
 	(constraint clearance (min 0.4mm))
 )

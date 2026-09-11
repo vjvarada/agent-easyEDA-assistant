@@ -92,8 +92,10 @@ def main() -> int:
     ap.add_argument("--ignore-classes", default="")
     ap.add_argument("--ignore", default="", help="nets to keep off the router (passed to dsngen_k)")
     ap.add_argument("--fanout", action="store_true"); ap.add_argument("--route-planes", action="store_true")
+    ap.add_argument("--max-width", type=float, help="forwarded to dsngen_k: cap the routing width")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--import", dest="do_import", action="store_true")
+    ap.add_argument("--lock", action="store_true", help="import the copper LOCKED (forwarded to sesimport_k)")
     ap.add_argument("--no-regen", action="store_true", help="reuse the existing DSN")
     ap.add_argument("--drc-only", action="store_true", help="Freerouting's own DRC report on the DSN, no routing")
     ap.add_argument("--fr-args", default="", help="extra raw Freerouting arguments")
@@ -110,6 +112,8 @@ def main() -> int:
             cmd += ["--ignore", a.ignore]
         if a.route_planes:
             cmd.append("--route-planes")
+        if a.max_width:
+            cmd += ["--max-width", str(a.max_width)]
         r = subprocess.run(cmd, text=True)
         if r.returncode:
             return r.returncode
@@ -130,7 +134,8 @@ def main() -> int:
         print("no SES written -- Freerouting failed; read the log")
         return 1
     if a.do_import:
-        return subprocess.run([sys.executable, str(here / "sesimport_k.py"), "--board", a.board, "--ses", str(ses), "--apply"]).returncode
+        return subprocess.run([sys.executable, str(here / "sesimport_k.py"), "--board", a.board, "--ses", str(ses), "--apply",
+                               *(["--lock"] if a.lock else [])]).returncode
     print(f"SES -> {ses}; import with: python .claude/scripts/sesimport_k.py --board {a.board} --ses {ses} --apply")
     return 0
 

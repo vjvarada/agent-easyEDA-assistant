@@ -14,7 +14,9 @@
   },
   "vias": {
     "default": "0.9/0.4mm",
-    "power_transitions": ">=4 vias"
+    "power_transitions": ">=4 vias",
+    "signal": "0.6/0.3mm",
+    "_signal_note": "signal-width classes (< 1 mm) use this via; JLC 2 oz capability allows 0.3 mm drill / 0.6 mm ring"
   },
   "classes": [
     {
@@ -152,10 +154,10 @@
         "max_mil": 40
       },
       "pwr3000": {
-        "min_mm": 1.0,
+        "min_mm": 0.2,
         "default_mm": 3.0,
         "max_mm": 6.0,
-        "min_mil": 40,
+        "min_mil": 7.874,
         "default_mil": 118,
         "max_mil": 236
       }

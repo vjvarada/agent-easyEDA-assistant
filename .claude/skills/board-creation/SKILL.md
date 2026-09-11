@@ -182,10 +182,10 @@ The chains, stage by stage (all under `.claude/scripts/`):
 | Stage | KiCad chain |
 |---|---|
 | A schematic | `kicadlib --from-plan fetch/metrics/tables` -> `AGENT_CACHE_DIR=cache-kicad schlayout plan.json -o ir.json` -> `schgen_k` (netlist == plan, ERC 0; refuses over un-absorbed edits) |
-| B placement | `pcbgen_k --layers N` -> `outlinegen_k` -> `pcbplan_k --write` -> `kicadrun pcblayout pcbplan.json -o p1.json` -> `pcbplace_k p1.json --apply` -> `kicadrun pcbfloor pcbplan.json --from @snap -o p2.json` -> `pcbplace_k --apply` -> `kicadrun placescore.py`; USER fine-tunes in pcbnew and locks |
+| B placement | `pcbgen_k --layers N` -> `outlinegen_k` -> `pcbplan_k --write` -> USER places + locks the fixed parts (connectors, mounting) -> `autolayout_k --board <b> --place-only --apply` (rip-up, pcblayout, pcbfloor, pcbopt with rotation + net-separation + last run's routing feedback, placescore/routability gates; F.CrtYd is the courtyard, so the gate agrees with KiCad DRC) -> USER fine-tunes -> `learnplace` |
 | C feedback | `kicadrun pinswap.py` -> edit `plan.json` -> `schgen_k` -> `pcbupdate_k --apply` (never re-places) -> `ripup_k --nets <changed>` |
 | D widths | `netclasses.json` -> `netrules_k --apply` -> `--verify` |
-| E routing | `tracegen_k plan --lock` -> `freeroute_k --ignore-classes <pour-only> --import` -> `kicadroute --classes ... --apply` -> `kicadcli drc` |
+| E routing | `autolayout_k --board <b> --route-only --apply` = `powerpoly_k` (power/thermal polygons per high-current net) + `coppergen_k --gnd-pours` -> Freerouting class by class, widest first, first class imported LOCKED, polygon/plane nets as obstacles -> polygon nets the fill missed -> `gridroute` for trapped pins -> stitch, silk, DRC -> `route-score.json` + `route-feedback.json`. `--candidates N` routes N placements and keeps the best. Only the leftovers it reports are hand work (`tracegen_k --lock`, `kicadroute`). |
 | F copper | `coppergen_k --gnd-pours --apply --refill` (+ plan JSON) -> `stitchvias_k --apply` |
 | G review | every gate (`boardstate gate --stage G`) + `fpvalidate_k`, `bomcheck_k`, the reviewer's sweep |
 | H silk + ship | `silkname_k --apply` -> legends by hand -> `mfgexport_k` (DRC-gated Gerber/BOM/CPL) |
@@ -196,6 +196,7 @@ into the plan (verified exact 47/47 on n600); `schwatch_k rebaseline` clears the
 Every coordinate contract is in `knowledge/kicad-semantics.md` (E1-E9) -- read it before touching
 rotation, mirror, clearance or zone semantics.
 
+Regression for the engine itself: `placetest.py` (fixture n600, baseline in `.claude/scripts/fixtures/`).
 Pin moves after placement (stage C) are one command on KiCad: `netmove_k --board <b> --move "NET:U1.9->U1.25" --apply`
 (plan -> IR -> sheet -> board -> ripup, guarded). A glanceable status page: `kicadstatus.py --board <b>`
 -> `.tmp/<b>-status.html` (Simple Browser); there is no preview server for KiCad boards -- pcbnew and

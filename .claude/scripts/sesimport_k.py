@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadlib  # noqa: E402
 import kicadboard as kb  # noqa: E402
-from kicaddoc import S  # noqa: E402
+from kicaddoc import S, Sym  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -79,15 +79,16 @@ def read_session(ses: Path, meta: dict) -> tuple[list[dict], list[dict]]:
                 if path[1] not in layers:
                     continue
                 width = float(path[2]) * scale
-                nums = [float(v) for v in path[3:] if re.fullmatch(r"-?\d+(\.\d+)?", v)]
+                nums = [float(v) for v in path[3:] if isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?", v)]
                 pts = [(round(nums[k] * scale, 4), round(ysign * nums[k + 1] * scale, 4)) for k in range(0, len(nums) - 1, 2)]
                 for a, b in zip(pts, pts[1:]):
                     if a != b:
                         traces.append({"net": net, "layer": path[1], "width": round(width, 4), "a": a, "b": b})
         for vianode in walk(netnode, "via"):
-            nums = [v for v in vianode[2:] if re.fullmatch(r"-?\d+(\.\d+)?", v)]
+            nums = [v for v in vianode[2:] if isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?", v)]
             if len(nums) >= 2:
-                vias.append({"net": net, "at": (round(float(nums[0]) * scale, 4), round(ysign * float(nums[1]) * scale, 4))})
+                vias.append({"net": net, "at": (round(float(nums[0]) * scale, 4), round(ysign * float(nums[1]) * scale, 4)),
+                             "padstack": str(vianode[1]) if len(vianode) > 1 and isinstance(vianode[1], str) else ""})
     return traces, vias
 
 
@@ -116,6 +117,7 @@ def main() -> int:
     ap.add_argument("--board", required=True)
     ap.add_argument("--ses", required=True)
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--lock", action="store_true", help="write the imported copper LOCKED (a critical-net pass that later passes must route around)")
     a = ap.parse_args()
     ses = Path(a.ses)
     meta_p = ses.with_suffix(".dsn.meta.json")
@@ -146,6 +148,7 @@ def main() -> int:
         print("dry run -- add --apply to write")
         return 0
     via = meta.get("via") or {"size": 0.6, "drill": 0.3}
+    via_sets = meta.get("vias") or {}
     layers = meta.get("layers") or ["F.Cu", "B.Cu"]
     # FLOOR GUARD: Freerouting necks a trace to the PAD width on entry (0.186 mm into a QFN pad
     # against a 0.2 mm board minimum, n600 2026-09-10). Only the board minimum is enforced here,
@@ -160,12 +163,19 @@ def main() -> int:
         print(f"floor guard: {bumped} segment(s) narrower than the board minimum {floor} mm raised to it")
     at = kb.insert_at(pcb.root, before=kb.BEFORE_ZONES)   # tracks go before the zones, as KiCad writes them
     nodes = []
+    lockn = [S("locked", Sym("yes"))] if a.lock else []
+    # a pipeline lock carries a uuid derived from its own geometry (kicadboard.auto_uuid), so
+    # ripup_k --auto-locked can tell it from a human's lock and remove it before a re-place
     for t in keep_t:
-        nodes.append(S("segment", S("start", t["a"][0], t["a"][1]), S("end", t["b"][0], t["b"][1]), S("width", t["width"]),
-                       S("layer", t["layer"]), S("net", t["net"]), S("uuid", kd.new_uuid())))
+        uid = kb.auto_uuid("autolock", t["net"], round(float(t["a"][0]), 4), round(float(t["a"][1]), 4),
+                           round(float(t["b"][0]), 4), round(float(t["b"][1]), 4)) if a.lock else kd.new_uuid()
+        nodes.append(S("segment", S("start", t["a"][0], t["a"][1]), S("end", t["b"][0], t["b"][1]), S("width", t["width"]), *lockn,
+                       S("layer", t["layer"]), S("net", t["net"]), S("uuid", uid)))
     for v in keep_v:
-        nodes.append(S("via", S("at", v["at"][0], v["at"][1]), S("size", float(via["size"])), S("drill", float(via["drill"])),
-                       S("layers", layers[0], layers[-1]), S("net", v["net"]), S("uuid", kd.new_uuid())))
+        uid = kb.auto_uuid("autolock", v["net"], round(float(v["at"][0]), 4), round(float(v["at"][1]), 4)) if a.lock else kd.new_uuid()
+        vs = via_sets.get(v.get("padstack", ""), via)
+        nodes.append(S("via", S("at", v["at"][0], v["at"][1]), S("size", float(vs["size"])), S("drill", float(vs["drill"])), *lockn,
+                       S("layers", layers[0], layers[-1]), S("net", v["net"]), S("uuid", uid)))
     pcb.root[at:at] = nodes
     pcb.save(pcb_p)
     pcb2 = kd.Pcb(pcb_p)

@@ -40,8 +40,9 @@ STAGES_KICAD = [
         "id": "B", "name": "Placement (KiCad)", "owner": "both",
         "summary": "Draft pcbplan, solve blocks, floorplan rigid bodies, WRITE BACK through pcbplace_k, "
                    "score -- then hand to the user and read their pass back as RULES.",
-        "chain": "pcbgen_k -> outlinegen_k -> pcbplan_k --write -> kicadrun pcblayout -> pcbplace_k --apply -> "
-                 "kicadrun pcbfloor --from @snap -> pcbplace_k --apply -> kicadrun placescore -> USER -> learnplace",
+        "chain": "pcbgen_k -> outlinegen_k -> pcbplan_k --write -> USER places + LOCKS the fixed parts -> "
+                 "autolayout_k --place-only --apply (ripup -> pcblayout -> pcbfloor -> pcbopt --rotate w/ net "
+                 "separation + routing feedback -> placescore/routability) -> USER -> learnplace",
         "traps": [
             "Decide net-class WIDTHS BEFORE placing (netrules_k), then gate with routability.",
             "pcbplace_k REBUILDS a moved footprint from its library file -- hand-moved reference text "
@@ -110,9 +111,11 @@ STAGES_KICAD = [
     },
     {
         "id": "E", "name": "Routing -- densest component first (KiCad)", "owner": "both",
-        "summary": "Three passes: deliberate nets with tracegen_k --lock, Freerouting on the rest "
-                   "class by class, KiCad's Shift+F finisher for the leftovers. DRC judges.",
-        "chain": "tracegen_k --lock -> freeroute_k --ignore-classes <pour classes> --import -> kicadroute --classes ... --apply -> kicadcli drc",
+        "summary": "AUTOMATIC by default: autolayout_k --route-only pours the power/thermal polygons "
+                   "(powerpoly_k) + plane pours, routes class by class widest first (the first class "
+                   "LOCKED), Freeroutes polygon nets the fill missed, gridroutes trapped pins, stitches, "
+                   "scores and writes route-feedback.json. The human takes only what is left.",
+        "chain": "autolayout_k --route-only --apply  (= powerpoly_k -> coppergen_k --gnd-pours -> freeroute_k --ignore <others> --import [--lock] per class -> gridroute -> stitchvias_k -> silkname_k -> drc); leftovers: tracegen_k plan --lock / kicadroute --classes ... --apply",
         "traps": [
             "Pour-only nets (a 15 A rail) are EXCLUDED from the router (--ignore-classes) and become "
             "copper in stage F; routing them at 3 mm through 0805s is how a seed run failed.",

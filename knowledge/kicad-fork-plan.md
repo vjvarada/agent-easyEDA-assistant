@@ -228,6 +228,16 @@ Do this as a **branch `kicad` in this repo first**, not a separate repository ye
 
 ## 12. Status (updated 2026-09-10)
 
+**Automatic layout engine (2026-09-11):** `autolayout_k` runs the whole layout after the user's locked
+parts: rip-up (pipeline locks removed, human locks kept) -> `pcblayout --own-block` -> `pcbfloor` with
+power-flow ranks, connector edge bands and matched repeated blocks -> `pcbopt --rotate` with block
+cohesion, net-separation margin and routing feedback -> outline fitted -> gates -> `fanout_k` escape
+stubs -> Freerouting per class (power nets first at a pad-entry-capped width, locked; per-class
+vias) -> `powerpoly_k` polygons + plane pours -> `gndvias_k` -> leftovers -> stitch, silk, DRC ->
+`route-score.json` / `route-feedback.json`. The user's verdict on the first renders was that the
+PLACEMENT read badly, and that was right: the fixes that made it read like the circuit are in
+`.claude/scripts/AGENTS.md` (placement engine row). Routing is parked until the placement reads well.
+
 **Streamlining pass (2026-09-10 pm):** shared `kicadboard.py` (net names, net matching, copper
 layers, insertion point, project readers, `drc_hard`) replaces 6+5+2+2+4 duplicated helpers;
 `pcbgen_k` refuses to overwrite an existing board without `--force` and exits 1 on parity issues;

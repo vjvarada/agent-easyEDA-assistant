@@ -63,8 +63,8 @@ def load(board: str) -> tuple[dict, Path]:
 from kicadboard import net_names as board_net_names, match_nets  # noqa: E402
 
 
-def via_dims(cfg: dict) -> tuple[float, float]:
-    s = ((cfg.get("vias") or {}).get("default") or "0.6/0.3mm").lower().replace("mm", "")
+def via_dims(cfg: dict, key: str = "default") -> tuple[float, float]:
+    s = ((cfg.get("vias") or {}).get(key) or (cfg.get("vias") or {}).get("default") or "0.6/0.3mm").lower().replace("mm", "")
     d, h = (float(v) for v in s.split("/"))
     return d, h
 
@@ -77,7 +77,12 @@ def tier_of(cfg: dict, cls: dict) -> dict | None:
 def kicad_class(cfg: dict, cls: dict, priority: int) -> dict:
     tier = tier_of(cfg, cls)
     width = tier["default_mm"] if tier else cls.get("width_mm", 0.25)
-    vd, vh = via_dims(cfg)
+    # a signal-width class takes `vias.signal` (JLC-standard 0.6/0.3 mm) when the file declares
+    # one; a 0.9 mm power via at every QFN escape is what left n600's controller pins unrouted
+    if float(cls.get("width_mm") or 0) < 1.0 and (cfg.get("vias") or {}).get("signal"):
+        vd, vh = via_dims(cfg, "signal")
+    else:
+        vd, vh = via_dims(cfg)
     dpr = cfg.get("diff_pair_rule") or {}
     color = cls.get("color") or ""
     rgb = "rgba(0, 0, 0, 0.000)"
@@ -160,14 +165,17 @@ def build(cfg: dict, board: str, pro: dict, board_nets: set[str]) -> tuple[dict,
         "min_clearance": _round(matrix.get("track_track", 0.152)),
         "min_hole_clearance": _round(matrix.get("hole_any", 0.254)),
         "min_copper_edge_clearance": _round(matrix.get("outline", 0.3)),
-        "min_via_diameter": _round(vd),
-        "min_through_hole_diameter": _round(vh),
-        "min_via_annular_width": _round((vd - vh) / 2),
+        "min_via_diameter": _round(min(vd, via_dims(cfg, "signal")[0])),
+        "min_through_hole_diameter": _round(min(vh, via_dims(cfg, "signal")[1])),
+        "min_via_annular_width": _round(min((vd - vh) / 2, (via_dims(cfg, "signal")[0] - via_dims(cfg, "signal")[1]) / 2)),
         "min_connection": min_track,
     })
     widths = sorted({_round(c["track_width"]) for c in new_classes} | {_round(t["default_mm"]) for t in tiers.values()})
     ds["track_widths"] = [0.0] + widths
+    svd, svh = via_dims(cfg, "signal")
     ds["via_dimensions"] = [{"diameter": 0.0, "drill": 0.0}, {"diameter": _round(vd), "drill": _round(vh)}]
+    if (svd, svh) != (vd, vh):
+        ds["via_dimensions"].append({"diameter": _round(svd), "drill": _round(svh)})
 
     # ---- .kicad_dru
     lines = ["(version 1)", DRU_HEADER.format(board=board), ""]
@@ -191,8 +199,14 @@ def build(cfg: dict, board: str, pro: dict, board_nets: set[str]) -> tuple[dict,
             # then fails every fine-pitch footprint that carries that net (n600: 36 pad-to-pad
             # errors inside U1's QFN). The class keeps the board minimum; the wider clearance is
             # a rule on the copper the routers lay -- tracks, vias, zones -- which is what it means.
+            # ...and a TRACK only at the class width or wider: the pad-entry neck Freerouting lays
+            # into a 0.5 mm-pitch pin (E9) cannot keep 0.4 mm from the neighbouring pin whatever
+            # the rule says, and "the fat bus keeps 0.4 mm, the entry stub does not" is what a
+            # designer means by a power clearance (A.Width verified accepted by kicad-cli 10.0.6).
+            wmin = _round(float(cls.get("width_mm") or 0))
+            track_cond = (f"(A.Type == 'Track' && A.Width >= {wmin}mm)" if wmin > board_clr else "A.Type == 'Track'")
             lines += [f'(rule "clearance_{cls["name"]}"',
-                      f'\t(condition "A.NetClass == \'{cls["name"]}\' && (A.Type == \'Track\' || A.Type == \'Via\' || A.Type == \'Zone\')")',
+                      f'\t(condition "A.NetClass == \'{cls["name"]}\' && ({track_cond} || A.Type == \'Via\' || A.Type == \'Zone\')")',
                       f'\t(constraint clearance (min {c}mm))',
                       ")", ""]
     for plan_name, tier_name in (cfg.get("net_tier") or {}).items():

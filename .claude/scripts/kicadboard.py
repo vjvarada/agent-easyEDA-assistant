@@ -132,6 +132,35 @@ def netclass_assignments(pro_p: Path) -> dict[str, str]:
     return {n: v[0] for n, v in (ns.get("netclass_assignments") or {}).items() if v}
 
 
+# ---- provenance: copper the PIPELINE wrote, told apart from a human's by its own uuid
+def auto_uuid(kind: str, *fields) -> str:
+    """uuid5 of (kind, fields): a segment/via whose uuid equals auto_uuid of its own geometry was
+    written by a tool (autolayout's locked first-class pass, coppergen's vias), so a rip-up can
+    remove it while a HUMAN lock -- a random uuid -- is kept. Stateless: no sidecar to lose."""
+    import uuid as _uuid
+    return str(_uuid.uuid5(_uuid.NAMESPACE_URL, "agent-easyeda-assistant/" + kind + "/" + "/".join(str(f) for f in fields)))
+
+
+def is_auto_locked(node: list) -> bool:
+    """A locked segment/via carrying the pipeline's own uuid (see auto_uuid)."""
+    if kd.first(node, "locked") is None:
+        return False
+    uid = kd.first(node, "uuid")
+    net = kd._net_ref(kd.first(node, "net"))
+    net = net[1] if net else ""
+    tag = kd.tag(node)
+    kinds = ("autolock", "fanout", "gndvias-stub")   # every pipeline writer of locked copper
+    if tag == "segment":
+        a, b = kd.first(node, "start"), kd.first(node, "end")
+        wants = {auto_uuid(k, net, round(float(a[1]), 4), round(float(a[2]), 4), round(float(b[1]), 4), round(float(b[2]), 4)) for k in kinds}
+    elif tag == "via":
+        at = kd.first(node, "at")
+        wants = {auto_uuid(k, net, round(float(at[1]), 4), round(float(at[2]), 4)) for k in kinds}
+    else:
+        return False
+    return uid is not None and str(uid[1]) in wants
+
+
 # ---- DRC verdicts (kicadcli.Report keeps unconnected and parity in their own lists; count() sums all three)
 def drc_hard(rep) -> list:
     """Error-severity violations that are NOT unconnected items or parity: the ones that block copper."""

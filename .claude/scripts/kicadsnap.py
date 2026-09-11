@@ -276,15 +276,36 @@ def metrics_cache(pcb_path: str | os.PathLike, margin_note: str = "IPC-7351B Lev
             ext = [0, 0, 0, 0]
         fab = _layer_bbox(node, "F.Fab")
         crt = _layer_bbox(node, "F.CrtYd")
+        silk = _layer_bbox(node, "F.SilkS")
         ring = _layer_ring(node, "F.Fab")
+        # THE BODY IS THE LAYER THAT DRAWS THE PACKAGE, and on JLC2KiCadLib footprints that is
+        # rarely F.Fab: a QFN/PowerPAK carries only a pin-1 circle there (a 0.25 mm "body" off in a
+        # corner), and a TH choke has no F.Fab at all while its F.CrtYd wraps the PINS only
+        # (n600 L1: 7.8 x 17.8 mm courtyard around a 28.8 x 17.4 mm can -- the controller QFN was
+        # placed under it and every gate read clean). So: F.Fab counts only when it is body-sized
+        # (covers the pad extent's centre and at least half its area); otherwise the silkscreen
+        # outline, which EasyEDA-derived footprints draw as the package; and the courtyard grows
+        # to the body when the vendor's F.CrtYd is smaller than the part itself.
+        def _area(b):
+            return max(0.0, (b[2] - b[0]) * (b[3] - b[1]))
+        cx, cy = (ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2
+        body, body_from = None, "none"
+        if fab and fab[0] <= cx <= fab[2] and fab[1] <= cy <= fab[3] and _area(fab) >= 0.5 * _area(ext):
+            body, body_from = fab, "fab"
+        elif silk and _area(silk) >= 0.8 * _area(ext) and silk[0] <= cx <= silk[2] and silk[1] <= cy <= silk[3]:
+            body, body_from = silk, "silk"
+            if ring is None:
+                ring = _layer_ring(node, "F.SilkS")
+        if crt and body:
+            crt = (min(crt[0], body[0]), min(crt[1], body[1]), max(crt[2], body[2]), max(crt[3], body[3]))
         entry = fps.get(key)
         if entry is None:
             entry = {"name": key.split(":")[-1], "uuid": key, "lib_id": key, "pads": pads,
                      "pad_extent_mm": [round(v, 4) for v in ext], "pad_count": len(pads),
-                     "api_bbox_mm": [round(v, 4) for v in (crt or fab or ext)],
+                     "api_bbox_mm": [round(v, 4) for v in (crt or body or ext)],
                      "courtyard_mm": [round(v, 4) for v in crt] if crt else None,
-                     "body_mm": [round(v, 4) for v in fab] if fab else None,
-                     "body_source": "shape" if fab else "none",
+                     "body_mm": [round(v, 4) for v in body] if body else None,
+                     "body_source": "shape" if body else "none", "body_from": body_from,
                      "body_poly_mm": ring, "models": f.models(),
                      "measured_from": info["ref"], "instances": 0, "max_instance_deviation_mm": 0.0}
             fps[key] = entry

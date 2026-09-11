@@ -228,6 +228,14 @@ def outline_local(entry: dict, margin: float = 0.25) -> list:
         m = margin if entry.get("body_source") == "shape" else 0.0
         box = [min(box[0], body[0] - m), min(box[1], body[1] - m),
                max(box[2], body[2] + m), max(box[3], body[3] + m)]
+    # KiCad fork: a footprint's own F.CrtYd is what `kicad-cli pcb drc` checks
+    # (courtyards_overlap), and it already carries the vendor's IPC excess. The
+    # gates must not call a placement clean that KiCad then rejects (n600,
+    # 2026-09-11: placescore 0 overlaps, KiCad 42), so the courtyard layer is
+    # unioned in as-is. EasyEDA caches carry no `courtyard_mm`; nothing changes there.
+    crt = entry.get("courtyard_mm")
+    if crt:
+        box = [min(box[0], crt[0]), min(box[1], crt[1]), max(box[2], crt[2]), max(box[3], crt[3])]
     return box
 
 
@@ -287,6 +295,9 @@ def keepout_local(entry: dict, margin: float = 0.25):
         if p.is_empty:
             continue
         parts.append(p.buffer(margin, join_style=2))
+    crt = entry.get("courtyard_mm")
+    if crt:                        # KiCad F.CrtYd: the DRC keep-out, taken as-is
+        parts.append(box(crt[0], crt[1], crt[2], crt[3]))
     if not parts:
         return None
     out = union(parts)
