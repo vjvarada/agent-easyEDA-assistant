@@ -6,7 +6,7 @@ by region until the rat's nest is gone.
 
     python designfilm_k.py --board <b>                          # boards/<b>/<b>.kicad_pcb is the finished board
     python designfilm_k.py --board <b> --source boards/_lab-<b>/_lab-<b>.kicad_pcb --out .tmp/<b>-design.mp4
-    options: --frames-spread 12 --frames-place 84 --frames-zones 20 --frames-route 168 --hold 36 --fps 24
+    options: --frames-spread 12 --frames-place 84 --frames-route 168 --frames-pour 26 --hold 36 --fps 24
              --width 1920 --height 960 --rotate "-35,0,25" --zoom 0.66 --no-perspective --workers 6
              --left pcb|schematic         # pcb = the Astra layout (default); schematic = the sheet on the left
              --caption "Stratos 2 avionics" --copper-label "EasyEDA reference routing"   # when the copper is not the engine's
@@ -14,8 +14,9 @@ by region until the rat's nest is gone.
 
 How: the finished board is loaded once; every frame is a real `.kicad_pcb` written to
 `.tmp/film/<b>/` (footprints interpolated from a parts bin beside the board, block by block in
-the plan's block order; then the zones; then segments/arcs/vias revealed cumulatively, nets
-grouped by the block most of their pads sit in, each net growing outward from its first pad).
+the plan's block order; then segments/arcs/vias revealed cumulatively, net class by net class,
+each net growing outward from its first pad; then the plane pours LAST, because a zone's fill already
+holds the clearance voids of every trace crossing it).
 Left pane: `boardview_k.draw` (KiCad default theme) with the rat's nest of whatever
 `boardview_k.Connectivity` still finds unconnected -- the lines vanish as the copper joins the
 pads. Right pane: `kicad-cli pcb render` (STEP models, `--quality basic`, `--perspective`),
@@ -184,7 +185,7 @@ def main() -> int:
     ap.add_argument("--out")
     ap.add_argument("--frames-spread", type=int, default=12, help="frames holding the parts bin + rat's nest before placement")
     ap.add_argument("--frames-place", type=int, default=84)
-    ap.add_argument("--frames-zones", type=int, default=20)
+    ap.add_argument("--frames-pour", type=int, default=26, help="the plane pour, which comes AFTER the routing")
     ap.add_argument("--frames-route", type=int, default=168)
     ap.add_argument("--hold", type=int, default=36, help="frames to hold the finished board")
     ap.add_argument("--fps", type=int, default=24)
@@ -322,7 +323,7 @@ def main() -> int:
     # ---- frame plan: each entry = (pcb path, left png path, status text, progress)
     frames: list[dict] = []
     conn = bv.Connectivity(pads, items)
-    frames_total = a.frames_spread + a.frames_place + a.frames_zones + a.frames_route
+    frames_total = a.frames_spread + a.frames_place + a.frames_route + a.frames_pour
     pos_cache: dict[int, tuple[float, float]] = {}
 
     stack = stackup_node(copper, a.mask_color) if (a.mask_color and a.mask_color != "none") else None
@@ -384,21 +385,12 @@ def main() -> int:
         print(f"  placement {k}/{a.frames_place}", end="\r")
     print()
     set_parts(lambda b: 1.0)
-    # zones: view zooms onto the board while the zones appear one by one
+    # routing: net class by net class, the view zooming from the parts bin onto the outline as it starts.
+    # The PLANES are not here -- they are poured at the end (below): a zone's filled polygon already
+    # carries the clearance voids of every trace that will cross it, so pouring first shows a plane full
+    # of holes round copper that has not been drawn yet.
     shown: set[int] = set()
-    for k in range(1, a.frames_zones + 1):
-        t = ease(k / a.frames_zones)
-        n_z = int(round(len(zone_ids) * t))
-        for j in zone_ids[:n_z]:
-            if j not in shown:
-                shown.add(j); conn.add(j)
-        rats = bv.full_ratsnest(pads, conn)
-        zn = sorted({items[j]["net"] for j in zone_ids[:n_z] if items[j]["net"]})
-        status = "pouring copper planes      " + ", ".join(zn[:4])
-        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, bv.blend(bin_box, board_box, t), sorted(shown), rats, status),
-                       "status": status, "counter": "%d connections" % len(rats), "progress": idx / frames_total})
-        idx += 1
-    # routing: region by region
+    ZOOM_IN = max(1, min(14, a.frames_route // 6))
     total = len(route_seq)
     for k in range(1, a.frames_route + 1):
         n_show = int(round(total * ease(k / a.frames_route)))
@@ -414,11 +406,27 @@ def main() -> int:
                       % (a.copper_label, net_class(cur["net"]), wtxt, cur["net"], cur["layers"][0]))
         else:
             status = a.copper_label
-        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, board_box, sorted(shown), rats, status),
+        view_box = bv.blend(bin_box, board_box, ease(k / ZOOM_IN)) if k <= ZOOM_IN else board_box
+        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, view_box, sorted(shown), rats, status),
                        "status": status if k < a.frames_route else "routed",
                        "counter": "%d left" % len(rats), "progress": idx / frames_total})
         idx += 1
         print(f"  copper {k}/{a.frames_route}", end="\r")
+    print()
+    # the planes, last: each zone's fill lands whole, and the rat's nest of the plane nets collapses
+    for k in range(1, a.frames_pour + 1):
+        n_z = int(round(len(zone_ids) * ease(k / a.frames_pour)))
+        for j in zone_ids[:n_z]:
+            if j not in shown:
+                shown.add(j); conn.add(j)
+        rats = bv.full_ratsnest(pads, conn)
+        zn = sorted({items[j]["net"].lstrip("/") for j in zone_ids[:n_z] if items[j]["net"]})
+        status = ("pouring copper planes      " + ", ".join(zn[:4])) if zn else "pouring copper planes"
+        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, board_box, sorted(shown), rats, status),
+                       "status": status if k < a.frames_pour else "poured",
+                       "counter": "%d left" % len(rats), "progress": idx / frames_total})
+        idx += 1
+        print(f"  pour {k}/{a.frames_pour}", end="\r")
     print()
     print(f"{len(frames)} board states written; rendering 3D with {a.workers} worker(s) ...")
 

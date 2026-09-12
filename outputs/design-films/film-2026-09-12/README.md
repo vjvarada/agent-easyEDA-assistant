@@ -2,15 +2,16 @@
 
 Two 13-second films in the GPT-6 Astra layout: the pcbnew canvas on the left (layer colours, net
 names, rat's nest), the 3D board on the right, both redrawn from the same real `.kicad_pcb` for
-every frame. Parts fly in block by block, the copper planes pour, then the copper accretes net
-class by net class until the rat's nest is gone.
+every frame. Parts fly in block by block, then the copper accretes net class by net class, and the copper
+planes pour LAST -- a zone's fill already carries the clearance voids of every trace that crosses
+it, so pouring before the routing shows a plane full of holes round copper that is not there yet.
 
 | File | Board | Copper shown |
 |---|---|---|
 | `stratos2-avionics-design.mp4` | `boards/stratos2-avionics-kicad` (135 parts, 4 layers, 89 nets) | The board's existing routing; the engine has not routed this board yet. Ends 0 connections left. |
 | `n600-fan-controller-design.mp4` | `boards/n600-kicad` (47 parts, 4 layers) | The engine's own: drawn power copper first, then Freerouting's thin branches. Ends with 8 connections left at the controller. |
 
-1920x960, H.264, 24 fps, 320 frames. Play with any video player; on Windows,
+1920x960, H.264, 24 fps (Stratos 2: 326 frames; n600: 320, cut before the pour-last change). Play with any video player; on Windows,
 `start <file>` from a shell opens the default one.
 
 Regenerate:
