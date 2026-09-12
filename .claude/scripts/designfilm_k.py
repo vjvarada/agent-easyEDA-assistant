@@ -62,7 +62,30 @@ def ffmpeg_exe() -> str:
     sys.exit("ffmpeg not found (winget install Gyan.FFmpeg)")
 
 
-def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspective: bool, w: int, h: int, prj_dir: Path | None = None) -> None:
+def stackup_node(copper: list[str], mask_color: str, board_mm: float = 1.6) -> list:
+    """A stackup whose solder mask is TRANSLUCENT, so `--use-board-stackup-colors` renders the copper
+    through it: without it the 3D pane barely changes while the router works (a trace under an opaque
+    green mask is a faint ridge), which is most of the point of showing the board in 3D at all."""
+    cu_t = [0.035 if l in ("F.Cu", "B.Cu") else 0.0175 for l in copper]
+    die = max(0.1, (board_mm - sum(cu_t)) / max(1, len(copper) - 1))
+    out = [kd.Sym("stackup"),
+           kd.S("layer", "F.SilkS", kd.S("type", "Top Silk Screen")),
+           kd.S("layer", "F.Paste", kd.S("type", "Top Solder Paste")),
+           kd.S("layer", "F.Mask", kd.S("type", "Top Solder Mask"), kd.S("color", mask_color), kd.S("thickness", 0.01))]
+    for i, l in enumerate(copper):
+        out.append(kd.S("layer", l, kd.S("type", "copper"), kd.S("thickness", cu_t[i])))
+        if i < len(copper) - 1:
+            out.append(kd.S("layer", "dielectric " + str(i + 1), kd.S("type", "core" if i else "prepreg"),
+                            kd.S("thickness", round(die, 4)), kd.S("material", "FR4")))
+    out += [kd.S("layer", "B.Mask", kd.S("type", "Bottom Solder Mask"), kd.S("color", mask_color), kd.S("thickness", 0.01)),
+            kd.S("layer", "B.Paste", kd.S("type", "Bottom Solder Paste")),
+            kd.S("layer", "B.SilkS", kd.S("type", "Bottom Silk Screen")),
+            kd.S("copper_finish", "ENIG")]
+    return out
+
+
+def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspective: bool, w: int, h: int,
+                 prj_dir: Path | None = None, stackup_colors: bool = False) -> None:
     # argument ORDER matters to kicad-cli's parser: --perspective and --rotate "<x,y,z>" (two tokens, the
     # value starting with '-') must come right after `render`; the '=' form is rejected ("Unknown argument")
     cmd = [KICAD_CLI, "pcb", "render"]
@@ -70,6 +93,8 @@ def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspectiv
         cmd.append("--perspective")
     if rotate:
         cmd += ["--rotate", rotate]
+    if stackup_colors:
+        cmd.append("--use-board-stackup-colors")
     cmd += ["--side", "top", "--quality", "basic", "--background", "opaque", "--width", str(w), "--height", str(h),
             "--zoom", str(zoom)]
     if prj_dir is not None:
@@ -171,7 +196,9 @@ def main() -> int:
     ap.add_argument("--left", choices=("pcb", "schematic"), default="pcb")
     ap.add_argument("--workers", type=int, default=max(2, min(6, (os.cpu_count() or 4) - 2)))
     ap.add_argument("--caption", default=None)
-    ap.add_argument("--copper-label", default="routing", help="what the copper frames show (e.g. 'EasyEDA reference routing')")
+    ap.add_argument("--mask-color", default="#20202050",
+                    help="translucent solder mask for the 3D pane so copper reads through it; 'none' = the board's own")
+    ap.add_argument("--copper-label", default="routing", help="the verb in the copper captions")
     ap.add_argument("--keep-frames", action="store_true")
     a = ap.parse_args()
     from PIL import Image, ImageDraw, ImageFont
@@ -238,10 +265,19 @@ def main() -> int:
         if q["net"] and not q["net"].startswith("unconnected-"):
             net_pads.setdefault(q["net"], []).append(i)
     nc = json.loads(p["netclasses"].read_text(encoding="utf-8")) if p["netclasses"].exists() else {}
-    cw = {}
+    cw, cls = {}, {}
     for c in nc.get("classes") or []:
         for n in c.get("nets") or []:
             cw[n] = cw["/" + n] = float(c.get("width_mm") or 0.25)
+            cls[n] = cls["/" + n] = str(c.get("name") or "default")
+    for n, k in kb.netclass_assignments(p["pro"]).items():      # the project's own assignments fill the gaps
+        cls.setdefault(n, k)
+        cls.setdefault("/" + n, k)
+    for n in (nc.get("plane") or {}).get("nets") or []:
+        cls[n] = cls["/" + n] = "plane"
+
+    def net_class(n: str) -> str:
+        return cls.get(n) or cls.get(n.lstrip("/")) or "default"
 
     def net_block(net: str) -> int:
         cnt = Counter(block_of_ref.get(pads[i]["ref"], nb) for i in net_pads.get(net, []))
@@ -252,7 +288,9 @@ def main() -> int:
     for j, it in enumerate(items):
         if it["tag"] != "zone":
             by_net.setdefault(it["net"], []).append(j)
-    net_order = sorted(by_net, key=lambda n: (net_block(n), -cw.get(n, 0.25), n))
+    # class by class, widest first (the order autolayout_k routes in), and region by region inside a
+    # class -- so one net class names a whole stretch of the film instead of flickering per net
+    net_order = sorted(by_net, key=lambda n: (-cw.get(n, 0.25), net_class(n), net_block(n), n))
     route_seq: list[int] = []
     for n in net_order:
         ids = net_pads.get(n) or []
@@ -287,8 +325,14 @@ def main() -> int:
     frames_total = a.frames_spread + a.frames_place + a.frames_zones + a.frames_route
     pos_cache: dict[int, tuple[float, float]] = {}
 
+    stack = stackup_node(copper, a.mask_color) if (a.mask_color and a.mask_color != "none") else None
+
     def write_pcb(idx: int, shown: set[int]) -> Path:
         root2 = [n for n in root if not (isinstance(n, list) and kd.tag(n) in COPPER_TAGS)]
+        if stack is not None:
+            setup = kd.first(root2, "setup")
+            if setup is not None and kd.first(setup, "stackup") is None:
+                setup.insert(1, stack)
         for j in sorted(shown):
             root2.append(node_of_item[j])
         fpcb = work / f"f_{idx:04d}.kicad_pcb"
@@ -319,8 +363,9 @@ def main() -> int:
     pos = set_parts(lambda b: 0.0)
     rats = bv.full_ratsnest(pads, None, pos)
     for k in range(a.frames_spread):
-        frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, f"{len(fps_)} footprints, rat's nest"),
-                       "status": "netlist loaded", "progress": idx / frames_total})
+        frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, "netlist"),
+                       "status": "netlist loaded      %d footprints      %d nets" % (len(fps_), len(net_pads)),
+                       "counter": "%d connections" % len(rats), "progress": idx / frames_total})
         idx += 1
     # placement: block by block
     D = 0.35
@@ -332,9 +377,9 @@ def main() -> int:
         pos = set_parts(t_of_block)
         rats = bv.full_ratsnest(pads, None, pos)
         active = [name for bi, (name, _) in enumerate(blocks) if 0 < t_of_block(bi) < 1]
-        status = "placing  " + ", ".join(active[:3]) if active else "placement done"
+        status = ("placing      " + ", ".join(active[:3])) if active else "placement done"
         frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, status),
-                       "status": status, "progress": idx / frames_total})
+                       "status": status, "counter": "%d connections" % len(rats), "progress": idx / frames_total})
         idx += 1
         print(f"  placement {k}/{a.frames_place}", end="\r")
     print()
@@ -348,9 +393,10 @@ def main() -> int:
             if j not in shown:
                 shown.add(j); conn.add(j)
         rats = bv.full_ratsnest(pads, conn)
-        status = f"zones {n_z}/{len(zone_ids)}"
+        zn = sorted({items[j]["net"] for j in zone_ids[:n_z] if items[j]["net"]})
+        status = "pouring copper planes      " + ", ".join(zn[:4])
         frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, bv.blend(bin_box, board_box, t), sorted(shown), rats, status),
-                       "status": status, "progress": idx / frames_total})
+                       "status": status, "counter": "%d connections" % len(rats), "progress": idx / frames_total})
         idx += 1
     # routing: region by region
     total = len(route_seq)
@@ -361,10 +407,16 @@ def main() -> int:
                 shown.add(j); conn.add(j)
         rats = bv.full_ratsnest(pads, conn)
         cur = items[route_seq[min(n_show, total) - 1]] if n_show else None
-        blk = blocks[min(net_block(cur["net"]), nb - 1)][0] if cur else ""
-        status = f"{a.copper_label}  {blk}  {cur['net'] if cur else ''}  {cur['layers'][0] if cur else ''}   {len(rats)} unrouted"
+        if cur:
+            wid = cw.get(cur["net"]) or cw.get(cur["net"].lstrip("/")) or cur.get("w") or 0.0
+            wtxt = ("  %.3g mm" % wid) if wid else ""
+            status = ("%s net class      %s%s         %s   %s"
+                      % (a.copper_label, net_class(cur["net"]), wtxt, cur["net"], cur["layers"][0]))
+        else:
+            status = a.copper_label
         frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, board_box, sorted(shown), rats, status),
-                       "status": status if k < a.frames_route else f"{a.copper_label} done  {len(rats)} unrouted", "progress": idx / frames_total})
+                       "status": status if k < a.frames_route else "routed",
+                       "counter": "%d left" % len(rats), "progress": idx / frames_total})
         idx += 1
         print(f"  copper {k}/{a.frames_route}", end="\r")
     print()
@@ -373,7 +425,8 @@ def main() -> int:
     # ---- 3D renders in parallel
     def r3d(f):
         png = f["pcb"].with_suffix(".png")
-        render_board(f["pcb"], png, a.rotate, a.zoom, not a.no_perspective, pane_w, pane_h, src.parent)
+        render_board(f["pcb"], png, a.rotate, a.zoom, not a.no_perspective, pane_w, pane_h, src.parent,
+                     stackup_colors=bool(a.mask_color and a.mask_color != "none"))
         return png
     with ThreadPoolExecutor(max_workers=a.workers) as ex:
         for i, png in enumerate(ex.map(r3d, frames)):
@@ -391,9 +444,14 @@ def main() -> int:
             canvas.paste(Image.open(f["left"]).convert("RGB"), (0, 0))
         canvas.paste(Image.open(f["right"]).convert("RGB"), (pane_w, 0))
         d = ImageDraw.Draw(canvas, "RGBA")
-        d.rectangle([0, 0, a.width, 44], fill=(0, 0, 0, 120))
-        d.text((16, 9), f"{caption}   |   {f['status']}", fill=(235, 235, 235), font=font)
-        d.text((a.width - 130, 12), "3D viewer", fill=(190, 190, 190), font=small)
+        d.rectangle([0, 0, a.width, 44], fill=(0, 0, 0, 140))
+        left = f"{caption}   |   {f['status']}"
+        while d.textlength(left, font=font) > a.width - 380 and len(left) > 12:
+            left = left[:-2]
+        d.text((16, 9), left, fill=(235, 235, 235), font=font)
+        rt = f.get("counter") or ""
+        if rt:
+            d.text((a.width - 16 - d.textlength(rt, font=font), 9), rt, fill=(150, 210, 165), font=font)
         d.rectangle([0, a.height - 6, int(a.width * f["progress"]), a.height], fill=(90, 200, 120, 255))
         d.line([(pane_w, 0), (pane_w, a.height)], fill=(60, 66, 80), width=2)
         fp_ = work / f"frame_{i:04d}.png"
@@ -404,7 +462,7 @@ def main() -> int:
         composite(f, n); n += 1
     last = frames[-1]
     for _ in range(a.hold):
-        composite({**last, "status": f"{a.copper_label} done", "progress": 1.0}, n); n += 1
+        composite({**last, "progress": 1.0}, n); n += 1
     # ---- encode
     ff = ffmpeg_exe()
     subprocess.run([ff, "-y", "-framerate", str(a.fps), "-i", str(work / "frame_%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p",

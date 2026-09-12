@@ -296,7 +296,7 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
             continue
         ov = layer_img(); d = ImageDraw.Draw(ov)
         rgb = LAYER_RGB.get(l, (150, 150, 150))
-        a = 90 if l in dim_layers else 120
+        a = 80 if l in dim_layers else 105
         for _, g in zs:
             for p in _polys(g):
                 d.polygon(view.poly(p.exterior.coords), fill=rgb + (a,))
