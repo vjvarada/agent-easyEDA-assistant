@@ -104,6 +104,28 @@ def main() -> int:
         sh([f"{S}/schlayout.py", f"boards/{b}/plan.json", "--absorb", f"boards/{b}/live.json",
             "--absorb-out", f".tmp/{b}-absorbed.plan.json", "-o", f".tmp/{b}-absorbed.ir.json"], "exact: 7/7")
         print("  PASS  absorb reproduces the edited sheet exactly")
+
+        # the write journal: every board write above should be in it, and the diff of the one that
+        # imported the router's result must SEE the copper it added (a journal that reports nothing
+        # is worse than none, because it reads as "nothing changed")
+        import boardlog_k as bl
+        ents = bl.entries(b)
+        assert len(ents) >= 5, f"boardlog journalled only {len(ents)} write(s) for a full build"
+        tools = " ".join(e["tool"] for e in ents)
+        assert "pcbgen_k" in tools and "sesimport_k" in tools, f"boardlog missed a writer: {tools[:200]}"
+        seen = 0
+        for i, e in enumerate(ents):
+            before = bl.pre_text(b, e["seq"])
+            nxt = next((q for q in ents if q["seq"] > e["seq"] and q["file"] == e["file"]), None)
+            after = bl.pre_text(b, nxt["seq"]) if nxt else None
+            if before is None or after is None:
+                continue
+            d = bl.diff(bl.summarise(before), bl.summarise(after))
+            if "sesimport_k" in e["tool"]:
+                assert d["counts"].get("segment", [0, 0])[1] > 10, f"journal saw no routed copper: {d['counts']}"
+                seen += 1
+        assert seen, "no sesimport_k entry had a comparable later state"
+        print("  PASS  boardlog journalled every write and saw the copper")
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

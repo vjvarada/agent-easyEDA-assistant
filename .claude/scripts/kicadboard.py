@@ -54,6 +54,58 @@ def paths(board: str) -> dict[str, Path]:
             "pro": bd / f"{board}.kicad_pro", "dru": bd / f"{board}.kicad_dru", "netclasses": bd / "netclasses.json"}
 
 
+# ---- freshness: which board state a picture was made from
+#
+# A render is evidence only if it shows the CURRENT board. A stale one is worse than none, because it
+# reads as proof: a top render taken three minutes before a 3D-model fix was handed over as the fixed
+# board, and the reasonable conclusion from it was that the fix had not worked. So every picture
+# carries the sha of the board file it came from, and anything can ask whether that is still true.
+PNG_KEY = "kicad-board"
+
+
+def board_sha(path) -> str:
+    import hashlib
+    p = Path(path)
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else ""
+
+
+def stamp_png(png, board_file, board: str | None = None) -> None:
+    """Record which board state this PNG shows. Never fatal -- an unstamped picture is just unverified."""
+    try:
+        from PIL import Image
+        from PIL.PngImagePlugin import PngInfo
+        png, board_file = Path(png), Path(board_file)
+        im = Image.open(png)
+        meta = PngInfo()
+        for k, v in (im.info or {}).items():
+            if isinstance(v, str) and k != PNG_KEY:
+                meta.add_text(k, v)
+        meta.add_text(PNG_KEY, f"{board or board_file.stem}|{board_sha(board_file)}|{board_file.name}")
+        im.save(png, pnginfo=meta)
+    except Exception:
+        pass
+
+
+def png_freshness(png) -> dict:
+    """{board, sha, live_sha, stale} -- stale is None when the picture carries no stamp."""
+    out = {"board": None, "sha": None, "live_sha": None, "stale": None}
+    try:
+        from PIL import Image
+        info = Image.open(Path(png)).info or {}
+        raw = info.get(PNG_KEY)
+        if not raw:
+            return out
+        board, sha, fname = (raw.split("|") + ["", ""])[:3]
+        out.update(board=board, sha=sha)
+        f = paths(board)["dir"] / fname if board else None
+        if f and f.exists():
+            out["live_sha"] = board_sha(f)
+            out["stale"] = out["live_sha"] != sha
+    except Exception:
+        pass
+    return out
+
+
 # ---- nets (20260206 boards have no net table; nets live on pads/segments/vias/zones)
 def net_names(pcb: kd.Pcb | Path | str) -> set[str]:
     doc = pcb if isinstance(pcb, kd.Pcb) else kd.Pcb(Path(pcb))

@@ -20,6 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kicadlib  # noqa: E402
+import kicadboard as kb  # noqa: E402
 from kicadcli import KicadCli  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -41,10 +42,27 @@ def main() -> int:
     ap.add_argument("--height", type=int, default=1000)
     ap.add_argument("--sch", action="store_true")
     ap.add_argument("-o", "--out")
+    ap.add_argument("--check", action="store_true",
+                    help="do not render: report which existing pictures of this board are STALE")
     a = ap.parse_args()
     bd = kicadlib.board_dir(a.board)
     tmp = HERE.parents[1] / ".tmp"
     tmp.mkdir(exist_ok=True)
+    pcb_file = bd / f"{a.board}.kicad_pcb"
+    if a.check:
+        rows = []
+        for png in sorted(list(tmp.glob("*.png")) + list((HERE.parents[1] / "outputs").rglob("*.png"))):
+            f = kb.png_freshness(png)
+            if f["board"] == a.board:
+                rows.append((f["stale"], png))
+        if not rows:
+            print("no stamped pictures of this board yet (renders made from now on carry the stamp)")
+            return 0
+        for stale, png in sorted(rows, key=lambda r: (not r[0], str(r[1]))):
+            print("%-6s %s" % ("STALE" if stale else "ok", png))
+        n = sum(1 for st, _ in rows if st)
+        print(f"\n{len(rows)} picture(s), {n} stale" + ("  -- re-render before showing any of them" if n else ""))
+        return 0
     k = KicadCli()
     if a.sch:
         out = Path(a.out) if a.out else tmp / f"{a.board}-sch.svg"
@@ -57,7 +75,8 @@ def main() -> int:
         if a.zoom:
             i = args.index("--zoom"); args[i + 1] = str(a.zoom)
         out = Path(a.out) if (a.out and len(views) == 1) else tmp / f"{a.board}-{v}.png"
-        k.run(["pcb", "render", "--width", str(a.width), "--height", str(a.height), *args, "-o", str(out), str(bd / f"{a.board}.kicad_pcb")])
+        k.run(["pcb", "render", "--width", str(a.width), "--height", str(a.height), *args, "-o", str(out), str(pcb_file)])
+        kb.stamp_png(out, pcb_file, a.board)
         print(f"{v}: {out}")
     return 0
 

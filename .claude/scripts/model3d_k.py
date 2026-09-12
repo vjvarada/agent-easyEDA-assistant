@@ -48,6 +48,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TMP = ROOT / ".tmp"
 KICAD_CLI = str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/KiCad/10.0/bin/kicad-cli.exe")
+ROOT_TMP = Path(__file__).resolve().parents[2] / ".tmp"
 PX = 900
 PAD_MM = 6.0          # board margin round the part, so an off-centre model is still in frame
 TOL_MM = 0.35         # a body this far from its courtyard centre is worth fixing
@@ -302,6 +303,76 @@ def fix_offsets(board: str, rows: list[dict], apply: bool) -> list[tuple[str, li
     return plans
 
 
+def look(board: str, who: str, work: Path, px: int = 1000) -> Path:
+    """The part, rendered alone, with the outlines it is supposed to agree with drawn ON it.
+
+    This is the check that settled every 3D argument in this fork: the silhouette says a number, the
+    number is judged against an outline, and when the outline is the wrong one (E11.11) or the model
+    is rotated (E11.12) the number is confidently wrong. Draw F.SilkS / F.Fab / F.CrtYd and the pad
+    centres over the actual render and the eye decides in one look."""
+    from PIL import Image, ImageDraw
+    p = kb.paths(board)
+    pcb = kd.Pcb(p["pcb"])
+    fp = next((f for f in pcb.footprints() if kd.prop(f, "Reference") == who), None)
+    if fp is None:
+        fp = next((f for f in pcb.footprints() if who.lower() in str(kd.atoms(f)[0]).lower()), None)
+    if fp is None:
+        raise SystemExit(f"no footprint matches {who!r} (try a designator like J2, or part of the library name)")
+    ref = kd.prop(fp, "Reference") or "?"
+    lib = str(kd.atoms(fp)[0])
+    x0, y0, x1, y1 = body_box(fp)
+    half = max(x1 - x0, y1 - y0) / 2 + PAD_MM
+    work.mkdir(parents=True, exist_ok=True)
+    rootA = test_board(pcb.root, fp, half)
+    pa = work / "look-a.kicad_pcb"; kd.save(pa, rootA)
+    rootB = kd.deepcopy(rootA)
+    for f3 in [f for f in rootB if isinstance(f, list) and kd.tag(f) == "footprint"]:
+        for m in kd.all_(f3, "model"):
+            f3.remove(m)
+    pb = work / "look-b.kicad_pcb"; kd.save(pb, rootB)
+    ia, ib = work / "look-a.png", work / "look-b.png"
+    render(pa, ia, p["dir"], px=px); render(pb, ib, p["dir"], px=px)
+    scale_guess = px / (2 * half)
+    body_mm2 = max(0.2, 0.08 * (x1 - x0) * (y1 - y0))
+    sil, brd, _, _ = silhouette(ia, ib, body_mm2 * scale_guess ** 2, scale_guess)
+    img = Image.open(ia).convert("RGB")
+    dr = ImageDraw.Draw(img)
+    legend = []
+    if brd is not None:
+        s_px = (brd[2] - brd[0]) / (2 * half)
+        cx, cy = (brd[0] + brd[2]) / 2, (brd[1] + brd[3]) / 2
+        for lname, col in (("F.SilkS", (0, 220, 255)), ("B.SilkS", (0, 220, 255)),
+                           ("F.Fab", (255, 0, 255)), ("B.Fab", (255, 0, 255)),
+                           ("F.CrtYd", (255, 150, 0)), ("B.CrtYd", (255, 150, 0))):
+            e = shapes_extent(fp, lname)
+            if e is None:
+                continue
+            dr.rectangle([cx + e[0] * s_px, cy + e[1] * s_px, cx + e[2] * s_px, cy + e[3] * s_px], outline=col, width=3)
+            legend.append((lname, col, "%.2f x %.2f mm" % (e[2] - e[0], e[3] - e[1])))
+        for q in kd.Footprint(root=fp).pads():
+            qx, qy = cx + q["x"] * s_px, cy + q["y"] * s_px
+            dr.line([qx - 9, qy, qx + 9, qy], fill=(255, 255, 255), width=2)
+            dr.line([qx, qy - 9, qx, qy + 9], fill=(255, 255, 255), width=2)
+        if sil is not None:
+            dr.rectangle(list(sil), outline=(255, 255, 0), width=3)
+            legend.append(("3D body", (255, 255, 0),
+                           "%.2f x %.2f mm" % ((sil[2] - sil[0]) / s_px, (sil[3] - sil[1]) / s_px)))
+    bar = 22 + 20 * (len(legend) + 1)
+    out_img = Image.new("RGB", (img.width, img.height + bar), (14, 14, 14))
+    out_img.paste(img, (0, bar))
+    d2 = ImageDraw.Draw(out_img)
+    d2.text((10, 6), f"{ref}   {lib}", fill=(255, 255, 255))
+    for i, (nm, col, size) in enumerate(legend):
+        d2.text((10, 26 + 20 * i), f"{nm:9s} {size}", fill=col)
+    d2.text((10, 26 + 20 * len(legend)), "white + = pad centres", fill=(255, 255, 255))
+    out = ROOT_TMP / f"{board}-{ref}-look.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out_img.save(out)
+    for f in (pa, pb, ia, ib):
+        f.unlink(missing_ok=True)
+    return out
+
+
 def convention(board: str, work: Path) -> None:
     """E11: move one model by a known offset and measure which way it goes."""
     p = kb.paths(board)
@@ -337,11 +408,18 @@ def main() -> int:
     ap.add_argument("--fix", action="store_true")
     ap.add_argument("--apply", action="store_true", help="write the fix to lib/*.kicad_mod and the board")
     ap.add_argument("--convention", action="store_true")
+    ap.add_argument("--look", metavar="REF",
+                    help="render ONE part alone with its silk/fab/courtyard outlines and pad centres drawn on it "
+                         "-- the check that settles whether a body is where it belongs")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=x,y,z",
                     help="write one offset by hand (a z probed by eye): --set CONN-TH_XH-4AW=0,-3.13,3.0")
     ap.add_argument("--z", action="store_true", help="also measure each body's z extent against the board surface (front view)")
     ap.add_argument("--json", help="write the audit rows here")
     a = ap.parse_args()
+    if a.look:
+        out = look(a.board, a.look, ROOT_TMP / "model3d")
+        print(f"-> {out}")
+        return 0
     work = TMP / "model3d" / a.board
     if a.convention:
         convention(a.board, work)

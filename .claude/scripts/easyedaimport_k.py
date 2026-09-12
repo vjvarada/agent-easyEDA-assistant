@@ -246,6 +246,15 @@ GFX_TAGS = ("gr_poly", "gr_text", "gr_line", "gr_arc", "gr_rect", "gr_circle", "
 EPRO_SILK_LAYER = {3: "F.SilkS", 4: "B.SilkS"}
 
 
+def stable_uuid(*parts) -> str:
+    """A uuid derived from CONTENT, so re-running a transplant produces a byte-identical board.
+
+    With random uuids every re-run rewrote all 138 graphics and showed as a ~350-line diff that said
+    nothing -- noise that hides the one line that matters. Same artwork in, same uuid out."""
+    import uuid as _uuid
+    return str(_uuid.uuid5(_uuid.NAMESPACE_URL, "easyedaimport_k:" + "|".join(str(q) for q in parts)))
+
+
 def _epro_pcb_lines(epro: Path) -> list:
     """Every record of the project's PCB document, parsed. The .epro is a zip of newline-delimited
     JSON arrays, one per object, tagged by their first element."""
@@ -368,7 +377,7 @@ def graphics_into(board: str, layers: list[str] | None = None, epro: Path | None
         if layers and lay(c) not in layers:
             continue
         u = kd.first(c, "uuid")
-        nu = kd.new_uuid()
+        nu = stable_uuid(kd.tag(c), lay(c), kd.dumps(kd.first(c, "pts") or kd.first(c, "at") or c))
         if u is not None:
             uuid_map[str(kd.atoms(u)[0])] = nu
         kd.remove_children(c, "uuid")
@@ -387,7 +396,7 @@ def graphics_into(board: str, layers: list[str] | None = None, epro: Path | None
         c = kd.deepcopy(n)
         kd.remove_children(c, "uuid")
         kd.remove_children(c, "members")
-        c.append(S("uuid", kd.new_uuid()))
+        c.append(S("uuid", stable_uuid("group", *sorted(kept)[:4], len(kept))))
         c.append(S("members", *kept))
         new.append(c)
         groups += 1
@@ -444,7 +453,7 @@ def rebuild_images(tgt: "kd.Pcb", epro: Path) -> str:
             tgt.root.remove(n)
         new_nodes, new_uuids = [], []
         for ring in im["rings"]:
-            u = kd.new_uuid()
+            u = stable_uuid("image", lname, im["rot"], round(ring[0][0], 4), round(ring[0][1], 4), len(ring))
             new_uuids.append(u)
             new_nodes.append(kd.S("gr_poly",
                                   kd.S("pts", *[kd.S("xy", round(x, 6), round(y, 6)) for x, y in ring]),
@@ -456,6 +465,8 @@ def rebuild_images(tgt: "kd.Pcb", epro: Path) -> str:
             mem = kd.first(g, "members")
             if mem is not None and keep_uuids & {str(q) for q in kd.atoms(mem)}:
                 kd.remove_children(g, "members")
+                kd.remove_children(g, "uuid")
+                g.append(kd.S("uuid", stable_uuid("imagegroup", lname, len(new_uuids))))
                 g.append(kd.S("members", *new_uuids))
         pts_after = [q for ring in im["rings"] for q in ring]
         bb = lambda P: (min(q[0] for q in P), max(q[0] for q in P), min(q[1] for q in P), max(q[1] for q in P))

@@ -187,14 +187,32 @@ def load(path: str | os.PathLike) -> list:
     return parse(Path(path).read_text(encoding="utf-8"))
 
 
+def _journal(path: Path, text: str) -> None:
+    """Record the pre-image of a board write. The import is lazy and every failure is swallowed: the
+    journal is a convenience and must never be able to break a write."""
+    if path.suffix not in (".kicad_pcb", ".kicad_sch") or os.environ.get("KICAD_NO_BOARDLOG"):
+        return
+    try:
+        import boardlog_k
+        boardlog_k.record(path, text)
+    except Exception:
+        pass
+
+
 def save(path: str | os.PathLike, node: list) -> None:
-    """Atomic write: temp file in the same directory, fsync, replace."""
+    """Atomic write: temp file in the same directory, fsync, replace.
+
+    A write to a board or sheet under `boards/` also journals its PRE-image, so `boardlog_k` can say
+    afterwards what the write actually changed. The hook lives here because EVERY tool writes through
+    this one function, and a change nobody planned to check is exactly the kind that ships."""
     p = Path(path)
+    text = dumps(node)
+    _journal(p, text)
     p.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=p.name + ".", suffix=".tmp", dir=str(p.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-            f.write(dumps(node))
+            f.write(text)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, p)
