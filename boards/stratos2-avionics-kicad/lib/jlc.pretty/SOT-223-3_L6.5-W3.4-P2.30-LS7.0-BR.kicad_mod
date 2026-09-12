@@ -299,7 +299,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR.step"
 		(offset
-			(xyz -3.986225 2.921 0)
+			(xyz -0.185 0.0465 0)
 		)
 		(scale
 			(xyz 1 1 1)

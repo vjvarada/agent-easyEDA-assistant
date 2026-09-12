@@ -501,7 +501,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL.step"
 		(offset
-			(xyz -914.222186 685.91429 0)
+			(xyz 0 0 0)
 		)
 		(scale
 			(xyz 1 1 1)

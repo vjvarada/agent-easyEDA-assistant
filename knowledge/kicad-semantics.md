@@ -178,6 +178,27 @@ Rules that follow: (1) the finisher is GUI-bound — select over IPC if you like
 | A back-layer text without `(justify mirror)` is a `nonmirrored_text_on_back_layer` warning | 555 flip test | `kicadpcb.flip_to_bottom` mirrors property/fp_text on B.* layers |
 | Zone fill reaches Gerbers only through `drc --refill-zones --save-board` (E6) | 555/n600 pours | `coppergen_k --refill`, and `mfgexport_k` refills any unfilled zone before the DRC gate |
 
+## E11 — Where a 3D model actually sits (2026-09-12, `model3d_k.py`, Stratos 2 + n600)
+
+The `(model ...)` node of a JLC2KiCadLib footprint carries EasyEDA's 3D placement record, which is
+relative to the EasyEDA canvas, not to the footprint. On Stratos 2 that left 15 of 39 footprints with
+their bodies somewhere else; on n600, 5 of 19. Nothing in the KiCad tool-chain checks it: DRC, parity
+and the offline gates never look at a model, and `kicad-cli pcb render` draws the mistake without
+complaint.
+
+| # | Fact | Consequence |
+|---|---|---|
+| E11.1 | A model is placed at `(offset.x, -offset.y, offset.z)` in the footprint's frame -- the 3D frame is Y-UP, the board file Y-DOWN. Fitted by moving one model 2 mm in each axis and measuring the render. `(rotate ...)` spins the model about its own origin and does not move a body that is centred there. | The offset that centres a body-centred model on a courtyard centred at (cx, cy) is `(cx, -cy)`. |
+| E11.2 | The offsets JLC2KiCadLib writes are EasyEDA canvas coordinates: SOT-23 at (-861.6, 843.3), MSOP-10 at (-914.2, 685.9), SOIC-16 at -12.1 mm (it landed on the coin cell), 0805 at -1.41 mm (beside its own pads), TO-252 at (3.7, -2.3). | `model3d_k --fix` snaps every stray onto its courtyard; run it on any board built with `kicadlib fetch`. |
+| E11.3 | A STEP file cannot say where its body is: control points overshoot the solid (a 1.6 mm 0603 measures 4.0 mm across its CARTESIAN_POINTs). | The oracle is a RENDER, not the file. Two renders of a one-part test board, with and without the `(model ...)`, differ exactly by the model's silhouette; the board outline (known mm) gives the mm-per-pixel scale. |
+| E11.4 | Two traps in that diff: a dark body on a dark board differs only where it COVERS a pad, arriving as a dozen fragments (erode and the IMU vanishes -- "correctly placed model missing"); and a model parked off the canvas still changes ~270 px, because the silk under the reference text is lit differently. | Dilate-then-label to cluster the fragments, and require a component to be big (the smallest real body is ~1900 px at 900 px / 14 mm). |
+| E11.5 | Many of these models are authored with their body CENTRED on z=0, so an 0603 sits half inside the board; `offset.z` fixes it. Others are authored seated (z=0 is the board surface) with the pins below. | For a footprint whose pads are all SMD the silhouette's bottom in a `--side front` render IS the seat, so `model3d_k --fix` corrects z from it. |
+| E11.6 | For a through-hole part the silhouette bottom is the pin tips, and the "widest row" of the profile is not the seat either -- the 40 tails of a 2x20 header read as the widest row and would lift a correctly seated body 2.5 mm off the board. | `--fix` never moves a through-hole model in z. Probe it by eye (`--z` prints the numbers, a front render shows it) and write the value with `--set NAME=x,y,z`. Stratos 2 needed it for the header and the coin cell, n600 for the toroid, the two terminal blocks and the XH. |
+| E11.7 | A model whose `offset.z` buries it under the board renders nothing from the top and no error anywhere (Stratos 2's J3). | "Not visible in the top view" is the detector; the front view says how far to lift it. |
+| E11.8 | A frame file written to `.tmp` resolves `${KIPRJMOD}` to its own directory, so every model path dies and the render shows a bare board. `-D KIPRJMOD=<board dir>` fixes it; the `KIPRJMOD` environment variable does NOT. | `designfilm_k` passes `-D`; so does `model3d_k`. |
+| E11.9 | `kicad-cli pcb render` fits the camera to the BOARD, not to the scene: a model 861 mm away does not change the framing (verified: identical board silhouette with and without it). | Per-frame renders of a film are directly comparable, and parts flying in from a bin outside the board do not zoom the camera. |
+| E11.10 | An opaque solder mask hides the copper: in a 3D render the routing barely changes as it is drawn. A stackup whose mask colour carries a low alpha (`#20202050`) plus `--use-board-stackup-colors` shows traces and pours through it. | `designfilm_k --mask-color` (default translucent) is what makes the 3D half of the film move while the router works. |
+
 ## Verified vertical slice (2026-09-10, `boards/555-astable-kicad`)
 
 `plan.json` → `kicadlib fetch` (7 LCSC parts → `lib/`) → `kicadlib metrics` (symbol metrics

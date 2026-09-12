@@ -328,7 +328,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/CONN-TH_2P-P2.50_XH-2AW.step"
 		(offset
-			(xyz 0 3.550006 -3.399993)
+			(xyz 1.2537 4.0202 -3.399993)
 		)
 		(scale
 			(xyz 1 1 1)

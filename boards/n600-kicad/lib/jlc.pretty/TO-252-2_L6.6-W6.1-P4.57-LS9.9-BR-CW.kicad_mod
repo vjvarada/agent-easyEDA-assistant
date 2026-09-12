@@ -247,7 +247,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/TO-252-2_L6.6-W6.1-P4.57-LS9.9-BR-CW.step"
 		(offset
-			(xyz -1.000506 0 0)
+			(xyz 3.7423 -2.2798 0)
 		)
 		(scale
 			(xyz 1 1 1)

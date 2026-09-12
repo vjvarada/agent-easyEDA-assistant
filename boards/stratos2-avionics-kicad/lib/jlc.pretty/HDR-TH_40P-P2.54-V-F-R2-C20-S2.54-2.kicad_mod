@@ -988,7 +988,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2.step"
 		(offset
-			(xyz 0 0 -4.99999)
+			(xyz 0 0 0)
 		)
 		(scale
 			(xyz 1 1 1)

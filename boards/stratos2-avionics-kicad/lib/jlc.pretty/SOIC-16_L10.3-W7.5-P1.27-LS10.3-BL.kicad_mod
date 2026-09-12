@@ -681,7 +681,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/SOIC-16_L10.3-W7.5-P1.27-LS10.3-BL.step"
 		(offset
-			(xyz -12.065 0.1143 0)
+			(xyz -0.0015 0.0023 0)
 		)
 		(scale
 			(xyz 1 1 1)

@@ -264,7 +264,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/L0402.step"
 		(offset
-			(xyz 6.223 0.889 0)
+			(xyz 0.0157 0.0154 0.229)
 		)
 		(scale
 			(xyz 1 1 1)
