@@ -10,6 +10,7 @@ it, so pouring before the routing shows a plane full of holes round copper that 
 |---|---|---|
 | `stratos2-avionics-design.mp4` | `boards/stratos2-avionics-kicad` (135 parts, 4 layers, 89 nets) | The board's existing routing; the engine has not routed this board yet. Ends 0 connections left. |
 | `stratos2-final-frame.png` | — | The film's last frame, as a still: both Constellation Aerospace logos, the board title and the corrected microSD socket, in both panes. |
+| `stratos2-avionics-design-vertical.mp4` | same board, same 352 frames | **1080x1920 for a phone** — the same film with the panes STACKED, 2D canvas over 3D board, for mobile/social. `stratos2-final-frame-vertical.png` is its last frame. |
 
 **Re-cut 2026-09-12 21:26** and this is the version to watch (352 frames, 14.7 s, 1920x960). It is the first cut carrying the board's
 own silkscreen — both Constellation Aerospace logos, the board title, the connector labels — which had
@@ -32,8 +33,10 @@ See `knowledge/kicad-semantics.md` E11.13. It also carries the corrected microSD
 `outputs/stratos2-avionics-kicad/silk-and-3d-2026-09-12/`).
 | `n600-fan-controller-design.mp4` | `boards/n600-kicad` (47 parts, 4 layers) | The engine's own: drawn power copper first, then Freerouting's thin branches. Ends with 8 connections left at the controller. |
 
-1920x960, H.264, 24 fps (Stratos 2: 326 frames; n600: 320, cut before the pour-last and auto-fit
-changes). Play with any video player; on Windows, `start <file>` from a shell opens the default one.
+1920x960 (the vertical cut 1080x1920), H.264, 24 fps (Stratos 2: 352 frames, 14.7 s; n600: 320, cut
+before the pour-last and auto-fit changes). Regenerate the vertical one with
+`designfilm_k.py --layout tall` -- stacked, the caption takes its own strip above the panes rather
+than overlaying the artwork, and may use the full width, neither of which is true side by side. Play with any video player; on Windows, `start <file>` from a shell opens the default one.
 
 The 3D camera zoom is fitted, not guessed: `--zoom auto` (the default) renders a probe, measures how
 much of the pane the board actually covers -- models included, since the connectors overhang the
