@@ -171,6 +171,23 @@ def main() -> int:
         assert r2.returncode == 0, f"fillcheck failed on a clean board:\n{r2.stdout[-500:]}"
         shorted.unlink(missing_ok=True)
         print("  PASS  fillcheck catches a planted fill short and clears a clean board")
+
+        # Logo counters. A `gr_poly` holds no hole, so the inside of an O has to be spliced into the
+        # letter through a zero-width slit -- and the failure is invisible to every count and bbox we
+        # had, so pin it with an AREA identity instead. Signed shoelace of a correctly fractured ring
+        # is outer - hole (the bridge cancels), and a point in the counter must read OUTSIDE it.
+        import easyedaimport_k as eei
+        sq = lambda x0, y0, w: [(x0, y0), (x0 + w, y0), (x0 + w, y0 + w), (x0, y0 + w)]
+        rings = [sq(0, 0, 10), sq(3, 3, 4)[::-1], sq(4, 4, 2)]     # letter, counter, island in it
+        got = eei.fracture_rings(rings)
+        assert len(got) == 2, f"expected letter + island, got {len(got)} outlines"
+        areas = sorted(abs(eei._ring_area(r)) for r in got)
+        assert abs(areas[0] - 4.0) < 1e-9, f"island area {areas[0]} != 4"
+        assert abs(areas[1] - (100.0 - 16.0)) < 1e-9, f"letter area {areas[1]} != 84 (counter not cut)"
+        letter = max(got, key=lambda r: abs(eei._ring_area(r)))
+        assert not eei._in_ring((3.5, 3.5), letter), "the counter still fills"
+        assert eei._in_ring((1.0, 1.0), letter), "the stroke stopped filling"
+        print("  PASS  logo counters are cut out of the outline, island inside them kept")
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

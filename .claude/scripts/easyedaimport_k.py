@@ -284,6 +284,109 @@ def _epro_outline(records: list) -> tuple[float, float, float, float] | None:
     return None
 
 
+def _ring_area(ring: list) -> float:
+    """Signed area; the SIGN is the winding, which is what tells a counter from a letter."""
+    s, n = 0.0, len(ring)
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        s += x1 * y2 - x2 * y1
+    return s / 2.0
+
+
+def _in_ring(pt, ring) -> bool:
+    x, y = pt
+    inside, n = False, len(ring)
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _crosses(a, b, c, d, eps=1e-9) -> bool:
+    """Do ab and cd cross at a point interior to BOTH? Meeting at an endpoint is not a crossing --
+    a bridge is allowed to START on the outline and END on the hole."""
+    def cr(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    d1, d2, d3, d4 = cr(c, d, a), cr(c, d, b), cr(a, b, c), cr(a, b, d)
+    return (((d1 > eps and d2 < -eps) or (d1 < -eps and d2 > eps))
+            and ((d3 > eps and d4 < -eps) or (d3 < -eps and d4 > eps)))
+
+
+def _fracture_one(outer: list, holes: list) -> list:
+    """Splice every hole into one outline through a zero-width slit."""
+    sgn = 1.0 if _ring_area(outer) > 0 else -1.0
+    # a hole must run OPPOSITE to its outline, or the spliced ring winds the same way twice and a
+    # nonzero fill never empties it
+    holes = [h if _ring_area(h) * sgn < 0 else h[::-1] for h in holes]
+    holes.sort(key=lambda h: -max(q[0] for q in h))       # rightmost first, as earcut does
+    ring, pending = list(outer), list(holes)
+    for hole in holes:
+        pending.remove(hole)
+        obst = [(ring[i], ring[(i + 1) % len(ring)]) for i in range(len(ring))]
+        for h2 in pending + [hole]:
+            obst += [(h2[i], h2[(i + 1) % len(h2)]) for i in range(len(h2))]
+        cands = sorted(((ring[oi][0] - hole[hi][0]) ** 2 + (ring[oi][1] - hole[hi][1]) ** 2, oi, hi)
+                       for oi in range(len(ring)) for hi in range(len(hole)))
+        cut = None
+        for _d, oi, hi in cands:
+            o, h = ring[oi], hole[hi]
+            mid = ((o[0] + h[0]) / 2.0, (o[1] + h[1]) / 2.0)
+            if not _in_ring(mid, outer) or any(_in_ring(mid, q) for q in holes):
+                continue                                  # the bridge would run outside the glyph
+            if any(_crosses(o, h, c, e) for c, e in obst):
+                continue                                  # ... or through another stroke
+            cut = (oi, hi)
+            break
+        if cut is None:
+            continue      # no sightline: leave that counter filled rather than corrupt the letter
+        oi, hi = cut
+        ring = ring[:oi + 1] + hole[hi:] + hole[:hi + 1] + ring[oi:]
+    return ring
+
+
+def fracture_rings(rings: list) -> list:
+    """The sub-paths of one logo as filled outlines with their COUNTERS CUT OUT.
+
+    A `gr_poly` is a single outline -- outside a zone KiCad has no polygon-with-holes primitive --
+    so the counter of an O, which EasyEDA stores as a second, oppositely-wound sub-path inside the
+    letter, has nowhere to go. Filling every sub-path solid turns O into a disc; KiCad's own EasyEDA
+    importer instead DROPS the inner rings, which fills the counter just the same. Both are wrong,
+    and both were on this board: the importer left 24 of 32 rings on B.SilkS, the rebuild put all 32
+    down as fills.
+
+    So do what KiCad's own bitmap2component does (`SHAPE_POLY_SET::Fracture`): splice each hole into
+    its parent through a zero-width slit, giving one simply-connected ring that every scanline fill
+    -- Clipper's nonzero, PIL's even-odd, the gerber renderer -- empties correctly. Nesting is by
+    DEPTH PARITY, not "inner ring = hole", so the star inside the roundel's counter is an outline
+    again rather than a bite taken out of it."""
+    if not rings:
+        return rings
+    info = [{"ring": r, "area": abs(_ring_area(r))} for r in rings]
+    for i, a in enumerate(info):                          # parent = the SMALLEST ring containing it
+        par = None
+        for j, b in enumerate(info):
+            if i != j and b["area"] > a["area"] and _in_ring(a["ring"][0], b["ring"])                and (par is None or b["area"] < info[par]["area"]):
+                par = j
+        a["parent"] = par
+    for i in range(len(info)):
+        d, j, seen = 0, i, set()
+        while info[j]["parent"] is not None and j not in seen:
+            seen.add(j)
+            j = info[j]["parent"]
+            d += 1
+        info[i]["depth"] = d
+    out = []
+    for i, a in enumerate(info):
+        if a["depth"] % 2:
+            continue                                      # odd depth is a hole in the ring above it
+        holes = [b["ring"] for j, b in enumerate(info) if b["parent"] == i and b["depth"] % 2]
+        out.append(_fracture_one(a["ring"], holes) if holes else a["ring"])
+    return out
+
+
 def image_rings(records: list, to_kicad) -> list[dict]:
     """Each IMAGE record (a placed logo) as KiCad-frame polygon rings.
 
@@ -331,7 +434,7 @@ def image_rings(records: list, to_kicad) -> list[dict]:
                 ey = ay + dx * math.sin(t) + dy * math.cos(t)
                 ring.append(to_kicad(ex, ey))
             rings.append(ring)
-        out.append({"layer": layer, "rot": rot, "rings": rings})
+        out.append({"layer": layer, "rot": rot, "rings": fracture_rings(rings)})
     return out
 
 
