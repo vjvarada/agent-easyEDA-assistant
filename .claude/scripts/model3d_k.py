@@ -16,6 +16,15 @@ model's silhouette. The board outline (known mm, alpha != 0 against a transparen
 mm-per-pixel scale, so the silhouette's centre lands in footprint-local mm and is compared with the
 courtyard centre.
 
+The courtyard is only a valid reference when it DESCRIBES the body: it is the pads plus a clearance
+ring, so for a part whose body sits off its pads (a microSD socket, an edge connector) it is neither
+the right size nor the right centre, and centring the model on it moves a correct body away from its
+pads. `--fix` refuses to move those (the size disagreement is the tell, REF_TOL_MM) and names them;
+look at the part -- the silk or F.Fab is usually the real body outline there -- and use `--set`.
+Two more things the silhouette is not: it includes everything in the STEP, so a through-hole housing's
+pin tails drag its measured centre off the housing centre; and it cannot see rotation on a body that
+is roughly symmetric. Both are why a render, not a number, ends the argument.
+
 Convention (E11, fitted by this script's --convention and verified on the board): the model is placed at
 `(offset.x, -offset.y, offset.z)` in the footprint's frame -- the 3D frame is Y-UP while the board file
 is Y-DOWN -- so the offset that centres a body-centred STEP on a courtyard centred at (cx, cy) is
@@ -42,6 +51,7 @@ KICAD_CLI = str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/KiCad/10.0/
 PX = 900
 PAD_MM = 6.0          # board margin round the part, so an off-centre model is still in frame
 TOL_MM = 0.35         # a body this far from its courtyard centre is worth fixing
+REF_TOL_MM = 1.5      # a courtyard whose SIZE misses the body by this much is not that body's outline
 Z_TOL_MM = 0.12       # ... and this far off the board surface it does not sit on the board
 
 
@@ -186,8 +196,16 @@ def measure(board: str, refs: list[str] | None, only: list[str] | None, work: Pa
         s = (brd[2] - brd[0]) / (2 * half)
         mx = ((sil[0] + sil[2]) / 2 - (brd[0] + brd[2]) / 2) / s
         my = ((sil[1] + sil[3]) / 2 - (brd[1] + brd[3]) / 2) / s
+        bw, bh = (sil[2] - sil[0]) / s, (sil[3] - sil[1]) / s
+        # Does the outline we are judging against actually DESCRIBE this body? A courtyard is drawn
+        # around the pads plus a clearance ring, so for most parts it is the body plus a margin and
+        # centring on it is right. For a part whose body sits OFF its pads -- a microSD socket, an
+        # edge connector -- it is neither the right size nor the right centre, and "fixing" the model
+        # onto it moves a correct body away from its pads (verified: TF-SMD_TF-PUSH, 2.0 mm).
+        # The size disagreement is the tell, because a margin grows both dimensions evenly.
         row.update({"found": True, "model_c": (mx, my), "dx": mx - bcx, "dy": my - bcy,
-                    "size": ((sil[2] - sil[0]) / s, (sil[3] - sil[1]) / s), "area_mm2": round(area / s / s, 3),
+                    "size": (bw, bh), "area_mm2": round(area / s / s, 3),
+                    "ref_miss": round(max(abs((x1 - x0) - bw), abs((y1 - y0) - bh)), 3),
                     "scale": s, "half": half})
         if zcheck:
             # a front view: the board's top surface is the top of its silhouette, so the model's own
@@ -237,6 +255,12 @@ def fix_offsets(board: str, rows: list[dict], apply: bool) -> list[tuple[str, li
         dz = -seat if (seat is not None and abs(seat) > Z_TOL_MM) else 0.0
         if r["found"]:
             dxy = max(abs(r["dx"]), abs(r["dy"])) > TOL_MM
+            if dxy and r.get("ref_miss", 0.0) > REF_TOL_MM:
+                # the courtyard is not this body's outline, so the offset it implies is meaningless:
+                # look at the part (the silk or F.Fab usually IS the body here) and use --set
+                r["skipped"] = (f"courtyard {r['body'][2] - r['body'][0]:.1f}x{r['body'][3] - r['body'][1]:.1f} vs "
+                                f"body {r['size'][0]:.1f}x{r['size'][1]:.1f} mm -- not this body's outline")
+                dxy = False
             if not dxy and not dz:
                 continue
             new = [round(ox - r["dx"], 4) if dxy else round(ox, 4),
@@ -357,6 +381,11 @@ def main() -> int:
         print(f"\n{'APPLIED' if a.apply else 'would fix'} {len(plans)} footprint(s):")
         for lib, old, new in plans:
             print(f"  {lib:46s} {[round(v, 3) for v in old]} -> {new}")
+        skipped = [r for r in rows if r.get("skipped")]
+        if skipped:
+            print(f"\nNOT moved -- no outline to judge them against ({len(skipped)}); check by eye, then --set:")
+            for r in skipped:
+                print(f"  {r['lib']:46s} off by ({r['dx']:+.2f},{r['dy']:+.2f}) mm from a {r['skipped']}")
         if not a.apply:
             print("  (re-run with --apply)")
     return 0

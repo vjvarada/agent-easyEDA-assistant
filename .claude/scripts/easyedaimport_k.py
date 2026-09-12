@@ -9,6 +9,10 @@ pieces a rebuilt board borrows from it.
     python easyedaimport_k.py --board <b> --placement-plan    # -> .tmp/<b>-easyeda-placement.json  (pcbplace_k plan: every
                                                               #   referenced footprint's at / rotation / layer, for the REBUILT board)
     python easyedaimport_k.py --board <b> --outline-into      # Edge.Cuts of the replica transplanted into boards/<b>/<b>.kicad_pcb
+    python easyedaimport_k.py --board <b> --graphics-into     # the replica's FREE graphics (the logos, the board title,
+                                                              #   the connector labels) into boards/<b>/<b>.kicad_pcb -- a
+                                                              #   board generated from the plan has NO artwork, because the
+                                                              #   plan holds none; --graphics-layers restricts it
     python easyedaimport_k.py --board <b> --footprints SJ_2S-NO,Test-Point-0.5mm
                                                               # those footprints extracted from the replica into lib/jlc.pretty
                                                               #   (board pad angles are ABSOLUTE: subtracted back to the library frame)
@@ -237,6 +241,82 @@ def copper_into(board: str) -> None:
           + (f"; nets not on the rebuilt board (their copper left out): {sorted(unmapped)}" if unmapped else ""))
 
 
+GFX_TAGS = ("gr_poly", "gr_text", "gr_line", "gr_arc", "gr_rect", "gr_circle", "gr_curve", "gr_text_box")
+
+
+def graphics_into(board: str, layers: list[str] | None = None) -> None:
+    """The replica's FREE graphics -- the logos (each a group of silk polygons), the board title and
+    the connector labels, the drawing-layer block names -- transplanted into the rebuilt board.
+
+    A rebuilt board is generated from the plan, and the plan has no artwork in it, so everything the
+    human drew in EasyEDA that is not a footprint, a track or the outline is simply absent: on Stratos 2
+    that is both Constellation Aerospace logos (72 F.SilkS + 24 B.SilkS polygons) and 42 free texts.
+    Edge.Cuts is NOT touched here -- `--outline-into` owns it. Groups are carried across with their
+    members remapped onto the new uuids, so each logo stays one selectable object in pcbnew."""
+    rep = kd.Pcb(replica_path(board))
+    tgt_p = kb.paths(board)["pcb"]
+    tgt = kd.Pcb(tgt_p)
+
+    def lay(node):
+        ln = kd.first(node, "layer")
+        return LAYER_MAP.get(str(kd.atoms(ln)[0]), str(kd.atoms(ln)[0])) if ln is not None else None
+
+    def map_layers(node):
+        for ln in kd.walk(node, "layer"):
+            a = kd.atoms(ln)
+            if a:
+                ln[1:] = [LAYER_MAP.get(str(a[0]), str(a[0]))]
+        for ln in kd.walk(node, "layers"):
+            ln[1:] = [LAYER_MAP.get(str(v), str(v)) for v in kd.atoms(ln)]
+
+    old = [n for n in tgt.root if isinstance(n, list) and kd.tag(n) in GFX_TAGS + ("group",)
+           and lay(n) != "Edge.Cuts"]
+    for n in old:
+        tgt.root.remove(n)
+
+    uuid_map, new, per_layer = {}, [], {}
+    for n in rep.root:
+        if not isinstance(n, list) or kd.tag(n) not in GFX_TAGS:
+            continue
+        c = kd.deepcopy(n)
+        map_layers(c)
+        if lay(c) == "Edge.Cuts":
+            continue
+        if layers and lay(c) not in layers:
+            continue
+        u = kd.first(c, "uuid")
+        nu = kd.new_uuid()
+        if u is not None:
+            uuid_map[str(kd.atoms(u)[0])] = nu
+        kd.remove_children(c, "uuid")
+        c.append(S("uuid", nu))
+        per_layer[lay(c)] = per_layer.get(lay(c), 0) + 1
+        new.append(c)
+
+    groups = 0
+    for n in rep.root:
+        if not isinstance(n, list) or kd.tag(n) != "group":
+            continue
+        mem = kd.first(n, "members")
+        kept = [uuid_map[str(v)] for v in kd.atoms(mem) if str(v) in uuid_map] if mem is not None else []
+        if not kept:
+            continue                      # a group whose members were all filtered out is not a group
+        c = kd.deepcopy(n)
+        kd.remove_children(c, "uuid")
+        kd.remove_children(c, "members")
+        c.append(S("uuid", kd.new_uuid()))
+        c.append(S("members", *kept))
+        new.append(c)
+        groups += 1
+
+    i = kb.insert_at(tgt.root)
+    tgt.root[i:i] = new
+    tgt.save(tgt_p)
+    shape = ", ".join(f"{v} on {k}" for k, v in sorted(per_layer.items()))
+    print(f"graphics: {len(old)} free item(s) removed, {len(new) - groups} transplanted from the replica"
+          f" ({shape}) in {groups} group(s) -> {tgt_p.name}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--board", required=True)
@@ -248,6 +328,10 @@ def main() -> int:
     ap.add_argument("--outline-into", action="store_true")
     ap.add_argument("--footprints", help="comma list of replica footprint names to extract into lib/jlc.pretty")
     ap.add_argument("--copper-into", action="store_true", help="the replica's tracks/vias/zones onto the rebuilt board (layers + nets mapped)")
+    ap.add_argument("--graphics-into", action="store_true",
+                    help="the replica's FREE graphics (logos, silk text, drawing-layer labels) onto the rebuilt board; Edge.Cuts left to --outline-into")
+    ap.add_argument("--graphics-layers", default=None,
+                    help="comma list restricting --graphics-into to these KiCad layers (default: every layer but Edge.Cuts)")
     a = ap.parse_args()
     epro = Path(a.epro) if a.epro else None
     if a.export:
@@ -265,6 +349,8 @@ def main() -> int:
         extract_footprints(a.board, [n for n in a.footprints.split(",") if n])
     if a.copper_into:
         copper_into(a.board)
+    if a.graphics_into:
+        graphics_into(a.board, [x for x in (a.graphics_layers or "").split(",") if x] or None)
     return 0
 
 
