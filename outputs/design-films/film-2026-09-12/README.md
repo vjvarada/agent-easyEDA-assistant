@@ -11,8 +11,13 @@ it, so pouring before the routing shows a plane full of holes round copper that 
 | `stratos2-avionics-design.mp4` | `boards/stratos2-avionics-kicad` (135 parts, 4 layers, 89 nets) | The board's existing routing; the engine has not routed this board yet. Ends 0 connections left. |
 | `n600-fan-controller-design.mp4` | `boards/n600-kicad` (47 parts, 4 layers) | The engine's own: drawn power copper first, then Freerouting's thin branches. Ends with 8 connections left at the controller. |
 
-1920x960, H.264, 24 fps (Stratos 2: 326 frames; n600: 320, cut before the pour-last change). Play with any video player; on Windows,
-`start <file>` from a shell opens the default one.
+1920x960, H.264, 24 fps (Stratos 2: 326 frames; n600: 320, cut before the pour-last and auto-fit
+changes). Play with any video player; on Windows, `start <file>` from a shell opens the default one.
+
+The 3D camera zoom is fitted, not guessed: `--zoom auto` (the default) renders a probe, measures how
+much of the pane the board actually covers -- models included, since the connectors overhang the
+outline -- and scales to `--fit` (0.94). kicad-cli frames its camera on the board alone, so a fixed
+zoom that suits the outline still cuts off an overhanging connector.
 
 Regenerate:
 

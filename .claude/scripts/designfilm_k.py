@@ -7,7 +7,7 @@ by region until the rat's nest is gone.
     python designfilm_k.py --board <b>                          # boards/<b>/<b>.kicad_pcb is the finished board
     python designfilm_k.py --board <b> --source boards/_lab-<b>/_lab-<b>.kicad_pcb --out .tmp/<b>-design.mp4
     options: --frames-spread 12 --frames-place 84 --frames-route 168 --frames-pour 26 --hold 36 --fps 24
-             --width 1920 --height 960 --rotate "-35,0,25" --zoom 0.66 --no-perspective --workers 6
+             --width 1920 --height 960 --rotate "-35,0,25" --zoom auto --fit 0.94 --no-perspective --workers 6
              --left pcb|schematic         # pcb = the Astra layout (default); schematic = the sheet on the left
              --caption "Stratos 2 avionics" --copper-label "EasyEDA reference routing"   # when the copper is not the engine's
              --keep-frames
@@ -86,7 +86,7 @@ def stackup_node(copper: list[str], mask_color: str, board_mm: float = 1.6) -> l
 
 
 def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspective: bool, w: int, h: int,
-                 prj_dir: Path | None = None, stackup_colors: bool = False) -> None:
+                 prj_dir: Path | None = None, stackup_colors: bool = False, background: str = "opaque") -> None:
     # argument ORDER matters to kicad-cli's parser: --perspective and --rotate "<x,y,z>" (two tokens, the
     # value starting with '-') must come right after `render`; the '=' form is rejected ("Unknown argument")
     cmd = [KICAD_CLI, "pcb", "render"]
@@ -96,7 +96,7 @@ def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspectiv
         cmd += ["--rotate", rotate]
     if stackup_colors:
         cmd.append("--use-board-stackup-colors")
-    cmd += ["--side", "top", "--quality", "basic", "--background", "opaque", "--width", str(w), "--height", str(h),
+    cmd += ["--side", "top", "--quality", "basic", "--background", background, "--width", str(w), "--height", str(h),
             "--zoom", str(zoom)]
     if prj_dir is not None:
         # the frame file lives in .tmp, so ${KIPRJMOD} (every JLC model path) must be pointed back at the
@@ -106,6 +106,54 @@ def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspectiv
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if p.returncode != 0 or not png.exists():
         raise RuntimeError(f"render failed for {pcb_path.name}: {p.stdout[-400:]} {p.stderr[-400:]}")
+
+
+def drawn_extent(png: Path) -> tuple[float, float]:
+    """(width, height) of everything actually drawn, as a fraction of the image -- measured on a
+    TRANSPARENT background, so it covers the models too, not just the board outline."""
+    from PIL import Image
+    import numpy as np
+    a = np.asarray(Image.open(png).convert("RGBA"))[:, :, 3] > 8
+    ys, xs = np.where(a)
+    if not len(xs):
+        return (0.0, 0.0)
+    return ((xs.max() - xs.min() + 1) / a.shape[1], (ys.max() - ys.min() + 1) / a.shape[0])
+
+
+def fit_zoom(pcb: Path, work: Path, rotate: str, perspective: bool, w: int, h: int, prj: Path,
+             target: float = 0.94) -> float:
+    """The zoom at which the whole board -- including the connectors that overhang its edge -- fits the
+    pane. kicad-cli frames the camera on the BOARD, so a model hanging past the outline is cut off at a
+    zoom that looks right for the outline itself (the XH connectors on Stratos 2 at 0.8).
+
+    Measured from BELOW, never from above: a clipped render measures as exactly 1.0 wide however far
+    past the edge the board runs, so probing at zoom 1.0 and scaling down converges on a zoom that is
+    still clipped. Start small (nothing can be cut), scale up once on the measured fraction, then verify
+    and back off while anything still touches the frame."""
+    probe = work / "_fit.png"
+
+    def extent(z: float) -> float:
+        render_board(pcb, probe, rotate, z, perspective, w, h, prj, stackup_colors=False, background="transparent")
+        fx, fy = drawn_extent(probe)
+        return max(fx, fy)
+
+    z = 0.5
+    for _ in range(4):                      # find a zoom where the whole board is inside the frame
+        f = extent(z)
+        if f < 0.98:
+            break
+        z *= 0.6
+    if f <= 0:
+        probe.unlink(missing_ok=True)
+        return 1.0
+    z = max(0.05, min(3.0, z * target / f))
+    for _ in range(5):                      # perspective is not quite linear in zoom: verify and back off
+        f = extent(z)
+        if f <= 0.985:
+            break
+        z *= 0.93
+    probe.unlink(missing_ok=True)
+    return round(z, 3)
 
 
 def schematic_png(board: str, out_png: Path, width_px: int) -> Path | None:
@@ -192,7 +240,9 @@ def main() -> int:
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=960)
     ap.add_argument("--rotate", default="-35,0,25")
-    ap.add_argument("--zoom", type=float, default=0.66)
+    ap.add_argument("--zoom", default="auto",
+                    help="3D camera zoom; 'auto' (default) measures the rendered board and fits it to the pane")
+    ap.add_argument("--fit", type=float, default=0.94, help="fraction of the 3D pane the board fills when --zoom auto")
     ap.add_argument("--no-perspective", action="store_true")
     ap.add_argument("--left", choices=("pcb", "schematic"), default="pcb")
     ap.add_argument("--workers", type=int, default=max(2, min(6, (os.cpu_count() or 4) - 2)))
@@ -310,11 +360,13 @@ def main() -> int:
     print(f"{len(fps_)} parts in {nb} block(s); {len(zone_ids)} zone(s), {len(route_seq)} copper item(s) in {len(net_order)} net(s)")
 
     # ---- fonts, schematic (only for --left schematic)
-    try:
-        font = ImageFont.truetype("arial.ttf", 26)
-        small = ImageFont.truetype("arial.ttf", 20)
-    except OSError:
-        font = small = ImageFont.load_default()
+    def _font(px: int):
+        try:
+            return ImageFont.truetype("arial.ttf", px)
+        except OSError:
+            return ImageFont.load_default()
+    font, small = _font(26), _font(20)
+    fonts = [_font(px) for px in (26, 24, 22, 20, 18)]     # the status SHRINKS to fit before it is cut
     sch_img = None
     if a.left == "schematic":
         sp = schematic_png(a.board, work / "sch.png", pane_w)
@@ -430,10 +482,17 @@ def main() -> int:
     print()
     print(f"{len(frames)} board states written; rendering 3D with {a.workers} worker(s) ...")
 
+    # ---- the camera: one zoom for every frame, so the board does not swim
+    if str(a.zoom).strip().lower() in ("auto", "fit"):
+        zoom = fit_zoom(frames[-1]["pcb"], work, a.rotate, not a.no_perspective, pane_w, pane_h, src.parent, a.fit)
+        print(f"3D zoom: {zoom} (fitted to {a.fit:.0%} of the pane)")
+    else:
+        zoom = float(a.zoom)
+
     # ---- 3D renders in parallel
     def r3d(f):
         png = f["pcb"].with_suffix(".png")
-        render_board(f["pcb"], png, a.rotate, a.zoom, not a.no_perspective, pane_w, pane_h, src.parent,
+        render_board(f["pcb"], png, a.rotate, zoom, not a.no_perspective, pane_w, pane_h, src.parent,
                      stackup_colors=bool(a.mask_color and a.mask_color != "none"))
         return png
     with ThreadPoolExecutor(max_workers=a.workers) as ex:
@@ -454,9 +513,10 @@ def main() -> int:
         d = ImageDraw.Draw(canvas, "RGBA")
         d.rectangle([0, 0, a.width, 44], fill=(0, 0, 0, 140))
         left = f"{caption}   |   {f['status']}"
-        while d.textlength(left, font=font) > a.width - 380 and len(left) > 12:
+        fnt = next((q for q in fonts if d.textlength(left, font=q) <= pane_w - 40), fonts[-1])
+        while d.textlength(left, font=fnt) > pane_w - 40 and len(left) > 12:    # stay in the 2D pane
             left = left[:-2]
-        d.text((16, 9), left, fill=(235, 235, 235), font=font)
+        d.text((16, 9 + (26 - fnt.size) // 2), left, fill=(235, 235, 235), font=fnt)
         rt = f.get("counter") or ""
         if rt:
             d.text((a.width - 16 - d.textlength(rt, font=font), 9), rt, fill=(150, 210, 165), font=font)
