@@ -13,13 +13,19 @@
  *   4. python `fitz` importable   -> pip install -r requirements.txt  (PyMuPDF)
  *   5. preview server on :3737    -> spawn detached, wait for /api/health
  *
+ * Steps 2, 3 and 5 are the EasyEDA preview panel. The KiCad fork does not have one BY DESIGN --
+ * pcbnew/eeschema are the human's view there, kicadstatus/kicadrender the agent's, git the
+ * checkpoint -- so `.claude/bootstrap.config.json` with {"preview": false} turns them off and the
+ * session stops paying for a server nothing talks to. Absent config = on, so `main` is unchanged;
+ * AGENT_PREVIEW=0/1 overrides either way for one run.
+ *
  * Deliberately NEVER exits non-zero: a failed bootstrap must not block the
  * session or the editor. It reports what broke and lets the work continue.
  * Output is kept to one line in the common case, because SessionStart stdout
  * is fed into the agent's context and paying for a banner every session adds up.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +35,19 @@ const HEALTH = 'http://localhost:3737/api/health';
 
 const did = [];   // work actually performed, reported only if non-empty
 const failed = [];
+
+// Whether this checkout wants the EasyEDA preview panel at all.
+let wantPreview = true;
+try {
+	const cfg = JSON.parse(readFileSync(join(ROOT, '.claude', 'bootstrap.config.json'), 'utf8'));
+	if (cfg.preview === false)
+		wantPreview = false;
+}
+catch { /* no config = the EasyEDA default, panel on */ }
+if (process.env.AGENT_PREVIEW === '0')
+	wantPreview = false;
+else if (process.env.AGENT_PREVIEW === '1')
+	wantPreview = true;
 
 /**
  * Runs a shell command line. The command is passed as ONE string rather than
@@ -67,12 +86,12 @@ async function healthy(timeoutMs = 1500) {
 if (!existsSync(join(ROOT, 'node_modules')))
 	run('npm install', ROOT, 'npm install (root)');
 
-if (!existsSync(join(PREVIEW, 'node_modules')))
+if (wantPreview && !existsSync(join(PREVIEW, 'node_modules')))
 	run('npm install', PREVIEW, 'npm install (preview)');
 
 // index.html is vite's entry output — its absence means the bundle never built,
 // whereas the dist/ directory alone can exist and be empty after a failed build.
-if (!existsSync(join(PREVIEW, 'web', 'dist', 'index.html')))
+if (wantPreview && !existsSync(join(PREVIEW, 'web', 'dist', 'index.html')))
 	run('npm run web:build', PREVIEW, 'preview web build');
 
 // ---- 4: python dependencies -------------------------------------------------
@@ -86,8 +105,8 @@ if (!hasFitz)
 	run('python -m pip install -q -r requirements.txt', ROOT, 'pip install (PyMuPDF)');
 
 // ---- 5: preview server ------------------------------------------------------
-let up = await healthy();
-if (!up) {
+let up = wantPreview ? await healthy() : true;
+if (wantPreview && !up) {
 	// Detached + unref'd so the server outlives this process and the session that
 	// spawned it; VS Code otherwise kills it when the task terminal closes.
 	const child = spawn('npm run server', {
@@ -121,7 +140,9 @@ catch { /* no log, nothing to report */ }
 
 // ---- report -----------------------------------------------------------------
 if (!did.length && !failed.length) {
-	console.log('agent bootstrap: ok (deps present, preview server up on :3737)');
+	console.log(wantPreview
+		? 'agent bootstrap: ok (deps present, preview server up on :3737)'
+		: 'agent bootstrap: ok (deps present; preview panel off -- pcbnew/eeschema are the view on this branch)');
 }
 else {
 	if (did.length)

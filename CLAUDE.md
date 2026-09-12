@@ -402,3 +402,10 @@ Two triggers, whichever fires first does the work:
 
 So: **do not tell the user to run `npm install` or start the server manually** —
 if the panel is down, the fix is `node .claude/scripts/bootstrap.mjs`.
+
+**On the `kicad` branch the panel is OFF.** `.claude/bootstrap.config.json` carries
+`{"preview": false}`, so bootstrap installs dependencies and skips the preview npm install,
+the web bundle and the :3737 server, and `.vscode/tasks.json` no longer opens Simple Browser
+at folder-open. Nothing on this branch talks to that server: pcbnew/eeschema are the human's
+view, `kicadstatus.py --watch` is the agent's glance, git is the checkpoint. Delete the config
+file or run with `AGENT_PREVIEW=1` to get the panel back for a session.

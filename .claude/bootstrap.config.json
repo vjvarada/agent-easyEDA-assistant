@@ -1,0 +1,4 @@
+{
+ "preview": false,
+ "_why": "The KiCad fork has no preview panel by design: pcbnew/eeschema are the human's view, kicadstatus.py / kicadrender.py are the agent's, git is the checkpoint and `boardstate handoff` is the approval. Starting the EasyEDA preview server here boots a service that talks to a bridge nothing is connected to. Delete this file (or set AGENT_PREVIEW=1) to get the panel back."
+}

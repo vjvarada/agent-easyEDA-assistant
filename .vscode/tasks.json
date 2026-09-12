@@ -2,7 +2,8 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			// Installs anything missing and brings the preview server up on :3737.
+			// Installs anything missing. The preview server is OFF on this branch
+			// (.claude/bootstrap.config.json); on main the same script starts it on :3737.
 			// Same script the Claude Code SessionStart hook runs, so whichever
 			// happens first does the work and the other one no-ops.
 			"label": "agent:bootstrap",
@@ -31,9 +32,13 @@
 			"type": "shell",
 			"command": "echo",
 			"args": ["${input:openPreviewPanel}"],
+			// NOT runOn folderOpen on this branch: the KiCad fork has no preview panel
+			// (pcbnew/eeschema are the view, kicadstatus.py the agent's glance), and
+			// .claude/bootstrap.config.json keeps the server from starting at all, so
+			// auto-opening this would show a connection error every time the folder opens.
+			// Run it by hand (Tasks: Run Task -> agent:open-preview) if the server is up.
 			"dependsOn": ["agent:bootstrap"],
 			"dependsOrder": "sequence",
-			"runOptions": { "runOn": "folderOpen" },
 			"presentation": {
 				"reveal": "silent",
 				"panel": "dedicated",
