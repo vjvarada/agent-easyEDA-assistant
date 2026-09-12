@@ -8,6 +8,7 @@ by region until the rat's nest is gone.
     python designfilm_k.py --board <b> --source boards/_lab-<b>/_lab-<b>.kicad_pcb --out .tmp/<b>-design.mp4
     options: --frames-spread 12 --frames-place 84 --frames-route 168 --frames-pour 26 --frames-silk 26
              --hold 36 --fps 24
+             --layout wide|tall  (tall = 1080x1920, panes STACKED for a phone)
              --width 1920 --height 960 --rotate "-35,0,25" --zoom auto --fit 0.94 --no-perspective --workers 6
              --left pcb|schematic         # pcb = the Astra layout (default); schematic = the sheet on the left
              --caption "Stratos 2 avionics" --copper-label "EasyEDA reference routing"   # when the copper is not the engine's
@@ -241,8 +242,11 @@ def main() -> int:
                     help="the silkscreen pass, which comes LAST -- artwork is applied after the copper")
     ap.add_argument("--hold", type=int, default=36, help="frames to hold the finished board")
     ap.add_argument("--fps", type=int, default=24)
-    ap.add_argument("--width", type=int, default=1920)
-    ap.add_argument("--height", type=int, default=960)
+    ap.add_argument("--layout", choices=("wide", "tall"), default="wide",
+                    help="wide = the two panes side by side (1920x960, the Astra layout); "
+                         "tall = stacked, 2D over 3D (1080x1920, a phone screen)")
+    ap.add_argument("--width", type=int, default=None, help="default 1920 wide / 1080 tall")
+    ap.add_argument("--height", type=int, default=None, help="default 960 wide / 1920 tall")
     ap.add_argument("--rotate", default="-35,0,25")
     ap.add_argument("--zoom", default="auto",
                     help="3D camera zoom; 'auto' (default) measures the rendered board and fits it to the pane")
@@ -267,7 +271,17 @@ def main() -> int:
     work.mkdir(parents=True, exist_ok=True)
     out = Path(a.out) if a.out else TMP / f"{a.board}-design.mp4"
     caption = a.caption or a.board
-    pane_w, pane_h = a.width // 2, a.height
+    # Two panes, side by side or stacked. Stacked is for a phone: 9:16, the 2D canvas on top and
+    # the 3D board under it, with the caption in its own strip rather than overlaying the artwork
+    # (on a phone the top of the frame is where the eye lands and where a platform puts its chrome).
+    tall = a.layout == "tall"
+    a.width = a.width or (1080 if tall else 1920)
+    a.height = a.height or (1920 if tall else 960)
+    BAR = 44 if tall else 0
+    if tall:
+        pane_w, pane_h = a.width, (a.height - BAR) // 2
+    else:
+        pane_w, pane_h = a.width // 2, a.height
 
     # ---- the finished board, loaded once; frames are views of these same nodes
     final = kd.Pcb(src)
@@ -543,24 +557,32 @@ def main() -> int:
     # ---- composite
     def composite(f, i: int) -> Path:
         canvas = Image.new("RGB", (a.width, a.height), (0, 16, 35))
+        x2, y2 = (0, BAR + pane_h) if tall else (pane_w, 0)      # where the 3D pane goes
         if sch_img is not None:
             s = sch_img.copy(); s.thumbnail((pane_w - 16, pane_h - 16))
-            canvas.paste(s, (8, (pane_h - s.height) // 2))
+            canvas.paste(s, (8, BAR + (pane_h - s.height) // 2))
         else:
-            canvas.paste(Image.open(f["left"]).convert("RGB"), (0, 0))
-        canvas.paste(Image.open(f["right"]).convert("RGB"), (pane_w, 0))
+            canvas.paste(Image.open(f["left"]).convert("RGB"), (0, BAR))
+        canvas.paste(Image.open(f["right"]).convert("RGB"), (x2, y2))
         d = ImageDraw.Draw(canvas, "RGBA")
-        d.rectangle([0, 0, a.width, 44], fill=(0, 0, 0, 140))
+        d.rectangle([0, 0, a.width, 44], fill=(0, 0, 0, 140) if not tall else (0, 0, 0, 255))
+        rt = f.get("counter") or ""
+        rtw = d.textlength(rt, font=font) if rt else 0
+        # stacked, the caption owns the full width minus the counter; side by side it must stay
+        # inside the 2D pane or it crosses the divider into the 3D one
+        limit = (a.width - 32 - rtw - 24) if tall else (pane_w - 40)
         left = f"{caption}   |   {f['status']}"
-        fnt = next((q for q in fonts if d.textlength(left, font=q) <= pane_w - 40), fonts[-1])
-        while d.textlength(left, font=fnt) > pane_w - 40 and len(left) > 12:    # stay in the 2D pane
+        fnt = next((q for q in fonts if d.textlength(left, font=q) <= limit), fonts[-1])
+        while d.textlength(left, font=fnt) > limit and len(left) > 12:
             left = left[:-2]
         d.text((16, 9 + (26 - fnt.size) // 2), left, fill=(235, 235, 235), font=fnt)
-        rt = f.get("counter") or ""
         if rt:
-            d.text((a.width - 16 - d.textlength(rt, font=font), 9), rt, fill=(150, 210, 165), font=font)
+            d.text((a.width - 16 - rtw, 9), rt, fill=(150, 210, 165), font=font)
         d.rectangle([0, a.height - 6, int(a.width * f["progress"]), a.height], fill=(90, 200, 120, 255))
-        d.line([(pane_w, 0), (pane_w, a.height)], fill=(60, 66, 80), width=2)
+        if tall:
+            d.line([(0, y2), (a.width, y2)], fill=(60, 66, 80), width=2)
+        else:
+            d.line([(pane_w, 0), (pane_w, a.height)], fill=(60, 66, 80), width=2)
         fp_ = work / f"frame_{i:04d}.png"
         canvas.save(fp_)
         return fp_
