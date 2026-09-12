@@ -6,7 +6,8 @@ by region until the rat's nest is gone.
 
     python designfilm_k.py --board <b>                          # boards/<b>/<b>.kicad_pcb is the finished board
     python designfilm_k.py --board <b> --source boards/_lab-<b>/_lab-<b>.kicad_pcb --out .tmp/<b>-design.mp4
-    options: --frames-spread 12 --frames-place 84 --frames-route 168 --frames-pour 26 --hold 36 --fps 24
+    options: --frames-spread 12 --frames-place 84 --frames-route 168 --frames-pour 26 --frames-silk 26
+             --hold 36 --fps 24
              --width 1920 --height 960 --rotate "-35,0,25" --zoom auto --fit 0.94 --no-perspective --workers 6
              --left pcb|schematic         # pcb = the Astra layout (default); schematic = the sheet on the left
              --caption "Stratos 2 avionics" --copper-label "EasyEDA reference routing"   # when the copper is not the engine's
@@ -15,8 +16,9 @@ by region until the rat's nest is gone.
 How: the finished board is loaded once; every frame is a real `.kicad_pcb` written to
 `.tmp/film/<b>/` (footprints interpolated from a parts bin beside the board, block by block in
 the plan's block order; then segments/arcs/vias revealed cumulatively, net class by net class,
-each net growing outward from its first pad; then the plane pours LAST, because a zone's fill already
-holds the clearance voids of every trace crossing it).
+each net growing outward from its first pad; then the plane pours, because a zone's fill already
+holds the clearance voids of every trace crossing it; and the SILKSCREEN last of all -- the logos and
+the board's lettering go on after the copper, the way a board is actually made).
 Left pane: `boardview_k.draw` (KiCad default theme) with the rat's nest of whatever
 `boardview_k.Connectivity` still finds unconnected -- the lines vanish as the copper joins the
 pads. Right pane: `kicad-cli pcb render` (STEP models, `--quality basic`, `--perspective`),
@@ -235,6 +237,8 @@ def main() -> int:
     ap.add_argument("--frames-place", type=int, default=84)
     ap.add_argument("--frames-pour", type=int, default=26, help="the plane pour, which comes AFTER the routing")
     ap.add_argument("--frames-route", type=int, default=168)
+    ap.add_argument("--frames-silk", type=int, default=26,
+                    help="the silkscreen pass, which comes LAST -- artwork is applied after the copper")
     ap.add_argument("--hold", type=int, default=36, help="frames to hold the finished board")
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--width", type=int, default=1920)
@@ -375,13 +379,34 @@ def main() -> int:
     # ---- frame plan: each entry = (pcb path, left png path, status text, progress)
     frames: list[dict] = []
     conn = bv.Connectivity(pads, items)
-    frames_total = a.frames_spread + a.frames_place + a.frames_route + a.frames_pour
+    frames_total = a.frames_spread + a.frames_place + a.frames_route + a.frames_pour + a.frames_silk
     pos_cache: dict[int, tuple[float, float]] = {}
 
     stack = stackup_node(copper, a.mask_color) if (a.mask_color and a.mask_color != "none") else None
 
-    def write_pcb(idx: int, shown: set[int]) -> Path:
+    # The board's OWN artwork -- the logos, the title, the connector labels -- is applied last, the
+    # way it is in fabrication: copper, then mask, then silkscreen. Ordered so each logo draws as a
+    # piece rather than scattering: by layer, then by position along the board.
+    free_silk = []
+    for n in root:
+        if not (isinstance(n, list) and kd.tag(n) in
+                ("gr_poly", "gr_text", "gr_line", "gr_arc", "gr_rect", "gr_circle", "gr_curve")):
+            continue
+        ln = kd.first(n, "layer")
+        if ln is None or str(kd.atoms(ln)[0]) not in ("F.SilkS", "B.SilkS"):
+            continue
+        u = kd.first(n, "uuid")
+        if u is not None:
+            free_silk.append((str(kd.atoms(ln)[0]), str(kd.atoms(u)[0]), n))
+    free_silk.sort(key=lambda t: t[0])
+    silk_uuids = [t[1] for t in free_silk]
+    silk_nodes = {t[1]: t[2] for t in free_silk}
+
+    def write_pcb(idx: int, shown: set[int], silk: set[str] | None = frozenset()) -> Path:
         root2 = [n for n in root if not (isinstance(n, list) and kd.tag(n) in COPPER_TAGS)]
+        if silk is not None:
+            hide = {id(v) for k, v in silk_nodes.items() if k not in silk}
+            root2 = [n for n in root2 if id(n) not in hide]
         if stack is not None:
             setup = kd.first(root2, "setup")
             if setup is not None and kd.first(setup, "stackup") is None:
@@ -392,9 +417,11 @@ def main() -> int:
         kd.save(fpcb, root2)
         return fpcb
 
-    def left_png(idx: int, view_box, shown_items: list[int], rats, status: str) -> Path:
+    def left_png(idx: int, view_box, shown_items: list[int], rats, status: str,
+                 silk: set[str] | None = frozenset()) -> Path:
         view = bv.View(view_box, pane_w, pane_h, margin_mm=6.0)
-        img = bv.draw(final, view, pads=pads, items=[items[j] for j in shown_items], rats=rats)
+        img = bv.draw(final, view, pads=pads, items=[items[j] for j in shown_items], rats=rats,
+                      free_gfx=silk)
         fp_ = work / f"l_{idx:04d}.png"
         img.save(fp_)
         return fp_
@@ -431,7 +458,7 @@ def main() -> int:
         rats = bv.full_ratsnest(pads, None, pos)
         active = [name for bi, (name, _) in enumerate(blocks) if 0 < t_of_block(bi) < 1]
         status = ("placing      " + ", ".join(active[:3])) if active else "placement done"
-        frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, status),
+        frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, status, set()),
                        "status": status, "counter": "%d connections" % len(rats), "progress": idx / frames_total})
         idx += 1
         print(f"  placement {k}/{a.frames_place}", end="\r")
@@ -459,7 +486,7 @@ def main() -> int:
         else:
             status = a.copper_label
         view_box = bv.blend(bin_box, board_box, ease(k / ZOOM_IN)) if k <= ZOOM_IN else board_box
-        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, view_box, sorted(shown), rats, status),
+        frames.append({"pcb": write_pcb(idx, shown, set()), "left": left_png(idx, view_box, sorted(shown), rats, status, set()),
                        "status": status if k < a.frames_route else "routed",
                        "counter": "%d left" % len(rats), "progress": idx / frames_total})
         idx += 1
@@ -474,11 +501,23 @@ def main() -> int:
         rats = bv.full_ratsnest(pads, conn)
         zn = sorted({items[j]["net"].lstrip("/") for j in zone_ids[:n_z] if items[j]["net"]})
         status = ("pouring copper planes      " + ", ".join(zn[:4])) if zn else "pouring copper planes"
-        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, board_box, sorted(shown), rats, status),
+        frames.append({"pcb": write_pcb(idx, shown, set()), "left": left_png(idx, board_box, sorted(shown), rats, status, set()),
                        "status": status if k < a.frames_pour else "poured",
                        "counter": "%d left" % len(rats), "progress": idx / frames_total})
         idx += 1
         print(f"  pour {k}/{a.frames_pour}", end="\r")
+    print()
+    # the silkscreen, last of all: the logos and the board's lettering land on the finished copper
+    for k in range(1, a.frames_silk + 1):
+        n_s = int(round(len(silk_uuids) * ease(k / a.frames_silk)))
+        silk = set(silk_uuids[:n_s])
+        status = "silkscreen      logos, board name, connector labels"
+        frames.append({"pcb": write_pcb(idx, shown, silk),
+                       "left": left_png(idx, board_box, sorted(shown), rats, status, silk),
+                       "status": status if k < a.frames_silk else "silkscreen",
+                       "counter": "%d left" % len(rats), "progress": idx / frames_total})
+        idx += 1
+        print(f"  silk {k}/{a.frames_silk}", end="\r")
     print()
     print(f"{len(frames)} board states written; rendering 3D with {a.workers} worker(s) ...")
 

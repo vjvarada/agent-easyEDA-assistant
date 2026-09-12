@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import math
 import json
 import os
 import subprocess
@@ -242,9 +243,91 @@ def copper_into(board: str) -> None:
 
 
 GFX_TAGS = ("gr_poly", "gr_text", "gr_line", "gr_arc", "gr_rect", "gr_circle", "gr_curve", "gr_text_box")
+EPRO_SILK_LAYER = {3: "F.SilkS", 4: "B.SilkS"}
 
 
-def graphics_into(board: str, layers: list[str] | None = None) -> None:
+def _epro_pcb_lines(epro: Path) -> list:
+    """Every record of the project's PCB document, parsed. The .epro is a zip of newline-delimited
+    JSON arrays, one per object, tagged by their first element."""
+    import zipfile
+    with zipfile.ZipFile(epro) as z:
+        name = next((n for n in z.namelist() if n.upper().startswith("PCB/") and n.lower().endswith(".epcb")), None)
+        if name is None:
+            return []
+        text = z.read(name).decode("utf-8", errors="replace")
+    out = []
+    for ln in text.splitlines():
+        ln = ln.strip()
+        if ln.startswith("["):
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                pass
+    return out
+
+
+def _epro_outline(records: list) -> tuple[float, float, float, float] | None:
+    """The board rectangle in EasyEDA units (x0, y0, x1, y1), y UP."""
+    for v in records:
+        if v and v[0] == "POLY" and len(v) > 6 and isinstance(v[6], list) and v[6][:1] == ["R"]:
+            x, y, w, h = (float(q) for q in v[6][1:5])
+            return (x, y - h, x + w, y)
+    return None
+
+
+def image_rings(records: list, to_kicad) -> list[dict]:
+    """Each IMAGE record (a placed logo) as KiCad-frame polygon rings.
+
+    EasyEDA stores the artwork as sub-paths CENTRED on the origin, plus the placed size (w, h), the
+    top-left of the UNROTATED bounding box as the anchor, and a rotation ABOUT THAT ANCHOR, y UP.
+    Rebuilding from this is exact -- it reproduces the un-rotated logo KiCad's own importer produced
+    to 0.0003 mm -- which is what makes it safe to use for the rotated one, where that importer is
+    WRONG: it mirrors the y component about the anchor, and Stratos 2's bottom wordmark (rot 270) landed
+    5.0 mm off the top board edge because of it."""
+    out = []
+    for v in records:
+        if not v or v[0] != "IMAGE" or len(v) < 11:
+            continue
+        layer, ax, ay, w, h, rot = int(v[3]), float(v[4]), float(v[5]), float(v[6]), float(v[7]), float(v[8])
+        paths = []
+        for sp in v[10]:
+            pts, i = [], 0
+            while i < len(sp):
+                if isinstance(sp[i], str):
+                    i += 1
+                    continue
+                pts.append((float(sp[i]), float(sp[i + 1])))
+                i += 2
+            if len(pts) >= 3:
+                paths.append(pts)
+        if not paths:
+            continue
+        xs = [q[0] for sp in paths for q in sp]
+        span = max(xs) - min(xs)
+        if span <= 0:
+            continue
+        sc = w / span
+        cx0, cy0 = ax + w / 2.0, ay - h / 2.0
+        # Bottom-side artwork is stored as it READS FROM BELOW, so it mirrors into KiCad's top-view
+        # frame. A logo with no rotation cannot show this (the top one lands to 0.0003 mm either way);
+        # the bottom wordmark is rotated, and getting it wrong puts the letters back to front.
+        mx = -1.0 if layer in (2, 4, 6, 8, 10) else 1.0
+        t = math.radians(rot)
+        rings = []
+        for sp in paths:
+            ring = []
+            for px, py in sp:
+                dx, dy = cx0 + mx * px * sc - ax, cy0 + py * sc - ay
+                ex = ax + dx * math.cos(t) - dy * math.sin(t)
+                ey = ay + dx * math.sin(t) + dy * math.cos(t)
+                ring.append(to_kicad(ex, ey))
+            rings.append(ring)
+        out.append({"layer": layer, "rot": rot, "rings": rings})
+    return out
+
+
+
+def graphics_into(board: str, layers: list[str] | None = None, epro: Path | None = None) -> None:
     """The replica's FREE graphics -- the logos (each a group of silk polygons), the board title and
     the connector labels, the drawing-layer block names -- transplanted into the rebuilt board.
 
@@ -311,10 +394,76 @@ def graphics_into(board: str, layers: list[str] | None = None) -> None:
 
     i = kb.insert_at(tgt.root)
     tgt.root[i:i] = new
-    tgt.save(tgt_p)
     shape = ", ".join(f"{v} on {k}" for k, v in sorted(per_layer.items()))
+    note = rebuild_images(tgt, epro) if epro else ""
+    tgt.save(tgt_p)
     print(f"graphics: {len(old)} free item(s) removed, {len(new) - groups} transplanted from the replica"
-          f" ({shape}) in {groups} group(s) -> {tgt_p.name}")
+          f" ({shape}) in {groups} group(s) -> {tgt_p.name}" + note)
+
+
+def rebuild_images(tgt: "kd.Pcb", epro: Path) -> str:
+    """Replace each transplanted logo with the same logo rebuilt from the EasyEDA archive.
+
+    KiCad's EasyEDA importer places a ROTATED image wrongly (it mirrors the y component about the
+    image's anchor). Rebuilding from the source record is exact for the un-rotated ones too, so every
+    image goes through the same path and the un-rotated ones double as the check: they must land where
+    the importer already put them."""
+    recs = _epro_pcb_lines(epro)
+    out = _epro_outline(recs)
+    exs, eys = [], []
+    for n in tgt.root:
+        if isinstance(n, list) and kd.tag(n) in ("gr_line", "gr_arc") and kd.first(n, "layer") is not None                 and str(kd.atoms(kd.first(n, "layer"))[0]) == "Edge.Cuts":
+            for t in ("start", "end", "mid"):
+                g = kd.first(n, t)
+                if g is not None:
+                    exs.append(float(kd.atoms(g)[0])); eys.append(float(kd.atoms(g)[1]))
+    edge = (min(exs), min(eys), max(exs), max(eys)) if exs else None
+    if out is None or edge is None:
+        return "; no outline to align the archive against, images left as imported"
+    ex0, ey0, ex1, ey1 = out
+    kx0, ky0, kx1, ky1 = edge
+    sx = (kx1 - kx0) / (ex1 - ex0)
+
+    def to_kicad(ex, ey):
+        return (kx0 + (ex - ex0) * sx, ky0 + (ey1 - ey) * sx)
+
+    imgs = image_rings(recs, to_kicad)
+    msgs = []
+    for im in imgs:
+        lname = EPRO_SILK_LAYER.get(im["layer"])
+        if lname is None:
+            continue
+        olds = [n for n in tgt.root if isinstance(n, list) and kd.tag(n) == "gr_poly"
+                and kd.first(n, "layer") is not None and str(kd.atoms(kd.first(n, "layer"))[0]) == lname]
+        if not olds:
+            continue
+        keep_uuids = {str(kd.atoms(kd.first(n, "uuid"))[0]) for n in olds if kd.first(n, "uuid") is not None}
+        pts_before = [q for n in olds for q in
+                      [tuple(float(z) for z in kd.atoms(xy)) for xy in kd.all_(kd.first(n, "pts"), "xy")]]
+        for n in olds:
+            tgt.root.remove(n)
+        new_nodes, new_uuids = [], []
+        for ring in im["rings"]:
+            u = kd.new_uuid()
+            new_uuids.append(u)
+            new_nodes.append(kd.S("gr_poly",
+                                  kd.S("pts", *[kd.S("xy", round(x, 6), round(y, 6)) for x, y in ring]),
+                                  kd.S("stroke", kd.S("width", 0), kd.S("type", kd.Sym("default"))),
+                                  kd.S("fill", kd.Sym("yes")), kd.S("layer", lname), kd.S("uuid", u)))
+        i = kb.insert_at(tgt.root)
+        tgt.root[i:i] = new_nodes
+        for g in [n for n in tgt.root if isinstance(n, list) and kd.tag(n) == "group"]:
+            mem = kd.first(g, "members")
+            if mem is not None and keep_uuids & {str(q) for q in kd.atoms(mem)}:
+                kd.remove_children(g, "members")
+                g.append(kd.S("members", *new_uuids))
+        pts_after = [q for ring in im["rings"] for q in ring]
+        bb = lambda P: (min(q[0] for q in P), max(q[0] for q in P), min(q[1] for q in P), max(q[1] for q in P))
+        b0, b1 = bb(pts_before), bb(pts_after)
+        moved = max(abs(a - b) for a, b in zip(b0, b1))
+        msgs.append("%s rot %g: %d poly -> %d, %s" % (lname, im["rot"], len(olds), len(new_nodes),
+                    "unchanged (%.4f mm)" % moved if moved < 0.01 else "MOVED %.2f mm (the importer had it wrong)" % moved))
+    return ("; rebuilt from " + epro.name + " -- " + "; ".join(msgs)) if msgs else ""
 
 
 def main() -> int:
@@ -350,7 +499,13 @@ def main() -> int:
     if a.copper_into:
         copper_into(a.board)
     if a.graphics_into:
-        graphics_into(a.board, [x for x in (a.graphics_layers or "").split(",") if x] or None)
+        src = epro if (epro and epro.exists()) else None
+        if src is None:
+            for cand in (TMP / f"{a.board}.epro", TMP / f"{a.board.replace('-kicad', '')}.epro", TMP / "stratos2.epro"):
+                if cand.exists():
+                    src = cand
+                    break
+        graphics_into(a.board, [x for x in (a.graphics_layers or "").split(",") if x] or None, src)
     return 0
 
 

@@ -271,7 +271,8 @@ def _polys(g):
     return list(g.geoms) if g.geom_type == "MultiPolygon" else [g]
 
 
-def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layers=(), show_ref=True):
+def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layers=(), show_ref=True,
+         free_gfx=None):
     from PIL import Image, ImageDraw, ImageFont
     copper = kb.copper_layers(pcb)
     if pads is None:
@@ -354,6 +355,10 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
         lname = str(kd.atoms(ln)[0]) if ln is not None else ""
         if lname not in ("F.SilkS", "B.SilkS"):
             continue
+        if free_gfx is not None:                       # the film reveals the artwork at the end
+            u = kd.first(n, "uuid")
+            if u is None or str(kd.atoms(u)[0]) not in free_gfx:
+                continue
         col = (SILK_B if lname == "B.SilkS" else SILK_F) + (220,)
         stroke = kd.first(n, "stroke")
         wmm = float(kd.first(stroke, "width")[1]) if stroke is not None and kd.first(stroke, "width") else 0.12
