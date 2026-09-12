@@ -15,6 +15,8 @@
 
 **Independent quality signals.** Cherry Blossom ran Astra on 40 of their own boards inside their own harness (first-pass yield 94 → 97 %, design time −54 %; interface unstated). EEBench (atopile, code-based, SPICE-graded, no GUI): Astra 69.3 % vs Claude Opus 5 61.6 % — circuit design in atopile, not KiCad layout. The KiCad forum thread (37 posts) contains no mechanism analysis; the one practitioner post recommends "predictable tools the LLM orchestrates, you review" and names the kiconnect-next MCP.
 
+**Our reproduction of the clip (2026-09-12).** `designfilm_k.py` makes the same two-pane replay from our own board files: left the pcbnew canvas (`boardview_k`, KiCad default theme, rat's nest that vanishes as copper joins pads), right `kicad-cli pcb render`, both from one real `.kicad_pcb` per frame; parts fly in block by block, zones appear, copper accretes region by region. Rendered for Stratos 2 (`.tmp/stratos2-design.mp4`, EasyEDA reference copper) and n600 (`.tmp/n600-design.mp4`, the engine's own copper).
+
 **Takeaway for this fork.** The demo validates the *product* (schematic → placed and routed KiCad board in minutes) and nothing about *how*. The 2:54 is plausible only because KiCad's finisher does the copper; a human-speed GUI could not draw hundreds of traces in that time. Our files-first pipeline already has every stage the clip shows except the router pass, and it keeps the gates the clip hides (parity, ERC, DRC, placescore).
 
 ## B. KiCad's native autorouter — the experiment (VERIFIED 2026-09-10, KiCad 10.0.6, Windows 11)

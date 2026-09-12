@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""boardview_k.py -- a pcbnew-canvas-style 2D raster of a `.kicad_pcb`, without pcbnew or kicad-cli.
+
+    python boardview_k.py --board <b> [--source x.kicad_pcb] [-o .tmp/<b>-view.png] [--size 960] [--ratsnest]
+
+KiCad's default colour theme (F.Cu red, In1 green, In2 orange, B.Cu blue, TH pads yellow, vias
+grey, dark-blue background), zones as translucent fills, silk lines + designators, Edge.Cuts,
+and a rat's nest (white, dimmed) for the pads still unconnected -- the same view the
+GPT-6 Astra clip shows on its left, drawn from the file so it can be redrawn per frame in
+milliseconds. `Connectivity` is the union-find over pads/tracks/vias/zone fills that decides
+which rat's-nest lines remain; the film adds copper one item at a time and asks it.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kicaddoc as kd  # noqa: E402
+import kicadboard as kb  # noqa: E402
+import kicadpcb as kp  # noqa: E402
+from viaclear_k import pad_shape, pad_layers  # noqa: E402
+from dsngen_k import outline_segments, chain, arc_points  # noqa: E402
+
+from shapely import affinity  # noqa: E402
+from shapely.geometry import LineString, Point, Polygon  # noqa: E402
+from shapely.strtree import STRtree  # noqa: E402
+
+# KiCad "KiCad Default" board theme
+BG = (0, 16, 35)
+LAYER_RGB = {"F.Cu": (200, 52, 52), "In1.Cu": (127, 200, 127), "In2.Cu": (206, 125, 44), "In3.Cu": (76, 76, 76),
+             "In4.Cu": (190, 190, 190), "B.Cu": (77, 127, 196)}
+PAD_TH = (194, 194, 0)
+VIA = (236, 236, 236)
+HOLE = (0, 16, 35)
+SILK_F = (242, 237, 161)
+SILK_B = (232, 178, 167)
+EDGE = (208, 210, 205)
+RATS = (245, 245, 245)
+COPPER_ORDER = ["B.Cu", "In4.Cu", "In3.Cu", "In2.Cu", "In1.Cu", "F.Cu"]     # back to front
+
+
+class View:
+    def __init__(self, bbox, w: int, h: int, margin_mm: float = 3.0):
+        x0, y0, x1, y1 = bbox
+        x0 -= margin_mm; y0 -= margin_mm; x1 += margin_mm; y1 += margin_mm
+        self.s = min(w / (x1 - x0), h / (y1 - y0))
+        self.ox = (w - (x1 - x0) * self.s) / 2 - x0 * self.s
+        self.oy = (h - (y1 - y0) * self.s) / 2 - y0 * self.s
+        self.w, self.h = w, h
+
+    def px(self, x: float, y: float) -> tuple[float, float]:
+        return (x * self.s + self.ox, y * self.s + self.oy)
+
+    def poly(self, pts) -> list[tuple[float, float]]:
+        return [self.px(x, y) for x, y in pts]
+
+
+def blend(bbox_a, bbox_b, t: float):
+    return tuple(a + (b - a) * t for a, b in zip(bbox_a, bbox_b))
+
+
+def _xy(n, tagname):
+    a = kd.first(n, tagname)
+    return (float(a[1]), float(a[2])) if a is not None else None
+
+
+def _net_name(n, net_by_idx: dict) -> str:
+    r = kd._net_ref(kd.first(n, "net"))
+    if r is None:
+        return ""
+    return r[1] or net_by_idx.get(r[0] or -1, "") or ""
+
+
+def net_index(pcb: kd.Pcb) -> dict[int, str]:
+    out = {}
+    for n in kd.all_(pcb.root, "net"):
+        a = kd.atoms(n)
+        if len(a) >= 2:
+            out[int(a[0])] = str(a[1])
+    return out
+
+
+# --------------------------------------------------------------------------- geometry model
+
+def fp_transform(fp) -> tuple[float, float, float, bool]:
+    x, y, rot = kd.at(fp)
+    layer = (kd.first(fp, "layer") or ["", "F.Cu"])[1]
+    return x, y, rot, str(layer).startswith("B.")
+
+
+def local_to_world(fp, lx: float, ly: float) -> tuple[float, float]:
+    x, y, rot, _ = fp_transform(fp)
+    return kp.pad_world(x, y, rot, lx, ly)
+
+
+def pad_polygon(fp, q: dict) -> Polygon:
+    """Pad copper in world mm; custom pads use their gr_poly primitives (J6's USB-C shield tabs)."""
+    if q.get("shape") == "custom":
+        prims = kd.first(q["node"], "primitives")
+        polys = []
+        for g in kd.all_(prims, "gr_poly") if prims is not None else []:
+            pts = [tuple(float(v) for v in kd.atoms(xy)) for xy in kd.all_(kd.first(g, "pts"), "xy")]
+            if len(pts) >= 3:
+                polys.append(Polygon(pts))
+        if polys:
+            g = polys[0]
+            for p in polys[1:]:
+                g = g.union(p)
+            # primitives are in the pad's own frame: rotate by the ABSOLUTE pad angle, then place
+            rot = float(q.get("abs_rot") or 0.0)
+            g = affinity.rotate(g, -rot, origin=(0, 0)) if rot % 360 else g
+            return affinity.translate(g, float(q["wx"]), float(q["wy"]))
+    return pad_shape(q)
+
+
+def board_pads(pcb: kd.Pcb, copper: list[str]) -> list[dict]:
+    """[{ref, number, net, layers, geom, x, y, th, drill}] for every pad on the board."""
+    out = []
+    for fp in pcb.footprints():
+        ref = kd.prop(fp, "Reference") or "?"
+        for q in kp.footprint_pads_world(fp):
+            net = q["net"][1] if q["net"] else ""
+            g = pad_polygon(fp, q)
+            d = q.get("drill")
+            nums = [float(v) for v in (d or []) if not hasattr(v, "startswith")] if d else []
+            out.append({"ref": ref, "number": q["number"], "net": net, "layers": pad_layers(q, copper), "geom": g,
+                        "x": float(q["wx"]), "y": float(q["wy"]), "th": q["kind"] != "smd", "drill": max(nums) if nums else 0.0,
+                        "kind": q["kind"]})
+    return out
+
+
+def copper_item(n, net_by_idx: dict, copper: list[str]) -> dict | None:
+    """A segment/arc/via/zone node -> {net, layers, geoms}; zones carry one geom per filled layer."""
+    t = kd.tag(n)
+    net = _net_name(n, net_by_idx)
+    if t == "segment":
+        a, b = _xy(n, "start"), _xy(n, "end")
+        w = float(kd.first(n, "width")[1]); lay = str(kd.first(n, "layer")[1])
+        return {"tag": t, "net": net, "layers": [lay], "geoms": [LineString([a, b]).buffer(w / 2, 6)], "w": w, "pts": [a, b]}
+    if t == "arc":
+        a, m, b = _xy(n, "start"), _xy(n, "mid"), _xy(n, "end")
+        w = float(kd.first(n, "width")[1]); lay = str(kd.first(n, "layer")[1])
+        pts = arc_points(a, m, b, 12)
+        return {"tag": t, "net": net, "layers": [lay], "geoms": [LineString(pts).buffer(w / 2, 6)], "w": w, "pts": pts}
+    if t == "via":
+        a = _xy(n, "at"); sz = float(kd.first(n, "size")[1]); dr = kd.first(n, "drill")
+        ls = kd.first(n, "layers")
+        lays = [str(v) for v in kd.atoms(ls)] if ls else ["F.Cu", "B.Cu"]
+        if set(lays) >= {"F.Cu", "B.Cu"} or not lays:
+            lays = list(copper)
+        return {"tag": t, "net": net, "layers": lays, "geoms": [Point(a).buffer(sz / 2, 8)] * len(lays), "size": sz,
+                "drill": float(dr[1]) if dr is not None else sz / 2, "at": a}
+    if t == "zone":
+        geoms, lays = [], []
+        for fpg in kd.all_(n, "filled_polygon"):
+            fl = kd.first(fpg, "layer")
+            pts = [tuple(float(v) for v in kd.atoms(q)) for q in kd.all_(kd.first(fpg, "pts"), "xy")]
+            if fl is not None and len(pts) >= 3:
+                g = Polygon(pts).buffer(0)
+                if not g.is_empty:
+                    geoms.append(g); lays.append(str(kd.atoms(fl)[0]))
+        return {"tag": t, "net": net, "layers": lays, "geoms": geoms, "node": n}
+    return None
+
+
+def board_items(pcb: kd.Pcb, copper: list[str] | None = None) -> list[dict]:
+    copper = copper or kb.copper_layers(pcb)
+    nbi = net_index(pcb)
+    return [it for it in (copper_item(n, nbi, copper) for n in pcb.root if isinstance(n, list)
+                          and kd.tag(n) in ("segment", "arc", "via", "zone")) if it]
+
+
+# --------------------------------------------------------------------------- connectivity
+
+class Connectivity:
+    """Union-find over pads and copper items of one board; items join in the order the film reveals them."""
+
+    def __init__(self, pads: list[dict], items: list[dict]):
+        self.pads, self.items = pads, items
+        self.parent = list(range(len(pads) + len(items)))
+        self.added = [True] * len(pads) + [False] * len(items)
+        self._nodes: dict[tuple[str, str], list[tuple[int, object]]] = {}
+        for i, p in enumerate(pads):
+            for l in p["layers"]:
+                self._nodes.setdefault((p["net"], l), []).append((i, p["geom"]))
+        for j, it in enumerate(items):
+            for l, g in zip(it["layers"], it["geoms"]):
+                self._nodes.setdefault((it["net"], l), []).append((len(pads) + j, g))
+        self._tree: dict[tuple[str, str], tuple[STRtree, list]] = {}
+        for k, lst in self._nodes.items():
+            self._tree[k] = (STRtree([g for _, g in lst]), lst)
+        self.version: dict[str, int] = {}
+
+    def find(self, i: int) -> int:
+        while self.parent[i] != i:
+            self.parent[i] = self.parent[self.parent[i]]
+            i = self.parent[i]
+        return i
+
+    def union(self, a: int, b: int) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self.parent[rb] = ra
+
+    def add(self, j: int) -> None:
+        it = self.items[j]
+        node = len(self.pads) + j
+        self.added[node] = True
+        for l, g in zip(it["layers"], it["geoms"]):
+            tree, lst = self._tree[(it["net"], l)]
+            for k in tree.query(g):
+                other, og = lst[int(k)]
+                if other == node or not self.added[other]:
+                    continue
+                if g.intersects(og):
+                    self.union(node, other)
+        self.version[it["net"]] = self.version.get(it["net"], 0) + 1
+
+    def ratsnest(self, net: str, pad_ids: list[int], pos: dict[int, tuple[float, float]] | None = None) -> list[tuple[tuple, tuple]]:
+        """MST between the connected components of a net's pads: [(xy, xy)]."""
+        comps: dict[int, list[int]] = {}
+        for i in pad_ids:
+            comps.setdefault(self.find(i), []).append(i)
+        if len(comps) < 2:
+            return []
+        P = (lambda i: pos[i]) if pos else (lambda i: (self.pads[i]["x"], self.pads[i]["y"]))
+        groups = list(comps.values())
+
+        def link(gi, gj):
+            b = (1e18, None, None)
+            for i in groups[gi]:
+                pi = P(i)
+                for j in groups[gj]:
+                    pj = P(j)
+                    d = (pi[0] - pj[0]) ** 2 + (pi[1] - pj[1]) ** 2
+                    if d < b[0]:
+                        b = (d, pi, pj)
+            return b
+        best = {g: link(0, g) for g in range(1, len(groups))}
+        out = []
+        while best:
+            g = min(best, key=lambda k: best[k][0])
+            d, a, b = best.pop(g)
+            out.append((a, b))
+            for k in list(best):
+                cand = link(g, k)
+                if cand[0] < best[k][0]:
+                    best[k] = cand
+        return out
+
+
+def full_ratsnest(pads: list[dict], conn: Connectivity | None = None, pos=None) -> list:
+    by_net: dict[str, list[int]] = {}
+    for i, p in enumerate(pads):
+        if p["net"] and not p["net"].startswith("unconnected-"):
+            by_net.setdefault(p["net"], []).append(i)
+    out = []
+    conn = conn or Connectivity(pads, [])
+    for net, ids in by_net.items():
+        if len(ids) >= 2:
+            out += conn.ratsnest(net, ids, pos)
+    return out
+
+
+# --------------------------------------------------------------------------- drawing
+
+def _polys(g):
+    return list(g.geoms) if g.geom_type == "MultiPolygon" else [g]
+
+
+def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layers=(), show_ref=True):
+    from PIL import Image, ImageDraw, ImageFont
+    copper = kb.copper_layers(pcb)
+    if pads is None:
+        pads = board_pads(pcb, copper)
+    if items is None:
+        items = board_items(pcb, copper)
+    img = Image.new("RGBA", (view.w, view.h), BG + (255,))
+    layers_present = [l for l in COPPER_ORDER if l in copper]
+    s = view.s
+    try:
+        font = ImageFont.truetype("arial.ttf", max(9, int(1.0 * s)))
+    except OSError:
+        font = ImageFont.load_default()
+
+    def layer_img():
+        return Image.new("RGBA", (view.w, view.h), (0, 0, 0, 0))
+
+    # zones: translucent fill per layer, back to front
+    for l in layers_present:
+        zs = [(ll, g) for it in items if it["tag"] == "zone" for ll, g in zip(it["layers"], it["geoms"]) if ll == l]
+        if not zs:
+            continue
+        ov = layer_img(); d = ImageDraw.Draw(ov)
+        rgb = LAYER_RGB.get(l, (150, 150, 150))
+        a = 90 if l in dim_layers else 120
+        for _, g in zs:
+            for p in _polys(g):
+                d.polygon(view.poly(p.exterior.coords), fill=rgb + (a,))
+                for hole in p.interiors:
+                    d.polygon(view.poly(hole.coords), fill=(0, 0, 0, 0))
+        img.alpha_composite(ov)
+    # tracks + smd pads per layer, back to front
+    for l in layers_present:
+        ov = layer_img(); d = ImageDraw.Draw(ov)
+        rgb = LAYER_RGB.get(l, (150, 150, 150))
+        a = 150 if l in dim_layers else 235
+        for it in items:
+            if it["tag"] in ("segment", "arc") and it["layers"][0] == l:
+                w = max(1, int(round(it["w"] * s)))
+                pts = view.poly(it["pts"])
+                d.line(pts, fill=rgb + (a,), width=w, joint="curve")
+                r = w / 2
+                for x, y in (pts[0], pts[-1]):
+                    d.ellipse([x - r, y - r, x + r, y + r], fill=rgb + (a,))
+        for p in pads:
+            if p["th"] or l not in p["layers"]:
+                continue
+            for pg in _polys(p["geom"]):
+                d.polygon(view.poly(pg.exterior.coords), fill=rgb + (a,))
+        img.alpha_composite(ov)
+    # through-hole pads + vias
+    ov = layer_img(); d = ImageDraw.Draw(ov)
+    for p in pads:
+        if not p["th"]:
+            continue
+        col = PAD_TH if p["kind"] == "thru_hole" else (120, 120, 120)
+        for pg in _polys(p["geom"]):
+            d.polygon(view.poly(pg.exterior.coords), fill=col + (235,))
+        if p["drill"] > 0:
+            r = p["drill"] / 2 * s
+            x, y = view.px(p["x"], p["y"])
+            d.ellipse([x - r, y - r, x + r, y + r], fill=HOLE + (255,))
+    for it in items:
+        if it["tag"] != "via":
+            continue
+        x, y = view.px(*it["at"])
+        r = it["size"] / 2 * s
+        d.ellipse([x - r, y - r, x + r, y + r], fill=VIA + (235,))
+        r2 = it["drill"] / 2 * s
+        d.ellipse([x - r2, y - r2, x + r2, y + r2], fill=HOLE + (255,))
+    img.alpha_composite(ov)
+    # silk: footprint lines on F.SilkS / B.SilkS, designators
+    ov = layer_img(); d = ImageDraw.Draw(ov)
+    for fp in pcb.footprints():
+        fx, fy, frot, bottom = fp_transform(fp)
+        col = (SILK_B if bottom else SILK_F) + (220,)
+        for lname in ("F.SilkS", "B.SilkS"):
+            for sh in kd.Footprint(root=fp).layer_shapes(lname):
+                t = kd.tag(sh)
+                stroke = kd.first(sh, "stroke")
+                wmm = float(kd.first(stroke, "width")[1]) if stroke is not None and kd.first(stroke, "width") else 0.12
+                w = max(1, int(round(wmm * s)))
+                if t == "fp_line":
+                    a, b = _xy(sh, "start"), _xy(sh, "end")
+                    d.line([view.px(*local_to_world(fp, *a)), view.px(*local_to_world(fp, *b))], fill=col, width=w)
+                elif t == "fp_rect":
+                    (x0, y0), (x1, y1) = _xy(sh, "start"), _xy(sh, "end")
+                    ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+                    d.line([view.px(*local_to_world(fp, *q)) for q in ring], fill=col, width=w)
+                elif t == "fp_circle":
+                    c, e = _xy(sh, "center"), _xy(sh, "end")
+                    r = math.dist(c, e) * s
+                    x, y = view.px(*local_to_world(fp, *c))
+                    d.ellipse([x - r, y - r, x + r, y + r], outline=col, width=w)
+                elif t == "fp_arc":
+                    pts = arc_points(_xy(sh, "start"), _xy(sh, "mid"), _xy(sh, "end"), 12)
+                    d.line([view.px(*local_to_world(fp, *q)) for q in pts], fill=col, width=w)
+                elif t == "fp_poly":
+                    pts = [tuple(float(v) for v in kd.atoms(xy)) for xy in kd.all_(kd.first(sh, "pts"), "xy")]
+                    if len(pts) >= 2:
+                        d.line([view.px(*local_to_world(fp, *q)) for q in pts + pts[:1]], fill=col, width=w)
+        if show_ref and s >= 6:
+            ref = kd.prop(fp, "Reference") or ""
+            rp = None
+            for pr in kd.all_(fp, "property"):
+                if kd.atoms(pr)[:1] == ["Reference"] and kd.first(pr, "hide") is None:
+                    rp = kd.first(pr, "at")
+            if rp is not None:
+                x, y = view.px(*local_to_world(fp, float(rp[1]), float(rp[2])))
+            else:
+                x, y = view.px(fx, fy)
+            tw = d.textlength(ref, font=font)
+            d.text((x - tw / 2, y - font.size / 2), ref, fill=col, font=font)
+    img.alpha_composite(ov)
+    # edge cuts
+    ov = layer_img(); d = ImageDraw.Draw(ov)
+    w = max(1, int(round(0.1 * s)))
+    for g in pcb.graphics("Edge.Cuts"):
+        t = kd.tag(g)
+        if t == "gr_line":
+            d.line([view.px(*_xy(g, "start")), view.px(*_xy(g, "end"))], fill=EDGE + (255,), width=w)
+        elif t == "gr_arc":
+            d.line(view.poly(arc_points(_xy(g, "start"), _xy(g, "mid"), _xy(g, "end"), 16)), fill=EDGE + (255,), width=w)
+        elif t == "gr_rect":
+            (x0, y0), (x1, y1) = _xy(g, "start"), _xy(g, "end")
+            d.rectangle([view.px(x0, y0), view.px(x1, y1)], outline=EDGE + (255,), width=w)
+        elif t == "gr_circle":
+            c, e = _xy(g, "center"), _xy(g, "end")
+            r = math.dist(c, e) * s; x, y = view.px(*c)
+            d.ellipse([x - r, y - r, x + r, y + r], outline=EDGE + (255,), width=w)
+    img.alpha_composite(ov)
+    # rat's nest
+    if rats:
+        ov = layer_img(); d = ImageDraw.Draw(ov)
+        for a, b in rats:
+            d.line([view.px(*a), view.px(*b)], fill=RATS + (150,), width=1)
+        img.alpha_composite(ov)
+    return img.convert("RGB")
+
+
+def board_bbox(pcb: kd.Pcb):
+    try:
+        ring = chain(outline_segments(pcb))
+        return (min(q[0] for q in ring), min(q[1] for q in ring), max(q[0] for q in ring), max(q[1] for q in ring))
+    except SystemExit:
+        xs = [kd.at(fp)[0] for fp in pcb.footprints()]; ys = [kd.at(fp)[1] for fp in pcb.footprints()]
+        return (min(xs) - 5, min(ys) - 5, max(xs) + 5, max(ys) + 5)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--board", required=True)
+    ap.add_argument("--source")
+    ap.add_argument("-o", "--out")
+    ap.add_argument("--size", type=int, default=960)
+    ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
+    a = ap.parse_args()
+    p = kb.paths(a.board)
+    src = Path(a.source) if a.source else p["pcb"]
+    pcb = kd.Pcb(src)
+    view = View(board_bbox(pcb), a.size, a.size)
+    copper = kb.copper_layers(pcb)
+    pads = board_pads(pcb, copper)
+    items = board_items(pcb, copper)
+    rats = None
+    if a.ratsnest:
+        conn = Connectivity(pads, items)
+        for j in range(len(items)):
+            conn.add(j)
+        rats = full_ratsnest(pads, conn)
+        print(f"rat's nest: {len(rats)} line(s) left")
+    img = draw(pcb, view, pads=pads, items=items, rats=rats)
+    out = Path(a.out) if a.out else Path(".tmp") / f"{a.board}-view.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    print(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

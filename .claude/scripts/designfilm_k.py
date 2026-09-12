@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
-"""designfilm_k.py -- the design as a FILM: schematic on the left, the 3D board on the right,
-parts flying from a parts bin into their places, then the copper appearing in the order the
-pipeline draws it (power pours, fan-out, power routes, then class by class, planes last).
+"""designfilm_k.py -- the design as a FILM in the GPT-6 Astra layout: the pcbnew canvas on the
+left (2D, layer colours, rat's nest), the 3D board on the right, both redrawn from the same
+per-frame `.kicad_pcb` as parts fly in block by block, zones appear, and copper accretes region
+by region until the rat's nest is gone.
 
     python designfilm_k.py --board <b>                          # boards/<b>/<b>.kicad_pcb is the finished board
     python designfilm_k.py --board <b> --source boards/_lab-<b>/_lab-<b>.kicad_pcb --out .tmp/<b>-design.mp4
-    options: --frames-place 48 --frames-route 72 --fps 24 --width 1920 --height 1080
-             --rotate "-35,0,25" --zoom 1.0 --no-perspective --caption "n600 fan controller"
-             --copper-label "EasyEDA reference routing"   # when the copper shown is not the engine's
+    options: --frames-spread 12 --frames-place 84 --frames-zones 20 --frames-route 168 --hold 36 --fps 24
+             --width 1920 --height 960 --rotate "-35,0,25" --zoom 0.66 --no-perspective --workers 6
+             --left pcb|schematic         # pcb = the Astra layout (default); schematic = the sheet on the left
+             --caption "Stratos 2 avionics" --copper-label "EasyEDA reference routing"   # when the copper is not the engine's
+             --keep-frames
 
-How: every frame is a real `.kicad_pcb` written to `.tmp/film/<b>/` and rendered by
-`kicad-cli pcb render` (STEP models, `--quality basic`, `--perspective`), so what the film shows
-is what the file holds. Placement frames: footprints interpolated (ease in/out) from a parts-bin
-grid beside the board to their final pose, no copper. Copper frames: the final board's zones
-first, then segments + vias grouped per net, nets ordered widest class first (the project net
-classes), revealed cumulatively. The schematic is `kicad-cli sch export svg` on a copy whose
-page is enlarged to the sheet's content, rasterised once by headless Edge. Frames composited
-with Pillow, encoded by ffmpeg (winget Gyan.FFmpeg) to H.264.
+How: the finished board is loaded once; every frame is a real `.kicad_pcb` written to
+`.tmp/film/<b>/` (footprints interpolated from a parts bin beside the board, block by block in
+the plan's block order; then the zones; then segments/arcs/vias revealed cumulatively, nets
+grouped by the block most of their pads sit in, each net growing outward from its first pad).
+Left pane: `boardview_k.draw` (KiCad default theme) with the rat's nest of whatever
+`boardview_k.Connectivity` still finds unconnected -- the lines vanish as the copper joins the
+pads. Right pane: `kicad-cli pcb render` (STEP models, `--quality basic`, `--perspective`),
+run in parallel workers because one render of a 135-part board takes ~13 s. Composited with
+Pillow, encoded by ffmpeg (winget Gyan.FFmpeg) to H.264.
 """
 from __future__ import annotations
 
@@ -28,17 +32,21 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kicaddoc as kd  # noqa: E402
 import kicadboard as kb  # noqa: E402
+import boardview_k as bv  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TMP = ROOT / ".tmp"
 KICAD_BIN = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/KiCad/10.0/bin"
 KICAD_CLI = str(KICAD_BIN / "kicad-cli.exe")
+COPPER_TAGS = ("segment", "arc", "via", "zone")
 
 
 def ease(t: float) -> float:
@@ -54,7 +62,7 @@ def ffmpeg_exe() -> str:
     sys.exit("ffmpeg not found (winget install Gyan.FFmpeg)")
 
 
-def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspective: bool, w: int, h: int) -> None:
+def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspective: bool, w: int, h: int, prj_dir: Path | None = None) -> None:
     # argument ORDER matters to kicad-cli's parser: --perspective and --rotate "<x,y,z>" (two tokens, the
     # value starting with '-') must come right after `render`; the '=' form is rejected ("Unknown argument")
     cmd = [KICAD_CLI, "pcb", "render"]
@@ -62,10 +70,16 @@ def render_board(pcb_path: Path, png: Path, rotate: str, zoom: float, perspectiv
         cmd.append("--perspective")
     if rotate:
         cmd += ["--rotate", rotate]
-    cmd += ["--side", "top", "--quality", "basic", "--width", str(w), "--height", str(h), "--zoom", str(zoom), "-o", str(png), str(pcb_path)]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    cmd += ["--side", "top", "--quality", "basic", "--background", "opaque", "--width", str(w), "--height", str(h),
+            "--zoom", str(zoom)]
+    if prj_dir is not None:
+        # the frame file lives in .tmp, so ${KIPRJMOD} (every JLC model path) must be pointed back at the
+        # board's directory; -D does it, the KIPRJMOD environment variable does not (verified: bare board)
+        cmd += ["-D", f"KIPRJMOD={prj_dir.resolve()}"]
+    cmd += ["-o", str(png), str(pcb_path)]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if p.returncode != 0 or not png.exists():
-        sys.exit(f"render failed for {pcb_path.name}: {p.stdout[-400:]} {p.stderr[-400:]}")
+        raise RuntimeError(f"render failed for {pcb_path.name}: {p.stdout[-400:]} {p.stderr[-400:]}")
 
 
 def schematic_png(board: str, out_png: Path, width_px: int) -> Path | None:
@@ -124,17 +138,18 @@ def schematic_png(board: str, out_png: Path, width_px: int) -> Path | None:
     return out_png if out_png.exists() else None
 
 
-def copper_nodes(root) -> list:
-    return [n for n in root if isinstance(n, list) and kd.tag(n) in ("segment", "arc", "via", "zone")]
-
-
-def class_width(nc: dict) -> dict[str, float]:
-    w = {}
-    for c in nc.get("classes") or []:
-        for n in c.get("nets") or []:
-            w[n] = float(c.get("width_mm") or 0.25)
-            w["/" + n] = w[n]
-    return w
+def plan_blocks(board: str) -> list[tuple[str, list[str]]]:
+    """[(block name, [refs])] in the plan's order -- the order the parts fly in and the regions route in."""
+    p = kb.paths(board)["dir"] / "plan.json"
+    if not p.exists():
+        return []
+    plan = json.loads(p.read_text(encoding="utf-8"))
+    out = []
+    for b in plan.get("blocks") or []:
+        parts = b.get("parts") or []
+        refs = [x.get("id") or x.get("ref") for x in parts if isinstance(x, dict)] if isinstance(parts, list) else []
+        out.append((str(b.get("name") or b.get("key") or len(out)), [r for r in refs if r]))
+    return out
 
 
 def main() -> int:
@@ -142,15 +157,19 @@ def main() -> int:
     ap.add_argument("--board", required=True)
     ap.add_argument("--source", help="the finished board (default boards/<b>/<b>.kicad_pcb)")
     ap.add_argument("--out")
-    ap.add_argument("--frames-place", type=int, default=48)
-    ap.add_argument("--frames-route", type=int, default=72)
-    ap.add_argument("--hold", type=int, default=24, help="frames to hold the finished board")
+    ap.add_argument("--frames-spread", type=int, default=12, help="frames holding the parts bin + rat's nest before placement")
+    ap.add_argument("--frames-place", type=int, default=84)
+    ap.add_argument("--frames-zones", type=int, default=20)
+    ap.add_argument("--frames-route", type=int, default=168)
+    ap.add_argument("--hold", type=int, default=36, help="frames to hold the finished board")
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--width", type=int, default=1920)
-    ap.add_argument("--height", type=int, default=1080)
+    ap.add_argument("--height", type=int, default=960)
     ap.add_argument("--rotate", default="-35,0,25")
-    ap.add_argument("--zoom", type=float, default=1.0)
+    ap.add_argument("--zoom", type=float, default=0.66)
     ap.add_argument("--no-perspective", action="store_true")
+    ap.add_argument("--left", choices=("pcb", "schematic"), default="pcb")
+    ap.add_argument("--workers", type=int, default=max(2, min(6, (os.cpu_count() or 4) - 2)))
     ap.add_argument("--caption", default=None)
     ap.add_argument("--copper-label", default="routing", help="what the copper frames show (e.g. 'EasyEDA reference routing')")
     ap.add_argument("--keep-frames", action="store_true")
@@ -161,157 +180,238 @@ def main() -> int:
     src = Path(a.source) if a.source else p["pcb"]
     if not src.exists():
         sys.exit(f"no board at {src}")
-    nc = json.loads(p["netclasses"].read_text(encoding="utf-8")) if p["netclasses"].exists() else {}
     work = TMP / "film" / a.board
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)
-    for old_frame in work.glob("*.png"):
-        old_frame.unlink()
     out = Path(a.out) if a.out else TMP / f"{a.board}-design.mp4"
     caption = a.caption or a.board
+    pane_w, pane_h = a.width // 2, a.height
 
-    # ---- the schematic, once
-    sch_w = int(a.width * 0.44)
-    sch_png = schematic_png(a.board, work / "sch.png", sch_w)
-    sch_img = Image.open(sch_png).convert("RGB") if sch_png else None
-    print(f"schematic: {'ok' if sch_img else 'none'}")
-
-    # ---- the finished board, its footprints and copper
+    # ---- the finished board, loaded once; frames are views of these same nodes
     final = kd.Pcb(src)
-    fps = list(final.footprints())
-    poses = {}
-    for fp in fps:
-        x, y, r = kd.at(fp)
-        poses[id(fp)] = (x, y, r)
-    from dsngen_k import outline_segments, chain
-    try:
-        ring = chain(outline_segments(final))
-        bx0, by0, bx1, by1 = min(q[0] for q in ring), min(q[1] for q in ring), max(q[0] for q in ring), max(q[1] for q in ring)
-    except Exception:  # noqa: BLE001
-        bx0, by0 = min(v[0] for v in poses.values()), min(v[1] for v in poses.values())
-        bx1, by1 = max(v[0] for v in poses.values()), max(v[1] for v in poses.values())
-    # parts bin: a grid beside the board, biggest parts first
-    order = sorted(fps, key=lambda f: -len(kd.all_(f, "pad")))
-    cols = max(4, int(math.sqrt(len(order)) + 0.5))
-    pitch = max(6.0, (by1 - by0) / cols)
+    root = final.root
+    copper = kb.copper_layers(final)
+    fps_ = list(final.footprints())
+    ref_of = {id(fp): (kd.prop(fp, "Reference") or "?") for fp in fps_}
+    poses = {id(fp): kd.at(fp) for fp in fps_}
+    board_box = bv.board_bbox(final)
+    bx0, by0, bx1, by1 = board_box
+    pads = bv.board_pads(final, copper)
+    pad_fp = {}                                   # pad index -> footprint id (by ref)
+    fp_by_ref = {ref_of[id(fp)]: id(fp) for fp in fps_}
+    for i, q in enumerate(pads):
+        pad_fp[i] = fp_by_ref.get(q["ref"])
+    items = bv.board_items(final, copper)
+    cnodes = [n for n in root if isinstance(n, list) and kd.tag(n) in COPPER_TAGS]
+    assert len(cnodes) == len(items), "copper items and nodes out of step"
+    node_of_item = {j: cnodes[j] for j in range(len(items))}
+
+    # ---- blocks: fly-in order and routing regions
+    blocks = plan_blocks(a.board)
+    block_of_ref: dict[str, int] = {}
+    for bi, (_, refs) in enumerate(blocks):
+        for r in refs:
+            block_of_ref.setdefault(r, bi)
+    rest = [ref_of[id(fp)] for fp in fps_ if ref_of[id(fp)] not in block_of_ref]
+    if rest:
+        blocks.append(("the rest", rest))
+        for r in rest:
+            block_of_ref[r] = len(blocks) - 1
+    nb = len(blocks)
+
+    # ---- parts bin: a grid to the right of the board, biggest first, sized to the board's height
+    order = sorted(fps_, key=lambda f: -len(kd.all_(f, "pad")))
+    n_parts = len(order)
+    rows = max(3, int(math.sqrt(n_parts * (by1 - by0) / max(1.0, (bx1 - bx0) * 0.6)) + 0.5))
+    cols = math.ceil(n_parts / rows)
+    pitch = max(5.0, (by1 - by0) / rows)
     seed = {}
     for i, fp in enumerate(order):
-        c, r = i % cols, i // cols
-        seed[id(fp)] = (bx1 + 12 + c * pitch, by0 + r * pitch)
-    copper = copper_nodes(final.root)
-    board_w = a.width - sch_w if sch_img else a.width
-    frame_paths = []
+        c, r = i // rows, i % rows
+        seed[id(fp)] = (bx1 + 10 + c * pitch, by0 + 2 + r * pitch)
+    bin_box = (bx0, by0, bx1 + 10 + cols * pitch, max(by1, by0 + rows * pitch))
 
-    def composite(board_png: Path, idx: int, step: str, progress: float) -> Path:
-        canvas = Image.new("RGB", (a.width, a.height), (18, 20, 24))
-        bimg = Image.open(board_png).convert("RGB")
-        avail_h = a.height - 90
-        if sch_img:
-            s = sch_img.copy()
-            s.thumbnail((sch_w - 20, avail_h - 20))
-            canvas.paste(s, (10, 10 + (avail_h - 20 - s.height) // 2))
-            bimg.thumbnail((board_w - 20, avail_h - 20))
-            canvas.paste(bimg, (sch_w + 10 + (board_w - 20 - bimg.width) // 2, 10 + (avail_h - 20 - bimg.height) // 2))
+    # ---- copper order: zones first; nets grouped by the block most of their pads sit in, in block
+    # order (region by region), widest class first inside a block; items grow outward from the net's first pad
+    net_pads: dict[str, list[int]] = {}
+    for i, q in enumerate(pads):
+        if q["net"] and not q["net"].startswith("unconnected-"):
+            net_pads.setdefault(q["net"], []).append(i)
+    nc = json.loads(p["netclasses"].read_text(encoding="utf-8")) if p["netclasses"].exists() else {}
+    cw = {}
+    for c in nc.get("classes") or []:
+        for n in c.get("nets") or []:
+            cw[n] = cw["/" + n] = float(c.get("width_mm") or 0.25)
+
+    def net_block(net: str) -> int:
+        cnt = Counter(block_of_ref.get(pads[i]["ref"], nb) for i in net_pads.get(net, []))
+        return cnt.most_common(1)[0][0] if cnt else nb
+
+    zone_ids = [j for j, it in enumerate(items) if it["tag"] == "zone"]
+    by_net: dict[str, list[int]] = {}
+    for j, it in enumerate(items):
+        if it["tag"] != "zone":
+            by_net.setdefault(it["net"], []).append(j)
+    net_order = sorted(by_net, key=lambda n: (net_block(n), -cw.get(n, 0.25), n))
+    route_seq: list[int] = []
+    for n in net_order:
+        ids = net_pads.get(n) or []
+        if ids:
+            blk = net_block(n)
+            first = next((i for i in ids if block_of_ref.get(pads[i]["ref"]) == blk), ids[0])
+            ox, oy = pads[first]["x"], pads[first]["y"]
         else:
-            bimg.thumbnail((a.width - 20, avail_h - 20))
-            canvas.paste(bimg, ((a.width - bimg.width) // 2, 10))
-        d = ImageDraw.Draw(canvas)
-        try:
-            font = ImageFont.truetype("arial.ttf", 30)
-            small = ImageFont.truetype("arial.ttf", 22)
-        except OSError:
-            font = small = ImageFont.load_default()
-        d.rectangle([0, a.height - 80, a.width, a.height], fill=(30, 33, 40))
-        d.text((24, a.height - 66), f"{caption}  |  {step}", fill=(235, 235, 235), font=font)
-        d.rectangle([24, a.height - 24, a.width - 24, a.height - 14], outline=(90, 95, 105))
-        d.rectangle([24, a.height - 24, 24 + int((a.width - 48) * progress), a.height - 14], fill=(90, 200, 120))
-        d.text((a.width - 260, a.height - 66), f"frame {idx:04d}", fill=(150, 150, 150), font=small)
-        fp_ = work / f"frame_{idx:04d}.png"
-        canvas.save(fp_)
+            ox, oy = 0.0, 0.0
+
+        def dist(j):
+            it = items[j]
+            pt = it.get("at") or it["pts"][0]
+            return math.hypot(pt[0] - ox, pt[1] - oy)
+        route_seq += sorted(by_net[n], key=dist)
+    print(f"{len(fps_)} parts in {nb} block(s); {len(zone_ids)} zone(s), {len(route_seq)} copper item(s) in {len(net_order)} net(s)")
+
+    # ---- fonts, schematic (only for --left schematic)
+    try:
+        font = ImageFont.truetype("arial.ttf", 26)
+        small = ImageFont.truetype("arial.ttf", 20)
+    except OSError:
+        font = small = ImageFont.load_default()
+    sch_img = None
+    if a.left == "schematic":
+        sp = schematic_png(a.board, work / "sch.png", pane_w)
+        sch_img = Image.open(sp).convert("RGB") if sp else None
+
+    # ---- frame plan: each entry = (pcb path, left png path, status text, progress)
+    frames: list[dict] = []
+    conn = bv.Connectivity(pads, items)
+    frames_total = a.frames_spread + a.frames_place + a.frames_zones + a.frames_route
+    pos_cache: dict[int, tuple[float, float]] = {}
+
+    def write_pcb(idx: int, shown: set[int]) -> Path:
+        root2 = [n for n in root if not (isinstance(n, list) and kd.tag(n) in COPPER_TAGS)]
+        for j in sorted(shown):
+            root2.append(node_of_item[j])
+        fpcb = work / f"f_{idx:04d}.kicad_pcb"
+        kd.save(fpcb, root2)
+        return fpcb
+
+    def left_png(idx: int, view_box, shown_items: list[int], rats, status: str) -> Path:
+        view = bv.View(view_box, pane_w, pane_h, margin_mm=6.0)
+        img = bv.draw(final, view, pads=pads, items=[items[j] for j in shown_items], rats=rats)
+        fp_ = work / f"l_{idx:04d}.png"
+        img.save(fp_)
         return fp_
 
-    idx = 0
-    # ---- placement frames
-    for k in range(a.frames_place + 1):
-        t = ease(k / a.frames_place)
-        b = kd.Pcb(src)
-        root = b.root
-        for n in copper_nodes(root):
-            root.remove(n)
-        for fp in b.footprints():
-            key = None
-            ref = kd.prop(fp, "Reference")
-            for f0 in fps:
-                if kd.prop(f0, "Reference") == ref:
-                    key = id(f0)
-                    break
-            if key is None:
-                continue
-            x1, y1, r1 = poses[key]
-            x0, y0 = seed[key]
+    def set_parts(t_of_block) -> dict[int, tuple[float, float]]:
+        """Move every footprint to its interpolated pose; return pad positions for the rat's nest."""
+        disp = {}
+        for fp in fps_:
+            k = id(fp)
+            x1, y1, r1 = poses[k]
+            x0, y0 = seed[k]
+            t = t_of_block(block_of_ref.get(ref_of[k], nb))
             kd.set_at(fp, round(x0 + (x1 - x0) * t, 3), round(y0 + (y1 - y0) * t, 3), r1)
-        fpcb = work / f"place_{k:03d}.kicad_pcb"
-        b.save(fpcb)
-        png = work / f"place_{k:03d}.png"
-        render_board(fpcb, png, a.rotate, a.zoom, not a.no_perspective, board_w, a.height - 90)
-        frame_paths.append(composite(png, idx, "placement" if k < a.frames_place else "placement done", 0.45 * k / a.frames_place))
+            disp[k] = ((x0 - x1) * (1 - t), (y0 - y1) * (1 - t))
+        return {i: (q["x"] + disp[pad_fp[i]][0], q["y"] + disp[pad_fp[i]][1]) for i, q in enumerate(pads) if pad_fp[i] in disp}
+
+    idx = 0
+    # spread: everything in the bin, full rat's nest
+    pos = set_parts(lambda b: 0.0)
+    rats = bv.full_ratsnest(pads, None, pos)
+    for k in range(a.frames_spread):
+        frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, f"{len(fps_)} footprints, rat's nest"),
+                       "status": "netlist loaded", "progress": idx / frames_total})
         idx += 1
-        fpcb.unlink()
+    # placement: block by block
+    D = 0.35
+    for k in range(1, a.frames_place + 1):
+        t = k / a.frames_place
+        def t_of_block(b, t=t):
+            s0 = (b / max(1, nb)) * (1 - D)
+            return ease((t - s0) / D)
+        pos = set_parts(t_of_block)
+        rats = bv.full_ratsnest(pads, None, pos)
+        active = [name for bi, (name, _) in enumerate(blocks) if 0 < t_of_block(bi) < 1]
+        status = "placing  " + ", ".join(active[:3]) if active else "placement done"
+        frames.append({"pcb": write_pcb(idx, set()), "left": left_png(idx, bin_box, [], rats, status),
+                       "status": status, "progress": idx / frames_total})
+        idx += 1
         print(f"  placement {k}/{a.frames_place}", end="\r")
     print()
-    # ---- copper frames: zones, then nets widest first
-    cw = class_width(nc)
-
-    def net_of(n):
-        r = kd._net_ref(kd.first(n, "net"))
-        if r and r[1]:
-            return r[1]
-        nn = kd.first(n, "net_name")
-        return kd.atoms(nn)[0] if nn else ""
-    zones = [n for n in copper if kd.tag(n) == "zone"]
-    others = [n for n in copper if kd.tag(n) != "zone"]
-    by_net: dict[str, list] = {}
-    for n in others:
-        by_net.setdefault(net_of(n), []).append(n)
-    net_order = sorted(by_net, key=lambda n: (-cw.get(n, 0.25), n))
-    seq = list(zones)
-    for n in net_order:
-        seq += sorted(by_net[n], key=lambda q: (float(kd.atoms(kd.first(q, "at") or kd.first(q, "start"))[0]),
-                                               float(kd.atoms(kd.first(q, "at") or kd.first(q, "start"))[1])))
-    total = len(seq)
+    set_parts(lambda b: 1.0)
+    # zones: view zooms onto the board while the zones appear one by one
+    shown: set[int] = set()
+    for k in range(1, a.frames_zones + 1):
+        t = ease(k / a.frames_zones)
+        n_z = int(round(len(zone_ids) * t))
+        for j in zone_ids[:n_z]:
+            if j not in shown:
+                shown.add(j); conn.add(j)
+        rats = bv.full_ratsnest(pads, conn)
+        status = f"zones {n_z}/{len(zone_ids)}"
+        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, bv.blend(bin_box, board_box, t), sorted(shown), rats, status),
+                       "status": status, "progress": idx / frames_total})
+        idx += 1
+    # routing: region by region
+    total = len(route_seq)
     for k in range(1, a.frames_route + 1):
         n_show = int(round(total * ease(k / a.frames_route)))
-        shown = set(id(n) for n in seq[:n_show])
-        b = kd.Pcb(src)
-        keep_ids = set()
-        # identify by position + tag since ids differ between loads: build a key
-        def key(n):
-            at = kd.first(n, "at") or kd.first(n, "start")
-            return (kd.tag(n), tuple(kd.atoms(at)[:2]) if at else (), net_of(n))
-        shown_keys = {key(n) for n in seq[:n_show]}
-        for n in copper_nodes(b.root):
-            if key(n) not in shown_keys:
-                b.root.remove(n)
-        fpcb = work / f"route_{k:03d}.kicad_pcb"
-        b.save(fpcb)
-        png = work / f"route_{k:03d}.png"
-        render_board(fpcb, png, a.rotate, a.zoom, not a.no_perspective, board_w, a.height - 90)
-        step = a.copper_label if k < a.frames_route else f"{a.copper_label} done"
-        frame_paths.append(composite(png, idx, step, 0.45 + 0.55 * k / a.frames_route))
+        for j in route_seq[:n_show]:
+            if j not in shown:
+                shown.add(j); conn.add(j)
+        rats = bv.full_ratsnest(pads, conn)
+        cur = items[route_seq[min(n_show, total) - 1]] if n_show else None
+        blk = blocks[min(net_block(cur["net"]), nb - 1)][0] if cur else ""
+        status = f"{a.copper_label}  {blk}  {cur['net'] if cur else ''}  {cur['layers'][0] if cur else ''}   {len(rats)} unrouted"
+        frames.append({"pcb": write_pcb(idx, shown), "left": left_png(idx, board_box, sorted(shown), rats, status),
+                       "status": status if k < a.frames_route else f"{a.copper_label} done  {len(rats)} unrouted", "progress": idx / frames_total})
         idx += 1
-        fpcb.unlink()
         print(f"  copper {k}/{a.frames_route}", end="\r")
     print()
-    for k in range(a.hold):
-        frame_paths.append(composite(work / f"route_{a.frames_route:03d}.png", idx, "done", 1.0))
-        idx += 1
+    print(f"{len(frames)} board states written; rendering 3D with {a.workers} worker(s) ...")
+
+    # ---- 3D renders in parallel
+    def r3d(f):
+        png = f["pcb"].with_suffix(".png")
+        render_board(f["pcb"], png, a.rotate, a.zoom, not a.no_perspective, pane_w, pane_h, src.parent)
+        return png
+    with ThreadPoolExecutor(max_workers=a.workers) as ex:
+        for i, png in enumerate(ex.map(r3d, frames)):
+            frames[i]["right"] = png
+            print(f"  3D {i + 1}/{len(frames)}", end="\r")
+    print()
+
+    # ---- composite
+    def composite(f, i: int) -> Path:
+        canvas = Image.new("RGB", (a.width, a.height), (0, 16, 35))
+        if sch_img is not None:
+            s = sch_img.copy(); s.thumbnail((pane_w - 16, pane_h - 16))
+            canvas.paste(s, (8, (pane_h - s.height) // 2))
+        else:
+            canvas.paste(Image.open(f["left"]).convert("RGB"), (0, 0))
+        canvas.paste(Image.open(f["right"]).convert("RGB"), (pane_w, 0))
+        d = ImageDraw.Draw(canvas, "RGBA")
+        d.rectangle([0, 0, a.width, 44], fill=(0, 0, 0, 120))
+        d.text((16, 9), f"{caption}   |   {f['status']}", fill=(235, 235, 235), font=font)
+        d.text((a.width - 130, 12), "3D viewer", fill=(190, 190, 190), font=small)
+        d.rectangle([0, a.height - 6, int(a.width * f["progress"]), a.height], fill=(90, 200, 120, 255))
+        d.line([(pane_w, 0), (pane_w, a.height)], fill=(60, 66, 80), width=2)
+        fp_ = work / f"frame_{i:04d}.png"
+        canvas.save(fp_)
+        return fp_
+    n = 0
+    for i, f in enumerate(frames):
+        composite(f, n); n += 1
+    last = frames[-1]
+    for _ in range(a.hold):
+        composite({**last, "status": f"{a.copper_label} done", "progress": 1.0}, n); n += 1
     # ---- encode
     ff = ffmpeg_exe()
     subprocess.run([ff, "-y", "-framerate", str(a.fps), "-i", str(work / "frame_%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-crf", "20", str(out)], capture_output=True, text=True, timeout=1800)
-    print(f"{idx} frames -> {out} ({out.stat().st_size // 1024} KB)" if out.exists() else "ffmpeg failed")
+    print(f"{n} frames -> {out} ({out.stat().st_size // 1024} KB)" if out.exists() else "ffmpeg failed")
     if not a.keep_frames:
-        for f in work.glob("frame_*.png"):
+        for f in list(work.glob("frame_*.png")) + list(work.glob("f_*.kicad_pcb")) + list(work.glob("l_*.png")) + list(work.glob("f_*.png")):
             f.unlink()
     return 0
 
