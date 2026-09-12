@@ -343,8 +343,39 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
         r2 = it["drill"] / 2 * s
         d.ellipse([x - r2, y - r2, x + r2, y + r2], fill=HOLE + (255,))
     img.alpha_composite(ov)
-    # silk: footprint lines on F.SilkS / B.SilkS, designators
+    # silk: the board's OWN graphics first (logos as filled polygons, hand-placed text), then the
+    # footprints'. A logo is a group of gr_poly FILLS, not an outline -- stroking it draws a wireframe
+    # of the letters instead of the letters.
     ov = layer_img(); d = ImageDraw.Draw(ov)
+    for n in pcb.root:
+        if not (isinstance(n, list) and kd.tag(n) in ("gr_poly", "gr_line", "gr_rect", "gr_circle", "gr_arc")):
+            continue
+        ln = kd.first(n, "layer")
+        lname = str(kd.atoms(ln)[0]) if ln is not None else ""
+        if lname not in ("F.SilkS", "B.SilkS"):
+            continue
+        col = (SILK_B if lname == "B.SilkS" else SILK_F) + (220,)
+        stroke = kd.first(n, "stroke")
+        wmm = float(kd.first(stroke, "width")[1]) if stroke is not None and kd.first(stroke, "width") else 0.12
+        w = max(1, int(round(wmm * s)))
+        t = kd.tag(n)
+        if t == "gr_poly":
+            pts = [view.px(*[float(v) for v in kd.atoms(xy)]) for xy in kd.all_(kd.first(n, "pts"), "xy")]
+            if len(pts) >= 3:
+                d.polygon(pts, fill=col)
+        elif t == "gr_line":
+            d.line([view.px(*_xy(n, "start")), view.px(*_xy(n, "end"))], fill=col, width=w)
+        elif t == "gr_rect":
+            (x0, y0), (x1, y1) = _xy(n, "start"), _xy(n, "end")
+            d.line([view.px(*q) for q in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))], fill=col, width=w)
+        elif t == "gr_circle":
+            c, e = _xy(n, "center"), _xy(n, "end")
+            r = math.dist(c, e) * s
+            x, y = view.px(*c)
+            d.ellipse([x - r, y - r, x + r, y + r], outline=col, width=w)
+        elif t == "gr_arc":
+            pts = arc_points(_xy(n, "start"), _xy(n, "mid"), _xy(n, "end"), 12)
+            d.line([view.px(*q) for q in pts], fill=col, width=w)
     for fp in pcb.footprints():
         fx, fy, frot, bottom = fp_transform(fp)
         col = (SILK_B if bottom else SILK_F) + (220,)
