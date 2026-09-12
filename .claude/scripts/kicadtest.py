@@ -126,6 +126,51 @@ def main() -> int:
                 seen += 1
         assert seen, "no sesimport_k entry had a comparable later state"
         print("  PASS  boardlog journalled every write and saw the copper")
+
+        # fillcheck on a KiCad board. A gate that has never FIRED is not a gate, so plant the exact
+        # defect it exists for -- a netted gr_poly (no auto-clearance, unlike a zone) laid over a
+        # foreign-net pad -- and require it to fail; then require it to pass without one.
+        import os as _os
+        import kicadsnap
+        _os.environ["AGENT_CACHE_DIR"] = str(HERE / "cache-kicad")
+        pcb_f = dst / f"{b}.kicad_pcb"
+        snap = kicadsnap.snapshot(str(pcb_f))
+        tgt = None
+        for c in snap["components"]:
+            if c.get("layer") == 1:
+                for q in c["pads"]:
+                    if q.get("net") and not q.get("hole"):
+                        tgt = q
+                        break
+            if tgt:
+                break
+        assert tgt, "no netted top-side SMD pad to plant a fill short under"
+        foreign = next((n for n in {str(q.get("net")) for c in snap["components"] for q in c["pads"]}
+                        if n and n != str(tgt.get("net"))), None)
+        assert foreign, "board has only one net"
+        px, py = tgt["at_mm"]
+        root = kd.parse(pcb_f.read_text(encoding="utf-8"))
+        root = root[0] if isinstance(root, list) and root and isinstance(root[0], list) else root
+        ring = [(px - 1.0, py - 1.0), (px + 1.0, py - 1.0), (px + 1.0, py + 1.0), (px - 1.0, py + 1.0)]
+        root.append(kd.S("gr_poly", kd.S("pts", *[kd.S("xy", round(u, 4), round(v, 4)) for u, v in ring]),
+                         kd.S("stroke", kd.S("width", 0), kd.S("type", kd.Sym("solid"))),
+                         kd.S("fill", kd.Sym("yes")), kd.S("layer", "F.Cu"),
+                         kd.S("net", foreign), kd.S("uuid", kd.new_uuid())))
+        shorted = ROOT / ".tmp" / f"{b}-fillshort.kicad_pcb"
+        _os.environ["KICAD_NO_BOARDLOG"] = "1"
+        kd.save(shorted, root)
+        del _os.environ["KICAD_NO_BOARDLOG"]
+        env = {**_os.environ, "KICAD_PCB": str(shorted), "AGENT_CACHE_DIR": str(HERE / "cache-kicad")}
+        r = subprocess.run([sys.executable, str(HERE / "fillcheck.py"), "--board", b],
+                           capture_output=True, text=True, env=env, timeout=600)
+        assert r.returncode == 1 and "SHORT" in r.stdout, \
+            f"fillcheck did not see a planted fill short:\n{r.stdout[-500:]}"
+        env["KICAD_PCB"] = str(pcb_f)
+        r2 = subprocess.run([sys.executable, str(HERE / "fillcheck.py"), "--board", b],
+                            capture_output=True, text=True, env=env, timeout=600)
+        assert r2.returncode == 0, f"fillcheck failed on a clean board:\n{r2.stdout[-500:]}"
+        shorted.unlink(missing_ok=True)
+        print("  PASS  fillcheck catches a planted fill short and clears a clean board")
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

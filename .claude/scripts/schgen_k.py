@@ -555,10 +555,21 @@ def _main() -> int:
     ap.add_argument("--ir")
     ap.add_argument("--out")
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--verify-only", action="store_true",
+                    help="do not draw anything: prove the sheet ON DISK against the plan (netlist == IR, ERC) "
+                         "-- the standalone correctness gate for a sheet someone edited by hand")
     ap.add_argument("--force", action="store_true", help="regenerate even over un-absorbed human edits")
     a = ap.parse_args()
     bd = kicadlib.board_dir(a.board)
     ir = json.loads(Path(a.ir or bd / "ir.json").read_text(encoding="utf-8"))
+    if a.verify_only:
+        # schlint's job on the KiCad side: kicad-cli exports the sheet's real netlist and it is
+        # compared with the plan's IR. Nothing is drawn, so this is safe on a hand-edited sheet --
+        # which is the only time the question is interesting.
+        sch = Path(a.out) if a.out else bd / f"{a.board}.kicad_sch"
+        if not sch.exists():
+            sys.exit(f"no sheet at {sch}")
+        return 0 if verify(sch, ir) else 1
     out = Path(a.out or bd / f"{a.board}.kicad_sch")
     # THE GUARD: this generator WIPES the sheet. If the human edited it in eeschema since the
     # last baseline, refuse -- absorb the edits into the plan first (schlayout --absorb) or --force.

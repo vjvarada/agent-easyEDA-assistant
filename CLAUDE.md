@@ -174,7 +174,7 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `schlive.py` | Renders the LIVE sheet (`live.json`) to SVG — the local mirror, as opposed to `schpreview.py` which renders the *plan*. |
 | `circuitcheck.py` | Interface support-circuit verifier — the "is the design complete?" gate, run for any schematic review and after adding/removing an interface. |
 | `ncflag.py` | Unused-pin census and no-connect flags — the ERC gate, run in every pre-fab review. |
-| `schlint.py` | Schematic netlist verifier — the correctness gate for any schematic edit (manual or generated). |
+| `schlint.py` | EasyEDA only; on KiCad use `schgen_k --verify-only` (netlist == IR + ERC, draws nothing). Schematic netlist verifier — the correctness gate for any schematic edit (manual or generated). |
 | `schplan.py` | IR validator — gates schgen BEFORE it wipes/mutates the sheet: structure, ≥2-pin nets, wire polyline sanity, pin existence per the symbol-metrics cache; `--live` also res... |
 | `schgen.py` | IR-driven schematic generator — schplan gate + `preflight()` + live device check, Multi-page: plan `pages:[{key,title}]` + per-block `page:` draws each page as its own ca... |
 | `schartwork.py` | Real vendor symbol artwork for the offline renderers (Plan + Live tabs draw actual coils/diodes/connector bodies instead of boxes). |
@@ -268,7 +268,7 @@ Start every KiCad session with `python .claude/scripts/kicadcheck.py --board <b>
 | `kicadpcb.py` | `.kicad_pcb` builder: footprints from `.kicad_mod` (top/bottom via `flip_to_bottom`, absolute pad angles), segments, vias, Edge.Cuts; `pad_world()`. |
 | `kicadsnap.py` | KiCad board → the snapshot JSONs the 26 offline gates read (placescore `--from`, `.tmp/all-pads.json`, `.tmp/live-geom.json`, `footprint-metrics.json` with `F.Fab` bodies... |
 | `kicadlib.py` | `fetch --board <b> --from-plan`: LCSC codes → `boards/<b>/lib/` via JLC2KiCadLib 1.3.1 (pads match EasyEDA to ≤0.002 mm), `kicad-cli fp/sym upgrade` (JLC2KiCadLib writes... |
-| `schgen_k.py` | schgen IR (from the unchanged `schlayout.py`) -> `.kicad_sch`. |
+| `schgen_k.py` | schgen IR (from the unchanged `schlayout.py`) -> `.kicad_sch`; `--verify-only` proves a sheet on disk against the plan without drawing. |
 | `pcbgen_k.py` | IR + sheet → netted `.kicad_pcb` with schematic parity links and a block-row seed placement; runs `placescore` and `kicad-cli pcb drc --schematic-parity`. |
 | `netrules_k.py` | `netclasses.json` -> `.kicad_pro` net classes + per-net assignments + board minimums, and a `.kicad_dru` with the `{min,opt,max}` width triple per class. |
 | `pcbplace_k.py` | Placement plan (same schema as `pcbplace.py`, mm y-down) -> footprints rebuilt at the new pose with identity transplant (uuid, path, pad nets, fields); lock contract; `--... |
