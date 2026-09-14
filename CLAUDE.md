@@ -436,8 +436,16 @@ symmetric antialiasing jitter in 810,000).
 client eat an IPv6 refusal -- 215 ms of pure connect time, per connection, measured. The stdlib
 default `protocol_version` of HTTP/1.0 then paid that on *every* request (130+ sockets in
 TIME_WAIT), so it speaks HTTP/1.1 with TCP_NODELAY, caches each built artifact with a gzip of it
-keyed on (mtime, size), and serves rev-stamped URLs `immutable` -- returning to a board already
-seen costs 744 bytes. Page open 1667 -> 129 ms. Client-side, pan/zoom writes the transform
+keyed on (mtime, size), and serves content-stamped URLs `immutable` -- returning to a board
+already seen costs 744 bytes. Page open 1667 -> 129 ms. **The stamp in those URLs is a HASH of
+the built artifacts, never a rebuild counter.** A counter lives in memory, restarts at 0 with
+the process and re-issues `r=3` over different content, so a browser holding the old `r=3` --
+immutably, for a year -- shows it for ever and never asks; that shipped on 2026-09-14 and drew
+the comms board as a bare outline while the server served a correct picture of 135 footprints.
+For the hash to be worth having the sheet must be REPRODUCIBLE, so `slim_svg()` also strips the
+export timestamp `kicad-cli` writes into the svg's `<title>` (keeping the title, which
+`fold_svg` anchors its stylesheet on); without that the token changes every rebuild and the
+cache never hits. An ETag rides alongside so a revalidating client can still find out. Client-side, pan/zoom writes the transform
 immediately but defers the minimap and the view memory to one requestAnimationFrame, and the
 pane's `getBoundingClientRect()` is cached and invalidated by a ResizeObserver: reading layout
 during a gesture forced 219 synchronous style+layout flushes per drag (now 119, costing 0.7 ms

@@ -724,6 +724,41 @@ def main() -> int:
         kd.remove_children(_plant, "fp_text")
         print("  PASS  the board render frames what is drawn, a hole is visible, silk text prints")
 
+        # A CACHE TOKEN MUST NAME THE BYTES. The panel serves artifact URLs `immutable` for a
+        # year, so the token in the URL is a promise that those bytes never change. A rebuild
+        # COUNTER cannot keep it: it lives in memory, restarts at 0 with the process, and then
+        # re-issues `r=3` over different content -- a browser that cached the old r=3 shows it for
+        # ever and never asks. That shipped, and rendered the comms board as a bare outline while
+        # the server was serving a correct picture of 135 footprints (2026-09-14).
+        #
+        # The other half is reproducibility: kicad-cli stamps the export TIME into the sheet's
+        # <title>, so without stripping it the token changes on every rebuild and the cache never
+        # hits. Both directions are checked here because each alone is passable and useless.
+        import kicadpreview as _kpv
+        _tdir = ROOT / ".tmp" / "tokentest"
+        shutil.rmtree(_tdir, ignore_errors=True)
+        _tdir.mkdir(parents=True, exist_ok=True)
+        (_tdir / "sch.svg").write_text("<svg><title>a</title></svg>", encoding="utf-8")
+        (_tdir / "pcb.png").write_bytes(b"PNG-A")
+        (_tdir / "index.json").write_text("{}", encoding="utf-8")
+        _t1 = _kpv.artifact_token(_tdir)
+        assert _t1 == _kpv.artifact_token(_tdir), "the token must not depend on WHEN it is asked"
+        (_tdir / "pcb.png").write_bytes(b"PNG-B")
+        assert _kpv.artifact_token(_tdir) != _t1, (
+            "changed bytes MUST produce a new token, or a cached URL serves stale content")
+        (_tdir / "pcb.png").write_bytes(b"PNG-A")
+        assert _kpv.artifact_token(_tdir) == _t1, (
+            "identical bytes must produce the SAME token, or the cache never hits")
+        shutil.rmtree(_tdir, ignore_errors=True)
+
+        # the sheet has to be reproducible for any of that to be worth having
+        _stamped = ('<svg><title>SVG Image created as x.svg date 2026-09-14T10:21:23 </title>'
+                    '<g style="fill:none; stroke:#000;"><path d="M1 1 L2 2" /></g></svg>')
+        _clean = _kpv.SVG_DATE.sub("", _stamped)
+        assert "2026-09-14" not in _clean, f"the export timestamp survived: {_clean[:120]}"
+        assert "</title>" in _clean, "fold_svg anchors its stylesheet on </title>; it must remain"
+        print("  PASS  the panel's cache token names the bytes, and the sheet is reproducible")
+
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

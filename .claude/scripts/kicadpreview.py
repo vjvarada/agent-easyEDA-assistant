@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import gzip
+import hashlib
 import socket
 import threading
 import time
@@ -160,6 +161,11 @@ SVG_DROP = re.compile(r'<(text|desc)\b[^>]*>.*?</\1>', re.S)
 SVG_LONG = re.compile(r'(\d+\.\d\d)\d+')
 
 
+# `kicad-cli` stamps the EXPORT TIME into the svg's <title>, so the file differs on every run
+# even when the sheet has not changed. The served artifact's hash is the cache token, so a
+# timestamp means the whole 1.7 MB sheet is re-fetched after every rebuild and the panel
+# reloads the artwork for nothing. Drop the date; keep the title (fold_svg anchors on it).
+SVG_DATE = re.compile(r'\s*date\s+\d{4}-\d\d-\d\dT[\d:.]+\s*(?=</title>)')
 SVG_TOK = re.compile(r'<path\s+d="([^"]*)"\s*/>|<g\b([^>]*)>|</g>', re.S)
 SVG_FILL = re.compile(r'fill\s*:\s*([^;"]+)')
 SVG_STYLE = re.compile(r'<g style="([^"]*)"')
@@ -250,7 +256,7 @@ def slim_svg(dest: Path) -> str:
     if not svg.exists():
         return ""
     raw = svg.read_text(encoding="utf-8", errors="replace")
-    out = fold_svg(SVG_LONG.sub(r"\1", SVG_DROP.sub("", raw)))
+    out = fold_svg(SVG_LONG.sub(r"\1", SVG_DATE.sub("", SVG_DROP.sub("", raw))))
     if len(out) < len(raw):
         svg.write_text(out, encoding="utf-8")
     return f"{len(raw) // 1024} KB -> {len(out) // 1024} KB"
@@ -362,13 +368,30 @@ STATE: dict[str, dict] = {}
 LOCK = threading.Lock()
 
 
+def artifact_token(dest: Path) -> str:
+    """A short hash of everything this board's panel serves.
+
+    It is the cache-busting token in every artifact URL, so it has to mean "these exact bytes"
+    and nothing else. A rebuild counter cannot: it lives in memory, so it restarts at 0 with the
+    process and then re-issues URLs that a browser already holds -- immutably -- for different
+    content. Hashing the built files makes the token survive a restart when nothing changed and
+    change whenever anything did.
+    """
+    h = hashlib.sha1()
+    for name in ("sch.svg", "pcb.png", "index.json"):
+        f = dest / name
+        h.update(name.encode())
+        h.update(f.read_bytes() if f.exists() else b"-")
+    return h.hexdigest()[:12]
+
+
 def refresh(board: str, force: bool = False) -> dict:
     dest = OUT / board
     dest.mkdir(parents=True, exist_ok=True)
     src = sources(board)
     cur = {k: sig(p) for k, p in src.items()}
     with LOCK:
-        st = STATE.setdefault(board, {"sig": {}, "sch": {}, "pcb": {}, "rev": 0})
+        st = STATE.setdefault(board, {"sig": {}, "sch": {}, "pcb": {}, "rev": "0"})
         stale = force or st["sig"] != cur
     if not stale:
         return st
@@ -377,12 +400,13 @@ def refresh(board: str, force: bool = False) -> dict:
     slim = slim_svg(dest) if ok_s else ""      # AFTER the index: it is built from what this drops
     ok_p, msg_p = build_pcb(board, dest)
     with LOCK:
-        st = STATE.setdefault(board, {"sig": {}, "sch": {}, "pcb": {}, "rev": 0})
+        st = STATE.setdefault(board, {"sig": {}, "sch": {}, "pcb": {}, "rev": "0"})
         st["sig"] = cur
         st["sch"] = {"ok": ok_s, "msg": msg_s, "index": msg_i if ok_i else "",
                      "slim": slim}
         st["pcb"] = {"ok": ok_p, "msg": msg_p}
-        st["rev"] += 1
+        # CONTENT, not a count. See the note on artifact_token().
+        st["rev"] = artifact_token(dest)
         st["built"] = time.strftime("%H:%M:%S")
         return st
 
@@ -1094,7 +1118,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):  # quiet
         pass
 
-    def _send(self, code, body, ctype, extra=None, immutable=False):
+    def _send(self, code, body, ctype, extra=None, immutable=False, etag=""):
         if isinstance(body, str):
             body = body.encode("utf-8")
         gz = b""
@@ -1114,6 +1138,11 @@ class Handler(BaseHTTPRequestHandler):
         # cached at all or a rebuild would never show.
         self.send_header("Cache-Control",
                          "public, max-age=31536000, immutable" if immutable else "no-store")
+        if etag:
+            # A second line of defence. `immutable` means the browser need never ask, so a wrong
+            # token is a wrong picture with no way back; an ETag at least lets a revalidating
+            # client (a hard refresh, a proxy) find out.
+            self.send_header("ETag", etag)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1152,8 +1181,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, b"not built", "text/plain")
             ctype = {"sch.svg": "image/svg+xml", "pcb.png": "image/png",
                      "index.json": "application/json"}[name]
-            # `r=<rev>` is the client's promise that this URL names one build for ever.
-            return self._send(200, artifact(p), ctype, immutable=bool(q.get("r")))
+            # `r=<token>` is a hash of the built artifacts, so the URL really does name one
+            # set of bytes for ever -- which is what `immutable` claims.
+            tok = (q.get("r") or [""])[0]
+            return self._send(200, artifact(p), ctype, immutable=bool(tok),
+                              etag=f'"{tok}"' if tok else "")
 
         if u.path == "/api/refresh":
             st = refresh(board, force=True)
