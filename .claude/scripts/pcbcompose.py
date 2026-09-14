@@ -269,6 +269,104 @@ def row_tile(name, anchor, members, comps, cache, clearance, planes):
     return t
 
 
+# Measured off two independent expert layouts of an RP2350 -- Raspberry Pi's own
+# RPI-RP2350A-MINIMAL reference (MIT) and the fabricated stratos2-avionics board. Both put the
+# satellite ring 2.2-3.0 mm clear of the package pads.
+LANE_CLEAR = 2.5      # mm from the package's pad extent to the near edge of the first lane
+LANE_STEP = 2.5       # mm outward to the next lane when one fills
+LANE_MAX = 3          # lanes per edge before giving up and leaving it to separate()
+
+
+def lane_pack(pose, anchor, serves, comps, cache, clearance):
+    """Arrange the anchor's satellites in lanes along the package edges. Returns how many moved.
+
+    Each satellite goes on the edge ITS OWN served pin is on, at the lane's constant offset, with
+    the lane's constant rotation, packed along the edge in pin order and pulled toward its pin.
+    Collisions are resolved by sliding ALONG the lane -- the direction with room -- instead of
+    radially outward, which is what inflated the ring to two and a half times its proper size.
+    """
+    a = comps[anchor]
+    ae = cache.get(a["footprint"])
+    if not ae:
+        return 0
+    pads = {str(n): (x, y) for n, x, y in part_pads(ae, (0, 0), pose[anchor][2], pose[anchor][3])}
+    if not pads:
+        return 0
+    xs = [p[0] for p in pads.values()]
+    ys = [p[1] for p in pads.values()]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    hw, hh = max((max(xs) - min(xs)) / 2, 1e-6), max((max(ys) - min(ys)) / 2, 1e-6)
+
+    # which edge each satellite belongs to, and where along that edge its pin sits
+    by_edge = {"W": [], "E": [], "N": [], "S": []}
+    for m, spec in serves.items():
+        if m not in pose or m == anchor or comps.get(m, {}).get("lock"):
+            continue
+        tgt, _, pin = str(spec).partition(".")
+        if tgt != anchor or pin not in pads:
+            continue
+        px, py = pads[pin]
+        rx, ry = (px - cx) / hw, (py - cy) / hh
+        if abs(rx) >= abs(ry):
+            edge = "E" if rx >= 0 else "W"
+        else:
+            edge = "S" if ry >= 0 else "N"
+        by_edge[edge].append((py if edge in "WE" else px, m))
+    if not any(by_edge.values()):
+        return 0
+
+    moved = set()
+    for edge, items in by_edge.items():
+        if not items:
+            continue
+        items.sort()
+        horiz = edge in "WE"
+        # one rotation for the whole lane: long axis perpendicular to the edge, which is what
+        # both references do and what puts the part's two pads in line with the escape
+        rot = (pose[anchor][2] + (0 if horiz else 90)) % 360
+        lane, idx = 0, 0
+        # A LANE STARTS WHERE THE LAST ONE ENDED. Measuring every lane from the package instead
+        # put lane 1 inside lane 0 whenever lane 0 held a deeper part than lane 1 does, which is
+        # the usual case -- the big parts get placed first. That was 14 courtyard overlaps.
+        inner = (hw if horiz else hh) + LANE_CLEAR
+        while idx < len(items) and lane < LANE_MAX:
+            depth = 0.0
+            for _along, m in items[idx:]:
+                b = part_box(cache[comps[m]["footprint"]], (0, 0), rot, pose[m][3])
+                depth = max(depth, (b[2] - b[0]) if horiz else (b[3] - b[1]))
+            base = inner + depth / 2
+            inner += depth + clearance          # where the NEXT lane may begin
+            sign = 1.0 if edge in ("E", "S") else -1.0
+            off = (cx if horiz else cy) + sign * base
+
+            # pack ALONG the lane, in pin order, each part as near its own pin as it can get
+            cursor = None
+            placed_here = 0
+            for k in range(idx, len(items)):
+                want, m = items[k]
+                b = part_box(cache[comps[m]["footprint"]], (0, 0), rot, pose[m][3])
+                span = (b[3] - b[1]) if horiz else (b[2] - b[0])
+                pitch = span + clearance
+                at = want if cursor is None else max(want, cursor + pitch)
+                # OVERFLOW GOES OUTWARD, NOT ROUND. Both references spill to a second lane once
+                # the first reaches the package's own corner; letting a lane run long instead
+                # made the RP2350's ring 20.7 mm across one way and 13.0 the other, where both
+                # experts get ~13 x 13 around the same 7 x 7 package.
+                corner = (hh if horiz else hw) + LANE_CLEAR
+                if abs(at - (cy if horiz else cx)) + span / 2 > corner:
+                    break
+                pose[m] = (round(off if horiz else at, 3), round(at if horiz else off, 3),
+                           rot, pose[m][3])
+                cursor = at
+                placed_here += 1
+                moved.add(m)
+            if placed_here == 0:
+                break
+            idx += placed_here
+            lane += 1
+    return moved
+
+
 def separate(pose, anchor, comps, cache, clearance, rounds=6):
     """Push overlapping members apart inside a tile (least-penetration axis, satellite moves)."""
     order = [anchor] + [m for m in pose if m != anchor]
@@ -297,7 +395,7 @@ def separate(pose, anchor, comps, cache, clearance, rounds=6):
 ALIGN_TOL = 3.5   # mm: same-footprint members closer than this to a shared axis are meant to share it
 
 
-def align_members(pose, anchor, comps, cache, clearance):
+def align_members(pose, anchor, comps, cache, clearance, keep=()):
     """Two members of one footprint that ALMOST share an axis (a half-bridge's two FETs 2.9 mm
     apart in y) are snapped onto it -- the satellite moves, the anchor holds -- when the move
     keeps every courtyard clear. Electrical precedence: a snap that would overlap is skipped."""
@@ -312,9 +410,15 @@ def align_members(pose, anchor, comps, cache, clearance):
                     and bx[1] < ob[3] + clearance - 1e-6 and bx[3] > ob[1] - clearance + 1e-6):
                 return False
         return True
+
+    # A LANED MEMBER IS ALREADY WHERE IT BELONGS. Its lane gave it the rotation and the offset an
+    # expert uses; snapping it onto some other member's axis takes it off the lane.
+    keep = set(keep)
     order = [anchor] + sorted(m for m in pose if m != anchor)
     for i, a in enumerate(order):
         for b in order[i + 1:]:
+            if b in keep:
+                continue            # laned: its rotation and offset are the convention's, not ours
             if comps[a]["footprint"] != comps[b]["footprint"]:
                 continue
             ax, ay = pose[a][:2]
@@ -752,11 +856,24 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                     report.append(f"  {b['name']}: seeded {n} member(s) with no `serves` beside "
                                   f"{anchor} (pcblayout does not place those)")
             if composable:
+                # LANES FIRST. An expert's ring is lanes along the package edges, not a cloud
+                # resolved by pushing outward; doing it in this order means separate() is
+                # repairing the few members lanes do not cover instead of defining the geometry.
+                srv = {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}
+                laned = lane_pack(pose, anchor, srv, comps, cache, clearance)
+                if laned and report is not None:
+                    report.append(f"  {b['name']}: {len(laned)} satellite(s) laned along "
+                                  f"{anchor}'s package edges")
                 separate(pose, anchor, comps, cache, clearance)
-                align_members(pose, anchor, comps, cache, clearance)
-                hug_served(pose, {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}, comps, cache, clearance)
+                # THE REMAINING PASSES MUST NOT UNDO THE LANES. align snaps a part onto another
+                # part's axis, hug drags it at its pin, compact pulls it toward the tile centre --
+                # each of them takes a laned member off the lane that put it where an expert
+                # would. They exist for the members lanes do NOT cover, and now only see those.
+                align_members(pose, anchor, comps, cache, clearance, keep=laned)
+                hug_served(pose, {k: v for k, v in srv.items() if k not in laned},
+                           comps, cache, clearance)
                 # ... and then pull back in what separate() pushed out and nothing pulls back.
-                gained = compact(pose, anchor, comps, cache, clearance)
+                gained = compact(pose, anchor, comps, cache, clearance, keep=laned)
                 if report is not None and gained > 1.0:
                     report.append(f"  {b['name']}: compaction recovered {gained:.0f} mm2")
                 if locked and env_box:
