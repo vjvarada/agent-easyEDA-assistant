@@ -226,8 +226,22 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             for l in out.splitlines():
                 if l.startswith("  spine:") or l.startswith("  extent") or "twin(s)" in l:
                     print("     " + l.strip())
+            comp = json.loads((ROOT / ".tmp" / f"{board}-compose.place.json").read_text(encoding="utf-8"))
+            # A COMPOSITION THAT DOES NOT FIT IS NOT A PLACEMENT. pcbcompose already exits 1 when
+            # its tiles overlap, and this call passed ok=(0, 1) -- accepting the failure signal and
+            # going on to write an illegal board (105 overlaps, 110 hard violations on avionics,
+            # 2026-09-14). Read what it reported and stop on it.
+            ovf = comp.get("_overflow_mm") or [0, 0]
+            laps = comp.get("_tile_overlaps") or 0
+            if laps or ovf[0] > 0.01 or ovf[1] > 0.01:
+                env = comp.get("_envelope_mm") or [0, 0]
+                raise RuntimeError(
+                    f"pcbcompose cannot fit this board: {laps} tile overlap(s), "
+                    f"{ovf[0]:.1f} mm too wide and {ovf[1]:.1f} mm too tall for the usable "
+                    f"{env[0]:.1f} x {env[1]:.1f} mm. Grow the outline, move parts to the other "
+                    f"side, or re-block the design -- do not place over it.")
             sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-compose.place.json", "--apply"], "re-read OK", quiet=True)
-            ext = json.loads((ROOT / ".tmp" / f"{board}-compose.place.json").read_text(encoding="utf-8"))["_extent_mm"]
+            ext = comp["_extent_mm"]
         if a.fit_outline and not any(c.get("lock") for c in json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))["components"]):
             # nothing is pinned by a human, so the outline is the seed's guess: fit it round the
             # COURTYARD extent (bodies, not pads: the choke can is 4x its pad span) with the margin,

@@ -216,8 +216,9 @@ def board_checks(r: Report, board: str) -> None:
               "pcbupdate_k --apply")
         try:
             from kicadcli import KicadCli
+            import kicadboard as kb
             rep = KicadCli().drc(files["kicad_pcb"], schematic_parity=True)
-            r.add("parity + DRC", not rep.parity, f"{len(rep.parity)} parity, {rep.count('error')} errors ({len(rep.unconnected)} unconnected), {rep.count('warning')} warnings",
+            r.add("parity + DRC", not kb.parity_hard(rep), f"{len(kb.parity_hard(rep))} parity, {rep.count('error')} errors ({len(rep.unconnected)} unconnected), {rep.count('warning')} warnings",
                   "pcbupdate_k --apply")
         except Exception as e:  # noqa: BLE001
             r.add("parity + DRC", False, str(e)[:100], "kicad-cli pcb drc failed")

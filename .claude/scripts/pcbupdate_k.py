@@ -172,7 +172,7 @@ def main() -> int:
           f"{len(kb.drc_hard(rep))} other error(s)")
     for v in rep.parity[:8]:
         print("   ", v.type, v.description[:100])
-    return 1 if rep.parity else 0
+    return 1 if kb.parity_hard(rep) else 0
 
 
 if __name__ == "__main__":

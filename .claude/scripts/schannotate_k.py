@@ -235,7 +235,7 @@ def build(board: str, style: str, renumber: bool = False) -> dict:
             no_value.append(pid)
         desc = info["note"] or (row or {}).get("description", "") or ""
         rec[pid] = {"ref": refs[pid], "value": str(val)[:32], "lcsc": info["lcsc"],
-                    "description": " ".join(desc.split())[:220], "block": info["block"],
+                    "description": _clip(desc), "block": info["block"],
                     "value_from": src}
     if con:
         con.close()
@@ -245,6 +245,25 @@ def build(board: str, style: str, renumber: bool = False) -> dict:
                     "the copper in someone's hand says. Never reassign one; only add.",
             "mirror": str(DB) if DB.exists() else None,
             "parts": rec}, no_value
+
+
+def _clip(desc: str, limit: int = 220) -> str:
+    """A note, normalised and shortened to fit a KiCad field.
+
+    Cutting at exactly `limit` characters lands wherever it lands, and when that is a space the
+    field ends in one. KiCad strips trailing whitespace from a schematic field but not from a
+    footprint field, so the same string on both sides is then reported as a schematic-parity
+    mismatch -- which stopped the placement engine dead on stratos2-avionics. Cut on a word
+    boundary and strip, so the two copies can never differ by invisible characters.
+    """
+    text = " ".join((desc or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    space = cut.rfind(" ")
+    if space > limit * 0.6:            # only back up to a word break if one is reasonably near
+        cut = cut[:space]
+    return cut.rstrip()
 
 
 def designators(board: str, style: str | None = None) -> dict[str, str]:

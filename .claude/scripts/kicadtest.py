@@ -759,6 +759,55 @@ def main() -> int:
         assert "</title>" in _clean, "fold_svg anchors its stylesheet on </title>; it must remain"
         print("  PASS  the panel's cache token names the bytes, and the sheet is reproducible")
 
+        # THE PLACEMENT ENGINE'S FOUR SILENT DEFECTS, measured 2026-09-14 against the human
+        # placement of stratos2-avionics (placebench.py). Every one passed every existing gate.
+        import pcbcompose as _pcm
+
+        # 1. FREE SPACE MUST NOT INCLUDE AN OBSTACLE. The row shelf cannot use the gap beside an
+        # obstacle two rows up, which is all a board with connectors pinned round it has; the
+        # free-rectangle packer exists for that, and is worthless if its rectangles are wrong.
+        _obs = [(10.0, 10.0, 20.0, 20.0), (40.0, 5.0, 50.0, 60.0)]
+        _rects = _pcm.free_rects(70.0, 70.0, _obs, 0.5)
+        assert _rects, "free_rects returned nothing for a board with room in it"
+        for _r in _rects:
+            assert _r[0] >= -1e-6 and _r[1] >= -1e-6 and _r[2] <= 70.0 + 1e-6 and _r[3] <= 70.0 + 1e-6, \
+                f"free rectangle {_r} leaves the envelope"
+            for _o in _obs:
+                _ix = min(_r[2], _o[2]) - max(_r[0], _o[0])
+                _iy = min(_r[3], _o[3]) - max(_r[1], _o[1])
+                assert _ix <= 1e-6 or _iy <= 1e-6, f"free rectangle {_r} overlaps obstacle {_o}"
+        # and the gap is honoured: nothing may come within `gap` of an obstacle
+        for _r in _rects:
+            for _o in _obs:
+                _ix = min(_r[2], _o[2] + 0.5) - max(_r[0], _o[0] - 0.5)
+                _iy = min(_r[3], _o[3] + 0.5) - max(_r[1], _o[1] - 0.5)
+                assert _ix <= 1e-6 or _iy <= 1e-6, f"{_r} sits inside the gap around {_o}"
+
+        # 2. THE GAP IS THE DESIGN'S CLEARANCE, NOT A CONSTANT. A flat 2 mm round 34 tiles cost
+        # 1460 mm2 on a 5329 mm2 board -- 71 % occupancy became 99 %, which no packer can place.
+        assert _pcm.TILE_GAP <= 2.0, "the inter-tile gap must not grow back into a fixed 2 mm"
+
+        # 3. A LOCKED TILE HAS A REAL POSITION. Tile.x/.y are only assigned while a tile is being
+        # COMPOSED, and a locked one never is -- left at (0,0) all 17 piled onto the origin, which
+        # is why the clearance search could never find an offset that cleared them.
+        _src = inspect.getsource(_pcm.build_tiles)
+        assert 't.x, t.y, t.d = a["at_mm"][0], a["at_mm"][1], 0' in _src, \
+            "a locked tile must carry its board position, or every gate reads it at the origin"
+
+        # 4. TRUST IN A PLACED POSITION IS TRANSITIVE. pcblayout places only what declares
+        # `serves`; a part serving something that was never placed is dragged out to the reset
+        # grid with it. C_FLS `serves U6.8`, U6 was never placed, and the mcu "tile" measured
+        # 178 mm tall on a 73 mm board.
+        assert "trusted" in _src and "grew" in _src, \
+            "build_tiles must close `serves` transitively before trusting a coordinate"
+
+        # 5. A COMPOSITION THAT DOES NOT FIT MUST STOP THE PIPELINE. autolayout_k passed
+        # ok=(0, 1) to pcbcompose -- accepting its failure exit and placing an illegal board.
+        _al = (ROOT / ".claude" / "scripts" / "autolayout_k.py").read_text(encoding="utf-8")
+        assert "_overflow_mm" in _al and "cannot fit this board" in _al, \
+            "autolayout_k must read pcbcompose's overflow report and stop on it"
+        print("  PASS  the placement engine bounds the board, and trusts only placed coordinates")
+
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

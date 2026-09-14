@@ -267,6 +267,24 @@ def drc_hard(rep) -> list:
     return [v for v in rep.violations if v.severity == "error" and not v.excluded]
 
 
+def parity_hard(rep) -> list:
+    """Parity violations that actually describe a different BOARD.
+
+    `--schematic-parity` reports two very different things under one heading. A missing or extra
+    footprint, or a pad on the wrong net, means the board is not the schematic -- KiCad grades
+    those `error`. A `Description` or footprint-library field whose text differs is graded
+    `warning`, and means someone's prose is out of step. Counting the rows treats the second like
+    the first: on stratos2-avionics two fields differing by a TRAILING SPACE stopped the whole
+    placement engine (2026-09-14). Use KiCad's own severity rather than inventing one.
+    """
+    return [v for v in rep.parity if v.severity == "error" and not v.excluded]
+
+
+def parity_soft(rep) -> list:
+    """Parity violations that are text, not connectivity -- worth printing, never worth stopping for."""
+    return [v for v in rep.parity if v.severity != "error" and not v.excluded]
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description="print a board's nets and copper layers")

@@ -50,9 +50,15 @@ import placescore as ps  # noqa: E402
 CACHE = CACHE_DIR / "footprint-metrics.json"
 BOTTOM = 2
 GRID = 0.5            # mm: tile origins land on this
-TILE_GAP = 2.0        # mm between tiles (shelf and spine)
+TILE_GAP = 2.0        # mm between tiles (shelf and spine) -- SET FROM THE PLAN in main().
+                      # A flat 2 mm round all 34 tiles cost 1460 mm2 on a 5329 mm2 board: raw
+                      # tile area was 3806 mm2 (71 % occupancy, already tight) and the gap pushed
+                      # it to 99 %, which no rectangle packer can place. A tile's box is already
+                      # the courtyard extent -- the keep-out is IN it -- so the space between two
+                      # tiles only has to be the design's copper clearance, not a second courtyard.
 SPINE_GAP = 2.5       # mm between spine tiles along the flow axis
 EDGE_W = 3.0          # per mm a connector's pads sit away from its edge
+EDGE_MARGIN = 1.0     # mm kept clear inside the outline (copper-to-edge lives here)
 DOWNSTREAM_MM = 15.0  # virtual pull point for nets that continue down the spine
 SHELF_Y_W = 0.3       # per mm of shelf depth: prefer the slot nearest the spine
 BEYOND_W = 0.8        # per mm a shelf slot starts past the chain's end: the shelf lives UNDER the chain,
@@ -443,6 +449,32 @@ def fuse_groups(tiles, comps, cache, clearance, report):
     return [t for t in tiles if id(t) not in drop] + fused
 
 
+def seed_unplaced(pose, anchor, unplaced, comps, cache):
+    """Give every member pcblayout never placed a position beside its anchor.
+
+    Ring by ring around the anchor, nearest first, so the tile stays compact; separate() then
+    resolves any overlap properly against real courtyards. Returns how many were seeded.
+    """
+    if not unplaced:
+        return 0
+    ab = part_box(cache[comps[anchor]["footprint"]], (0, 0), pose[anchor][2], pose[anchor][3])
+    step = 1.4
+    ring, seeded = 1, 0
+    slots = []
+    while len(slots) < len(unplaced):
+        n = 8 * ring
+        rx = (ab[2] - ab[0]) / 2 + step * ring
+        ry = (ab[3] - ab[1]) / 2 + step * ring
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            slots.append((math.cos(a) * rx, math.sin(a) * ry))
+        ring += 1
+    for m, (dx, dy) in zip(sorted(unplaced), slots):
+        pose[m] = (round(dx, 3), round(dy, 3), pose[m][2], pose[m][3])
+        seeded += 1
+    return seeded
+
+
 def build_tiles(plan, snap, cache, netclasses, report=None):
     comps = {c["des"]: c for c in snap["components"]}
     nets = ps.collect_nets(snap)
@@ -483,11 +515,43 @@ def build_tiles(plan, snap, cache, netclasses, report=None):
             a = comps[anchor]
             pose = {m: (comps[m]["at_mm"][0] - a["at_mm"][0], comps[m]["at_mm"][1] - a["at_mm"][1],
                         comps[m]["rot"], comps[m]["layer"]) for m in members}
-            separate(pose, anchor, comps, cache, clearance)
-            align_members(pose, anchor, comps, cache, clearance)
-            hug_served(pose, {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}, comps, cache, clearance)
+            # Members pcblayout never placed are still on the RESET grid; their coordinates say
+            # nothing about where they belong, so do not build a tile out of them.
+            #
+            # TRUST IS TRANSITIVE. `serves` puts a satellite at a pin of the part it serves, so a
+            # part serving something that was never placed is dragged out to the reset grid with
+            # it and its own coordinate is just as meaningless. On avionics C_FLS `serves U6.8`,
+            # U6 has no `serves` of its own and was never placed, and pcblayout duly put C_FLS at
+            # U6's pin 178 mm away -- so trusting `serves` alone still built a 178 mm tile.
+            serves_of = {q["id"]: (q.get("serves") or "").split(".")[0] for q in b["parts"]}
+            trusted = {anchor}
+            grew = True
+            while grew:
+                grew = False
+                for m, tgt in serves_of.items():
+                    if m not in trusted and tgt and tgt in trusted:
+                        trusted.add(m)
+                        grew = True
+            stray = [m for m in members if m not in trusted]
+            if stray and not locked:
+                n = seed_unplaced(pose, anchor, stray, comps, cache)
+                if report is not None and n:
+                    report.append(f"  {b['name']}: seeded {n} member(s) with no `serves` beside "
+                                  f"{anchor} (pcblayout does not place those)")
+            if not locked:
+                separate(pose, anchor, comps, cache, clearance)
+                align_members(pose, anchor, comps, cache, clearance)
+                hug_served(pose, {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}, comps, cache, clearance)
             t = Tile(b["name"], anchor, members, pose, comps, cache)
             t.template = "pcblayout"
+            if locked:
+                # A LOCKED TILE HAS A REAL POSITION AND MUST CARRY IT. `pose` is relative to the
+                # anchor, and Tile.x/.y are only ever assigned while a tile is being COMPOSED --
+                # which a locked tile never is. Left at (0, 0) all 17 of them piled onto the
+                # origin, and since compose() returns `placed + fixed` that poisoned the overlap
+                # report (105 phantom overlaps), the extent, and the block map. Nothing rearranges
+                # a tile that cannot move, either.
+                t.x, t.y, t.d = a["at_mm"][0], a["at_mm"][1], 0
         t.sig, t.role = sig, role
         t.edge = b.get("edge")
         t.attach = b.get("attach")   # "Q6.1": this block sits AGAINST that pad's part, not on the spine/shelf
@@ -564,6 +628,103 @@ def nest_cost(pins, idx, planes, virtual=None):
     return c
 
 
+ALIGN_BONUS = 1.5     # cost discount for lining an edge or centre up with a placed tile
+ALIGN_TOL = 0.26      # mm: within half a grid step counts as aligned (tidyscore uses 0.05)
+
+
+def free_rects(env_w, env_h, obstacles, gap):
+    """Maximal free rectangles of the envelope once every obstacle is removed.
+
+    Guillotine-style subtraction: start with the whole board and, for each obstacle, replace every
+    rectangle it touches with the (up to four) maximal strips left around it. Contained duplicates
+    are pruned so the list stays short -- with 20-odd obstacles it settles around a few hundred.
+    """
+    rects = [(0.0, 0.0, env_w, env_h)]
+    for ob in obstacles:
+        ox0, oy0, ox1, oy1 = ob[0] - gap, ob[1] - gap, ob[2] + gap, ob[3] + gap
+        out = []
+        for r in rects:
+            if ox1 <= r[0] or ox0 >= r[2] or oy1 <= r[1] or oy0 >= r[3]:
+                out.append(r)
+                continue
+            if ox0 > r[0]:
+                out.append((r[0], r[1], min(ox0, r[2]), r[3]))
+            if ox1 < r[2]:
+                out.append((max(ox1, r[0]), r[1], r[2], r[3]))
+            if oy0 > r[1]:
+                out.append((r[0], r[1], r[2], min(oy0, r[3])))
+            if oy1 < r[3]:
+                out.append((r[0], max(oy1, r[1]), r[2], r[3]))
+        rects = [r for r in out if r[2] - r[0] > 0.05 and r[3] - r[1] > 0.05]
+        pruned = []
+        for i, r in enumerate(rects):
+            if not any(i != j and q[0] <= r[0] + 1e-9 and q[1] <= r[1] + 1e-9
+                       and q[2] >= r[2] - 1e-9 and q[3] >= r[3] - 1e-9
+                       and (q[2] - q[0]) * (q[3] - q[1]) > (r[2] - r[0]) * (r[3] - r[1]) - 1e-9
+                       and (i > j or q != r)
+                       for j, q in enumerate(rects)):
+                pruned.append(r)
+        rects = pruned or rects
+    return rects
+
+
+def pack_free(shelf_tiles, placed, rows_top, env_w, env_h, obstacles, planes, nest, grid, gap):
+    """Place every tile at the best corner of the best free rectangle. Returns what it placed.
+
+    `nest(pins, idx)` is the caller's rat's-nest cost so the objective stays identical to the row
+    packer's; the only additions are a pull toward the top-left (so the board fills from a corner
+    rather than speckling) and the alignment discount that keeps rows and columns forming.
+    """
+    put = []
+    todo = list(shelf_tiles)
+    while todo:
+        idx = placed_pins(placed + put)
+        # same order as the row packer: whatever shares the most nets with what is already down
+        pl_nets = set(idx)
+        todo.sort(key=lambda q: (-sum(1 for net in q.nets if net in pl_nets and net not in planes),
+                                 -len(q.members), q.name))
+        t = todo.pop(0)
+        rects = free_rects(env_w, env_h, obstacles + [x.box() for x in put], gap)
+        best = None
+        for d in ROTS:
+            if any(t.pose[m][3] == BOTTOM for m in t.members) and d:
+                continue
+            tw, th = t.size(d)
+            b = rot_box(t.box0, d)
+            for r in rects:
+                if r[2] - r[0] + 1e-6 < tw or r[3] - r[1] + 1e-6 < th:
+                    continue
+                for left, top in ((r[0], r[1]), (r[2] - tw, r[1]),
+                                  (r[0], r[3] - th), (r[2] - tw, r[3] - th)):
+                    left = round(left / grid) * grid
+                    top = round(top / grid) * grid
+                    if left < -1e-6 or top < -1e-6 or left + tw > env_w + 1e-6 or top + th > env_h + 1e-6:
+                        continue
+                    x, y = left - b[0], top - b[1]
+                    c = nest(t.pins(d, x, y), idx)
+                    c += SHELF_Y_W * top + 0.01 * left          # fill from the top-left corner
+                    for q in put:                                # tidiness, priced not assumed
+                        qb = q.box()
+                        if (abs(qb[1] - top) < ALIGN_TOL or abs(qb[3] - (top + th)) < ALIGN_TOL
+                                or abs((qb[1] + qb[3]) / 2 - (top + th / 2)) < ALIGN_TOL):
+                            c -= ALIGN_BONUS
+                            break
+                    for q in put:
+                        qb = q.box()
+                        if (abs(qb[0] - left) < ALIGN_TOL or abs(qb[2] - (left + tw)) < ALIGN_TOL
+                                or abs((qb[0] + qb[2]) / 2 - (left + tw / 2)) < ALIGN_TOL):
+                            c -= ALIGN_BONUS
+                            break
+                    if best is None or c < best[0] - 1e-9:
+                        best = (c, d, x, y)
+        if best is None:
+            return None, t          # this tile fits nowhere: the caller reports it
+        _c, d, x, y = best
+        t.d, t.x, t.y = d, round(x / grid) * grid, round(y / grid) * grid
+        put.append(t)
+    return put, None
+
+
 # ---------------------------------------------------------------- the composition
 def compose(tiles, planes, power_k, args):
     spine = [t for t in tiles if not t.locked and (t.kind == "power" or t.edge in ("W", "E"))]
@@ -572,6 +733,19 @@ def compose(tiles, planes, power_k, args):
     south = [t for t in tiles if not t.locked and t.edge == "S"]
     fixed = [t for t in tiles if t.locked]
     report = []
+    # With an envelope the composition frame is the BOARD's, not a free canvas that gets slid
+    # into place afterwards -- which lets the locked parts be obstacles in the same coordinates
+    # the shelf packs in.
+    env_box = getattr(args, "env_box", None)
+    pinned = env_box is not None
+    org = (env_box[0] + EDGE_MARGIN, env_box[1] + EDGE_MARGIN) if pinned else (0.0, 0.0)
+    # locked boxes in COMPOSITION coordinates -- from the snapshot, never from a tile: a locked
+    # tile's x/y are never assigned, so Tile.box() would hand back origin-relative numbers.
+    # The obstacle is the whole IMMOVABLE TILE. A tile with one locked member emits no
+    # placements at all, so every part in it stays put -- reserving only the locked pad's own
+    # box would let the shelf pack straight through its siblings.
+    fixed_local = [(t.box()[0] - org[0], t.box()[1] - org[1],
+                    t.box()[2] - org[0], t.box()[3] - org[1]) for t in fixed] if pinned else []
 
     # ---- 1 spine order: W connector, then flow rank, E connector last; same-signature
     # neighbours of one rank form a STACK (a column across the flow axis)
@@ -686,8 +860,17 @@ def compose(tiles, planes, power_k, args):
     # cut into the free x-intervals beside them. A tile takes the (row, interval, rotation) slot
     # that shortens its rat's nest, with a small preference for the upper rows and the left.
     area = sum((t.size()[0] + TILE_GAP) * (t.size()[1] + TILE_GAP) for t in shelf + south)
-    width = max(spine_w, math.sqrt(area / 0.55) if area else 0.0, 10.0)
-    obstacles = [t.box() for t in placed if t.box()[3] > chain_bottom + 1e-6]
+    # THE BOARD'S OWN WIDTH WINS. Without an envelope the shelf width is a density guess
+    # (sqrt(area / 0.55)) and the outline gets fitted round whatever comes out -- fine while the
+    # envelope is still free, wrong whenever it is not, which is every board that has to fit a
+    # mechanical stack. Given one, the shelf wraps inside it instead of sprawling past it.
+    env_w = getattr(args, "env_w", 0.0) or 0.0
+    width = env_w if env_w > 0 else max(spine_w, math.sqrt(area / 0.55) if area else 0.0, 10.0)
+    width = max(width, 10.0)
+    # Every locked part is an obstacle for the whole height of the shelf, not just below the
+    # chain line: a pinned connector on the south edge has to be packed around like any other
+    # solid thing. The spine tiles that hang below the chain line join them.
+    obstacles = [t.box() for t in placed if t.box()[3] > chain_bottom + 1e-6] + fixed_local
     rows = [{"top": chain_bottom + TILE_GAP, "h": 0.0, "tiles": []}]
 
     def intervals(top, h):
@@ -732,6 +915,30 @@ def compose(tiles, planes, power_k, args):
         return sorted(set(out))
 
     ext_bottom = max((t.box()[3] for t in placed), default=0.0)
+
+    # FREE-RECTANGLE PACKING when the board is bounded. Rows cannot use the space beside an
+    # obstacle two rows up, and a board with connectors pinned all round it is nothing but such
+    # gaps; on avionics the row packer wanted 320 mm of height for a 73 mm board. Only on a
+    # bounded board -- with a free outline the row model's tidiness is worth more than the
+    # density, because there is no density pressure at all.
+    if pinned and getattr(args, "pack", "auto") != "rows" and (shelf or south):
+        def _nest(pins, idx):
+            return nest_cost(pins, idx, planes)
+        got, stuck = pack_free(shelf + south, placed, chain_bottom + TILE_GAP,
+                               args.env_w, args.env_h, obstacles, planes, _nest, GRID, TILE_GAP)
+        if got is not None:
+            placed.extend(got)
+            report.append(f"  free-rectangle packing: {len(got)} tile(s) into the bounded envelope")
+            # Emptying these makes the row shelf and the south pass no-ops, so the function still
+            # runs on to step 5 and the composition gets translated into the BOARD's frame. An
+            # early return skipped that and left every packed tile in composition coordinates.
+            shelf, south = [], []
+        else:
+            report.append(f"  free-rectangle packing could not place {stuck.name!r} "
+                          f"({stuck.size()[0]:.1f} x {stuck.size()[1]:.1f} mm); falling back to rows")
+
+    # A row whose whole span is blocked by a locked part must still be allowed to exist further
+    # down; `intervals()` returning nothing for a row is a legitimate answer, not a dead end.
     todo = shelf[:]
     while todo:
         idx = placed_pins(placed)
@@ -758,7 +965,7 @@ def compose(tiles, planes, power_k, args):
                     beyond = BEYOND_W * max(0.0, left - chain_right)
                     c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + BBOX_W * grow + turn + beyond + 0.01 * left
                     if best is None or c < best[0] - 1e-9:
-                        best = (c, d, x, y, ri)
+                        best = (c, d, x, y, ri, None)
             if rows[-1]["tiles"]:      # a fresh row under the last one
                 nr = {"top": rows[-1]["top"] + rows[-1]["h"] + TILE_GAP, "h": 0.0, "tiles": []}
                 for left, top in slots_in(nr, tw, th):
@@ -766,10 +973,34 @@ def compose(tiles, planes, power_k, args):
                     beyond = BEYOND_W * max(0.0, left - chain_right)
                     c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + BBOX_W * th + turn + beyond + 0.01 * left
                     if best is None or c < best[0] - 1e-9:
-                        best = (c, d, x, y, len(rows))
-        c, d, x, y, ri = best
+                        best = (c, d, x, y, len(rows), nr["top"])
+        if best is None:
+            # Every row, and the one under it, is blocked clear across by a locked part. Walk
+            # down until the tile fits. The step is the placement grid, so nothing is missed.
+            probe = rows[-1]["top"] + rows[-1]["h"] + TILE_GAP
+            for _ in range(600):
+                for d in ROTS:
+                    if any(t.pose[m][3] == BOTTOM for m in t.members) and d:
+                        continue
+                    tw, th = t.size(d)
+                    b = rot_box(t.box0, d)
+                    for left, top in slots_in({"top": probe, "h": 0.0, "tiles": []}, tw, th):
+                        x, y = left - b[0], top - b[1]
+                        c = nest_cost(t.pins(d, x, y), idx, planes) + SHELF_Y_W * top + 0.01 * left
+                        if best is None or c < best[0] - 1e-9:
+                            best = (c, d, x, y, len(rows), probe)
+                if best is not None:
+                    break
+                probe += GRID * 2
+            if best is None:
+                sys.exit(f"pcbcompose: nowhere to put tile {t.name!r} "
+                         f"({t.size()[0]:.1f} x {t.size()[1]:.1f} mm) -- every row within "
+                         f"{probe:.0f} mm is blocked across the usable {width:.1f} mm width. "
+                         f"The board is too narrow for this block, or a locked part is in the way.")
+        c, d, x, y, ri, new_top = best
         if ri == len(rows):
-            rows.append({"top": rows[-1]["top"] + rows[-1]["h"] + TILE_GAP, "h": 0.0, "tiles": []})
+            rows.append({"top": new_top if new_top is not None
+                         else rows[-1]["top"] + rows[-1]["h"] + TILE_GAP, "h": 0.0, "tiles": []})
         t.d, t.x, t.y = d, round(x / GRID) * GRID, round(y / GRID) * GRID
         rows[ri]["tiles"].append(t)
         rows[ri]["h"] = max(rows[ri]["h"], t.box()[3] - rows[ri]["top"])
@@ -849,10 +1080,13 @@ def compose(tiles, planes, power_k, args):
         t.d, t.x, t.y = d, round(x / GRID) * GRID, round(y / GRID) * GRID
         placed.append(t)
 
-    # ---- 5 world frame: slide the assembly to clear + approach any locked parts
-    ox, oy = 10.0, 10.0
-    if fixed:
-        fboxes = [t.box() for t in fixed]
+    # ---- 5 world frame. With an envelope the frame was fixed before anything was placed and the
+    # locked parts were packed around, so there is nothing to slide: sliding now would only move
+    # the composition off the board it was just fitted to.
+    ox, oy = (org if pinned else (10.0, 10.0))
+    if fixed and not pinned:
+        # Same correction for the un-pinned path: real boxes, not tile-relative ones.
+        fboxes = getattr(args, "locked_boxes", []) or [t.box() for t in fixed]
         fidx = placed_pins(fixed)
         ab = [min(t.box()[0] for t in placed), min(t.box()[1] for t in placed),
               max(t.box()[2] for t in placed), max(t.box()[3] for t in placed)]
@@ -891,9 +1125,21 @@ def main(argv):
     p.add_argument("--from", dest="src", help="board snapshot AFTER pcblayout (kicadrun: @snap)")
     p.add_argument("--netclasses", help="default: netclasses.json next to the plan")
     p.add_argument("--check", action="store_true")
+    p.add_argument("--envelope", help="usable board size WxH in mm; default: the board's own Edge.Cuts")
+    p.add_argument("--gap", type=float, default=None,
+                   help="mm between tile courtyards; default: the plan's clearance_mm (0.5). A tile "
+                        "box is already a courtyard, so this is copper clearance, not a keep-out.")
+    p.add_argument("--pack", choices=("auto", "rows", "free"), default="auto",
+                   help="auto (default): free-rectangle packing on a bounded board, rows on a free "
+                        "one; rows: always the row/skyline shelf; free: always free rectangles")
+    p.add_argument("--no-envelope", action="store_true",
+                   help="compose freely and let the outline be fitted afterwards (the old behaviour; "
+                        "only right when the board's size is genuinely still open)")
     p.add_argument("-o", "--out")
     a = p.parse_args(argv)
     plan = json.loads(pathlib.Path(a.plan).read_text(encoding="utf-8"))
+    global TILE_GAP
+    TILE_GAP = float(a.gap) if a.gap is not None else max(0.3, float(plan.get("clearance_mm", 0.5)))
     ncp = pathlib.Path(a.netclasses) if a.netclasses else pathlib.Path(a.plan).parent / "netclasses.json"
     nc = json.loads(ncp.read_text(encoding="utf-8")) if ncp.exists() else {}
     snap = json.loads(pathlib.Path(a.src).read_text(encoding="utf-8")) if a.src else ps.read_live()
@@ -912,6 +1158,42 @@ def main(argv):
                 worst = max(worst, min(math.dist(s, q["at_mm"]) for s in same))
     if worst > 0.02:
         sys.exit(f"pad transform disagrees with the snapshot by {worst:.3f} mm -- refusing to compose")
+
+    # The envelope the placement has to live inside, from the board's own Edge.Cuts. `--envelope`
+    # overrides it; `--no-envelope` restores the old free-sprawl behaviour for a board whose
+    # outline really is still to be decided.
+    a.env_w = a.env_h = 0.0
+    a.env_box = None
+    if not a.no_envelope:
+        if a.envelope:
+            try:
+                w_s, h_s = a.envelope.lower().split("x")
+                a.env_w, a.env_h = float(w_s), float(h_s)
+            except ValueError:
+                sys.exit(f"--envelope wants WxH in mm, got {a.envelope!r}")
+        else:
+            segs = snap.get("outline_segments_mm") or []
+            if segs:
+                xs = [v for sg in segs for v in (sg[0], sg[2])]
+                ys = [v for sg in segs for v in (sg[1], sg[3])]
+                a.env_box = (min(xs), min(ys), max(xs), max(ys))
+                a.env_w = (max(xs) - min(xs)) - 2 * EDGE_MARGIN
+                a.env_h = (max(ys) - min(ys)) - 2 * EDGE_MARGIN
+    if a.env_w > 0:
+        print(f"  envelope {a.env_w + 2 * EDGE_MARGIN:.1f} x {a.env_h + 2 * EDGE_MARGIN:.1f} mm "
+              f"(usable {a.env_w:.1f} x {a.env_h:.1f} after {EDGE_MARGIN:.1f} mm edge margin)")
+
+    # WHERE THE LOCKED PARTS ACTUALLY ARE. Straight from the snapshot: a locked part does not
+    # move, so its obstacle box is its own footprint at its own pose -- no tile frame involved.
+    a.locked_boxes = []
+    for c in snap["components"]:
+        if not c.get("lock"):
+            continue
+        e = cache.get(c["footprint"])
+        if e:
+            a.locked_boxes.append(part_box(e, c["at_mm"], c["rot"], c["layer"]))
+    if a.locked_boxes:
+        print(f"  {len(a.locked_boxes)} locked part(s) treated as obstacles to compose around")
 
     pre_report = []
     tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report)
@@ -933,6 +1215,11 @@ def main(argv):
     bad = 0
     for i, t in enumerate(placed):
         for u in placed[i + 1:]:
+            # Two LOCKED tiles are on the board as the human left them; their bounding boxes may
+            # interleave without a single part touching, and neither can be moved anyway. Only a
+            # tile this run actually placed can be a placement defect.
+            if t.locked and u.locked:
+                continue
             b, c = t.box(), u.box()
             if b[0] < c[2] and b[2] > c[0] and b[1] < c[3] and b[3] > c[1]:
                 bad += 1
@@ -940,6 +1227,23 @@ def main(argv):
     all_b = [t.box() for t in placed]
     ext = [min(b[0] for b in all_b), min(b[1] for b in all_b), max(b[2] for b in all_b), max(b[3] for b in all_b)]
     print(f"  extent {ext[2]-ext[0]:.1f} x {ext[3]-ext[1]:.1f} mm, tile overlaps {bad}")
+    over = [0.0, 0.0]
+    if a.env_w > 0:
+        # Measure what THIS RUN PLACED. A locked connector sits at the board edge by the human's
+        # decision -- outside the margin reserved for our own tiles -- so including it in the fit
+        # test reports an overflow that is neither ours nor a defect.
+        own = [t.box() for t in placed if not t.locked] or [ext]
+        oe = [min(b[0] for b in own), min(b[1] for b in own),
+              max(b[2] for b in own), max(b[3] for b in own)]
+        over = [max(0.0, (oe[2] - oe[0]) - a.env_w), max(0.0, (oe[3] - oe[1]) - a.env_h)]
+        if over[0] > 0.01 or over[1] > 0.01:
+            # Say it in millimetres. "It did not fit" is not actionable; "22.4 mm too wide,
+            # 153.2 mm too tall" tells you whether to re-block the design or grow the board.
+            print(f"  DOES NOT FIT: {over[0]:.1f} mm too wide, {over[1]:.1f} mm too tall "
+                  f"for the usable {a.env_w:.1f} x {a.env_h:.1f} mm", file=sys.stderr)
+        else:
+            print(f"  fits the envelope with {a.env_w - (oe[2]-oe[0]):.1f} x "
+                  f"{a.env_h - (oe[3]-oe[1]):.1f} mm to spare")
     if a.check:
         print("--check: nothing written")
         return 1 if bad else 0
@@ -950,11 +1254,13 @@ def main(argv):
         "blocks": [{"name": t.name, "members": t.members, "kind": t.kind, "template": t.template} for t in placed]}, indent=1),
         encoding="utf-8")
     out = {"name": "composed", "_generated_by": "pcbcompose.py", "_extent_mm": [round(v, 2) for v in ext],
+           "_tile_overlaps": bad, "_envelope_mm": [round(a.env_w, 2), round(a.env_h, 2)],
+           "_overflow_mm": [round(over[0], 2), round(over[1], 2)],
            "_spine": [[t.name for t in u] for u in units], "placements": placements}
     dest = pathlib.Path(a.out or "compose.place.json")
     dest.write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(f"-> {dest} ({len(placements)} parts)")
-    return 1 if bad else 0
+    return 1 if (bad or over[0] > 0.01 or over[1] > 0.01) else 0
 
 
 if __name__ == "__main__":

@@ -149,11 +149,14 @@ def plan_from_constraints(pcb: kd.Pcb, cons: dict) -> dict:
     cx, cy = outline_centre(pcb)
     out = []
     for item in cons.get("placements", []):
-        q = dict(item)
+        # A constraints file is a RECORD, not a plan: it carries provenance and notes this tool
+        # has no opinion about (`silk_alias`, `_source`, per-entry commentary). Keep what a
+        # placement means and drop the rest, rather than refusing the whole file over a key that
+        # was never addressed to us.
+        q = {k: v for k, v in item.items() if k in KNOWN}
         if "at" in q:
             x, y = float(q["at"][0]), float(q["at"][1])
             q["at"] = [round(cx + x, 3), round(cy - y, 3)]
-        q.pop("_source", None)
         out.append(q)
     return {"name": "placement-constraints", "placements": out}
 
@@ -248,9 +251,14 @@ def verify(pcb_path: Path, moves: list[tuple]) -> int:
         print("VERIFY FAILED: " + "; ".join(bad))
         return 1
     rep = KicadCli().drc(pcb_path, schematic_parity=True)
+    import kicadboard as kb
+    hard, soft = kb.parity_hard(rep), kb.parity_soft(rep)
     print(f"re-read OK: {len(moves)} footprint(s) at the planned pose; DRC {rep.count('error')} error(s) "
-          f"({len(rep.unconnected)} unconnected), {len(rep.parity)} parity issue(s)")
-    return 1 if rep.parity else 0
+          f"({len(rep.unconnected)} unconnected), {len(hard)} parity error(s)"
+          + (f", {len(soft)} parity warning(s)" if soft else ""))
+    for v in soft[:3]:
+        print(f"  parity warning (not blocking): {v.description[:120]}")
+    return 1 if hard else 0
 
 
 def main() -> int:
@@ -261,6 +269,11 @@ def main() -> int:
     ap.add_argument("--dump", action="store_true")
     ap.add_argument("--constraints", action="store_true",
                     help="apply boards/<b>/placement-constraints.json (board-centre, y-up)")
+    ap.add_argument("--lock", action="store_true",
+                    help="with --constraints: LOCK everything the file places. A constraints file "
+                         "states what must not move; without this the board does not enforce it, "
+                         "and a rebuild silently loses the user's decisions (seen on avionics: 17 "
+                         "recorded locks, 0 on the rebuilt board).")
     a = ap.parse_args()
     pcb_path = board_paths(a.board)
     pcb = kd.Pcb(pcb_path)
@@ -273,6 +286,9 @@ def main() -> int:
             sys.exit(f"no {cpath.name} for {a.board}")
         cons = json.loads(cpath.read_text(encoding="utf-8"))
         plan = plan_from_constraints(pcb, cons)
+        if a.lock:
+            for q in plan["placements"]:
+                q["locked"] = True
         cx, cy = outline_centre(pcb)
         print(f"{cpath.name}: outline centre ({cx:.3f}, {cy:.3f}), "
               f"{len(plan['placements'])} inherited placement(s), y flipped to KiCad")

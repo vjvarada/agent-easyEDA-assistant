@@ -31,6 +31,7 @@ import kicaddoc as kd  # noqa: E402
 import kicadpcb as kp  # noqa: E402
 import kicadlib  # noqa: E402
 import kicadsnap  # noqa: E402
+import kicadboard as kb  # noqa: E402
 from kicaddoc import S, Sym  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -210,7 +211,7 @@ def gates(board: str, pcb: Path) -> int:
     print(f"DRC: {rep.count('error')} error(s), {rep.count('warning')} warning(s), {len(rep.unconnected)} unconnected, {len(rep.parity)} parity issue(s)")
     for t, n in rep.by_type().items():
         print(f"   {n:4} {t}")
-    return 1 if rep.parity else 0
+    return 1 if kb.parity_hard(rep) else 0
 
 
 def _main() -> int:

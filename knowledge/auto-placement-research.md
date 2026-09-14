@@ -174,3 +174,79 @@ pattern into `knowledge/blocks/` IR when blocks grow nesting.
   evidence for the live-bridge design over one-shot generation; OmniLayout
   finds LLMs emit bad coordinates — the model should emit constraints, never
   x/y directly.
+
+## Measured against a human, 2026-09-14 (the first time)
+
+Everything above is external evidence. This section is ours: `placebench.py` scoring our engine
+against the **human placement of the same board with the same footprints** --
+`boards/stratos2-avionics-kicad`, rebuilt from the plan but carrying the placement of the board
+that was actually fabricated. Same fixed 75 x 75 outline, same 17 locked parts.
+
+Until this was run the engine had only ever been measured against **its own previous output**
+(`placetest.py`), which catches regressions and cannot see whether a placement is any good.
+Four defects had passed every gate for exactly that reason.
+
+| | human | engine before | engine after |
+|---|---|---|---|
+| board area used | 5 621 mm2 | 37 757 mm2 | 5 621 mm2 (fixed) |
+| HPWL | 1 672 mm | 8 687 mm | **2 292 mm** |
+| rat's-nest MST | 1 535 mm | 8 202 mm | **2 095 mm** |
+| MST crossings | 264 | 762 | 557 |
+| courtyard overlaps | 108 | -- | 7 |
+| tile overlaps | -- | 105 | **0** |
+| fill | 44 % | 7 % | **44 %** |
+| rows aligned | 60 % | -- | **68 %** |
+| twin worst offset | 35.6 mm | -- | **1.5 mm** |
+
+HPWL went from **5.2x worse than the human to 1.37x**. On tidiness the engine now *beats* the
+human on row alignment and twin consistency and matches it on fill.
+
+### The four defects, none of which any gate could see
+
+1. **The board was an output, not a constraint.** `pcbcompose` sized its shelf from
+   `sqrt(part_area / 0.55)` and the outline was fitted round the result afterwards. Right while
+   the envelope is free; wrong for every board that has to fit a mechanical stack. Given the real
+   75 x 75 it produced 97 x 228 mm of content. The outline now comes from the board's own
+   Edge.Cuts, and a composition that does not fit **says so in millimetres and stops the
+   pipeline** -- `autolayout_k` had been passing `ok=(0, 1)`, accepting pcbcompose's failure exit
+   and placing an illegal board anyway.
+2. **Locked parts were something to slide away from.** The whole strategy was to search a
+   +-60 mm grid for ONE rigid translation of the entire assembly that cleared every locked box.
+   With 17 locks spread around a board no such translation exists, so it logged
+   `WARNING: no offset clears the locked parts` and placed on top of them. Worse, it was
+   comparing against `Tile.box()` of locked tiles -- and `Tile.x/.y` are only assigned while a
+   tile is being *composed*, which a locked tile never is, so all 17 boxes sat at the origin.
+   Locked parts are now obstacles to compose **around**, in the same coordinates.
+3. **Tiles were built from coordinates nobody chose.** `pcblayout` places only members that
+   declare `serves`; the rest keep what the *reset* step gave them, on a 60 mm grid. That was
+   survivable while `pcbopt` (which places everything) followed it -- when `pcbcompose` replaced
+   it as the default, nothing placed them and the rigid tiles inherited the reset grid. And trust
+   is **transitive**: `C_FLS serves U6.8`, `U6` has no `serves` and was never placed, so
+   pcblayout dutifully put C_FLS at U6's pin 178 mm away. The mcu "tile" measured 13.8 x 200 mm.
+4. **A flat 2 mm gap round every tile.** Raw tile area on avionics is 3 806 mm2 of a 5 329 mm2
+   board -- 71 %, already tight. `TILE_GAP = 2.0` round all 34 tiles added 1 460 mm2 and took it
+   to **99 % occupancy**, which no rectangle packer can place. A tile's box is already its
+   courtyard, so the space between two tiles only needs the design's copper clearance. The gap
+   now comes from the plan's `clearance_mm`.
+
+### What changed algorithmically
+
+A **free-rectangle packer** (the MaxRects idea) now packs the shelf whenever the board is
+bounded. The row/skyline shelf cannot use the space beside an obstacle two rows up, and a board
+with connectors pinned round it is nothing but such gaps. Tidiness is not traded away for it: a
+candidate that lines an edge or centre up with something already placed is discounted, and
+`tidyscore` says whether that worked rather than it being assumed. The row shelf is still the
+default on a board whose outline is genuinely free, where its tidiness is worth more than a
+density there is no pressure for. `--pack rows|free|auto` selects.
+
+### Still open, honestly
+
+* The engine loses to the human on **crossings (557 vs 264)**, RUDY congestion and **decoupling
+  distance (38 vs 16 caps over threshold)**. Wirelength is close; *topology* is not.
+* There is still **no legalizer**. Overlap is avoided by construction and then gated, never
+  repaired -- 7 courtyard overlaps survive. The literature's global -> legalize -> fine-tune
+  pipeline is still the thing we do not have, and it is the natural home for the crossings gap.
+* The spine found **0 power blocks** on avionics, so the whole power-path composition was
+  inactive and everything fell to the shelf. Unexamined.
+* One board, one comparison. `placebench.py` makes more of them cheap; none have been run.
+
