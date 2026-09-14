@@ -192,6 +192,31 @@ class Tile:
         self.x = round((left - b[0]) / GRID) * GRID
         self.y = round((top - b[1]) / GRID) * GRID
 
+    def dissolve(self):
+        """This tile as one tile per part, each keeping the pose the block solved for it.
+
+        The rotation a member ends up with is the one its lane (or template, or the block's own
+        template) gave it -- dissolving gives up the block's RIGIDITY, not the work that went
+        into each part's orientation.
+        """
+        out = []
+        for m in self.members:
+            _dx, _dy, rot, layer = self.pose[m]
+            # the part keeps its ORIENTATION and loses its position: the packer will choose a
+            # new one for it, which is the whole point of dissolving the block
+            t = Tile(f"{self.name}:{m}", m, [m], {m: (0.0, 0.0, (rot + self.d) % 360, layer)},
+                     self.comps, self.cache)
+            t.template = f"part of {self.name}"
+            t.sig, t.role = None, {m: "A"}
+            t.edge = None            # a single part is not what an edge hint was about
+            t.attach = self.attach
+            t.group = self.group
+            t.flow = self.flow
+            t.kind = self.kind if self.kind != "edge" else "signal"
+            t.from_tile = self.name
+            out.append(t)
+        return out
+
     def placements(self):
         out = []
         for m in self.members:
@@ -277,7 +302,7 @@ LANE_STEP = 2.5       # mm outward to the next lane when one fills
 LANE_MAX = 3          # lanes per edge before giving up and leaving it to separate()
 
 
-def lane_pack(pose, anchor, serves, comps, cache, clearance):
+def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bounds=None):
     """Arrange the anchor's satellites in lanes along the package edges. Returns how many moved.
 
     Each satellite goes on the edge ITS OWN served pin is on, at the lane's constant offset, with
@@ -288,10 +313,10 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance):
     a = comps[anchor]
     ae = cache.get(a["footprint"])
     if not ae:
-        return 0
+        return set()
     pads = {str(n): (x, y) for n, x, y in part_pads(ae, (0, 0), pose[anchor][2], pose[anchor][3])}
     if not pads:
-        return 0
+        return set()
     xs = [p[0] for p in pads.values()]
     ys = [p[1] for p in pads.values()]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
@@ -313,7 +338,7 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance):
             edge = "S" if ry >= 0 else "N"
         by_edge[edge].append((py if edge in "WE" else px, m))
     if not any(by_edge.values()):
-        return 0
+        return set()
 
     moved = set()
     for edge, items in by_edge.items():
@@ -337,6 +362,15 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance):
             base = inner + depth / 2
             inner += depth + clearance          # where the NEXT lane may begin
             sign = 1.0 if edge in ("E", "S") else -1.0
+            # A LANE THAT FALLS OFF THE BOARD FLIPS INBOARD. J1 is locked 31.751 mm below centre
+            # on a 75 mm board: its south pins' lane lands between its own courtyard and the
+            # outline, where there is 2.03 mm for a 2.14 mm part. The pins do not move, so the
+            # lane goes to the other side of the package -- which is where the human put every
+            # one of that connector's satellites too.
+            if anchor_at is not None and bounds is not None:
+                outer = (anchor_at[0] if horiz else anchor_at[1])                     + (cx if horiz else cy) + sign * (base + depth / 2)
+                if outer < (bounds[0] if horiz else bounds[1]) or                         outer > (bounds[2] if horiz else bounds[3]):
+                    sign = -sign
             off = (cx if horiz else cy) + sign * base
 
             # pack ALONG the lane, in pin order, each part as near its own pin as it can get
@@ -474,7 +508,26 @@ def pull_inside(pose, anchor, comps, cache, clearance, at, bounds):
             pose[m] = (round(dx - ox, 3), round(dy - oy, 3), rot, layer)
             moved += 1
     if moved:
+        # separate() will happily push back out what we just pulled in -- it knows about
+        # courtyards and nothing about the board edge. Alternate the two until they agree;
+        # one pass left five of J1's satellites 0.255 mm from the outline, under the 0.5 mm
+        # copper-to-edge rule, and the gate caught every one of them.
         separate(pose, anchor, comps, cache, clearance)
+        for _ in range(6):
+            again = 0
+            for m in list(pose):
+                if m == anchor or comps.get(m, {}).get("lock"):
+                    continue
+                dx, dy, rot, layer = pose[m]
+                b = part_box(cache[comps[m]["footprint"]], (at[0] + dx, at[1] + dy), rot, layer)
+                ox = min(0.0, b[0] - bounds[0]) + max(0.0, b[2] - bounds[2])
+                oy = min(0.0, b[1] - bounds[1]) + max(0.0, b[3] - bounds[3])
+                if abs(ox) > 1e-6 or abs(oy) > 1e-6:
+                    pose[m] = (round(dx - ox, 3), round(dy - oy, 3), rot, layer)
+                    again += 1
+            if not again:
+                break
+            separate(pose, anchor, comps, cache, clearance, rounds=3)
     return moved
 
 
@@ -860,7 +913,11 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                 # resolved by pushing outward; doing it in this order means separate() is
                 # repairing the few members lanes do not cover instead of defining the geometry.
                 srv = {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}
-                laned = lane_pack(pose, anchor, srv, comps, cache, clearance)
+                laned = lane_pack(pose, anchor, srv, comps, cache, clearance,
+                                  a["at_mm"],
+                                  (env_box[0] + EDGE_MARGIN, env_box[1] + EDGE_MARGIN,
+                                   env_box[2] - EDGE_MARGIN, env_box[3] - EDGE_MARGIN)
+                                  if env_box else None)
                 if laned and report is not None:
                     report.append(f"  {b['name']}: {len(laned)} satellite(s) laned along "
                                   f"{anchor}'s package edges")
@@ -977,7 +1034,10 @@ CONTACT_W = 0.45      # mm of cost per mm of tile perimeter placed against somet
 SHIFT_W = 1.2         # cost per mm a spine unit must step sideways to clear an obstacle
 # How much of the rat's-nest objective to keep, tried in order until the board takes the result.
 # 1.0 is the placement wirelength alone would choose; 0.0 is pure packing.
-QUALITY_SWEEP = (1.0, 0.35, 0.1, 0.0)     # cost discount for lining an edge or centre up with a placed tile
+QUALITY_SWEEP = (1.0, 0.35, 0.1, 0.0)
+# How many blocks may be broken into loose parts before the composition is called impossible.
+# Each one is a real loss of block identity, so this is a budget, not a limit to spend.
+DISSOLVE_MAX = 4     # cost discount for lining an edge or centre up with a placed tile
 ALIGN_TOL = 0.26      # mm: within half a grid step counts as aligned (tidyscore uses 0.05)
 
 
@@ -1441,10 +1501,16 @@ def compose(tiles, planes, power_k, args):
         todo_free = shelf + south
         got = stuck = None
         released = []             # groups given up, in the order the board forced them
+        dissolved = []            # blocks broken into loose parts, likewise
         best_pack = None          # (hpwl, tiles, note)
         while True:
             fit_here = False
-            for qw in QUALITY_SWEEP:
+            # COST CONTROL. Sweeping four weights at every rung is affordable while the blocks
+            # are whole (20 tiles); once a block is dissolved there are 80 and each pack costs
+            # accordingly. Dissolving is already a concession, so try it at full quality only --
+            # and if the whole ladder fails at full quality the sweep still gets its turn,
+            # because the rungs above are re-run before this one is reached.
+            for qw in (QUALITY_SWEEP if not dissolved else (1.0,)):
                 cand, stuck = pack_free(todo_free, placed, args.env_w, args.env_h,
                                         obstacles, planes, _nest, GRID, TILE_GAP, qw)
                 if cand is None:
@@ -1458,6 +1524,8 @@ def compose(tiles, planes, power_k, args):
                     note.append(f"rat's-nest term at {qw:g} of its weight")
                 if released:
                     note.append("group(s) released: " + ", ".join(released))
+                if dissolved:
+                    note.append("block(s) interleaved as loose parts: " + ", ".join(dissolved))
                 if best_pack is None or score < best_pack[0] - 1e-6:
                     # A pose lives on the Tile, and the next attempt overwrites it. Keep the
                     # coordinates, not just the objects that currently hold them.
@@ -1466,19 +1534,31 @@ def compose(tiles, planes, power_k, args):
                 break_early = qw >= 1.0 and not released
                 if break_early:
                     break             # full cohesion at full weight: nothing above this rung
-            if best_pack is not None and fit_here and not released:
+            if best_pack is not None and fit_here and not released and not dissolved:
                 break                 # fitted with everything intact
-            # RUN THE LADDER OUT. Weighting wirelength down and releasing a group are different
-            # kinds of concession, so which is cheaper is a question about this board, not one to
-            # settle with an ordering. Releasing the largest fused body each round strictly
+            # RUN THE LADDER OUT. Weighting wirelength down, releasing a group and breaking a
+            # block into loose parts are different kinds of concession, so which is cheaper is a
+            # question about this board, not one to settle with an ordering. Each rung strictly
             # shrinks the largest rigid constraint, so this terminates.
             fused = [q for q in todo_free if getattr(q, "fused_from", None)]
-            if not fused:
+            if fused:
+                worst = max(fused, key=lambda q: q.size(0)[0] * q.size(0)[1])
+                parts = worst.fused_from
+                todo_free = [q for q in todo_free if q is not worst] + parts
+                released.append(worst.name)
+                continue
+            # NOTHING RIGID LEFT TO SPLIT INTO BLOCKS, SO SPLIT A BLOCK INTO PARTS. A tile's box
+            # is mostly the air inside its satellite ring, and another block's parts belong in
+            # that air -- the human's U1 ring holds four parts from other blocks. Each dissolved
+            # part is still pulled back beside its own block by the rat's-nest cost, so the block
+            # survives as a preference; only the wall goes. This is pcbfloor's silhouette packing,
+            # which pcbcompose dropped when it replaced it.
+            solid = [q for q in todo_free if len(q.members) > 1]
+            if not solid or len(dissolved) >= DISSOLVE_MAX:
                 break
-            worst = max(fused, key=lambda q: q.size(0)[0] * q.size(0)[1])
-            parts = worst.fused_from
-            todo_free = [q for q in todo_free if q is not worst] + parts
-            released.append(worst.name)
+            worst = max(solid, key=lambda q: q.size(0)[0] * q.size(0)[1])
+            todo_free = [q for q in todo_free if q is not worst] + worst.dissolve()
+            dissolved.append(worst.name)
         if best_pack is not None:
             got = best_pack[1]
             for t, d, x, y in best_pack[3]:

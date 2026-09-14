@@ -1160,10 +1160,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PAGE.replace("__POLL_MS__", str(int(POLL_SECONDS * 1000))), "text/html; charset=utf-8")
 
         if u.path == "/api/boards":
+            # RE-SCAN. discover() at startup means every board made since -- including the
+            # `_lab-<board>` copy autolayout_k does all its work on -- is invisible for the life
+            # of the server, so the panel shows a stale picture of the real board while the
+            # interesting one is right there on disk.
+            now = discover()
+            if now != self.boards:
+                type(self).boards = now
             return self._send(200, json.dumps({"boards": self.boards, "selected": self.selected}),
                               "application/json")
 
         if u.path == "/api/state":
+            if board not in self.boards:
+                type(self).boards = discover()
             if board not in self.boards:
                 return self._send(404, json.dumps({"error": "unknown board"}), "application/json")
             st = refresh(board)

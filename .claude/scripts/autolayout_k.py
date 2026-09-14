@@ -161,11 +161,27 @@ def leftover_plan(board: str, net_names: set[str]) -> Path:
     return out
 
 
+def ping_panel(board: str) -> None:
+    """Tell the live panel (:3838) a board changed, so the user sees the run as it happens.
+
+    Best effort and silent: the panel is a convenience, and a pipeline that failed because
+    nobody was watching it would be a worse tool than one that draws nothing.
+    """
+    try:
+        import urllib.request
+        url = f"http://127.0.0.1:{os.environ.get('AGENT_KICAD_PREVIEW_PORT', '3838')}" \
+              f"/api/refresh?board={board}"
+        urllib.request.urlopen(url, timeout=2).read(1)
+    except Exception:
+        pass
+
+
 def run_pipeline(board: str, a, seed: int) -> dict:
     S = str(HERE)
     p = kb.paths(board)
     nc = json.loads(p["netclasses"].read_text(encoding="utf-8"))
     t0 = time.time()
+    ping_panel(board)         # the lab copy exists now: let the panel show it being worked on
     print(f"[{board}] 1  rip-up (pipeline locks removed, human locks kept)")
     sh([f"{S}/ripup_k.py", "--board", board, "--zones", "--auto-locked", "--apply"], quiet=True)
     if not a.route_only:
@@ -260,6 +276,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
                     break
                 m += 1.5    # the holes move out with the outline, the parts stay
             print(f"[{board}] 4b outline fitted to the placement: {w:.0f} x {h:.0f} mm (margin {m:.1f})" + (f", {a.holes} mm corner holes" if a.holes else ""))
+        ping_panel(board)
         print(f"[{board}] 5  placement gates")
         ps = sh([f"{S}/kicadrun.py", "--board", board, "placescore.py"], ok=(0, 1), quiet=True)   # 1 = hard violations, reported
         verdict = [l for l in ps.splitlines() if l.startswith("VERDICT")]

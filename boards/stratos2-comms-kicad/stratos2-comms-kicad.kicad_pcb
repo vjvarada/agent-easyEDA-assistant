@@ -48,7 +48,8 @@
 	(footprint "jlc:QFN-60_L7.0-W7.0-P0.40-TL-EP3.4"
 		(layer "F.Cu")
 		(uuid "d4e46d6e-ce39-45aa-b991-8f20638721c6")
-		(at 7.54 7.27 0)
+		(at 125.5 143 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/ae1b3a36-d000-5a5a-ae88-a847bae99c65")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -69,7 +70,6 @@
 			(at 0.000025 5.600051 0)
 			(layer "F.Fab")
 			(uuid "c2c9fcdd-f0b8-40a4-a131-e0c04c962e0f")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -91,8 +91,8 @@
 		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "b91a67f2-bb56-4153-ba8d-a469094710b4")
+			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -129,7 +129,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -3.599975 -3.599975)
@@ -2224,7 +2223,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c4b689a8-daef-49de-ac59-4348b022c94e")
-		(at 13.85 3.62 0)
+		(at 129 129 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/17e48795-19ac-5855-b886-0b4274e8c193")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -2245,7 +2245,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -2305,7 +2304,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -2539,7 +2537,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "1efe5e73-385e-4d98-9f24-3dd58017253f")
-		(at 16.93 3.62 0)
+		(at 142.5 129.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/63bd50d9-d052-58f5-a2ba-f5ca0182d510")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -2560,7 +2559,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -2620,7 +2618,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -2825,14 +2822,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -2854,7 +2851,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f209b3f7-699d-46fb-a5ef-4340caef2487")
-		(at 20.01 3.62 0)
+		(at 138.5 122.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a14aa0bf-e91c-5ae3-a9d8-d218dab812da")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -2875,7 +2873,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -2935,7 +2932,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -3140,14 +3136,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -3169,7 +3165,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f8defb2c-a143-499f-95f7-9e5854d78416")
-		(at 23.09 3.62 0)
+		(at 138.5 119 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/6660d4a9-c541-50bf-a721-e047cf89a8bc")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -3190,7 +3187,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -3250,7 +3246,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -3455,14 +3450,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -3484,7 +3479,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "fe530899-464c-4617-946c-963450a02340")
-		(at 26.17 3.62 0)
+		(at 134 116 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a3302305-5134-597b-bd3d-807a9fadce81")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -3505,7 +3501,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -3565,7 +3560,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -3770,14 +3764,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -3799,7 +3793,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "08192d07-74b1-4b17-9c32-cea56a5c1732")
-		(at 29.25 3.62 0)
+		(at 132 116 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/37d36250-683a-5d6d-b7a6-e5386703260b")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -3820,7 +3815,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -3880,7 +3874,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -4085,14 +4078,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -4114,7 +4107,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c37ff7cd-d83f-49ed-82f8-6051813c643e")
-		(at 32.33 3.62 0)
+		(at 132 109.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/99d5f1ae-d19e-5215-9eb8-956e894f862f")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -4135,7 +4129,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -4195,7 +4188,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -4400,14 +4392,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -4429,7 +4421,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "58ab88e0-0312-44d0-9d3a-a253b717ab72")
-		(at 35.41 3.62 0)
+		(at 132.5 111.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a691a82b-f44d-5c55-9f63-9573d6f7a358")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -4450,7 +4443,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -4510,7 +4502,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -4744,7 +4735,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f10a5731-86e1-4972-8bf9-0bcee9d46ce3")
-		(at 38.49 3.62 0)
+		(at 134 129.5 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/afe771c3-042d-5959-a7ca-4157a6716a30")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -4765,7 +4757,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -4825,7 +4816,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -5030,14 +5020,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -5059,7 +5049,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "29c838bf-c18d-4cd7-b959-9b6741d2dc65")
-		(at 42.08 3.85 0)
+		(at 140.5 122 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f7c0fa8a-55be-5c7f-a76b-bcb660633a5d")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -5080,7 +5071,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -5140,7 +5130,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -5345,14 +5334,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -5374,7 +5363,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "1c320e15-08f1-46a7-9b4a-8d3ef7e0d98c")
-		(at 45.67 3.62 0)
+		(at 124 137.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c410b0df-7a41-5753-8219-d7ba43853f16")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -5395,7 +5385,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -5455,7 +5444,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -5660,14 +5648,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+1V1")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -5689,7 +5677,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "287800ad-8777-4b4b-a34e-87607d573f63")
-		(at 48.75 3.62 0)
+		(at 121.5 137 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8ebf69fd-f335-52d2-bbbb-6daf1314c662")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -5710,7 +5699,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -5770,7 +5758,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -5975,14 +5962,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+1V1")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -6004,7 +5991,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "37b4ed4e-6232-4731-b08a-af66e715fdfe")
-		(at 52.34 3.85 0)
+		(at 132 139.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8ee2b984-4f46-5de8-8112-56133834c74b")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -6025,7 +6013,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -6085,7 +6072,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -6319,7 +6305,8 @@
 	(footprint "jlc:IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T"
 		(layer "F.Cu")
 		(uuid "ead69566-0fa7-465e-8bce-4122a0e4ab52")
-		(at 5.19 14.73 0)
+		(at 132.5 144.69 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/e279c9ea-5fc5-5b9a-8af7-0cca3a9ba8ab")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -6340,7 +6327,6 @@
 			(at 0 2.8 0)
 			(layer "F.Fab")
 			(uuid "5ef67825-6cbd-4c31-b83b-bc89651fb7c5")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -6400,7 +6386,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.26886 -0.8)
@@ -6572,7 +6557,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "4697a67f-4cd8-4d33-bc09-b1c2dbdae692")
-		(at 9.93 14.39 0)
+		(at 132.5 149.45 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7c38b598-d9f8-5e03-b41f-28df802884ad")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -6593,7 +6579,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -6653,7 +6638,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -6887,7 +6871,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "7d4eb7f2-7591-4d5c-a7a5-1946bd607729")
-		(at 14.03 14.39 0)
+		(at 132.5 147.24 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7134732c-6949-58b3-aaef-83692aa8bda1")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -6908,7 +6893,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -6968,7 +6952,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -7173,14 +7156,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+1V1")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -7202,7 +7185,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "83dffacd-1382-4dad-89ed-c463c7a92bc0")
-		(at 17.65 14.18 0)
+		(at 132.5 151.45 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1f327ca8-61f1-5249-9b2d-b7466c1c166f")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -7223,7 +7207,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -7283,7 +7266,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -7497,7 +7479,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "8d87842e-d791-492d-8eae-8fa749560e7b")
-		(at 21.27 14.39 0)
+		(at 132.5 153.45 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/5dfa9b17-fc7a-554c-87ce-e0f4795c5f1b")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -7518,7 +7501,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -7578,7 +7560,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -7783,14 +7764,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VREG_AVDD")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -7812,7 +7793,8 @@
 	(footprint "jlc:CRYSTAL-SMD_4P-L3.2-W2.5-BL"
 		(layer "F.Cu")
 		(uuid "4b59bab9-57d8-4520-b9dd-20c1b3f8e080")
-		(at 5.27 19.94 0)
+		(at 123 153.56 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/bc08c493-0cf8-5b95-95c8-48779de2e789")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -7833,7 +7815,6 @@
 			(at -0.1143 3.907087 0)
 			(layer "F.Fab")
 			(uuid "0953781c-dbd6-43a4-8c72-696775e79c6c")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -7893,7 +7874,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.257201 0.249886)
@@ -8132,7 +8112,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "b4c57e94-be0c-4526-bba2-52d72fd8b4b6")
-		(at 9.58 18.54 0)
+		(at 123 156.71 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/4f92d685-9d59-5c85-aabf-fac0bd9fe6db")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -8153,7 +8134,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -8213,7 +8193,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -8447,7 +8426,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c5bdc6ba-5098-4df3-a601-38c8c4bcf782")
-		(at 12.66 18.54 0)
+		(at 123 150.41 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/41fa0ad0-e8d7-5f13-96d4-1f6c788182e3")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -8468,7 +8448,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -8528,7 +8507,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -8733,14 +8711,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "XTAL_X2")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -8762,7 +8740,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "6fb4826c-bf88-4338-91a0-de4a557d3342")
-		(at 15.77 18.56 0)
+		(at 123 148.64 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7b79294f-c62e-506a-8a08-4e5d9b2a2e10")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -8783,7 +8762,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -8843,7 +8821,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -9057,7 +9034,8 @@
 	(footprint "jlc:SOP-8_L4.9-W3.9-P1.27-LS6.0-BL"
 		(layer "F.Cu")
 		(uuid "698abeb1-ab9d-46ce-bce7-06f8ef1b7812")
-		(at 6.14 27.88 0)
+		(at 129.5 135 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f1cbc2d2-8364-55a0-b170-4dcb5e92a4f2")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -9137,7 +9115,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.576251 -1.521539)
@@ -9479,56 +9456,56 @@
 			)
 		)
 		(pad "1" smd oval
-			(at -1.905004 2.682499)
+			(at -1.905004 2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SS")
 			(uuid "e8b8132e-f7ed-43b4-ba03-9289afdb5cc2")
 		)
 		(pad "2" smd oval
-			(at -0.635001 2.682499)
+			(at -0.635001 2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SD1")
 			(uuid "bc2e867e-945a-4644-bc3a-a140d7284be2")
 		)
 		(pad "3" smd oval
-			(at 0.635001 2.682499)
+			(at 0.635001 2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SD2")
 			(uuid "6f736967-80e5-4355-83a7-155b09bfdbc3")
 		)
 		(pad "4" smd oval
-			(at 1.905004 2.682499)
+			(at 1.905004 2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "f901dcdb-d852-4d09-aa80-b32363f564f5")
 		)
 		(pad "5" smd oval
-			(at 1.905004 -2.682499)
+			(at 1.905004 -2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SD0")
 			(uuid "e15a5c34-adac-4b11-97a3-db3ceb6245a8")
 		)
 		(pad "6" smd oval
-			(at 0.635001 -2.682499)
+			(at 0.635001 -2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SCLK")
 			(uuid "196317b6-a157-44b2-a762-27efab632b4d")
 		)
 		(pad "7" smd oval
-			(at -0.635001 -2.682499)
+			(at -0.635001 -2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SD3")
 			(uuid "28088bb7-9a72-4e73-bcd6-c0aca7c79da0")
 		)
 		(pad "8" smd oval
-			(at -1.905004 -2.682499)
+			(at -1.905004 -2.682499 270)
 			(size 0.629997 1.864999)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
@@ -9550,7 +9527,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "aaa4a193-d525-4d4b-9a6f-238a761fc2cd")
-		(at 11.32 24.58 0)
+		(at 132.183 129.525 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a0f4b92e-dcc7-5432-9c06-959e08305bd8")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -9571,7 +9549,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -9631,7 +9608,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -9836,14 +9812,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -9865,7 +9841,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "b56c091d-414a-4828-864c-b5d280a7b7ac")
-		(at 14.43 24.6 0)
+		(at 126.817 129.525 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/d47e045d-15df-5291-b60a-b9f2558372fc")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -9886,7 +9863,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -9946,7 +9922,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -10131,14 +10106,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "QSPI_SS")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
@@ -10160,7 +10135,8 @@
 	(footprint "jlc:SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5"
 		(layer "F.Cu")
 		(uuid "96b82fca-3146-40e4-ae4d-50dd0c8a03fe")
-		(at 6.88 36.52 0)
+		(at 125.5 103.75 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/046bc96c-b6a5-5796-9ffd-b3f7070c29ca")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -10240,7 +10216,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.550165 -1.168402)
@@ -10627,7 +10602,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "9ded11c3-c460-4319-8b1d-ed03c6dfdea4")
-		(at 12.83 34.44 0)
+		(at 122.46 109.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/30fcdbf1-3d4c-52cb-b5e4-4113e519b8f9")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -10648,7 +10624,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -10708,7 +10683,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -10922,7 +10896,8 @@
 	(footprint "jlc:SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5"
 		(layer "F.Cu")
 		(uuid "9822fa9b-34c3-40c6-b74d-05cbab453083")
-		(at 18.78 36.52 0)
+		(at 117 109.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/15da4bbd-e383-5bd8-b299-f7e8b8153b5e")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -11002,7 +10977,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.550165 -1.168402)
@@ -11389,7 +11363,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "576a2c44-895d-4a88-9a14-f8a879a54c94")
-		(at 24.73 34.44 0)
+		(at 123.57 107.65 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/568e3697-5c08-5e3a-9c50-1d6a0499e6b0")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -11410,7 +11385,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -11470,7 +11444,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -12757,7 +12730,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "6b01aea8-6a77-4103-aaeb-8b36b66cb8ef")
-		(at 56.23 42.88 0)
+		(at 148.179 164.411 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/734aa89b-257f-583b-8e5b-1f252574d999")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -12778,7 +12752,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -12838,7 +12811,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -13023,14 +12995,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_N")
@@ -13052,7 +13024,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "3801d3de-0728-488d-abc3-6dfefb846853")
-		(at 60.15 44.04 0)
+		(at 145.229 163.631 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/eff9320f-ce3d-5bf7-b2ce-fe46c07066c9")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -13132,7 +13105,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.726213 -1.526213)
@@ -13342,21 +13314,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 1 0.949962)
+			(at 1 0.949962 90)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "RST_ASSERT")
 			(uuid "2e412ea8-8639-46e8-863e-0499792e948a")
 		)
 		(pad "2" smd rect
-			(at 1 -0.949962)
+			(at 1 -0.949962 90)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "fb016107-376e-408f-972e-1c5d855e415d")
 		)
 		(pad "3" smd rect
-			(at -1 0)
+			(at -1 0 90)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SYS_RST_N")
@@ -13378,7 +13350,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "05d9733d-45f0-463e-bf35-8d4a004f327a")
-		(at 64.07 42.88 0)
+		(at 115.909 164.411 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/ddd88329-f3a1-5d95-adc4-e68eeb18bd83")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -13399,7 +13372,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -13459,7 +13431,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -13644,14 +13615,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "RST_ASSERT")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -13673,7 +13644,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "de1c043d-d97a-498d-aa94-b5d4ce79e4ef")
-		(at 67.18 42.86 0)
+		(at 117.679 163.631 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/352bd9d8-2bd9-5dd1-abd6-e429e73a6997")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -13694,7 +13666,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -13754,7 +13725,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -13959,14 +13929,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "RST_ASSERT")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -13988,7 +13958,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "5af58233-e7e5-4ce5-86be-9453364adec0")
-		(at 4.07 49.32 0)
+		(at 142.279 164.411 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fc7be1d7-68dd-5e86-aebd-434e9a777197")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -14009,7 +13980,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -14069,7 +14039,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -14254,14 +14223,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "PPS_IN")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "PPS_MCU")
@@ -14283,7 +14252,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "597ab5dd-c6aa-49e7-afc3-0dd36d978317")
-		(at 7.21 49.32 0)
+		(at 149.969 164.411 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1f754d74-65f6-5c2a-b060-5df5d8810c40")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -14304,7 +14274,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -14364,7 +14333,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -14549,14 +14517,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "PWR_FAIL_N")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "PWR_FAIL_MCU")
@@ -14578,7 +14546,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "bfeebe17-c7cc-4353-94e3-7f550ab1a566")
-		(at 10.35 49.32 0)
+		(at 151.759 164.411 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/351f0b49-7062-5a87-b7d1-fa7f8b3f5890")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -14599,7 +14568,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -14659,7 +14627,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -14844,14 +14811,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "STACK_SDA")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "STACK_SDA_M")
@@ -14873,7 +14840,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "6485c250-de86-4c9d-bf9a-71a32515182c")
-		(at 13.49 49.32 0)
+		(at 153.549 163.631 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/4320a233-aac1-57e5-9fe7-7ee29ef9045d")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -14894,7 +14862,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -14954,7 +14921,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -15139,14 +15105,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "STACK_SCL")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "STACK_SCL_M")
@@ -15168,7 +15134,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "be2efd9a-18ad-4302-ab6f-d5509c70eb80")
-		(at 16.63 49.32 0)
+		(at 155.339 164.411 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/332be18d-882e-5761-90b8-e907c3f64adb")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -15189,7 +15156,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -15249,7 +15215,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -15434,14 +15399,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_N")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_MCU")
@@ -15463,7 +15428,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "6b168ead-bcbe-4c9a-a8e9-30d25efa16b2")
-		(at 19.77 49.32 0)
+		(at 157.129 163.631 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fbd66836-c500-57ee-ba9c-bf6688320f4d")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -15484,7 +15450,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -15544,7 +15509,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -15729,14 +15693,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SYS_RST_N")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SYS_RST_MCU")
@@ -15758,7 +15722,8 @@
 	(footprint "jlc:CAP-SMD_BD6.3-L6.6-W6.6-LS7.6-FD"
 		(layer "F.Cu")
 		(uuid "31d71599-b4de-446b-bb9f-8878e5e5324b")
-		(at 7.77 54.06 0)
+		(at 154.25 105.75 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a5991dca-1e71-5ce4-86dc-5b349fbf9ccb")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -15779,7 +15744,6 @@
 			(at -0.000025 5.375718 0)
 			(layer "F.Fab")
 			(uuid "d49df4e7-5e2d-41d2-87bb-e24246751bda")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -15839,7 +15803,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -3.3762 -1.979985)
@@ -16092,14 +16055,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -2.669926 0)
+			(at -2.669926 0 90)
 			(size 3.5 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "10b5fc45-c5b7-463b-9788-cd02018915fb")
 		)
 		(pad "2" smd rect
-			(at 2.669926 0)
+			(at 2.669926 0 90)
 			(size 3.5 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -16121,7 +16084,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "6d125f83-0006-4ebf-9718-79bbb6071e7f")
-		(at 14.58 52.58 0)
+		(at 149.5 109.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/69a8f803-76a4-5bbb-94c9-f0c89b41bdb4")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -16142,7 +16106,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -16202,7 +16165,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -16407,14 +16369,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -16436,7 +16398,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "f5373bb3-41f4-4287-868c-feb939a9ded2")
-		(at 18.17 52.81 0)
+		(at 135.5 109.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/921eff56-1aaf-5677-be95-49bb1b2c646d")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -16457,7 +16420,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -16517,7 +16479,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -16751,7 +16712,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "dd86f80b-2238-435a-882d-71a90358d15d")
-		(at 21.76 52.58 0)
+		(at 129.5 116 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8e4e8a93-3beb-5062-90b1-2cf6c3348385")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -16772,7 +16734,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -16832,7 +16793,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -17037,14 +16997,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -17066,7 +17026,8 @@
 	(footprint "jlc:SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL"
 		(layer "F.Cu")
 		(uuid "2073b080-9329-41eb-bbaf-5558f4e03a51")
-		(at 6.1 61.96 0)
+		(at 140.5 154.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1dfd613c-79db-51c2-bbea-34314e41565f")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -17146,7 +17107,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.526213 -1.521412)
@@ -17598,56 +17558,56 @@
 			)
 		)
 		(pad "1" smd oval
-			(at -1.905004 2.599949)
+			(at -1.905004 2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_TX")
 			(uuid "5b1fdea2-a3de-406e-bdc9-4ef72008e90b")
 		)
 		(pad "2" smd oval
-			(at -0.635001 2.599949)
+			(at -0.635001 2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "15d4a0cc-c7b6-4dd5-885e-1ac73602ab16")
 		)
 		(pad "3" smd oval
-			(at 0.635001 2.599949)
+			(at 0.635001 2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "3423147e-09b1-4624-a048-d880026ea2bf")
 		)
 		(pad "4" smd oval
-			(at 1.905004 2.599949)
+			(at 1.905004 2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_RX")
 			(uuid "736e3210-2213-4588-9c9e-5af7e266ab13")
 		)
 		(pad "5" smd oval
-			(at 1.905004 -2.599949)
+			(at 1.905004 -2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U9-VREF-Pad5)")
 			(uuid "fa5ccdee-21fe-4eea-a443-b2ef5948f364")
 		)
 		(pad "6" smd oval
-			(at 0.635001 -2.599949)
+			(at 0.635001 -2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CANL")
 			(uuid "8e91c631-5e1a-4e67-aff0-c38991ca54dc")
 		)
 		(pad "7" smd oval
-			(at -0.635001 -2.599949)
+			(at -0.635001 -2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CANH")
 			(uuid "86fcf856-d201-446d-ae49-0a745fe51e41")
 		)
 		(pad "8" smd oval
-			(at -1.905004 -2.599949)
+			(at -1.905004 -2.599949 180)
 			(size 0.588011 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_RS")
@@ -17669,7 +17629,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "a778e1f7-32ee-43f2-bb5a-f7315efad1fe")
-		(at 11.24 58.78 0)
+		(at 139.865 160.64 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a7fa0a4c-34ae-5661-ade4-0c172c21631e")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -17690,7 +17651,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -17750,7 +17710,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -17955,14 +17914,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -17984,7 +17943,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2"
 		(layer "F.Cu")
 		(uuid "b6c324de-143a-4329-abfa-6deaf98b8f8d")
-		(at 15.2 60.13 0)
+		(at 141.135 147.48 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/bc21ad2e-1c9a-5c92-8ed8-f9fd4a860705")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -18005,7 +17965,6 @@
 			(at 0 2.999975 0)
 			(layer "F.Fab")
 			(uuid "18d7fbc1-d0c7-404b-8970-9c53e2ea4b46")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -18065,7 +18024,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.526264 -0.726213)
@@ -18275,21 +18233,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.949962 0.999975 270)
+			(at -0.949962 0.999975 180)
 			(size 1.250013 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CANH")
 			(uuid "4fa548d5-a988-487a-a6eb-d87829f8c241")
 		)
 		(pad "2" smd rect
-			(at 0.949962 0.999975 270)
+			(at 0.949962 0.999975 180)
 			(size 1.250013 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CANL")
 			(uuid "d70a87a9-e109-4020-9861-410c1c9b47a8")
 		)
 		(pad "3" smd rect
-			(at 0 -1.000025 270)
+			(at 0 -1.000025 180)
 			(size 1.250013 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -18311,7 +18269,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "557b4fa6-784e-4962-b0f8-147eb3fbac8a")
-		(at 19.19 58.8 0)
+		(at 135.025 157.1 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/acb9cbf2-ec82-53b5-a998-a4bf2220de83")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -18332,7 +18291,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -18392,7 +18350,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -18577,14 +18534,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_RS")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -18606,7 +18563,8 @@
 	(footprint "jlc:R0603"
 		(layer "F.Cu")
 		(uuid "02771cbf-6536-4619-92a2-52f63b44d44d")
-		(at 4.59 68.6 0)
+		(at 156.533 160 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/744064ad-9e27-5137-b20e-8eba30050c1a")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -18627,7 +18585,6 @@
 			(at 0 2.660605 0)
 			(layer "F.Fab")
 			(uuid "2d7f4ed0-acee-4c97-b559-91206df406af")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -18687,7 +18644,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.38509 -0.660605)
@@ -18872,14 +18828,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.753366 0)
+			(at -0.753366 0 180)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_T1")
 			(uuid "c0697a85-399e-45ac-a487-f6c6e74d1af6")
 		)
 		(pad "2" smd rect
-			(at 0.753366 0)
+			(at 0.753366 0 180)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_TERM_MID")
@@ -18901,7 +18857,8 @@
 	(footprint "jlc:R0603"
 		(layer "F.Cu")
 		(uuid "42b4b58d-6434-464c-b513-3bb548bc101c")
-		(at 8.77 68.6 0)
+		(at 148 160 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/3ff214f2-5833-5a4a-8778-3bf1c4ee3e6c")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -18922,7 +18879,6 @@
 			(at 0 2.660605 0)
 			(layer "F.Fab")
 			(uuid "2d7f4ed0-acee-4c97-b559-91206df406af")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -18982,7 +18938,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.38509 -0.660605)
@@ -19167,14 +19122,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.753366 0)
+			(at -0.753366 0 180)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_T2")
 			(uuid "c0697a85-399e-45ac-a487-f6c6e74d1af6")
 		)
 		(pad "2" smd rect
-			(at 0.753366 0)
+			(at 0.753366 0 180)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_TERM_MID")
@@ -19196,7 +19151,8 @@
 	(footprint "jlc:SJ_2S-NO"
 		(layer "F.Cu")
 		(uuid "74642752-7d42-41e1-abdc-d6fc483c2151")
-		(at 12.377 68.645 0)
+		(at 144.882 160 180)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/40c5d0ca-a99d-58e1-9185-8aac8cef7d25")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -19393,37 +19349,26 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.45 0)
+			(at -0.45 0 180)
 			(size 0.635 1.27)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_T1")
 			(uuid "64dc58bb-882a-411c-9486-26b8af4f9ba6")
 		)
 		(pad "2" smd rect
-			(at 0.45 0)
+			(at 0.45 0 180)
 			(size 0.635 1.27)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CANH")
 			(uuid "a17d7248-89a3-4beb-98dc-6d9882fc3b24")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
-		(fp_text user "BRIDGE=BUS END"
-			(at 0 2.2 0)
-			(layer "F.SilkS")
-			(uuid "da9f579e-925c-4df3-a5ba-46214e87cf99")
-			(effects
-				(font
-					(size 0.8 0.8)
-					(thickness 0.15)
-				)
-			)
-		)
 	)
 	(footprint "jlc:SJ_2S-NO"
 		(layer "F.Cu")
 		(uuid "7823978b-c878-4904-bc1a-2c04fb329974")
-		(at 15.412 68.645 0)
+		(at 142.337 160 180)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a86d178d-2a15-5ed8-9f23-1a28669559b9")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -19620,37 +19565,26 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.45 0)
+			(at -0.45 0 180)
 			(size 0.635 1.27)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_T2")
 			(uuid "64dc58bb-882a-411c-9486-26b8af4f9ba6")
 		)
 		(pad "2" smd rect
-			(at 0.45 0)
+			(at 0.45 0 180)
 			(size 0.635 1.27)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CANL")
 			(uuid "a17d7248-89a3-4beb-98dc-6d9882fc3b24")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
-		(fp_text user "BRIDGE=BUS END"
-			(at 0 2.2 0)
-			(layer "F.SilkS")
-			(uuid "94600025-ccc9-49ff-af91-a2cb5b17a45f")
-			(effects
-				(font
-					(size 0.8 0.8)
-					(thickness 0.15)
-				)
-			)
-		)
 	)
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "6aa110a6-7de5-4e9d-87ef-913f33ba289f")
-		(at 18.98 68.61 0)
+		(at 152.843 160 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/b457df0a-3305-5d47-bb7e-c2f120cac565")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -19671,7 +19605,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -19731,7 +19664,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -19936,14 +19868,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "CAN_TERM_MID")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -19965,7 +19897,8 @@
 	(footprint "jlc:TO-252-5_L6.6-W6.2-P1.27-LS9.9-BR"
 		(layer "F.Cu")
 		(uuid "09f58ac9-b929-49ff-bc5e-b7fc8865cb1f")
-		(at 10.68 75.91 0)
+		(at 148 126 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fc40f1b4-84d3-5b81-8493-b37e9337d0e5")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -20045,7 +19978,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -4.885192 -3.3762)
@@ -20306,42 +20238,42 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 3.298908 2.540005 180)
+			(at 3.298908 2.540005 270)
 			(size 2.26411 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_EN")
 			(uuid "6a900f95-0fd8-40f3-9c2d-060438775772")
 		)
 		(pad "2" smd rect
-			(at 3.298908 1.270003 180)
+			(at 3.298908 1.270003 270)
 			(size 2.26411 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "d55bd155-d823-41e5-ad6b-10098448ef8a")
 		)
 		(pad "3" smd rect
-			(at 3.298908 0 180)
+			(at 3.298908 0 270)
 			(size 2.26411 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "b3ead872-127b-42b7-9242-38673c8cd7ce")
 		)
 		(pad "4" smd rect
-			(at 3.298908 -1.270003 180)
+			(at 3.298908 -1.270003 270)
 			(size 2.26411 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "59b60ddd-a486-4523-a10a-8478ee717585")
 		)
 		(pad "5" smd rect
-			(at 3.298908 -2.540005 180)
+			(at 3.298908 -2.540005 270)
 			(size 2.26411 0.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_ADJ")
 			(uuid "81b0d28f-2efa-46ee-ab37-70f3ae5dcf0b")
 		)
 		(pad "6" smd rect
-			(at -3.299009 0 180)
+			(at -3.299009 0 270)
 			(size 7.1 5.85)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -20363,7 +20295,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "2c5ceb82-7f3c-47d7-8f43-b9f36c4c1534")
-		(at 17.49 72.15 0)
+		(at 152.06 156.669 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7cd22a5b-4571-555e-a8da-2f3bf0c3b3af")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -20384,7 +20317,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -20444,7 +20376,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -20649,14 +20580,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -20678,7 +20609,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "247622e9-fa7a-46a2-9487-c3cd0e27d5d3")
-		(at 21.08 72.38 0)
+		(at 147.5 119 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1d4df44c-ac75-56ef-85db-28b635bbc949")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -20699,7 +20631,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -20759,7 +20690,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -20964,14 +20894,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -20993,7 +20923,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "6035fd43-8b8b-4458-810d-5e224e325cb7")
-		(at 24.7 72.17 0)
+		(at 151.75 120 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/35c8b3e0-4151-5467-b658-aaa53d75859c")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -21014,7 +20945,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -21074,7 +21004,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -21259,14 +21188,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_PWR_EN")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_EN")
@@ -21288,7 +21217,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "a2d1eee8-ba61-4f5d-bc09-6e5850d336e2")
-		(at 27.84 72.17 0)
+		(at 153.75 122.25 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/5d5a931f-35a2-520b-905f-ce92806af838")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -21309,7 +21239,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -21369,7 +21298,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -21554,14 +21482,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_EN")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -21583,7 +21511,8 @@
 	(footprint "jlc:C1210"
 		(layer "F.Cu")
 		(uuid "d71f8ec5-ec46-4b0e-a02f-7b737ccd8bca")
-		(at 33.26 73.36 0)
+		(at 150.75 114.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8f01fc4b-7d46-531d-ac8a-c46a7465a103")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -21604,7 +21533,6 @@
 			(at 0 3.578613 0)
 			(layer "F.Fab")
 			(uuid "ac16bfc7-f80e-4200-8c7d-e3ff61646736")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -21664,7 +21592,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.563602 1.426213)
@@ -21893,14 +21820,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -1.517399 0)
+			(at -1.517399 0 90)
 			(size 1.635001 2.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "3d671b12-73f5-41e3-91d0-4b62c86e8382")
 		)
 		(pad "2" smd rect
-			(at 1.517399 0)
+			(at 1.517399 0 90)
 			(size 1.635001 2.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -21922,7 +21849,8 @@
 	(footprint "jlc:C1210"
 		(layer "F.Cu")
 		(uuid "ae32ad70-ca49-4212-94d7-394cb9144e5b")
-		(at 40.96 73.36 0)
+		(at 144.25 117.25 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/e2c46815-c633-5b3c-b254-370bf488fb4b")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -21943,7 +21871,6 @@
 			(at 0 3.578613 0)
 			(layer "F.Fab")
 			(uuid "ac16bfc7-f80e-4200-8c7d-e3ff61646736")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -22003,7 +21930,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.563602 1.426213)
@@ -22232,14 +22158,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -1.517399 0)
+			(at -1.517399 0 90)
 			(size 1.635001 2.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "3d671b12-73f5-41e3-91d0-4b62c86e8382")
 		)
 		(pad "2" smd rect
-			(at 1.517399 0)
+			(at 1.517399 0 90)
 			(size 1.635001 2.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -22261,7 +22187,8 @@
 	(footprint "jlc:C1210"
 		(layer "F.Cu")
 		(uuid "a425ed6b-7fbf-4570-9b5a-054fb3bb4a4d")
-		(at 48.66 73.36 0)
+		(at 155 115.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1f2c2d52-a4e7-5df8-a619-d08099385eb3")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -22282,7 +22209,6 @@
 			(at 0 3.578613 0)
 			(layer "F.Fab")
 			(uuid "ac16bfc7-f80e-4200-8c7d-e3ff61646736")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -22342,7 +22268,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.563602 1.426213)
@@ -22571,14 +22496,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -1.517399 0)
+			(at -1.517399 0 90)
 			(size 1.635001 2.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "3d671b12-73f5-41e3-91d0-4b62c86e8382")
 		)
 		(pad "2" smd rect
-			(at 1.517399 0)
+			(at 1.517399 0 90)
 			(size 1.635001 2.7)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -22600,7 +22525,8 @@
 	(footprint "jlc:R0603"
 		(layer "F.Cu")
 		(uuid "f94ddcf5-d943-43e4-b665-c83d8bd9d0bc")
-		(at 54.6 72.37 0)
+		(at 145.46 136.569 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/3a833f91-78b6-5be7-8022-5c5179a02784")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -22621,7 +22547,6 @@
 			(at 0 2.660605 0)
 			(layer "F.Fab")
 			(uuid "2d7f4ed0-acee-4c97-b559-91206df406af")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -22681,7 +22606,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.38509 -0.660605)
@@ -22866,14 +22790,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.753366 0)
+			(at -0.753366 0 90)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "c0697a85-399e-45ac-a487-f6c6e74d1af6")
 		)
 		(pad "2" smd rect
-			(at 0.753366 0)
+			(at 0.753366 0 90)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_ADJ")
@@ -22895,7 +22819,8 @@
 	(footprint "jlc:R0603"
 		(layer "F.Cu")
 		(uuid "30b59972-3e07-44af-8304-33d24744fa2b")
-		(at 58.78 72.37 0)
+		(at 147.65 136.569 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7aaf2cea-f317-5d5c-b983-d10f95eded9d")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -22916,7 +22841,6 @@
 			(at 0 2.660605 0)
 			(layer "F.Fab")
 			(uuid "2d7f4ed0-acee-4c97-b559-91206df406af")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -22976,7 +22900,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.38509 -0.660605)
@@ -23161,14 +23084,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.753366 0)
+			(at -0.753366 0 90)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_ADJ")
 			(uuid "c0697a85-399e-45ac-a487-f6c6e74d1af6")
 		)
 		(pad "2" smd rect
-			(at 0.753366 0)
+			(at 0.753366 0 90)
 			(size 0.806477 0.864008)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -23190,7 +23113,8 @@
 	(footprint "jlc:CAP-SMD_L6.0-W3.2-R-RD"
 		(layer "F.Cu")
 		(uuid "b6fa6dc0-a024-4d6a-a9eb-3335d7a3e471")
-		(at 7.37 83.14 0)
+		(at 146.73 146.619 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8afb017b-b48a-55d7-8178-06fafd999b4f")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -23211,7 +23135,6 @@
 			(at 0 3.676175 0)
 			(layer "F.Fab")
 			(uuid "8f1003df-974f-498c-80fa-a8e0ec145c91")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -23271,7 +23194,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -3.176175 -1.676175)
@@ -23506,14 +23428,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 2.599949 0)
+			(at 2.599949 0 90)
 			(size 1.9 2.375997)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "92a1e7d2-fa55-41b2-81b0-a9550a1180fe")
 		)
 		(pad "2" smd rect
-			(at -2.599949 0)
+			(at -2.599949 0 90)
 			(size 1.9 2.375997)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -23535,7 +23457,8 @@
 	(footprint "jlc:CAP-SMD_L6.0-W3.2-R-RD"
 		(layer "F.Cu")
 		(uuid "04c7c0cd-2c5e-44b6-831a-6fb54d4f7974")
-		(at 17.11 83.14 0)
+		(at 150.94 146.619 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fdde4f71-2ff4-57ce-ba57-258ae74c4905")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -23556,7 +23479,6 @@
 			(at 0 3.676175 0)
 			(layer "F.Fab")
 			(uuid "8f1003df-974f-498c-80fa-a8e0ec145c91")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -23616,7 +23538,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -3.176175 -1.676175)
@@ -23851,14 +23772,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 2.599949 0)
+			(at 2.599949 0 90)
 			(size 1.9 2.375997)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "92a1e7d2-fa55-41b2-81b0-a9550a1180fe")
 		)
 		(pad "2" smd rect
-			(at -2.599949 0)
+			(at -2.599949 0 90)
 			(size 1.9 2.375997)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -23880,7 +23801,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "eb3f7f45-b58a-4408-a274-494edb962eb8")
-		(at 24.03 82.14 0)
+		(at 146.73 156.669 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/0e9bee99-24bd-54bd-a781-b0d257baa2c3")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -23901,7 +23823,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -23961,7 +23882,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -24166,14 +24086,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -24195,7 +24115,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "9a825746-be9f-423f-b04f-0cb502ca45c9")
-		(at 27.65 81.93 0)
+		(at 148.73 156.669 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/ca43c252-fc72-5fda-a672-4377085d3c86")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -24216,7 +24137,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -24276,7 +24196,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -24461,14 +24380,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VSENSE_4V0")
@@ -24490,7 +24409,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "5c0a0bf9-6373-4529-bb60-9ce035f01513")
-		(at 30.79 81.93 0)
+		(at 150.52 156.669 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/9d80c26a-756e-5423-912d-ccb2c8725113")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -24511,7 +24431,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -24571,7 +24490,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -24756,14 +24674,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VSENSE_4V0")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -24785,7 +24703,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "590c7398-0680-4311-997e-6e4552d5e68f")
-		(at 33.9 81.91 0)
+		(at 149.48 119.4 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/cc44beee-d347-5102-bd0b-cbd961ea96de")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -24806,7 +24725,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -24866,7 +24784,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -25071,14 +24988,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VSENSE_4V0")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -25100,7 +25017,8 @@
 	(footprint "jlc:GSM-SMD_42P-L17.6-W15.7-P1.10-TL"
 		(layer "F.Cu")
 		(uuid "f0749eca-6c62-4a56-978d-2a149dcec36a")
-		(at 12.6 97.54 0)
+		(at 164 134.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/2a0826e5-94f1-58ca-b201-1fe577034da9")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -25121,7 +25039,6 @@
 			(at 0 10.876226 0)
 			(layer "F.Fab")
 			(uuid "9cd22c2f-db36-4cdf-9bf4-cba9420d6b6b")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -25181,7 +25098,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -7.926213 -8.876226)
@@ -25864,294 +25780,294 @@
 			)
 		)
 		(pad "1" smd oval
-			(at -8.55 -6.05 270)
+			(at -8.55 -6.05 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_TXD_2V8")
 			(uuid "9faec218-2316-4dc3-a20c-499798504e52")
 		)
 		(pad "2" smd oval
-			(at -8.55 -4.95 270)
+			(at -8.55 -4.95 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_RXD_2V8")
 			(uuid "fd463e4d-4c03-4b86-8ff2-84b6d2aaad96")
 		)
 		(pad "3" smd oval
-			(at -8.55 -3.8499 270)
+			(at -8.55 -3.8499 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART1_RTS-Pad3)")
 			(uuid "9a16173d-6e91-4cae-8570-0fb541ff5bb8")
 		)
 		(pad "4" smd oval
-			(at -8.55 -2.7501 270)
+			(at -8.55 -2.7501 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART1_CTS-Pad4)")
 			(uuid "a1e23928-64ee-471c-bf46-91a15a699022")
 		)
 		(pad "5" smd oval
-			(at -8.55 -1.65 270)
+			(at -8.55 -1.65 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART1_DCD-Pad5)")
 			(uuid "ed87706e-5210-4ec7-bfd6-4733267eeed0")
 		)
 		(pad "6" smd oval
-			(at -8.55 -0.5499 270)
+			(at -8.55 -0.5499 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART1_DTR-Pad6)")
 			(uuid "5e820392-0d36-4194-8655-0b114c1a9195")
 		)
 		(pad "7" smd oval
-			(at -8.55 0.5499 270)
+			(at -8.55 0.5499 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART1_RI-Pad7)")
 			(uuid "3b2a4fec-7b5a-46a3-9901-f303da2fdc41")
 		)
 		(pad "8" smd oval
-			(at -8.55 1.65 270)
+			(at -8.55 1.65 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "3fd545a1-dbdd-4976-a8b3-a72bd7cd7537")
 		)
 		(pad "9" smd oval
-			(at -8.55 2.7501 270)
+			(at -8.55 2.7501 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-MICP-Pad9)")
 			(uuid "c0a0a85e-bf07-46d9-b7f1-00f63224c643")
 		)
 		(pad "10" smd oval
-			(at -8.55 3.8501 270)
+			(at -8.55 3.8501 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-MICN-Pad10)")
 			(uuid "a8f1ec69-b0d1-4955-9b74-992f85f01fca")
 		)
 		(pad "11" smd oval
-			(at -8.55 4.95 270)
+			(at -8.55 4.95 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-SPKP-Pad11)")
 			(uuid "cf8a7e48-88e6-4fba-b36e-02d9a1108963")
 		)
 		(pad "12" smd oval
-			(at -8.55 6.05 270)
+			(at -8.55 6.05 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-SPKN-Pad12)")
 			(uuid "1047f8d2-da18-4d9e-ab05-62108dd61eb2")
 		)
 		(pad "13" smd oval
-			(at -4.4001 9.5 270)
+			(at -4.4001 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "e1e1dbd7-7f78-46f9-b5aa-fc20b1ac4d30")
 		)
 		(pad "14" smd oval
-			(at -3.3 9.5 270)
+			(at -3.3 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DET")
 			(uuid "f44e936d-8cdc-461a-a852-cd17d66884ed")
 		)
 		(pad "15" smd oval
-			(at -2.1999 9.5 270)
+			(at -2.1999 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DATA_M")
 			(uuid "99af42d9-8359-47d5-8d43-7846721a5fac")
 		)
 		(pad "16" smd oval
-			(at -1.1001 9.5 270)
+			(at -1.1001 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_CLK_M")
 			(uuid "936de36c-04cd-4c47-b0da-bafb21eeaa39")
 		)
 		(pad "17" smd oval
-			(at 0 9.5 270)
+			(at 0 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_RST_M")
 			(uuid "0832c27e-0de0-484c-b5c1-2435f07a5190")
 		)
 		(pad "18" smd oval
-			(at 1.1001 9.5 270)
+			(at 1.1001 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_VDD")
 			(uuid "1f360855-8744-4b3c-9d1b-6c7644d17497")
 		)
 		(pad "19" smd oval
-			(at 2.1999 9.5 270)
+			(at 2.1999 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "13d5a268-1a92-4a90-a7f9-ab252f67dd90")
 		)
 		(pad "20" smd oval
-			(at 3.3 9.5 270)
+			(at 3.3 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-BT_ANT-Pad20)")
 			(uuid "6194dd01-4a33-4d20-ab01-1cb67173f2b3")
 		)
 		(pad "21" smd oval
-			(at 4.4001 9.5 270)
+			(at 4.4001 9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "743445f6-6062-4712-8022-3ec7ce5ebfe4")
 		)
 		(pad "22" smd oval
-			(at 8.55 6.05 270)
+			(at 8.55 6.05 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART2_TXD-Pad22)")
 			(uuid "2c61d18c-1d34-43a5-b4a9-af404484326a")
 		)
 		(pad "23" smd oval
-			(at 8.55 4.95 270)
+			(at 8.55 4.95 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-UART2_RXD-Pad23)")
 			(uuid "d33cbeb9-0cf1-44b7-908d-123d4bdd5061")
 		)
 		(pad "24" smd oval
-			(at 8.55 3.8501 270)
+			(at 8.55 3.8501 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-USB_VBUS-Pad24)")
 			(uuid "ca618f84-2527-41d2-b931-67897320e8a5")
 		)
 		(pad "25" smd oval
-			(at 8.55 2.7501 270)
+			(at 8.55 2.7501 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-USB_DP-Pad25)")
 			(uuid "7bdb70fe-2f3c-4c45-a79c-7dac2cbd125b")
 		)
 		(pad "26" smd oval
-			(at 8.55 1.65 270)
+			(at 8.55 1.65 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-USB_DN-Pad26)")
 			(uuid "06b5385e-bc6c-4400-a072-ce8b626a72c0")
 		)
 		(pad "27" smd oval
-			(at 8.55 0.5499 270)
+			(at 8.55 0.5499 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "05652f07-3c50-48b0-8e2d-579d3b5f20b6")
 		)
 		(pad "28" smd oval
-			(at 8.55 -0.5499 270)
+			(at 8.55 -0.5499 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_VRTC")
 			(uuid "ea1e683c-cf53-45bd-9c1f-0be9332bb9ff")
 		)
 		(pad "29" smd oval
-			(at 8.55 -1.65 270)
+			(at 8.55 -1.65 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-RF_SYNC-Pad29)")
 			(uuid "714c7a9d-222b-464c-91d8-90d579532789")
 		)
 		(pad "30" smd oval
-			(at 8.55 -2.7501 270)
+			(at 8.55 -2.7501 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "f499c4da-9b41-4072-982c-9b627abb10d4")
 		)
 		(pad "31" smd oval
-			(at 8.55 -3.8499 270)
+			(at 8.55 -3.8499 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "18b763e0-818c-4463-9bfc-4a6f9990e9ff")
 		)
 		(pad "32" smd oval
-			(at 8.55 -4.95 270)
+			(at 8.55 -4.95 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT")
 			(uuid "0c5c0a88-32c1-4ade-9c3e-c74007201f9f")
 		)
 		(pad "33" smd oval
-			(at 8.55 -6.05 270)
+			(at 8.55 -6.05 90)
 			(size 1.6 0.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "cbe8afb8-ba71-4475-a2cd-84c2ab3460f3")
 		)
 		(pad "34" smd oval
-			(at 4.4001 -9.5 270)
+			(at 4.4001 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "acd3f09a-96c9-460c-aa98-85c1216152af")
 		)
 		(pad "35" smd oval
-			(at 3.3 -9.5 270)
+			(at 3.3 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "9380d534-5c9e-4e82-917f-6f04f3050807")
 		)
 		(pad "36" smd oval
-			(at 2.1999 -9.5 270)
+			(at 2.1999 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "d1175721-abf5-458d-8749-0026f38b1727")
 		)
 		(pad "37" smd oval
-			(at 1.1001 -9.5 270)
+			(at 1.1001 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "53549ac2-ec3c-488d-8fcd-962a140ec095")
 		)
 		(pad "38" smd oval
-			(at 0 -9.5 270)
+			(at 0 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-ADC-Pad38)")
 			(uuid "aa85bd95-8551-4431-bdae-455894af2ac0")
 		)
 		(pad "39" smd oval
-			(at -1.1001 -9.5 270)
+			(at -1.1001 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_PWRKEY")
 			(uuid "938a4586-d646-4b8b-ba0d-0dd57cbe3238")
 		)
 		(pad "40" smd oval
-			(at -2.1999 -9.5 270)
+			(at -2.1999 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VDD_EXT")
 			(uuid "2ed752ca-d1b6-4e2e-8ea3-765002286e1e")
 		)
 		(pad "41" smd oval
-			(at -3.3 -9.5 270)
+			(at -3.3 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U5-NETLIGHT-Pad41)")
 			(uuid "2c492861-675f-4603-b4e3-945a5cafefed")
 		)
 		(pad "42" smd oval
-			(at -4.4001 -9.5 270)
+			(at -4.4001 -9.5 90)
 			(size 0.8 1.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_STATUS")
@@ -26173,7 +26089,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "10c6d250-ed3a-4651-a1ba-489b7b8d7791")
-		(at 24.24 87.61 0)
+		(at 142.5 122.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/16fb759c-84a6-5d65-a424-6f79bcc8414e")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -26194,7 +26111,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -26254,7 +26170,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -26459,14 +26374,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -26488,7 +26403,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "a886991b-f6a6-4bf8-9db5-465ae3637420")
-		(at 28.13 88.79 0)
+		(at 156 147.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/d3c67808-9d06-5161-80d9-031dd7afd812")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -26568,7 +26484,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.726213 -1.526213)
@@ -26778,21 +26693,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 1 0.949962)
+			(at 1 0.949962 180)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_PK_GATE")
 			(uuid "2e412ea8-8639-46e8-863e-0499792e948a")
 		)
 		(pad "2" smd rect
-			(at 1 -0.949962)
+			(at 1 -0.949962 180)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "fb016107-376e-408f-972e-1c5d855e415d")
 		)
 		(pad "3" smd rect
-			(at -1 0)
+			(at -1 0 180)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_PWRKEY")
@@ -26814,7 +26729,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "9441e992-6961-40bb-88d9-69ab5f3b8406")
-		(at 32.05 87.63 0)
+		(at 129 148.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/92b6a4a7-5af4-51ab-8bf5-1337bb27333e")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -26835,7 +26751,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -26895,7 +26810,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -27109,7 +27023,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "b97184ce-b070-470a-a7bb-c6ec835d4887")
-		(at 35.19 87.63 0)
+		(at 172.5 146.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/dae28199-b488-5827-8a3f-e34f17ef7da1")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -27130,7 +27045,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -27190,7 +27104,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -27404,7 +27317,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "624f83b6-00e6-47e9-b3dd-709f7c426f26")
-		(at 38.81 87.84 0)
+		(at 153 136 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/777fee12-df2a-54cd-98c1-0395619852b7")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -27425,7 +27339,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -27485,7 +27398,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -27690,14 +27602,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 270)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_VRTC")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 270)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -27719,7 +27631,8 @@
 	(footprint "jlc:NANO-SIM-SMD_SMN-305-ARP7"
 		(layer "F.Cu")
 		(uuid "999087f9-30a6-45e0-b867-6fca36101cb5")
-		(at 10.21 117.54 0)
+		(at 166 116 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/eb651443-ab0d-5c97-a3e4-67dba1b13592")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -27799,7 +27712,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -6.231064 -6.921971)
@@ -28108,70 +28020,70 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -3.175057 -6.449962)
+			(at -3.175057 -6.449962 90)
 			(size 0.9 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_VDD")
 			(uuid "75da076b-7e65-472b-8b01-8db7a8420144")
 		)
 		(pad "2" smd rect
-			(at -0.635052 -6.449962)
+			(at -0.635052 -6.449962 90)
 			(size 0.9 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_RST_C")
 			(uuid "2ecf1c10-9f91-4799-8973-57874d44a997")
 		)
 		(pad "3" smd rect
-			(at 1.904953 -6.449962)
+			(at 1.904953 -6.449962 90)
 			(size 0.9 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_CLK_C")
 			(uuid "6f5e30b8-db95-47b8-b6b1-96903bd93123")
 		)
 		(pad "5" smd rect
-			(at -1.905055 -6.449962)
+			(at -1.905055 -6.449962 90)
 			(size 0.9 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "7b26e591-c7d9-4221-8392-0d65d6d0ee02")
 		)
 		(pad "6" smd rect
-			(at 0.63495 -6.449962)
+			(at 0.63495 -6.449962 90)
 			(size 0.9 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(J3-VPP-Pad6)")
 			(uuid "a1945b2d-a5f0-426b-bbab-84a39f653f10")
 		)
 		(pad "7" smd rect
-			(at 3.174956 -6.449962)
+			(at 3.174956 -6.449962 90)
 			(size 0.9 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DATA_C")
 			(uuid "51d48609-185e-4230-bd02-a0eec9fb879b")
 		)
 		(pad "8" smd rect
-			(at -5.850013 6.449962)
+			(at -5.850013 6.449962 90)
 			(size 1.3 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DET")
 			(uuid "4c22187e-0715-4cfc-b87d-24d1adfe70ca")
 		)
 		(pad "9" smd rect
-			(at -5.850013 -2.349886)
+			(at -5.850013 -2.349886 90)
 			(size 1.3 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "f80fb23f-200b-43b2-8ffe-88bf2beadab5")
 		)
 		(pad "10" smd rect
-			(at 5.850013 -2.349886)
+			(at 5.850013 -2.349886 90)
 			(size 1.3 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "184ec632-048d-4877-a44a-646d7f217da3")
 		)
 		(pad "11" smd rect
-			(at 5.850013 6.449962)
+			(at 5.850013 6.449962 90)
 			(size 1.3 1.8)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -28193,7 +28105,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "f36e494b-5744-4e9b-8dc7-b02a690ff227")
-		(at 19.49 110.73 0)
+		(at 163 102.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fcda551c-2cd6-5218-8561-bb62829d095a")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -28214,7 +28127,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -28274,7 +28186,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -28459,14 +28370,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_RST_M")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_RST_C")
@@ -28488,7 +28399,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "1942da9e-b9ad-45b3-b1ef-a5ff76775253")
-		(at 22.63 110.73 0)
+		(at 156 120.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/94c107e0-9dee-592a-b4ac-65a5bafb6268")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -28509,7 +28421,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -28569,7 +28480,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -28754,14 +28664,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_CLK_M")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_CLK_C")
@@ -28783,7 +28693,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "88d9fed1-b9cc-469d-b253-368ea406c7fd")
-		(at 25.77 110.73 0)
+		(at 161 107.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fa1b6698-ad77-53cd-aec1-cb9177373580")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -28804,7 +28715,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -28864,7 +28774,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -29049,14 +28958,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DATA_M")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DATA_C")
@@ -29078,7 +28987,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "7acf7491-3388-4f37-855f-b30f15095118")
-		(at 28.88 110.71 0)
+		(at 165 102.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/2f3e2b2a-263e-5cc3-97d2-fb9b8738d5b4")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -29099,7 +29009,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -29159,7 +29068,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -29364,14 +29272,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_RST_M")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -29393,7 +29301,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "2b254509-883e-4e02-9fa1-ffb27fcff11c")
-		(at 31.96 110.71 0)
+		(at 158 107.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/583bce22-54c3-5a3b-8550-ce9b0fd4f8e8")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -29414,7 +29323,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -29474,7 +29382,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -29708,7 +29615,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "ef20cf16-ed72-45c2-aba7-02aaaf007167")
-		(at 35.04 110.71 0)
+		(at 163.5 107 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/9ef4f162-8ec8-50da-82fd-92f3f64bfbe7")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -29729,7 +29637,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -29789,7 +29696,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -29994,14 +29900,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DATA_M")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -30023,7 +29929,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "5ac2cc2a-a08a-4320-8c48-194e655ef3b3")
-		(at 38.12 110.71 0)
+		(at 165.5 107 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/30759663-d93f-5f94-af3a-781990fc263c")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -30044,7 +29951,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -30104,7 +30010,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -30309,14 +30214,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_VDD")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 270)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -30338,7 +30243,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "2add8f02-65d5-4e4f-9d88-1ef431962853")
-		(at 41.23 110.73 0)
+		(at 156 122.5 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/71372ae6-f5e1-563f-9579-b5932e5d5055")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -30359,7 +30265,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -30419,7 +30324,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -30633,7 +30537,8 @@
 	(footprint "jlc:SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL"
 		(layer "F.Cu")
 		(uuid "61ec50da-1c21-46a3-baee-91b0263cc0be")
-		(at 45.1 112.09 0)
+		(at 160 103.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/e3569e51-cad9-5631-893e-772c783c2ab3")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -30654,7 +30559,6 @@
 			(at 0 3.149098 0)
 			(layer "F.Fab")
 			(uuid "0bef5794-50b2-4d45-957e-492bfbd9bbc3")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -30714,7 +30618,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.539192 0.889205)
@@ -30977,42 +30880,42 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.949962 1.149098)
+			(at -0.949962 1.149098 180)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_RST_C")
 			(uuid "5587f1fa-6053-47d8-943b-8192d8a8a885")
 		)
 		(pad "2" smd rect
-			(at 0 1.149098)
+			(at 0 1.149098 180)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "2982275c-4916-4ce3-9aa9-4358ee4ea4b3")
 		)
 		(pad "3" smd rect
-			(at 0.949962 1.149098)
+			(at 0.949962 1.149098 180)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_CLK_C")
 			(uuid "4e29e9f3-58a7-4bb0-9514-88de1f26084c")
 		)
 		(pad "4" smd rect
-			(at 0.949962 -1.149098)
+			(at 0.949962 -1.149098 180)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_DATA_C")
 			(uuid "1657dc0f-e814-41a7-96a6-7b3991113c47")
 		)
 		(pad "5" smd rect
-			(at 0 -1.149098)
+			(at 0 -1.149098 180)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "SIM_VDD")
 			(uuid "11557825-c230-4779-a3dc-7accb68235fe")
 		)
 		(pad "6" smd rect
-			(at -0.949962 -1.149098)
+			(at -0.949962 -1.149098 180)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(D4-Pad6)")
@@ -31034,7 +30937,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "04761bcc-5304-4de0-8e53-0461fb738419")
-		(at 4.04 127.97 0)
+		(at 160.238 147.485 90)
+		(attr smd dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f86a0387-9f2d-5374-b881-7d81e3779fec")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -31055,7 +30959,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -31115,7 +31018,6 @@
 				)
 			)
 		)
-		(attr smd dnp exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -31320,14 +31222,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -31349,7 +31251,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "281bb6a3-ff00-454b-aa0a-0ab407009a15")
-		(at 7.15 127.99 0)
+		(at 156.668 150.71 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/56923232-69ca-5fce-8cbb-5d01a29d5d58")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -31370,7 +31273,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -31430,7 +31332,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -31615,14 +31516,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT_FEED")
@@ -31644,7 +31545,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "5ee5ef65-31de-477c-8400-08dd8c12812e")
-		(at 10.26 127.97 0)
+		(at 156.668 152.5 180)
+		(attr smd dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/82714db7-ee67-5608-9702-ab548e668fe5")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -31665,7 +31567,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -31725,7 +31626,6 @@
 				)
 			)
 		)
-		(attr smd dnp exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -31930,14 +31830,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT_FEED")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -31959,7 +31859,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "5ee64feb-1a5e-4a78-bc11-2f5c89df44f1")
-		(at 13.37 127.99 0)
+		(at 154.018 152.5 180)
+		(attr smd dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/789ef485-2096-54c4-baa7-6f2e5ea8c99a")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -31980,7 +31881,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -32040,7 +31940,6 @@
 				)
 			)
 		)
-		(attr smd dnp exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -32225,14 +32124,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT_FEED")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -32254,7 +32153,8 @@
 	(footprint "jlc:RF-SMD_FRF05002-JSS103M"
 		(layer "F.Cu")
 		(uuid "d0b44cdc-4bca-4288-8364-86ac530a7125")
-		(at 18.38 129.9 0)
+		(at 161 152.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/d7779d84-9ed9-52f6-a9e2-6ce5f3fa4c1c")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -32275,7 +32175,6 @@
 			(at 0 2.762383 0)
 			(layer "F.Fab")
 			(uuid "53cda265-88fc-4a77-b176-a4cb82807c54")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -32335,7 +32234,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.3 -2.099873)
@@ -32582,21 +32480,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 0 0.762383)
+			(at 0 0.762383 90)
 			(size 1 1.050013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GSM_ANT_FEED")
 			(uuid "4db0468d-0a57-4dcd-8bcf-9952cf9b7ac6")
 		)
 		(pad "2" smd rect
-			(at -1.474981 -0.762383)
+			(at -1.474981 -0.762383 90)
 			(size 1.050013 2.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "b86cc0e5-7935-4c8c-aed0-7610e672dafa")
 		)
 		(pad "3" smd rect
-			(at 1.474981 -0.762383)
+			(at 1.474981 -0.762383 90)
 			(size 1.050013 2.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -32618,7 +32516,8 @@
 	(footprint "jlc:TSSOP-20_L6.5-W4.4-P0.65-LS6.4-BL"
 		(layer "F.Cu")
 		(uuid "a3736efb-9e0d-4d08-84c6-dde5a11faf29")
-		(at 7.06 137.65 0)
+		(at 139.5 139 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/062e67b3-5dd3-5389-bbc1-e15280aa6f02")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -32698,7 +32597,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -3.326213 -1.7714)
@@ -33483,7 +33381,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f4083283-75a7-49a3-8b91-678416ca822a")
-		(at 13.16 134.26 0)
+		(at 137.225 131.15 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/d3b439fc-d4dd-5db5-af6e-d363714cde8d")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -33504,7 +33403,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -33564,7 +33462,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -33769,14 +33666,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VDD_EXT")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -33798,7 +33695,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "9f7d9a75-2b18-49df-807e-970bb48ca75d")
-		(at 16.75 134.49 0)
+		(at 139.435 130.64 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/b43ebf42-55d1-57c0-ad10-fc9f58a51c23")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -33819,7 +33717,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -33879,7 +33776,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -34084,14 +33980,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VDD_EXT")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -34113,7 +34009,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "da883ee9-80fe-48a4-a638-d48d4034c458")
-		(at 20.34 134.26 0)
+		(at 137.225 146.85 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/572fe7ee-96a0-599d-9a74-6252eeb552cb")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -34134,7 +34031,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -34194,7 +34090,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -34399,14 +34294,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -34428,7 +34323,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "fa9c096f-3f04-436c-8ac0-0d86db29bc7e")
-		(at 23.45 134.28 0)
+		(at 131.57 141.871 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/be4d4672-34f5-5895-90a7-bde3955d56c8")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -34449,7 +34345,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -34509,7 +34404,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -35542,7 +35436,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "4da44346-a8e4-4462-b359-49796237a7a8")
-		(at 16.55 144.3 0)
+		(at 138.75 111.994 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fb72f5af-491d-5732-9c31-2c3dc2a7540b")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -35563,7 +35458,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -35623,7 +35517,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -35808,14 +35701,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_CC1")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -35837,7 +35730,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "e5f56903-3068-4eaa-992d-be38f2db2bdb")
-		(at 19.69 144.3 0)
+		(at 136.89 111.994 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/17b12738-fd26-5569-b987-489caad1ef07")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -35858,7 +35752,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -35918,7 +35811,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -36103,14 +35995,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_CC2")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -36132,7 +36024,8 @@
 	(footprint "jlc:SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL"
 		(layer "F.Cu")
 		(uuid "2ff11e68-76af-4f85-9dfb-5acb54c2b293")
-		(at 23.56 145.66 0)
+		(at 139.9 115.646 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/e228c10d-cec7-50f5-90af-5c92acafb7bd")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -36212,7 +36105,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.539192 0.889205)
@@ -36475,42 +36367,42 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.949962 1.149098)
+			(at -0.949962 1.149098 270)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DN_J")
 			(uuid "5587f1fa-6053-47d8-943b-8192d8a8a885")
 		)
 		(pad "2" smd rect
-			(at 0 1.149098)
+			(at 0 1.149098 270)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "2982275c-4916-4ce3-9aa9-4358ee4ea4b3")
 		)
 		(pad "3" smd rect
-			(at 0.949962 1.149098)
+			(at 0.949962 1.149098 270)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DP_J")
 			(uuid "4e29e9f3-58a7-4bb0-9514-88de1f26084c")
 		)
 		(pad "4" smd rect
-			(at 0.949962 -1.149098)
+			(at 0.949962 -1.149098 270)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DP_R")
 			(uuid "1657dc0f-e814-41a7-96a6-7b3991113c47")
 		)
 		(pad "5" smd rect
-			(at 0 -1.149098)
+			(at 0 -1.149098 270)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VBUS_USB")
 			(uuid "11557825-c230-4779-a3dc-7accb68235fe")
 		)
 		(pad "6" smd rect
-			(at -0.949962 -1.149098)
+			(at -0.949962 -1.149098 270)
 			(size 0.532004 1.072009)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DN_R")
@@ -36532,7 +36424,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "082eca11-9d42-4f14-b12a-51b31e26ceca")
-		(at 27.43 144.3 0)
+		(at 142.549 111.564 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1cadb557-1b74-5a89-a98f-29dec40ef25f")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -36553,7 +36446,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -36613,7 +36505,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -36827,7 +36718,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "39d092b8-d664-49f5-a658-4a9dc10a2131")
-		(at 30.57 144.3 0)
+		(at 147.11 104.734 0)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c52f5cb1-8b04-5ed3-925f-f8a9bf92ddab")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -36848,7 +36740,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -36908,7 +36799,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -37122,7 +37012,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "c15dddf5-a3e6-478d-8e83-2775bf9ecc94")
-		(at 34.19 144.51 0)
+		(at 134.89 112.474 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/5915259a-1be1-530d-a33c-d1255acb1278")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -37143,7 +37034,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -37203,7 +37093,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -37408,14 +37297,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 270)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VBUS_USB")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 270)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -37437,7 +37326,8 @@
 	(footprint "jlc:SMA_L4.4-W2.8-LS5.4-R-RD"
 		(layer "F.Cu")
 		(uuid "454666b1-4cf2-48fc-ba6e-1299c361d187")
-		(at 7.04 154.4 0)
+		(at 102.7 135.1 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/3f23b0bf-df89-5a1d-92a7-fcbb559a0738")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -37458,7 +37348,6 @@
 			(at 0 3.35621 0)
 			(layer "F.Fab")
 			(uuid "cbc7c1e8-5cc1-449c-9d8f-29d5e6f083f2")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -37518,7 +37407,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.646203 -1.35621)
@@ -37729,14 +37617,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 2.503683 0)
+			(at 2.503683 0 90)
 			(size 2.06251 1.539014)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VBUS_USB")
 			(uuid "30df5108-feda-4580-a979-32ae13384641")
 		)
 		(pad "2" smd rect
-			(at -2.503683 0)
+			(at -2.503683 0 90)
 			(size 2.06251 1.539014)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
@@ -37758,7 +37646,8 @@
 	(footprint "jlc:SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR"
 		(layer "F.Cu")
 		(uuid "7bdfef71-eec3-4eda-ab91-99ff767ec5f4")
-		(at 17.45 156.78 0)
+		(at 105 117 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/b8db353e-b69c-50a9-bdef-f68c9e33a47c")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -37779,7 +37668,6 @@
 			(at -0.000013 5.326213 0)
 			(layer "F.Fab")
 			(uuid "2fce3f1e-6092-4e02-b9f3-c301d24beba6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -37839,7 +37727,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.571425 -3.326213)
@@ -38063,28 +37950,28 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 2.969952 2.299975)
+			(at 2.969952 2.299975 90)
 			(size 2.5 1.1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "7d47cfb0-e995-4c6c-a118-d8d22cec2fcf")
 		)
 		(pad "2" smd rect
-			(at 2.969952 0)
+			(at 2.969952 0 90)
 			(size 2.5 1.1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BENCH_3V3")
 			(uuid "e9d8ced4-e6c6-4653-97b6-7575cb44385c")
 		)
 		(pad "3" smd rect
-			(at 2.969952 -2.299975)
+			(at 2.969952 -2.299975 90)
 			(size 2.5 1.1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "d684c2aa-5a08-4daf-a75d-79569a983cf3")
 		)
 		(pad "4" smd rect
-			(at -2.969977 0)
+			(at -2.969977 0 90)
 			(size 2.340005 3.6)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BENCH_3V3")
@@ -38106,7 +37993,8 @@
 	(footprint "jlc:SMA_L4.4-W2.8-LS5.4-R-RD"
 		(layer "F.Cu")
 		(uuid "37169a85-0ff7-487f-b3b0-67dd65b51afd")
-		(at 27.54 154.4 0)
+		(at 106.29 135.1 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/15b2a980-f966-5367-99f4-4c4c8d97b05a")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -38127,7 +38015,6 @@
 			(at 0 3.35621 0)
 			(layer "F.Fab")
 			(uuid "cbc7c1e8-5cc1-449c-9d8f-29d5e6f083f2")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -38187,7 +38074,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.646203 -1.35621)
@@ -38398,14 +38284,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 2.503683 0)
+			(at 2.503683 0 90)
 			(size 2.06251 1.539014)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BENCH_3V3")
 			(uuid "30df5108-feda-4580-a979-32ae13384641")
 		)
 		(pad "2" smd rect
-			(at -2.503683 0)
+			(at -2.503683 0 90)
 			(size 2.06251 1.539014)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
@@ -38427,7 +38313,8 @@
 	(footprint "jlc:C0805"
 		(layer "F.Cu")
 		(uuid "b45d66e2-7d40-4747-90b7-9de9f73515e3")
-		(at 34.81 154.09 0)
+		(at 107.42 126.51 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/62adc669-46dc-5bd5-805b-9e40edd5d8c0")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -38448,7 +38335,6 @@
 			(at 0 2.903607 0)
 			(layer "F.Fab")
 			(uuid "f36bf6c9-8078-4e4b-a97e-73e402d5e0c9")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -38508,7 +38394,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.963602 0.751207)
@@ -38737,14 +38622,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -1 0)
+			(at -1 0 90)
 			(size 1.410008 1.350013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "2f2c5e35-7f0f-489c-9732-57fcc3c801cb")
 		)
 		(pad "2" smd rect
-			(at 1 0)
+			(at 1 0 90)
 			(size 1.410008 1.350013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -38766,7 +38651,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c38faa8a-b72a-40e5-af2f-01d3c6ac2fee")
-		(at 39.08 153.48 0)
+		(at 104.45 126.51 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/5fc516e8-b4ac-5971-98cd-14a74a20d42c")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -38787,7 +38673,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -38847,7 +38732,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -39052,14 +38936,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -39081,7 +38965,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "f1c4ff1b-3840-4f33-b5e3-2c702c9984b7")
-		(at 42.67 153.71 0)
+		(at 102.47 126.51 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/5fe78295-a037-5af5-92db-62f535484091")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -39102,7 +38987,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -39162,7 +39046,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -39367,14 +39250,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -39396,7 +39279,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "a58dc7ee-4c9e-4a04-b11e-4fe497cc8c07")
-		(at 46.77 153.71 0)
+		(at 105 109.89 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/76d9f00a-66d1-5bba-8e97-ab54648c1eab")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -39417,7 +39301,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -39477,7 +39360,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -39682,14 +39564,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BENCH_3V3")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -39711,7 +39593,8 @@
 	(footprint "jlc:WIRELM-SMD_RA-01SH"
 		(layer "F.Cu")
 		(uuid "2ae7ce1d-0077-424f-aa63-298df345a565")
-		(at 12.59 171.57 0)
+		(at 110 152.5 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c0be9105-8672-5b4a-837d-c41e6eeebf71")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -39732,7 +39615,6 @@
 			(at 0.000025 10.509042 0)
 			(layer "F.Fab")
 			(uuid "d6870bfc-626a-42a6-ae9f-2a26b79f895b")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -39754,8 +39636,8 @@
 		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "b1e247f7-39a6-47c1-afb0-168b68d6b344")
+			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -39792,7 +39674,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -8.000991 -8.508992)
@@ -40283,112 +40164,112 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -7.5 -7)
+			(at -7.5 -7 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U4-ANT-Pad1)")
 			(uuid "81e2e2f8-49f1-4581-99c8-2163a1f0d990")
 		)
 		(pad "2" smd rect
-			(at -7.5 -5)
+			(at -7.5 -5 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "a9d8a310-f0b1-4fb5-823d-e35138679fff")
 		)
 		(pad "3" smd rect
-			(at -7.5 -3)
+			(at -7.5 -3 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "b008e8e8-0b2c-4950-9794-06cea7e42d20")
 		)
 		(pad "4" smd rect
-			(at -7.5 -1)
+			(at -7.5 -1 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_NRESET")
 			(uuid "2c837307-91ff-4c5d-adbb-3486a3fb00e8")
 		)
 		(pad "5" smd rect
-			(at -7.5 1)
+			(at -7.5 1 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U4-TXEN-Pad5)")
 			(uuid "f7a144c3-55e6-4fbe-8b55-61a4e7ee5921")
 		)
 		(pad "6" smd rect
-			(at -7.5 3)
+			(at -7.5 3 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_DIO1")
 			(uuid "0d721f22-7657-4c19-bf1f-09c3adbef009")
 		)
 		(pad "7" smd rect
-			(at -7.5 5)
+			(at -7.5 5 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U4-DIO2-Pad7)")
 			(uuid "d965c101-3441-4777-8d5f-9f959d65750f")
 		)
 		(pad "8" smd rect
-			(at -7.5 7)
+			(at -7.5 7 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U4-DIO3-Pad8)")
 			(uuid "b4851f2b-177a-491b-aa8a-b8bdeaef6d30")
 		)
 		(pad "9" smd rect
-			(at 7.5 7)
+			(at 7.5 7 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "b1f7d84d-820b-467e-b7f1-897926e54901")
 		)
 		(pad "10" smd rect
-			(at 7.5 5)
+			(at 7.5 5 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_BUSY")
 			(uuid "22a27bdb-6bc6-450b-bdb0-eeb89549a0e6")
 		)
 		(pad "11" smd rect
-			(at 7.5 3)
+			(at 7.5 3 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(U4-RXEN-Pad11)")
 			(uuid "bf77d665-e3ee-4752-8a7a-ee00dc563837")
 		)
 		(pad "12" smd rect
-			(at 7.5 1)
+			(at 7.5 1 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_SCK")
 			(uuid "8dd7fca7-f058-4f97-9c6a-4a0ffaeebacb")
 		)
 		(pad "13" smd rect
-			(at 7.5 -1)
+			(at 7.5 -1 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_MISO")
 			(uuid "47f73c66-838c-4703-bc3b-7a5eece6c6c6")
 		)
 		(pad "14" smd rect
-			(at 7.5 -3)
+			(at 7.5 -3 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_MOSI")
 			(uuid "ac0e042a-610f-4fc0-970d-d510814c0d16")
 		)
 		(pad "15" smd rect
-			(at 7.5 -5)
+			(at 7.5 -5 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_NSS")
 			(uuid "f9de034c-e062-403e-9ba1-1cdb8a337531")
 		)
 		(pad "16" smd rect
-			(at 7.5 -7)
+			(at 7.5 -7 90)
 			(size 3.4 1.2)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -40410,7 +40291,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f8435c18-21ed-4e84-a077-da40d53b5091")
-		(at 24.22 163.32 0)
+		(at 107 140.95 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/ffe4378b-416d-50d6-831e-978a2c4df699")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -40431,7 +40313,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -40491,7 +40372,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -40696,14 +40576,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 90)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -40725,7 +40605,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "fc6bd350-a128-48ad-afa3-1395baffadf2")
-		(at 27.81 163.55 0)
+		(at 109.21 140.85 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7e4e9377-5fc5-5b55-91e6-ab3554d2ce14")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -40746,7 +40627,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -40806,7 +40686,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -41011,14 +40890,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 90)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -41040,7 +40919,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "844424a2-de27-45cc-97ae-ab0006505ac2")
-		(at 31.43 163.34 0)
+		(at 111.21 140.95 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/4839a67f-0a18-5343-88b3-48bf6d4c0745")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -41061,7 +40941,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -41121,7 +41000,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -41306,14 +41184,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 90)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_NRESET")
@@ -41335,7 +41213,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "2a86acd1-ec3c-4640-8206-da83adf9f095")
-		(at 4.85 183.96 0)
+		(at 129.69 126 90)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/58b096c4-5833-594a-bc5e-6f9e59e48602")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -41415,7 +41294,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.726213 -1.526213)
@@ -41625,21 +41503,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 1 0.949962)
+			(at 1 0.949962 90)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_MCU")
 			(uuid "2e412ea8-8639-46e8-863e-0499792e948a")
 		)
 		(pad "2" smd rect
-			(at 1 -0.949962)
+			(at 1 -0.949962 90)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "fb016107-376e-408f-972e-1c5d855e415d")
 		)
 		(pad "3" smd rect
-			(at -1 0)
+			(at -1 0 90)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_N_INV")
@@ -41661,7 +41539,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "64592f51-c4db-4afc-b152-a147f867eb7e")
-		(at 8.77 182.8 0)
+		(at 136.75 126 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/fa04d214-914b-5d88-95a7-4c611b2a064e")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -41682,7 +41561,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -41742,7 +41620,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -41927,14 +41804,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_N_INV")
@@ -41956,7 +41833,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "d2948633-7f9f-4ee6-a0a9-b0f1e1af04eb")
-		(at 12.69 183.96 0)
+		(at 133.8 126 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/effd06b9-59ac-5611-84fc-48a1bb7bc346")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -42036,7 +41914,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.726213 -1.526213)
@@ -42246,21 +42123,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 1 0.949962)
+			(at 1 0.949962 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_N_INV")
 			(uuid "2e412ea8-8639-46e8-863e-0499792e948a")
 		)
 		(pad "2" smd rect
-			(at 1 -0.949962)
+			(at 1 -0.949962 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "fb016107-376e-408f-972e-1c5d855e415d")
 		)
 		(pad "3" smd rect
-			(at -1 0)
+			(at -1 0 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LORA_NRESET")
@@ -42282,7 +42159,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "febc649e-a452-406d-8daa-5d719fa3bf34")
-		(at 17.39 183.96 0)
+		(at 139.7 126 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/bd2237b3-119c-5244-a28a-dafbc82d1fc7")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -42362,7 +42240,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.726213 -1.526213)
@@ -42572,21 +42449,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 1 0.949962)
+			(at 1 0.949962 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "ARM_N_INV")
 			(uuid "2e412ea8-8639-46e8-863e-0499792e948a")
 		)
 		(pad "2" smd rect
-			(at 1 -0.949962)
+			(at 1 -0.949962 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "fb016107-376e-408f-972e-1c5d855e415d")
 		)
 		(pad "3" smd rect
-			(at -1 0)
+			(at -1 0 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "LDO_EN")
@@ -42608,7 +42485,8 @@
 	(footprint "jlc:BUZ-TH_BD12.0-P7.60-D0.6-FD"
 		(layer "F.Cu")
 		(uuid "0427301a-5dc1-4775-bd98-29633f72b93d")
-		(at 8.32 190.42 0)
+		(at 119 129 270)
+		(attr through_hole)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c1a54b3e-7353-5765-898a-aed9e5d48bad")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -42629,7 +42507,6 @@
 			(at 0 2 0)
 			(layer "F.Fab")
 			(uuid "f0acc001-42ad-4a1a-b590-25d0867a2ceb")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -42651,8 +42528,8 @@
 		(property "Description" ""
 			(at 0 0 0)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "5d0b4584-ecdb-4a76-8510-61067b929a44")
+			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -42689,7 +42566,6 @@
 				)
 			)
 		)
-		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center -0.000127 0)
@@ -42823,7 +42699,7 @@
 			)
 		)
 		(pad "1" thru_hole circle
-			(at -3.799975 0)
+			(at -3.799975 0 270)
 			(size 1.8 1.8)
 			(drill 1)
 			(layers "*.Cu" "*.Mask")
@@ -42832,7 +42708,7 @@
 			(uuid "03b0d98f-0649-4ad0-80b2-c166dea8c153")
 		)
 		(pad "2" thru_hole circle
-			(at 3.799975 0)
+			(at 3.799975 0 270)
 			(size 1.8 1.8)
 			(drill 1)
 			(layers "*.Cu" "*.Mask")
@@ -42856,7 +42732,8 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "e8109214-0ea8-4dc9-8a1a-b668f02cb8b6")
-		(at 16.49 189.56 0)
+		(at 118.5 137.5 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f8c819e9-d0ba-5c65-aec8-42bc9258c23b")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -42936,7 +42813,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.726213 -1.526213)
@@ -43146,21 +43022,21 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 1 0.949962)
+			(at 1 0.949962 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BUZZ_GATE")
 			(uuid "2e412ea8-8639-46e8-863e-0499792e948a")
 		)
 		(pad "2" smd rect
-			(at 1 -0.949962)
+			(at 1 -0.949962 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "fb016107-376e-408f-972e-1c5d855e415d")
 		)
 		(pad "3" smd rect
-			(at -1 0)
+			(at -1 0 270)
 			(size 1 0.650013)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BUZZ_DRV")
@@ -43182,7 +43058,8 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "7fb5fc45-a465-43dd-a06b-731673805aa7")
-		(at 20.41 188.4 0)
+		(at 111.85 132.93 270)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7c6ee375-01d9-5eb8-962c-9c82872cfcde")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -43203,7 +43080,6 @@
 			(at 0 2.498603 0)
 			(layer "F.Fab")
 			(uuid "8a884911-e934-4a89-b309-9049e5bbaa5d")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -43263,7 +43139,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.944247 -0.498603)
@@ -43448,14 +43323,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BUZZ_GATE")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 270)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -43477,7 +43352,8 @@
 	(footprint "jlc:SMA_L4.4-W2.8-LS5.4-R-RD"
 		(layer "F.Cu")
 		(uuid "20bf76bf-869d-42d2-9a0c-242720a7e0fd")
-		(at 26.52 189.3 0)
+		(at 120.75 120.75 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/173692b7-5ffc-5dbf-bc68-20fd46cb4483")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -43498,7 +43374,6 @@
 			(at 0 3.35621 0)
 			(layer "F.Fab")
 			(uuid "cbc7c1e8-5cc1-449c-9d8f-29d5e6f083f2")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -43558,7 +43433,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.646203 -1.35621)
@@ -43769,14 +43643,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at 2.503683 0)
+			(at 2.503683 0 180)
 			(size 2.06251 1.539014)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "BUZZ_DRV")
 			(uuid "30df5108-feda-4580-a979-32ae13384641")
 		)
 		(pad "2" smd rect
-			(at -2.503683 0)
+			(at -2.503683 0 180)
 			(size 2.06251 1.539014)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
@@ -43798,7 +43672,8 @@
 	(footprint "jlc:LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B"
 		(layer "F.Cu")
 		(uuid "1baf0ca9-051c-4d8f-ae85-e48068c75749")
-		(at 6.6 196.74 0)
+		(at 133.5 120.5 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/78fe4577-be8b-539d-89fe-6422e5095261")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -43819,7 +43694,6 @@
 			(at -0.000051 4.500025 0)
 			(layer "F.Fab")
 			(uuid "8e58f58b-8c9b-4208-8bc7-3f01706ac1f8")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -43879,7 +43753,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -2.500051 -2.500051)
@@ -44217,28 +44090,28 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -2.449962 -1.649987 180)
+			(at -2.449962 -1.649987)
 			(size 1.5 1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "5e13bdbe-552f-4cfd-bc34-3bfd150e0c7e")
 		)
 		(pad "2" smd rect
-			(at -2.449962 1.649987 180)
+			(at -2.449962 1.649987)
 			(size 1.5 1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "unconnected-(D6-DOUT-Pad2)")
 			(uuid "b8197add-49fe-43db-94ad-87104f145479")
 		)
 		(pad "3" smd rect
-			(at 2.449962 1.649987 180)
+			(at 2.449962 1.649987)
 			(size 1.5 1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
 			(uuid "1212980e-b0eb-4b2e-b89e-3e083c768332")
 		)
 		(pad "4" smd rect
-			(at 2.449962 -1.649987 180)
+			(at 2.449962 -1.649987)
 			(size 1.5 1)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "WS_DIN")
@@ -44260,7 +44133,8 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "198960e1-dd77-40af-a5ba-eeeae5a82da6")
-		(at 12.24 194.56 0)
+		(at 127 122.15 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/b1b1b800-76ef-5d0b-8a1f-76a1492a682e")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -44281,7 +44155,6 @@
 			(at 0 2.499644 0)
 			(layer "F.Fab")
 			(uuid "e10d148f-42fa-4b41-9c3a-fe7404d43531")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -44341,7 +44214,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.873813 0.347244)
@@ -44546,14 +44418,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0)
+			(at -0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "1c4872c9-feb1-45a7-9b16-e7a20b1bfad4")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0)
+			(at 0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -44575,7 +44447,8 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "587cbb65-9574-4f5c-bc16-3f6ab4bacd8f")
-		(at 15.83 194.79 0)
+		(at 127 119.94 180)
+		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/0d8d04f8-401f-57a3-a6f8-dc7e97121641")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -44596,7 +44469,6 @@
 			(at 0.000051 2.710033 0)
 			(layer "F.Fab")
 			(uuid "011e45e4-ef7d-48dc-bd51-8ae75cc3edf6")
-			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -44656,7 +44528,6 @@
 				)
 			)
 		)
-		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -1.389916 0.399746)
@@ -44861,14 +44732,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.700025 0)
+			(at -0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
 			(uuid "13641770-98bb-414b-8aa6-059166eb2922")
 		)
 		(pad "2" smd rect
-			(at 0.700025 0)
+			(at 0.700025 0 180)
 			(size 0.8 0.9)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -44890,7 +44761,8 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "36da779c-0daa-45ab-8417-6c717ca08423")
-		(at 3.5 202.04 0)
+		(at 140.49 133.5 270)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/495e6efe-1f9c-5c87-b59c-5b40a3c779a0")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -44932,8 +44804,8 @@
 		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -44995,7 +44867,7 @@
 			)
 		)
 		(pad "1" smd circle
-			(at 0 0)
+			(at 0 0 270)
 			(size 0.5 0.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+5V")
@@ -45003,12 +44875,12 @@
 			(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
 	)
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "0260d4cb-d6d8-46f4-9f13-623cfbecbbb0")
-		(at 5.5 202.04 0)
+		(at 138.98 133.5 270)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/9a690e97-08c1-5fef-9a72-6842a7256dab")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -45050,8 +44922,8 @@
 		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -45113,7 +44985,7 @@
 			)
 		)
 		(pad "1" smd circle
-			(at 0 0)
+			(at 0 0 270)
 			(size 0.5 0.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+3V3")
@@ -45121,12 +44993,12 @@
 			(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
 	)
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "22e0c71e-585d-4a11-b70e-9a3d72d5fe5c")
-		(at 7.5 202.04 0)
+		(at 137.47 133.5 270)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/92b40e59-1520-5cd3-8de9-3c9c3c6e8b3a")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -45168,8 +45040,8 @@
 		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -45231,7 +45103,7 @@
 			)
 		)
 		(pad "1" smd circle
-			(at 0 0)
+			(at 0 0 270)
 			(size 0.5 0.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+4V0")
@@ -45239,12 +45111,12 @@
 			(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
 	)
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "6ea98324-c432-4471-b815-5476280503a4")
-		(at 9.5 202.04 0)
+		(at 135.96 133.5 270)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/3e112f85-cb75-5c79-bbfe-fc74aa398b5f")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -45286,8 +45158,8 @@
 		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -45349,7 +45221,7 @@
 			)
 		)
 		(pad "1" smd circle
-			(at 0 0)
+			(at 0 0 270)
 			(size 0.5 0.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -45357,12 +45229,12 @@
 			(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
 	)
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "55e498a4-c4ca-4b3f-ae7f-089c83f3753c")
-		(at 11.5 202.04 0)
+		(at 134.45 133.5 270)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/de99121a-0f69-51d8-afd8-20a14a257274")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -45404,8 +45276,8 @@
 		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -45467,7 +45339,7 @@
 			)
 		)
 		(pad "1" smd circle
-			(at 0 0)
+			(at 0 0 270)
 			(size 0.5 0.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "+1V1")
@@ -45475,12 +45347,12 @@
 			(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
 	)
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "c795dc48-3d26-4f30-8d06-46c750896753")
-		(at 13.5 202.04 0)
+		(at 142 133.5 270)
+		(attr dnp exclude_from_bom)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/9c48d029-55fa-57ac-aab4-d8ab93d458ed")
 		(sheetname "/")
 		(sheetfile "stratos2-comms-kicad.kicad_sch")
@@ -45522,8 +45394,8 @@
 		(property "Description" ""
 			(at 0 0 180)
 			(layer "F.Fab")
-			(hide yes)
 			(uuid "2dca12af-a2c1-4859-a6e9-7a4037c483d5")
+			(hide yes)
 			(effects
 				(font
 					(size 1 1)
@@ -45585,7 +45457,7 @@
 			)
 		)
 		(pad "1" smd circle
-			(at 0 0)
+			(at 0 0 270)
 			(size 0.5 0.5)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VDD_EXT")
@@ -45593,7 +45465,6 @@
 			(uuid "12f54a78-b1c8-4e89-8351-b28ad52153cf")
 		)
 		(embedded_fonts no)
-		(attr dnp exclude_from_bom)
 	)
 	(embedded_fonts no)
 	(gr_line
