@@ -59,6 +59,7 @@ TILE_GAP = 2.0        # mm between tiles (shelf and spine) -- SET FROM THE PLAN 
 SPINE_GAP = 2.5       # mm between spine tiles along the flow axis
 EDGE_W = 3.0          # per mm a connector's pads sit away from its edge
 EDGE_MARGIN = 1.0     # mm kept clear inside the outline (copper-to-edge lives here)
+SCREW_HEAD_MM = 1.4   # M3 screw head / standoff beyond the hole barrel (same as placescore)
 DOWNSTREAM_MM = 15.0  # virtual pull point for nets that continue down the spine
 SHELF_Y_W = 0.3       # per mm of shelf depth: prefer the slot nearest the spine
 BEYOND_W = 0.8        # per mm a shelf slot starts past the chain's end: the shelf lives UNDER the chain,
@@ -144,6 +145,45 @@ class Tile:
             px, py = rot_pt(rx, ry, d)
             out.append((net, px + x, py + y, m))
         return out
+
+    def member_boxes(self, d=None, x=None, y=None):
+        """Each member's courtyard in world coordinates at the tile's pose."""
+        d = self.d if d is None else d
+        x = self.x if x is None else x
+        y = self.y if y is None else y
+        out = []
+        for m in self.members:
+            dx, dy, rot, layer = self.pose[m]
+            b = part_box(self.cache[self.comps[m]["footprint"]], (dx, dy), rot, layer)
+            b = rot_box(b, d)
+            out.append([b[0] + x, b[1] + y, b[2] + x, b[3] + y])
+        return out
+
+    def occupancy(self, d=None, x=None, y=None, pad=0.0):
+        """What the tile actually occupies: member courtyards, overlapping ones merged.
+
+        Merging matters twice over -- it keeps the obstacle list short enough that free_rects
+        stays cheap, and it makes a DENSE tile collapse back to (nearly) its bounding box, which
+        is the honest description of it. A sparse tile stays sparse, and its void becomes free
+        space that a smaller tile can be placed into.
+        """
+        boxes = [[b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]
+                 for b in self.member_boxes(d, x, y)]
+        merged = True
+        while merged and len(boxes) > 1:
+            merged = False
+            out = []
+            for b in boxes:
+                for q in out:
+                    if b[0] < q[2] and b[2] > q[0] and b[1] < q[3] and b[3] > q[1]:
+                        q[0], q[1] = min(q[0], b[0]), min(q[1], b[1])
+                        q[2], q[3] = max(q[2], b[2]), max(q[3], b[3])
+                        merged = True
+                        break
+                else:
+                    out.append(list(b))
+            boxes = out
+        return boxes
 
     def place_topleft(self, left, top, d):
         """Set world pose so the rotated box's top-left corner sits at (left, top), on grid."""
@@ -306,6 +346,99 @@ def is_fine(entry) -> bool:
     return min(math.dist(a, b) for i, a in enumerate(pts) for b in pts[i + 1:]) <= FINE_PITCH_MM
 
 
+COMPACT_STEP = 0.25   # mm per compaction step (half the 0.5 mm grid, so a move can land on it)
+COMPACT_ROUNDS = 40
+
+
+def pull_inside(pose, anchor, comps, cache, clearance, at, bounds):
+    """Bring every member of a PINNED tile back inside `bounds` (world x0,y0,x1,y1).
+
+    A tile pinned by a locked part is composed around an origin the human chose, and that origin
+    can be at the board edge -- J1 sits 31.751 mm below centre on a 75 mm board. Members composed
+    on the outboard side simply left the board. Each offender is moved in by exactly its excess
+    and `separate()` then resolves what that piles up, holding the anchor as always.
+    """
+    moved = 0
+    for m in list(pose):
+        if m == anchor or comps.get(m, {}).get("lock"):
+            continue
+        dx, dy, rot, layer = pose[m]
+        b = part_box(cache[comps[m]["footprint"]], (at[0] + dx, at[1] + dy), rot, layer)
+        ox = min(0.0, b[0] - bounds[0]) + max(0.0, b[2] - bounds[2])
+        oy = min(0.0, b[1] - bounds[1]) + max(0.0, b[3] - bounds[3])
+        if abs(ox) > 1e-6 or abs(oy) > 1e-6:
+            pose[m] = (round(dx - ox, 3), round(dy - oy, 3), rot, layer)
+            moved += 1
+    if moved:
+        separate(pose, anchor, comps, cache, clearance)
+    return moved
+
+
+def compact(pose, anchor, comps, cache, clearance, keep=()):
+    """Pull every movable member inward until the tile's bounding box stops shrinking.
+
+    The objective is the tile BOX, not the distance to the anchor: shrinking the box is what
+    makes the tile packable, and a member already inside the box's span is free to move sideways
+    to let a different one in. Each candidate move is accepted only if every courtyard stays
+    clear at its pair clearance, so compaction can never create the overlap `separate()` just
+    resolved -- it is a legal-to-legal transform.
+
+    `keep` holds members that must not move (the anchor is always kept). Returns the mm2 removed.
+    """
+    movable = [m for m in pose if m != anchor and m not in keep and not comps.get(m, {}).get("lock")]
+    if not movable:
+        return 0.0
+
+    def box_of(m, pz):
+        return part_box(cache[comps[m]["footprint"]], pz[:2], pz[2], pz[3])
+
+    boxes = {m: box_of(m, pose[m]) for m in pose}
+
+    def extent(bs):
+        return (min(b[0] for b in bs.values()), min(b[1] for b in bs.values()),
+                max(b[2] for b in bs.values()), max(b[3] for b in bs.values()))
+
+    def area(bs):
+        e = extent(bs)
+        return (e[2] - e[0]) * (e[3] - e[1])
+
+    def legal(m, bx):
+        for o, ob in boxes.items():
+            if o == m:
+                continue
+            pc = pair_clearance(cache[comps[m]["footprint"]], cache[comps[o]["footprint"]], clearance)
+            if (bx[0] < ob[2] + pc - 1e-6 and bx[2] > ob[0] - pc + 1e-6
+                    and bx[1] < ob[3] + pc - 1e-6 and bx[3] > ob[1] - pc + 1e-6):
+                return False
+        return True
+
+    before = area(boxes)
+    for _ in range(COMPACT_ROUNDS):
+        moved = False
+        # biggest first: a large member carries the most box with it, and moving it early opens
+        # the slot the small ones then fall into
+        for m in sorted(movable, key=lambda q: -((boxes[q][2] - boxes[q][0]) * (boxes[q][3] - boxes[q][1]))):
+            dx, dy, rot, layer = pose[m]
+            best, best_a = None, area(boxes)
+            for sx, sy in ((COMPACT_STEP, 0), (-COMPACT_STEP, 0), (0, COMPACT_STEP), (0, -COMPACT_STEP)):
+                bx = [boxes[m][0] + sx, boxes[m][1] + sy, boxes[m][2] + sx, boxes[m][3] + sy]
+                if not legal(m, bx):
+                    continue
+                trial = dict(boxes)
+                trial[m] = bx
+                a = area(trial)
+                if a < best_a - 1e-6:
+                    best, best_a = (sx, sy, bx), a
+            if best:
+                sx, sy, bx = best
+                pose[m] = (round(dx + sx, 3), round(dy + sy, 3), rot, layer)
+                boxes[m] = bx
+                moved = True
+        if not moved:
+            break
+    return before - area(boxes)
+
+
 def pair_clearance(a_entry, b_entry, clearance) -> float:
     return max(clearance, FINE_CORRIDOR) if (is_fine(a_entry) or is_fine(b_entry)) else clearance
 
@@ -370,7 +503,54 @@ def hug_served(pose, serves, comps, cache, clearance):
                 break
 
 
-def fuse_groups(tiles, comps, cache, clearance, report):
+FUSE_MAX_FILL = 0.50   # a fused group may claim at most this much of the usable board
+
+
+def pack_clusters(members, gap):
+    """Pack solved clusters into a compact, roughly square body -- free rectangles, all four
+    rotations, occupancy rather than bounding boxes. Returns {name: (x, y)} and {name: rot}.
+
+    Same machinery as the board-level packer, and for the same reason: a rotation-0 shelf leaves
+    the space beside a tall cluster unusable, which is most of the space a group has.
+    """
+    area = sum(w * h for w, h in (m.size(0) for m in members))
+    side = (area ** 0.5) * 1.6 + gap * len(members)
+    side = max(side, max(max(m.size(0)) for m in members) + gap)
+    env = side * 3                       # generous: this only bounds the search, not the result
+    pos, rot_of, blockers = {}, {}, []
+    for m in sorted(members, key=lambda t: -t.size(0)[0] * t.size(0)[1]):
+        rects = free_rects(env, env, blockers, gap)
+        best = None
+        for d in ROTS:
+            if any(m.pose[q][3] == BOTTOM for q in m.members) and d:
+                continue
+            w, h = m.size(d)
+            for r in rects:
+                if r[2] - r[0] + 1e-6 < w or r[3] - r[1] + 1e-6 < h:
+                    continue
+                left, top = r[0], r[1]
+                # keep the body square: score the bounding box this placement would produce
+                ex = max([left + w] + [pos[q][0] + members_size(members, q, rot_of)[0] for q in pos])
+                ey = max([top + h] + [pos[q][1] + members_size(members, q, rot_of)[1] for q in pos])
+                c = max(ex, ey) * 2 + ex + ey        # square first, then small
+                if best is None or c < best[0] - 1e-9:
+                    best = (c, d, left, top)
+        if best is None:                  # cannot happen with env = 3 x side, but be explicit
+            best = (0.0, 0, 0.0, 0.0)
+        _c, d, left, top = best
+        pos[m.name], rot_of[m.name] = (left, top), d
+        b = rot_box(m.box0, d)
+        for q in m.occupancy(d, left - b[0], top - b[1]):
+            blockers.append(q)
+    return pos, rot_of
+
+
+def members_size(members, name, rot_of):
+    m = next(t for t in members if t.name == name)
+    return m.size(rot_of[name])
+
+
+def fuse_groups(tiles, comps, cache, clearance, report, env=None):
     """Blocks carrying the same "group" become ONE rigid tile.
 
     The members keep the poses their own block template solved; this only decides
@@ -401,29 +581,17 @@ def fuse_groups(tiles, comps, cache, clearance, report):
             report.append(f"WARNING: group '{g}' has a LOCKED member; left as {len(members)} "
                           "separate tiles rather than moving a locked part")
             continue
-        boxes = {m.name: m.size(0) for m in members}
-        total = sum(w * h for w, h in boxes.values())
-        target = (total ** 0.5) * 1.25          # shelf width for a ~square body
-        target = max(target, max(w for w, _ in boxes.values()))
-
-        # shelf-pack biggest-first, then centre nothing: the offsets are relative and
-        # the Tile constructor re-derives the box from the member poses anyway
-        placed, cx, cy, shelf_h = {}, 0.0, 0.0, 0.0
-        for m in sorted(members, key=lambda t: -boxes[t.name][0] * boxes[t.name][1]):
-            w, h = boxes[m.name]
-            if cx > 0 and cx + w > target:
-                cx, cy, shelf_h = 0.0, cy + shelf_h + GROUP_GAP, 0.0
-            placed[m.name] = (cx, cy)
-            cx += w + GROUP_GAP
-            shelf_h = max(shelf_h, h)
+        placed, rot_of = pack_clusters(members, gap=GROUP_GAP)
 
         pose, keep = {}, None
         for m in members:
             ox, oy = placed[m.name]
-            b = m.box(0, 0, 0)                  # the cluster's own box at rot 0
+            gd = rot_of[m.name]
+            b = rot_box(m.box0, gd)             # the cluster's own box at its chosen rotation
             for mem, (x, y, rot, layer) in m.pose.items():
-                # shift so the cluster's top-left corner lands on its shelf slot
-                pose[mem] = (x + ox - b[0], y + oy - b[1], rot, layer)
+                px, py = rot_pt(x, y, gd)
+                # shift so the cluster's top-left corner lands on its packed slot
+                pose[mem] = (px + ox - b[0], py + oy - b[1], (rot + gd) % 360, layer)
             if keep is None or m.flow < keep.flow:
                 keep = m                        # earliest in the signal flow anchors the group
         anchor = keep.anchor
@@ -438,6 +606,22 @@ def fuse_groups(tiles, comps, cache, clearance, report):
         t.kind = ("edge" if t.edge else "attach" if t.attach
                   else "power" if any(m.kind == "power" for m in members) else "signal")
         w, h = t.size(0)
+        # A GROUP THE BOARD CANNOT TAKE IS NOT FUSED. Cohesion is worth having; it is not worth
+        # a rigid body that no rotation of the envelope accepts, because the packer then falls
+        # back to rows for the WHOLE board and the result is not a placement at all.
+        if env and env[0] > 0 and env[1] > 0:
+            ew, eh = env
+            fits = (w <= ew + 1e-6 and h <= eh + 1e-6) or (h <= ew + 1e-6 and w <= eh + 1e-6)
+            share = (w * h) / (ew * eh)
+            if not fits or share > FUSE_MAX_FILL:
+                report.append(f"group '{g}': NOT fused -- {len(members)} blocks would be one "
+                              f"{w:.1f} x {h:.1f} mm body, {share * 100:.0f}% of the usable "
+                              f"{ew:.0f} x {eh:.0f} mm board. Left as separate tiles; the packer "
+                              f"keeps them together by shared nets instead.")
+                continue
+        # keep the constituents: if the packer cannot place this body, it splits it back up
+        # rather than giving up free-rectangle packing for the whole board
+        t.fused_from = list(members)
         report.append(f"group '{g}': fused {len(members)} blocks "
                       f"({', '.join(m.name for m in members)}) into one rigid tile, "
                       f"{len(members_all)} parts, {w:.1f} x {h:.1f} mm")
@@ -475,7 +659,7 @@ def seed_unplaced(pose, anchor, unplaced, comps, cache):
     return seeded
 
 
-def build_tiles(plan, snap, cache, netclasses, report=None):
+def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=None):
     comps = {c["des"]: c for c in snap["components"]}
     nets = ps.collect_nets(snap)
     explicit = set(plan.get("plane_nets", [])) | set(((netclasses.get("plane") or {}).get("nets") or []))
@@ -533,15 +717,39 @@ def build_tiles(plan, snap, cache, netclasses, report=None):
                         trusted.add(m)
                         grew = True
             stray = [m for m in members if m not in trusted]
-            if stray and not locked:
+            # A LOCK PINS THE TILE, IT DOES NOT FREEZE THE PARTS INSIDE IT. Every pass below
+            # holds the anchor and moves only satellites, so a tile whose ONLY locked member is
+            # its anchor composes exactly as a free one does -- against an origin that happens
+            # to be fixed. Skipping them abandoned J1's and J4's 15 satellites wherever
+            # pcblayout left them, and left R28/R29 (no `serves`, nothing places those) out on
+            # the reset grid: a 649 x 82 mm tile on a 75 mm board.
+            # A lock on a NON-anchor member is a decision about an interior part that these
+            # passes would walk, so that tile is still frozen whole.
+            locked_others = [m for m in members if m != anchor and comps.get(m, {}).get("lock")]
+            composable = not locked_others
+            if stray and composable:
                 n = seed_unplaced(pose, anchor, stray, comps, cache)
                 if report is not None and n:
                     report.append(f"  {b['name']}: seeded {n} member(s) with no `serves` beside "
                                   f"{anchor} (pcblayout does not place those)")
-            if not locked:
+            if composable:
                 separate(pose, anchor, comps, cache, clearance)
                 align_members(pose, anchor, comps, cache, clearance)
                 hug_served(pose, {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}, comps, cache, clearance)
+                # ... and then pull back in what separate() pushed out and nothing pulls back.
+                gained = compact(pose, anchor, comps, cache, clearance)
+                if report is not None and gained > 1.0:
+                    report.append(f"  {b['name']}: compaction recovered {gained:.0f} mm2")
+                if locked and env_box:
+                    n = pull_inside(pose, anchor, comps, cache, clearance, a["at_mm"],
+                                    (env_box[0] + EDGE_MARGIN, env_box[1] + EDGE_MARGIN,
+                                     env_box[2] - EDGE_MARGIN, env_box[3] - EDGE_MARGIN))
+                    if report is not None and n:
+                        report.append(f"  {b['name']}: {n} member(s) pulled back inside the "
+                                      f"outline ({anchor} is locked at the board edge)")
+            elif report is not None:
+                report.append(f"  {b['name']}: left as pcblayout placed it -- "
+                              f"{', '.join(sorted(locked_others))} is locked and is not the anchor")
             t = Tile(b["name"], anchor, members, pose, comps, cache)
             t.template = "pcblayout"
             if locked:
@@ -594,7 +802,7 @@ def build_tiles(plan, snap, cache, netclasses, report=None):
             twins.append((tw.name, tmpl.name))
     # LAST: fuse declared groups. After replication (a grouped block never seeds a
     # signature) and after strays, so the fused tile is the final word on what moves.
-    tiles = fuse_groups(tiles, comps, cache, clearance, report if report is not None else [])
+    tiles = fuse_groups(tiles, comps, cache, clearance, report if report is not None else [], env)
     return tiles, planes, power_k, twins
 
 
@@ -628,7 +836,12 @@ def nest_cost(pins, idx, planes, virtual=None):
     return c
 
 
-ALIGN_BONUS = 1.5     # cost discount for lining an edge or centre up with a placed tile
+ALIGN_BONUS = 1.5
+CONTACT_W = 0.45      # mm of cost per mm of tile perimeter placed against something solid
+SHIFT_W = 1.2         # cost per mm a spine unit must step sideways to clear an obstacle
+# How much of the rat's-nest objective to keep, tried in order until the board takes the result.
+# 1.0 is the placement wirelength alone would choose; 0.0 is pure packing.
+QUALITY_SWEEP = (1.0, 0.35, 0.1, 0.0)     # cost discount for lining an edge or centre up with a placed tile
 ALIGN_TOL = 0.26      # mm: within half a grid step counts as aligned (tidyscore uses 0.05)
 
 
@@ -668,41 +881,175 @@ def free_rects(env_w, env_h, obstacles, gap):
     return rects
 
 
-def pack_free(shelf_tiles, placed, rows_top, env_w, env_h, obstacles, planes, nest, grid, gap):
+def step_right(poses, d, blockers, gap, limit=200):
+    """Smallest +x shift that clears every blocker, or None if `limit` rounds is not enough."""
+    shift = 0.0
+    for _ in range(limit):
+        need = 0.0
+        for t, x, y in poses:
+            for bx in t.occupancy(d, x + shift, y):
+                for ob in blockers:
+                    if (bx[0] < ob[2] + gap - 1e-6 and bx[2] > ob[0] - gap + 1e-6
+                            and bx[1] < ob[3] + gap - 1e-6 and bx[3] > ob[1] - gap + 1e-6):
+                        need = max(need, ob[2] + gap - bx[0])
+        if need <= 1e-6:
+            return shift
+        shift += max(need, GRID)
+    return None
+
+
+def hpwl_of(tiles, planes):
+    """Half-perimeter wirelength over every signal net these tiles carry.
+
+    The same quantity placescore ranks placements by, so choosing a packing with it cannot
+    disagree with the gate that judges the result afterwards.
+    """
+    box = {}
+    for t in tiles:
+        for net, x, y, _m in t.pins():
+            if net in planes:
+                continue
+            b = box.get(net)
+            if b is None:
+                box[net] = [x, y, x, y]
+            else:
+                b[0], b[1] = min(b[0], x), min(b[1], y)
+                b[2], b[3] = max(b[2], x), max(b[3], y)
+    return sum((b[2] - b[0]) + (b[3] - b[1]) for b in box.values())
+
+
+def contact_len(box, blockers, env_w, env_h, gap):
+    """How much of `box`'s perimeter sits against an obstacle or the board edge.
+
+    Two boxes are in contact when they are `gap` apart on one axis and overlap on the other --
+    the same relation the legality test rejects one step closer. The board edge counts: a tile
+    against the outline wastes nothing behind it either.
+    """
+    tol = gap + 1e-3
+    total = 0.0
+    if box[0] <= tol:
+        total += box[3] - box[1]
+    if box[2] >= env_w - tol:
+        total += box[3] - box[1]
+    if box[1] <= tol:
+        total += box[2] - box[0]
+    if box[3] >= env_h - tol:
+        total += box[2] - box[0]
+    for ob in blockers:
+        oy = min(box[3], ob[3]) - max(box[1], ob[1])
+        if oy > 1e-6 and (abs(box[0] - ob[2]) <= tol or abs(ob[0] - box[2]) <= tol):
+            total += oy
+        ox = min(box[2], ob[2]) - max(box[0], ob[0])
+        if ox > 1e-6 and (abs(box[1] - ob[3]) <= tol or abs(ob[1] - box[3]) <= tol):
+            total += ox
+    return total
+
+
+def pack_free(shelf_tiles, placed, env_w, env_h, obstacles, planes, nest, grid, gap, quality=1.0):
     """Place every tile at the best corner of the best free rectangle. Returns what it placed.
 
     `nest(pins, idx)` is the caller's rat's-nest cost so the objective stays identical to the row
     packer's; the only additions are a pull toward the top-left (so the board fills from a corner
     rather than speckling) and the alignment discount that keeps rows and columns forming.
+
+    There is no `rows_top` here on purpose. The row packer needs one because it works downward in
+    bands; this one is free to use any gap in the envelope, including one beside the spine, and
+    it is kept off the spine by having it in the obstacle set instead.
     """
     put = []
     todo = list(shelf_tiles)
     while todo:
         idx = placed_pins(placed + put)
-        # same order as the row packer: whatever shares the most nets with what is already down
+        # FIRST-FIT-DECREASING, then affinity. Area buckets are 5 % of the envelope, so tiles of
+        # comparable size are still ordered by what they share nets with -- the affinity that the
+        # row packer used for everything, kept where it costs no feasibility.
         pl_nets = set(idx)
-        todo.sort(key=lambda q: (-sum(1 for net in q.nets if net in pl_nets and net not in planes),
-                                 -len(q.members), q.name))
+        bucket = max(1.0, 0.05 * env_w * env_h)
+
+        def order(q):
+            w, h = q.size(0)
+            return (-int(w * h / bucket),
+                    -sum(1 for net in q.nets if net in pl_nets and net not in planes),
+                    -len(q.members), q.name)
+        todo.sort(key=order)
         t = todo.pop(0)
-        rects = free_rects(env_w, env_h, obstacles + [x.box() for x in put], gap)
+        # EVERYTHING ALREADY ON THE BOARD IS AN OBSTACLE -- the spine included. `obstacles` is
+        # built for the row packer, which starts below the spine and so only needs the tiles
+        # that dip under it; this searches the whole envelope and was placing through it.
+        # And a placed tile blocks its COURTYARDS, not its bounding box: reserving the box
+        # walled off every tile's empty corner, 2 193 mm2 of a 5 329 mm2 board.
+        blockers = (list(obstacles)
+                    + [b for x in placed for b in x.occupancy()]
+                    + [b for x in put for b in x.occupancy()])
+        rects = free_rects(env_w, env_h, blockers, gap)
+
+        def clear(boxes):
+            """Every one of this tile's occupancy boxes clears every obstacle, at `gap`."""
+            for bx in boxes:
+                for ob in blockers:
+                    if (bx[0] < ob[2] + gap - 1e-6 and bx[2] > ob[0] - gap + 1e-6
+                            and bx[1] < ob[3] + gap - 1e-6 and bx[3] > ob[1] - gap + 1e-6):
+                        return False
+            return True
+
+        # CANDIDATE POSITIONS. Free-rectangle corners are where empty space begins; obstacle
+        # corners are where an interlocking piece has to start, and a tile that nests into a
+        # neighbour's void is never at a free rectangle's corner. Both are only candidates --
+        # `clear()` decides.
+        corners = set()
+        for r in rects:
+            corners.add((r[0], r[1]))
+            corners.add((r[2], r[1]))
+            corners.add((r[0], r[3]))
+            corners.add((r[2], r[3]))
+        for ob in blockers:
+            corners.add((ob[2] + gap, ob[1]))
+            corners.add((ob[0], ob[3] + gap))
+            corners.add((ob[0], ob[1]))
+            corners.add((ob[2] + gap, ob[3] + gap))
         best = None
         for d in ROTS:
             if any(t.pose[m][3] == BOTTOM for m in t.members) and d:
                 continue
             tw, th = t.size(d)
             b = rot_box(t.box0, d)
-            for r in rects:
-                if r[2] - r[0] + 1e-6 < tw or r[3] - r[1] + 1e-6 < th:
-                    continue
-                for left, top in ((r[0], r[1]), (r[2] - tw, r[1]),
-                                  (r[0], r[3] - th), (r[2] - tw, r[3] - th)):
-                    left = round(left / grid) * grid
-                    top = round(top / grid) * grid
+            seen = set()
+            for cx, cy in corners:
+                for left, top in ((cx, cy), (cx - tw, cy), (cx, cy - th), (cx - tw, cy - th)):
+                    # Round the ORIGIN, then derive the corner from it: the tile origin is what
+                    # lands on the grid, so checking an independently-rounded corner checks a
+                    # pose that is not the one placed (and passed a 73.2 mm board as 73.0).
+                    # Then snap back INSIDE -- the rounding moves the box up to half a step, and
+                    # at the envelope's own corner that step goes outward. Rejecting it instead
+                    # of stepping back left an empty 73 x 73 board unable to take a 24 x 27 tile,
+                    # because with no obstacles those four corners are the entire search.
+                    x = round((left - b[0]) / grid) * grid
+                    y = round((top - b[1]) / grid) * grid
+                    if x + b[0] < -1e-6:
+                        x += grid
+                    if y + b[1] < -1e-6:
+                        y += grid
+                    if x + b[0] + tw > env_w + 1e-6:
+                        x -= grid
+                    if y + b[1] + th > env_h + 1e-6:
+                        y -= grid
+                    left, top = x + b[0], y + b[1]
                     if left < -1e-6 or top < -1e-6 or left + tw > env_w + 1e-6 or top + th > env_h + 1e-6:
                         continue
-                    x, y = left - b[0], top - b[1]
-                    c = nest(t.pins(d, x, y), idx)
+                    if (left, top) in seen:
+                        continue
+                    seen.add((left, top))
+                    if not clear(t.occupancy(d, x, y)):
+                        continue
+                    # `quality` weights the rat's nest down when the board will not take the
+                    # placement wirelength alone would choose. Packing terms are not scaled:
+                    # they are what has to survive when there is no room to be choosy.
+                    c = quality * nest(t.pins(d, x, y), idx)
                     c += SHELF_Y_W * top + 0.01 * left          # fill from the top-left corner
+                    # ... and reward a snug fit, or the corner pull alone leaves a sliver
+                    # beside every tile and the board fragments into unusable strips.
+                    c -= CONTACT_W * contact_len([left, top, left + tw, top + th],
+                                                 blockers, env_w, env_h, gap)
                     for q in put:                                # tidiness, priced not assumed
                         qb = q.box()
                         if (abs(qb[1] - top) < ALIGN_TOL or abs(qb[3] - (top + th)) < ALIGN_TOL
@@ -718,9 +1065,12 @@ def pack_free(shelf_tiles, placed, rows_top, env_w, env_h, obstacles, planes, ne
                     if best is None or c < best[0] - 1e-9:
                         best = (c, d, x, y)
         if best is None:
+            # say what space there WAS: fragmentation and fullness need different answers
+            t.stuck_gaps = sorted(((r[2] - r[0]) * (r[3] - r[1]), r[2] - r[0], r[3] - r[1])
+                                  for r in rects)[::-1]
             return None, t          # this tile fits nowhere: the caller reports it
         _c, d, x, y = best
-        t.d, t.x, t.y = d, round(x / grid) * grid, round(y / grid) * grid
+        t.d, t.x, t.y = d, x, y          # already on the grid, and checked there
         put.append(t)
     return put, None
 
@@ -744,8 +1094,19 @@ def compose(tiles, planes, power_k, args):
     # The obstacle is the whole IMMOVABLE TILE. A tile with one locked member emits no
     # placements at all, so every part in it stays put -- reserving only the locked pad's own
     # box would let the shelf pack straight through its siblings.
-    fixed_local = [(t.box()[0] - org[0], t.box()[1] - org[1],
-                    t.box()[2] - org[0], t.box()[3] - org[1]) for t in fixed] if pinned else []
+    # Same for the immovable ones: J1 is a 51 mm header whose box is 41 % courtyard, and
+    # reserving the whole rectangle walls off a 13 mm band across the bottom of the board.
+    fixed_local = [[b[0] - org[0], b[1] - org[1], b[2] - org[0], b[3] - org[1]]
+                   for t in fixed for b in t.occupancy()] if pinned else []
+    # A MOUNTING HOLE IS NOT A COMPONENT. outlinegen_k draws it as a board_only footprint with
+    # no pads, so it is not in snap["components"] and was invisible to every obstacle set here
+    # -- two ICs went straight onto two M3 holes. Same keep-out placescore gates on, and it
+    # covers the outline's rounded corners too, which a bounding-box envelope cannot describe.
+    if pinned:
+        for hx, hy, hd in (getattr(args, "holes_mm", None) or []):
+            r = hd / 2.0 + SCREW_HEAD_MM
+            fixed_local.append([hx - r - org[0], hy - r - org[1],
+                                hx + r - org[0], hy + r - org[1]])
 
     # ---- 1 spine order: W connector, then flow rank, E connector last; same-signature
     # neighbours of one rank form a STACK (a column across the flow axis)
@@ -806,6 +1167,11 @@ def compose(tiles, planes, power_k, args):
                 if not is_stack and prev_ext is not None:
                     pcy = (prev_ext[0] + prev_ext[1]) / 2
                     tops += [max(0.0, pcy - h_all / 2), max(0.0, prev_ext[1] - h_all)]
+                # GOING UNDER IS ALSO GOING PAST. A locked connector 14 mm deep at the top of
+                # the board costs 28 mm of spine to walk around and nothing to sit below.
+                for ob in fixed_local:
+                    if ob[2] > cursor - TILE_GAP and ob[0] < cursor + w + TILE_GAP:
+                        tops.append(ob[3] + TILE_GAP)
                 for top0 in tops:
                     idx = placed_pins(placed)
                     cost, top, poses = 0.0, top0, []
@@ -835,19 +1201,31 @@ def compose(tiles, planes, power_k, args):
                     # board SHAPE is part of the objective: a chain tile standing tall and narrow
                     # keeps the spine short, a stack column keeps the board low -- both put the
                     # shelf under the chain instead of leaving an empty corner
-                    shape = AREA_W * (cursor + w) * max(spine_h, top0 + h_all)
+                    # what this candidate would cost to make legal, priced like everything
+                    # else rather than applied afterwards to whatever won on other grounds
+                    cand_shift = step_right(poses, d, fixed_local, TILE_GAP)
+                    if cand_shift is None:
+                        continue
+                    cost += SHIFT_W * cand_shift
+                    shape = AREA_W * (cursor + w + cand_shift) * max(spine_h, top0 + h_all)
                     if os.environ.get("PCBCOMPOSE_DEBUG") and _pass:
                         print(f"    cand {unit[0].name[:24]:24} rot{d:4} top {top0:5.1f} nest {cost:7.1f} shape {shape:6.1f} w {w:5.1f} h {h_all:5.1f}")
                     cost += shape
                     if best is None or cost < best[0] - 1e-9:
-                        best = (cost, d, w, poses, top0, top0 + h_all)
-            cost, d, w, poses, t0, t1 = best
+                        best = (cost, d, w, poses, top0, top0 + h_all, cand_shift)
+            cost, d, w, poses, t0, t1, shift = best
+            if shift and report is not None and _pass:
+                report.append(f"  spine: {unit[0].name} stepped {shift:.1f} mm right to clear a "
+                              f"mounting hole or a locked part")
+            if best is None:
+                sys.exit(f"pcbcompose: no legal pose for spine unit {unit[0].name!r} -- a locked "
+                         f"part or mounting hole blocks the whole spine band")
             for t, x, y in poses:
-                t.d, t.x, t.y = d, round(x / GRID) * GRID, round(y / GRID) * GRID
+                t.d, t.x, t.y = d, round((x + shift) / GRID) * GRID, round(y / GRID) * GRID
                 placed.append(t)
             prev_ext = (t0, t1)
             spine_h = max(spine_h, t1)
-            cursor += w + SPINE_GAP
+            cursor += w + SPINE_GAP + shift
         chain_bottom = max((t.box()[3] for u in units if len(u) == 1 for t in u), default=0.0)
     spine_w = max((t.box()[2] for t in placed), default=0.0)
     chain_right = max((t.box()[2] for u in units if len(u) == 1 and not u[0].edge for t in u), default=spine_w)
@@ -924,8 +1302,49 @@ def compose(tiles, planes, power_k, args):
     if pinned and getattr(args, "pack", "auto") != "rows" and (shelf or south):
         def _nest(pins, idx):
             return nest_cost(pins, idx, planes)
-        got, stuck = pack_free(shelf + south, placed, chain_bottom + TILE_GAP,
-                               args.env_w, args.env_h, obstacles, planes, _nest, GRID, TILE_GAP)
+        todo_free = shelf + south
+        got = stuck = None
+        released = []             # groups given up, in the order the board forced them
+        best_pack = None          # (hpwl, tiles, note)
+        while True:
+            fit_here = False
+            for qw in QUALITY_SWEEP:
+                cand, stuck = pack_free(todo_free, placed, args.env_w, args.env_h,
+                                        obstacles, planes, _nest, GRID, TILE_GAP, qw)
+                if cand is None:
+                    continue
+                fit_here = True
+                # the LOCKED tiles carry pins too -- J1 is 40 of them. Scoring without them
+                # ranks packings by half the board's connectivity.
+                score = hpwl_of(placed + cand + fixed, planes)
+                note = []
+                if qw < 1.0:
+                    note.append(f"rat's-nest term at {qw:g} of its weight")
+                if released:
+                    note.append("group(s) released: " + ", ".join(released))
+                if best_pack is None or score < best_pack[0] - 1e-6:
+                    best_pack = (score, cand, "; ".join(note))
+                break_early = qw >= 1.0 and not released
+                if break_early:
+                    break             # full cohesion at full weight: nothing above this rung
+            if best_pack is not None and fit_here and not released:
+                break                 # fitted with everything intact
+            # RUN THE LADDER OUT. Weighting wirelength down and releasing a group are different
+            # kinds of concession, so which is cheaper is a question about this board, not one to
+            # settle with an ordering. Releasing the largest fused body each round strictly
+            # shrinks the largest rigid constraint, so this terminates.
+            fused = [q for q in todo_free if getattr(q, "fused_from", None)]
+            if not fused:
+                break
+            worst = max(fused, key=lambda q: q.size(0)[0] * q.size(0)[1])
+            parts = worst.fused_from
+            todo_free = [q for q in todo_free if q is not worst] + parts
+            released.append(worst.name)
+        if best_pack is not None:
+            got = best_pack[1]
+            if best_pack[2]:
+                report.append(f"  the board would not take the placement wirelength alone chose; "
+                              f"best of the fallbacks: {best_pack[2]}")
         if got is not None:
             placed.extend(got)
             report.append(f"  free-rectangle packing: {len(got)} tile(s) into the bounded envelope")
@@ -934,8 +1353,17 @@ def compose(tiles, planes, power_k, args):
             # early return skipped that and left every packed tile in composition coordinates.
             shelf, south = [], []
         else:
+            gaps = getattr(stuck, "stuck_gaps", []) or []
+            detail = (f"largest gap {gaps[0][1]:.1f} x {gaps[0][2]:.1f} mm, "
+                      f"{sum(g[0] for g in gaps):.0f} mm2 free in {len(gaps)} piece(s)"
+                      if gaps else "no free space at all")
             report.append(f"  free-rectangle packing could not place {stuck.name!r} "
-                          f"({stuck.size()[0]:.1f} x {stuck.size()[1]:.1f} mm); falling back to rows")
+                          f"({stuck.size()[0]:.1f} x {stuck.size()[1]:.1f} mm): {detail}; "
+                          f"falling back to rows")
+            # whatever was un-fused on the way stays un-fused: those bodies were already
+            # measured against this board and rejected
+            shelf = [q for q in todo_free if q.edge != "S"]
+            south = [q for q in todo_free if q.edge == "S"]
 
     # A row whose whole span is blocked by a locked part must still be allowed to exist further
     # down; `intervals()` returning nothing for a row is a legitimate answer, not a dead end.
@@ -1192,11 +1620,17 @@ def main(argv):
         e = cache.get(c["footprint"])
         if e:
             a.locked_boxes.append(part_box(e, c["at_mm"], c["rot"], c["layer"]))
+    a.holes_mm = snap.get("mounting_holes_mm") or []
     if a.locked_boxes:
         print(f"  {len(a.locked_boxes)} locked part(s) treated as obstacles to compose around")
+    if a.holes_mm:
+        print(f"  {len(a.holes_mm)} mounting hole(s) kept clear by "
+              f"hole/2 + {SCREW_HEAD_MM} mm screw head")
 
     pre_report = []
-    tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report)
+    tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report,
+                                               (a.env_w, a.env_h) if a.env_w > 0 else None,
+                                               getattr(a, "env_box", None))
     placed, units, width, report = compose(tiles, planes, power_k, a)
     report = pre_report + report
     for w in report:
@@ -1220,8 +1654,11 @@ def main(argv):
             # tile this run actually placed can be a placement defect.
             if t.locked and u.locked:
                 continue
-            b, c = t.box(), u.box()
-            if b[0] < c[2] and b[2] > c[0] and b[1] < c[3] and b[3] > c[1]:
+            # Tile BOXES may interleave: the packer places into a tile's void on purpose, so
+            # the question is whether any two COURTYARDS touch. Boxes were reporting a defect
+            # for exactly the interlocking that lets a full board be placed at all.
+            if any(b[0] < c[2] and b[2] > c[0] and b[1] < c[3] and b[3] > c[1]
+                   for b in t.occupancy() for c in u.occupancy()):
                 bad += 1
                 print(f"  OVERLAP {t.name} x {u.name}", file=sys.stderr)
     all_b = [t.box() for t in placed]
@@ -1247,7 +1684,13 @@ def main(argv):
     if a.check:
         print("--check: nothing written")
         return 1 if bad else 0
-    placements = [pl for t in placed if not t.locked for pl in t.placements()]
+    # A pinned tile emits placements for every member the human did NOT lock: its origin is the
+    # locked anchor's own position and its rotation is 0, so pose-relative coordinates land in
+    # the world frame already. The locked part itself is filtered out rather than emitted
+    # unchanged -- pcbplace_k skips locked parts by contract, and a no-op move should not be in
+    # a plan that is read as a record of what this run decided.
+    placements = [pl for t in placed for pl in t.placements()
+                  if not (t.locked and comps.get(pl["designator"], {}).get("lock"))]
     tmp = HERE.parent.parent / ".tmp"
     tmp.mkdir(exist_ok=True)
     (tmp / "pcb-blocks.json").write_text(json.dumps({

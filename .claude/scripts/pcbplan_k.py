@@ -36,6 +36,35 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
+def pin_dealer(part):
+    """Hand out the part's pins on a net, one per caller, in pin order.
+
+    A rail arrives on many pins by design -- one per supply domain -- and the datasheet wants a
+    capacitor at each. Taking the first pin every time put twelve of the RP2350's caps on pin 1.
+    Pin order is the package's own order, so dealing round it spreads the decoupling around the
+    part instead of piling it on one corner.
+    """
+    by_net = defaultdict(list)
+    for pin, net in (part.get("nets") or {}).items():
+        by_net[net].append(pin)
+
+    def key(q):
+        head = "".join(c for c in q if c.isdigit())
+        return (int(head) if head else 0, q)
+    for net in by_net:
+        by_net[net].sort(key=key)
+    turn = defaultdict(int)
+
+    def deal(net):
+        pins = by_net.get(net)
+        if not pins:
+            return None
+        pin = pins[turn[net] % len(pins)]
+        turn[net] += 1
+        return pin
+    return deal
+
+
 def draft(board: str) -> dict:
     bd = kicadlib.board_dir(board)
     ir = json.loads((bd / "ir.json").read_text(encoding="utf-8"))
@@ -47,6 +76,7 @@ def draft(board: str) -> dict:
     rails |= plane
     clearance = max(0.5, float((nc.get("drc_matrix_mm") or {}).get("copper_zone", 0.0)))
 
+    _DEALERS.clear()
     by_block: dict[str, list[dict]] = defaultdict(list)
     for p in ir["parts"]:
         by_block[p.get("block") or "misc"].append(p)
@@ -54,6 +84,7 @@ def draft(board: str) -> dict:
     audit = []
     for name, parts in by_block.items():
         anchor = max(parts, key=lambda p: (len(p.get("nets") or {}), p["id"]))
+        deal = pin_dealer(anchor)
         a_pins_by_net: dict[str, str] = {}
         for pin, net in (anchor.get("nets") or {}).items():
             a_pins_by_net.setdefault(net, pin)
@@ -66,7 +97,7 @@ def draft(board: str) -> dict:
                 if net in rails:
                     continue
                 if net in a_pins_by_net:
-                    served = f"{anchor['id']}.{a_pins_by_net[net]}"
+                    served = f"{anchor['id']}.{deal(net)}"
                     break
             entry = {"id": p["id"]}
             if not served:
@@ -75,7 +106,7 @@ def draft(board: str) -> dict:
                 # place it kept whatever the seed had, once stacked on the choke (98 mm2 overlap)
                 shared = [n for n in (p.get("nets") or {}).values() if n in a_pins_by_net]
                 if shared:
-                    served = f"{anchor['id']}.{a_pins_by_net[shared[0]]}"
+                    served = f"{anchor['id']}.{deal(shared[0])}"
                     audit.append(f"{name}: {p['id']} serves the anchor's rail pin {served} (shares only {shared})")
                 else:
                     audit.append(f"{name}: {p['id']} is a bus member (shares no net with {anchor['id']})")
@@ -93,7 +124,7 @@ def draft(board: str) -> dict:
         blocks.append(entry_b)
     flow_and_edges(blocks, by_block, nc, rails, audit)
     distribute_decoupling(blocks, by_block, rails, plane, audit)
-    return {
+    return to_designators({
         "_doc": f"DRAFT pcbplan for {board}, derived by pcbplan_k.py from ir.json: one block per schematic block, "
                 f"anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net "
                 f"a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set "
@@ -103,7 +134,46 @@ def draft(board: str) -> dict:
         "clearance_mm": clearance,
         "blocks": blocks,
         "_serves_audit": audit,
-    }
+    }, bd)
+
+
+def to_designators(d: dict, bd) -> dict:
+    """Rewrite every plan id in the draft as the DESIGNATOR the board actually carries.
+
+    pcbplan.json is consumed only by board-side tools, all of which address parts by designator.
+    On a `semantic` board this is the identity map; on a `numbered` one it is the difference
+    between a placement and `'C_IO1' is not on the board`. annotation.json is the permanent
+    record (schannotate_k never reassigns a designator), so an id missing from it is a real
+    inconsistency and is left alone rather than guessed at -- servescheck will name it.
+    """
+    ann_p = bd / "annotation.json"
+    if not ann_p.exists():
+        return d
+    ann = json.loads(ann_p.read_text(encoding="utf-8"))
+    ref = {k: v["ref"] for k, v in (ann.get("parts") or {}).items() if v.get("ref")}
+    if not ref or all(k == v for k, v in ref.items()):
+        return d                                    # semantic board: nothing to rewrite
+
+    def one(i):
+        return ref.get(i, i)
+
+    def pinned(spec):
+        """`<id>.<pin>` -- the pin half is already a NUMBER in ir.json, only the id moves."""
+        i, dot, pin = str(spec).partition(".")
+        return one(i) + dot + pin if dot else one(i)
+
+    for b in d["blocks"]:
+        b["anchor"] = one(b["anchor"])
+        for q in b["parts"]:
+            q["id"] = one(q["id"])
+            for key in ("serves", "attach"):
+                if q.get(key):
+                    q[key] = pinned(q[key])
+        for key in ("attach", "align_to"):
+            if b.get(key):
+                b[key] = pinned(b[key])
+    d["_ids"] = "designators (annotation.json), not plan ids"
+    return d
 
 
 def flow_and_edges(blocks: list, by_block: dict, nc: dict, rails: set, audit: list) -> None:
@@ -157,6 +227,17 @@ def flow_and_edges(blocks: list, by_block: dict, nc: dict, rails: set, audit: li
     audit.append(f"flow: {src} (W) -> ... -> {dst} (E); ranks " + ", ".join(f"{b['name'][:18]}={b['flow']}" for b in sorted(blocks, key=lambda b: b['flow'])))
 
 
+_DEALERS: dict = {}
+
+
+def _dealer_for(owner, anchor):
+    """One dealer per owning block, so every cap the block adopts advances the same round robin."""
+    key = id(owner)
+    if key not in _DEALERS:
+        _DEALERS[key] = pin_dealer(anchor)
+    return _DEALERS[key]
+
+
 def distribute_decoupling(blocks: list, by_block: dict, rails: set, plane: set, audit: list) -> None:
     """A block that is ONLY rail-to-plane capacitors (n600 'bus decoupling (hot loop)': six caps
     on VBB/GND) belongs at its LOADS, not in a block of its own: each cap is handed to a block
@@ -184,8 +265,9 @@ def distribute_decoupling(blocks: list, by_block: dict, rails: set, plane: set, 
                       and b2["anchor"].upper().startswith("U")), None)   # an IC's own decoupling only
         if owner is not None:
             anchor = next(q for q in by_block[owner["name"]] if q["id"] == owner["anchor"])
+            deal = _dealer_for(owner, anchor)
             for p, rail in caps:
-                pin = next((pin for pin, net in (anchor.get("nets") or {}).items() if net == rail), None)
+                pin = deal(rail)
                 owner["parts"].append({"id": p["id"], **({"serves": f"{anchor['id']}.{pin}"} if pin else {})})
                 by_block[owner["name"]].append(p)
                 moved += 1
