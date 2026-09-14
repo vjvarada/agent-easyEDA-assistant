@@ -1,0 +1,3222 @@
+{
+ "_doc": "Block placement conventions measured from stratos2-avionics-kicad, a HUMAN placement of a board that was fabricated. Slots are in the anchor's own frame (its rotation removed) so they survive the anchor being turned. A slot is a STARTING POSE: the composer still separates, compacts and gates the result.",
+ "_source_board": "stratos2-avionics-kicad",
+ "_reach_mm": 14.0,
+ "templates": {
+  "J6": {
+   "anchor_ref": "J6",
+   "anchor_footprint": "USB-C_SMD-TYPE-C-31-M-12_1",
+   "anchor_value": "TYPE-C-31-M-12",
+   "slots": [
+    {
+     "ref": "R_CC2",
+     "footprint": "R0402",
+     "at_mm": [
+      2.0,
+      -5.477
+     ],
+     "rot": 90.0,
+     "near_pin": "B5",
+     "pin_net": "USB_CC2",
+     "role": "series:GND",
+     "pad_gap_mm": 2.582
+    },
+    {
+     "ref": "U13",
+     "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+     "at_mm": [
+      -0.6,
+      -6.027
+     ],
+     "rot": 0.0,
+     "near_pin": "B7",
+     "pin_net": "USB_DN_J",
+     "role": "series:GND",
+     "pad_gap_mm": 2.408
+    },
+    {
+     "ref": "R_CC1",
+     "footprint": "R0402",
+     "at_mm": [
+      -3.0,
+      -5.477
+     ],
+     "rot": 90.0,
+     "near_pin": "A1B12",
+     "pin_net": "GND",
+     "role": "series:GND",
+     "pad_gap_mm": 2.578
+    },
+    {
+     "ref": "LED1",
+     "footprint": "LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B",
+     "at_mm": [
+      8.331,
+      0.863
+     ],
+     "rot": 90.0,
+     "near_pin": "2",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 2.501
+    },
+    {
+     "ref": "SW1",
+     "footprint": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+     "at_mm": [
+      -12.446,
+      0.254
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 5.122
+    },
+    {
+     "ref": "D_VBUS",
+     "footprint": "SMA_L4.4-W2.8-LS5.4-R-RD",
+     "at_mm": [
+      11.227,
+      -5.893
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 6.073
+    },
+    {
+     "ref": "C_VSYS",
+     "footprint": "C0805",
+     "at_mm": [
+      13.443,
+      -2.083
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 8.127
+    },
+    {
+     "ref": "C_LDI",
+     "footprint": "C0603",
+     "at_mm": [
+      13.919,
+      0.0
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 9.056
+    }
+   ]
+  },
+  "J1": {
+   "anchor_ref": "J1",
+   "anchor_footprint": "HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2",
+   "anchor_value": "2.54-2*20P\u6bcd\u957fPC104",
+   "slots": [
+    {
+     "ref": "D1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
+     "at_mm": [
+      2.816,
+      -4.885
+     ],
+     "rot": 180.0,
+     "near_pin": "24",
+     "pin_net": "GND",
+     "role": "series:GND",
+     "pad_gap_mm": 2.798
+    },
+    {
+     "ref": "R_PPS_STK",
+     "footprint": "R0402",
+     "at_mm": [
+      6.001,
+      3.749
+     ],
+     "rot": 0.0,
+     "near_pin": "25",
+     "pin_net": "PPS_STACK",
+     "role": "signal",
+     "pad_gap_mm": 2.48
+    },
+    {
+     "ref": "R_RTCINT",
+     "footprint": "R0402",
+     "at_mm": [
+      -7.486,
+      -4.372
+     ],
+     "rot": 90.0,
+     "near_pin": "16",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 2.901
+    },
+    {
+     "ref": "JP_T2",
+     "footprint": "SJ_2S-NO",
+     "at_mm": [
+      1.707,
+      -9.251
+     ],
+     "rot": 270.0,
+     "near_pin": "22",
+     "pin_net": "CANL",
+     "role": "signal",
+     "pad_gap_mm": 7.544
+    },
+    {
+     "ref": "C_RTC1",
+     "footprint": "C0402",
+     "at_mm": [
+      -8.796,
+      -4.279
+     ],
+     "rot": 90.0,
+     "near_pin": "14",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.591
+    },
+    {
+     "ref": "JP_T1",
+     "footprint": "SJ_2S-NO",
+     "at_mm": [
+      4.001,
+      -9.251
+     ],
+     "rot": 270.0,
+     "near_pin": "24",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 7.534
+    },
+    {
+     "ref": "R_ARM",
+     "footprint": "R0402",
+     "at_mm": [
+      -10.499,
+      3.749
+     ],
+     "rot": 0.0,
+     "near_pin": "11",
+     "pin_net": "+3V3",
+     "role": "series:+3V3",
+     "pad_gap_mm": 2.528
+    },
+    {
+     "ref": "C_T",
+     "footprint": "C0603",
+     "at_mm": [
+      3.226,
+      -12.052
+     ],
+     "rot": 270.0,
+     "near_pin": "24",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 10.099
+    }
+   ]
+  },
+  "U6": {
+   "anchor_ref": "U6",
+   "anchor_footprint": "SOP-8_L4.9-W3.9-P1.27-LS6.0-BL",
+   "anchor_value": "W25Q32JVSNIQ",
+   "slots": [
+    {
+     "ref": "C_3V3B",
+     "footprint": "C0603",
+     "at_mm": [
+      4.115,
+      0.407
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.714
+    },
+    {
+     "ref": "R_BOOT",
+     "footprint": "R0402",
+     "at_mm": [
+      -3.505,
+      2.439
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "QSPI_SS",
+     "role": "signal",
+     "pad_gap_mm": 1.611
+    },
+    {
+     "ref": "C_FLS",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.387,
+      -4.419
+     ],
+     "rot": 180.0,
+     "near_pin": "8",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.738
+    },
+    {
+     "ref": "C_QIO",
+     "footprint": "C0402",
+     "at_mm": [
+      5.283,
+      0.864
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "decap:GND",
+     "pad_gap_mm": 3.656
+    },
+    {
+     "ref": "C_IO1",
+     "footprint": "C0402",
+     "at_mm": [
+      1.931,
+      5.385
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.731
+    },
+    {
+     "ref": "C_OTP",
+     "footprint": "C0402",
+     "at_mm": [
+      6.249,
+      0.864
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "decap:GND",
+     "pad_gap_mm": 4.563
+    },
+    {
+     "ref": "RP_SDA",
+     "footprint": "R0402",
+     "at_mm": [
+      -1.448,
+      6.325
+     ],
+     "rot": 0.0,
+     "near_pin": "1",
+     "pin_net": "QSPI_SS",
+     "role": "signal",
+     "pad_gap_mm": 3.642
+    },
+    {
+     "ref": "C_DV1",
+     "footprint": "C0402",
+     "at_mm": [
+      1.913,
+      7.123
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 4.46
+    },
+    {
+     "ref": "C_VIN",
+     "footprint": "C0603",
+     "at_mm": [
+      7.417,
+      1.169
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "decap:GND",
+     "pad_gap_mm": 5.572
+    },
+    {
+     "ref": "RP_SCL",
+     "footprint": "R0402",
+     "at_mm": [
+      -1.448,
+      7.417
+     ],
+     "rot": 0.0,
+     "near_pin": "1",
+     "pin_net": "QSPI_SS",
+     "role": "signal",
+     "pad_gap_mm": 4.735
+    },
+    {
+     "ref": "C_IO2",
+     "footprint": "C0402",
+     "at_mm": [
+      1.931,
+      9.195
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "decap:GND",
+     "pad_gap_mm": 6.524
+    },
+    {
+     "ref": "C_1V1",
+     "footprint": "C0603",
+     "at_mm": [
+      9.652,
+      1.371
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 7.771
+    },
+    {
+     "ref": "R_PPS_PU",
+     "footprint": "R0402",
+     "at_mm": [
+      -9.347,
+      -3.962
+     ],
+     "rot": 180.0,
+     "near_pin": "8",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 7.125
+    },
+    {
+     "ref": "C_BUF",
+     "footprint": "C0402",
+     "at_mm": [
+      -11.92,
+      0.938
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "QSPI_SS",
+     "role": "decap:GND",
+     "pad_gap_mm": 10.102
+    },
+    {
+     "ref": "U12",
+     "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+     "at_mm": [
+      -11.92,
+      -2.562
+     ],
+     "rot": 90.0,
+     "near_pin": "8",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 9.148
+    },
+    {
+     "ref": "D_BENCH",
+     "footprint": "SMA_L4.4-W2.8-LS5.4-R-RD",
+     "at_mm": [
+      -6.147,
+      -10.82
+     ],
+     "rot": 180.0,
+     "near_pin": "8",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 8.322
+    },
+    {
+     "ref": "C_IMU2",
+     "footprint": "C0402",
+     "at_mm": [
+      1.648,
+      12.938
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 10.257
+    },
+    {
+     "ref": "C_BCKP",
+     "footprint": "C0402",
+     "at_mm": [
+      -12.666,
+      -5.409
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 10.694
+    },
+    {
+     "ref": "C_GNSS2",
+     "footprint": "C0603",
+     "at_mm": [
+      -12.115,
+      -6.909
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 10.407
+    }
+   ]
+  },
+  "U10": {
+   "anchor_ref": "U10",
+   "anchor_footprint": "SOIC-16_L10.3-W7.5-P1.27-LS10.3-BL",
+   "anchor_value": "DS3231SN#T&R",
+   "slots": [
+    {
+     "ref": "R_RTCINT",
+     "footprint": "R0402",
+     "at_mm": [
+      -1.825,
+      7.298
+     ],
+     "rot": 90.0,
+     "near_pin": "3",
+     "pin_net": "RTC_INT_N",
+     "role": "series:+3V3",
+     "pad_gap_mm": 2.116
+    },
+    {
+     "ref": "C_RTC2",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.111,
+      -7.229
+     ],
+     "rot": 180.0,
+     "near_pin": "14",
+     "pin_net": "VBAT_COIN",
+     "role": "series:GND",
+     "pad_gap_mm": 2.488
+    },
+    {
+     "ref": "C_TMP",
+     "footprint": "C0402",
+     "at_mm": [
+      5.713,
+      -5.35
+     ],
+     "rot": 270.0,
+     "near_pin": "9",
+     "pin_net": "",
+     "role": "signal",
+     "pad_gap_mm": 1.281
+    },
+    {
+     "ref": "C_RTC1",
+     "footprint": "C0402",
+     "at_mm": [
+      -3.135,
+      7.391
+     ],
+     "rot": 90.0,
+     "near_pin": "2",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.22
+    },
+    {
+     "ref": "C_T",
+     "footprint": "C0603",
+     "at_mm": [
+      8.887,
+      -0.383
+     ],
+     "rot": 270.0,
+     "near_pin": "9",
+     "pin_net": "",
+     "role": "signal",
+     "pad_gap_mm": 5.76
+    },
+    {
+     "ref": "C_ENV",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.346,
+      -8.683
+     ],
+     "rot": 180.0,
+     "near_pin": "14",
+     "pin_net": "VBAT_COIN",
+     "role": "signal",
+     "pad_gap_mm": 3.933
+    },
+    {
+     "ref": "D1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
+     "at_mm": [
+      8.477,
+      6.785
+     ],
+     "rot": 180.0,
+     "near_pin": "8",
+     "pin_net": "",
+     "role": "signal",
+     "pad_gap_mm": 3.25
+    },
+    {
+     "ref": "C_CAN",
+     "footprint": "C0402",
+     "at_mm": [
+      4.976,
+      -10.227
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "",
+     "role": "decap:GND",
+     "pad_gap_mm": 5.478
+    },
+    {
+     "ref": "R_RS",
+     "footprint": "R0402",
+     "at_mm": [
+      12.705,
+      -3.582
+     ],
+     "rot": 0.0,
+     "near_pin": "9",
+     "pin_net": "",
+     "role": "signal",
+     "pad_gap_mm": 7.914
+    },
+    {
+     "ref": "C_ZS1",
+     "footprint": "C0603",
+     "at_mm": [
+      7.662,
+      -11.566
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "",
+     "role": "signal",
+     "pad_gap_mm": 7.266
+    }
+   ]
+  },
+  "U5": {
+   "anchor_ref": "U5",
+   "anchor_footprint": "SENSORS-SMD_MS5611-01BA03",
+   "anchor_value": "MS561101BA03-50",
+   "slots": [
+    {
+     "ref": "C_B1",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.914,
+      3.607
+     ],
+     "rot": 180.0,
+     "near_pin": "2",
+     "pin_net": "GND",
+     "role": "series:GND",
+     "pad_gap_mm": 2.311
+    },
+    {
+     "ref": "R_CSB",
+     "footprint": "R0402",
+     "at_mm": [
+      1.321,
+      3.657
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 2.361
+    },
+    {
+     "ref": "C_ENV",
+     "footprint": "C0402",
+     "at_mm": [
+      5.251,
+      7.843
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "CS_BARO1_N",
+     "role": "series:GND",
+     "pad_gap_mm": 7.179
+    },
+    {
+     "ref": "C_IMU1",
+     "footprint": "C0402",
+     "at_mm": [
+      9.827,
+      -1.564
+     ],
+     "rot": 0.0,
+     "near_pin": "5",
+     "pin_net": "CS_BARO1_N",
+     "role": "series:GND",
+     "pad_gap_mm": 7.537
+    },
+    {
+     "ref": "C_IMU2",
+     "footprint": "C0402",
+     "at_mm": [
+      9.827,
+      -2.556
+     ],
+     "rot": 0.0,
+     "near_pin": "5",
+     "pin_net": "CS_BARO1_N",
+     "role": "series:GND",
+     "pad_gap_mm": 7.636
+    },
+    {
+     "ref": "C_RTC2",
+     "footprint": "C0402",
+     "at_mm": [
+      5.486,
+      9.297
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 8.61
+    },
+    {
+     "ref": "C_SD1",
+     "footprint": "C0402",
+     "at_mm": [
+      -7.241,
+      -8.556
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "SPI0_SCK",
+     "role": "signal",
+     "pad_gap_mm": 8.781
+    },
+    {
+     "ref": "C_X2",
+     "footprint": "C0402",
+     "at_mm": [
+      11.836,
+      1.219
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 9.542
+    },
+    {
+     "ref": "C_IO2",
+     "footprint": "C0402",
+     "at_mm": [
+      10.109,
+      -6.299
+     ],
+     "rot": 180.0,
+     "near_pin": "5",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 9.277
+    },
+    {
+     "ref": "C_SD2",
+     "footprint": "C0603",
+     "at_mm": [
+      -6.934,
+      -9.779
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "SPI0_SCK",
+     "role": "signal",
+     "pad_gap_mm": 9.534
+    },
+    {
+     "ref": "X1",
+     "footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+     "at_mm": [
+      13.005,
+      -1.016
+     ],
+     "rot": 180.0,
+     "near_pin": "5",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 10.046
+    },
+    {
+     "ref": "C_DV1",
+     "footprint": "C0402",
+     "at_mm": [
+      10.092,
+      -8.371
+     ],
+     "rot": 180.0,
+     "near_pin": "5",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 10.526
+    }
+   ]
+  },
+  "U4": {
+   "anchor_ref": "U4",
+   "anchor_footprint": "SMD-18_L10.1-W9.7-P1.10-TL_SKG09F",
+   "anchor_value": "MAX-M10S-00B",
+   "slots": [
+    {
+     "ref": "D_RF",
+     "footprint": "SOD-923_L0.8-W0.6-LS1.0-RD",
+     "at_mm": [
+      6.8,
+      1.0
+     ],
+     "rot": 90.0,
+     "near_pin": "13",
+     "pin_net": "unconnected-(U4-LNA_EN-Pad13)",
+     "role": "series:GND",
+     "pad_gap_mm": 2.048
+    },
+    {
+     "ref": "C_BCKP",
+     "footprint": "C0402",
+     "at_mm": [
+      -7.454,
+      -1.153
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "PPS",
+     "role": "series:GND",
+     "pad_gap_mm": 2.234
+    },
+    {
+     "ref": "C_DCB",
+     "footprint": "C0402",
+     "at_mm": [
+      6.8,
+      3.5
+     ],
+     "rot": 270.0,
+     "near_pin": "11",
+     "pin_net": "GNSS_RF",
+     "role": "signal",
+     "pad_gap_mm": 2.012
+    },
+    {
+     "ref": "C_GNSS1",
+     "footprint": "C0402",
+     "at_mm": [
+      -7.454,
+      1.797
+     ],
+     "rot": 180.0,
+     "near_pin": "7",
+     "pin_net": "3V3_GNSS",
+     "role": "series:GND",
+     "pad_gap_mm": 2.27
+    },
+    {
+     "ref": "C_GNSS2",
+     "footprint": "C0603",
+     "at_mm": [
+      -8.005,
+      0.347
+     ],
+     "rot": 180.0,
+     "near_pin": "5",
+     "pin_net": "unconnected-(U4-EXTINT-Pad5)",
+     "role": "series:GND",
+     "pad_gap_mm": 2.529
+    },
+    {
+     "ref": "FB2",
+     "footprint": "L0603",
+     "at_mm": [
+      -7.968,
+      3.203
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "3V3_GNSS",
+     "role": "signal",
+     "pad_gap_mm": 2.469
+    },
+    {
+     "ref": "U12",
+     "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+     "at_mm": [
+      -8.2,
+      -4.0
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "GND",
+     "role": "series:GND",
+     "pad_gap_mm": 2.628
+    },
+    {
+     "ref": "J5",
+     "footprint": "RF-SMD_FRF05002-JSS103M",
+     "at_mm": [
+      9.09,
+      3.979
+     ],
+     "rot": 270.0,
+     "near_pin": "10",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 3.553
+    },
+    {
+     "ref": "L_B1",
+     "footprint": "L0402",
+     "at_mm": [
+      6.8,
+      7.5
+     ],
+     "rot": 90.0,
+     "near_pin": "10",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 3.344
+    },
+    {
+     "ref": "R_PPS_PU",
+     "footprint": "R0402",
+     "at_mm": [
+      -10.773,
+      -2.6
+     ],
+     "rot": 0.0,
+     "near_pin": "3",
+     "pin_net": "GNSS_RXD",
+     "role": "signal",
+     "pad_gap_mm": 5.554
+    },
+    {
+     "ref": "C_BUF",
+     "footprint": "C0402",
+     "at_mm": [
+      -8.2,
+      -7.5
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 4.329
+    },
+    {
+     "ref": "C_RFB",
+     "footprint": "C0402",
+     "at_mm": [
+      8.3,
+      7.5
+     ],
+     "rot": 270.0,
+     "near_pin": "10",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 4.408
+    },
+    {
+     "ref": "U14",
+     "footprint": "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR",
+     "at_mm": [
+      -4.051,
+      10.992
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "unconnected-(U4-RESET_N-Pad9)",
+     "role": "signal",
+     "pad_gap_mm": 4.833
+    },
+    {
+     "ref": "C_SD2",
+     "footprint": "C0603",
+     "at_mm": [
+      -5.007,
+      -12.277
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 7.892
+    },
+    {
+     "ref": "C_LDO",
+     "footprint": "C0603",
+     "at_mm": [
+      -12.17,
+      6.24
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "unconnected-(U4-RESET_N-Pad9)",
+     "role": "signal",
+     "pad_gap_mm": 6.919
+    }
+   ]
+  },
+  "U9": {
+   "anchor_ref": "U9",
+   "anchor_footprint": "MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL",
+   "anchor_value": "ADS1115IDGSR",
+   "slots": [
+    {
+     "ref": "C_EX",
+     "footprint": "C0402",
+     "at_mm": [
+      -3.099,
+      -0.457
+     ],
+     "rot": 0.0,
+     "near_pin": "5",
+     "pin_net": "TEMP2_ADC",
+     "role": "series:GND",
+     "pad_gap_mm": 2.356
+    },
+    {
+     "ref": "R_EX4",
+     "footprint": "R0805",
+     "at_mm": [
+      -3.937,
+      1.296
+     ],
+     "rot": 0.0,
+     "near_pin": "6",
+     "pin_net": "VEXC_SNS",
+     "role": "series:GND",
+     "pad_gap_mm": 2.101
+    },
+    {
+     "ref": "C_FA",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.254,
+      -4.166
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "TEMP1_ADC",
+     "role": "series:GND",
+     "pad_gap_mm": 1.654
+    },
+    {
+     "ref": "C_FC",
+     "footprint": "C0402",
+     "at_mm": [
+      1.575,
+      -4.216
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 1.782
+    },
+    {
+     "ref": "C_ADC",
+     "footprint": "C0402",
+     "at_mm": [
+      0.014,
+      4.588
+     ],
+     "rot": 90.0,
+     "near_pin": "8",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 2.058
+    },
+    {
+     "ref": "C_FB",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.489,
+      -4.216
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "TEMP2_ADC",
+     "role": "series:GND",
+     "pad_gap_mm": 2.25
+    },
+    {
+     "ref": "C_MAG1",
+     "footprint": "C0402",
+     "at_mm": [
+      5.108,
+      -1.327
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 4.124
+    },
+    {
+     "ref": "R_EX3",
+     "footprint": "R0805",
+     "at_mm": [
+      -3.884,
+      3.612
+     ],
+     "rot": 180.0,
+     "near_pin": "6",
+     "pin_net": "VEXC_SNS",
+     "role": "signal",
+     "pad_gap_mm": 2.409
+    },
+    {
+     "ref": "R_FA",
+     "footprint": "R0402",
+     "at_mm": [
+      -0.304,
+      -6.197
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "TEMP1_ADC",
+     "role": "signal",
+     "pad_gap_mm": 3.66
+    },
+    {
+     "ref": "R_FC",
+     "footprint": "R0402",
+     "at_mm": [
+      1.524,
+      -6.249
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "3V3_SENS",
+     "role": "signal",
+     "pad_gap_mm": 3.743
+    },
+    {
+     "ref": "R_FB",
+     "footprint": "R0402",
+     "at_mm": [
+      -2.489,
+      -6.197
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "TEMP2_ADC",
+     "role": "signal",
+     "pad_gap_mm": 3.946
+    },
+    {
+     "ref": "C_MAG3",
+     "footprint": "C0402",
+     "at_mm": [
+      6.608,
+      -1.327
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 5.62
+    },
+    {
+     "ref": "R_RS",
+     "footprint": "R0402",
+     "at_mm": [
+      2.581,
+      9.213
+     ],
+     "rot": 270.0,
+     "near_pin": "10",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 6.855
+    },
+    {
+     "ref": "C_MAG2",
+     "footprint": "C0603",
+     "at_mm": [
+      9.386,
+      2.631
+     ],
+     "rot": 180.0,
+     "near_pin": "10",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 7.704
+    },
+    {
+     "ref": "R_EX1",
+     "footprint": "R0805",
+     "at_mm": [
+      -0.419,
+      -10.244
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "TEMP1_ADC",
+     "role": "signal",
+     "pad_gap_mm": 7.134
+    },
+    {
+     "ref": "R_EX5",
+     "footprint": "R0805",
+     "at_mm": [
+      1.528,
+      -10.286
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "3V3_SENS",
+     "role": "signal",
+     "pad_gap_mm": 7.195
+    },
+    {
+     "ref": "R_EX2",
+     "footprint": "R0805",
+     "at_mm": [
+      -2.419,
+      -10.244
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "TEMP2_ADC",
+     "role": "signal",
+     "pad_gap_mm": 7.274
+    },
+    {
+     "ref": "Q1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+     "at_mm": [
+      -8.796,
+      8.256
+     ],
+     "rot": 0.0,
+     "near_pin": "6",
+     "pin_net": "VEXC_SNS",
+     "role": "signal",
+     "pad_gap_mm": 9.163
+    },
+    {
+     "ref": "FB1",
+     "footprint": "L0603",
+     "at_mm": [
+      -5.359,
+      10.973
+     ],
+     "rot": 90.0,
+     "near_pin": "6",
+     "pin_net": "VEXC_SNS",
+     "role": "signal",
+     "pad_gap_mm": 9.254
+    },
+    {
+     "ref": "J7",
+     "footprint": "CONN-TH_2P-P2.50_XH-2AW",
+     "at_mm": [
+      -0.203,
+      -13.716
+     ],
+     "rot": 180.0,
+     "near_pin": "3",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 11.653
+    }
+   ]
+  },
+  "U11": {
+   "anchor_ref": "U11",
+   "anchor_footprint": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
+   "anchor_value": "SN65HVD230DR",
+   "slots": [
+    {
+     "ref": "C_TMP",
+     "footprint": "C0402",
+     "at_mm": [
+      3.281,
+      -0.967
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "unconnected-(U11-VREF-Pad5)",
+     "role": "signal",
+     "pad_gap_mm": 1.834
+    },
+    {
+     "ref": "R_RS",
+     "footprint": "R0402",
+     "at_mm": [
+      -3.711,
+      -2.735
+     ],
+     "rot": 180.0,
+     "near_pin": "8",
+     "pin_net": "CAN_RS",
+     "role": "series:GND",
+     "pad_gap_mm": 1.38
+    },
+    {
+     "ref": "C_ZS1",
+     "footprint": "C0603",
+     "at_mm": [
+      1.332,
+      5.249
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "signal",
+     "pad_gap_mm": 2.652
+    },
+    {
+     "ref": "FB1",
+     "footprint": "L0603",
+     "at_mm": [
+      -1.951,
+      5.205
+     ],
+     "rot": 0.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "signal",
+     "pad_gap_mm": 2.686
+    },
+    {
+     "ref": "C_CAN",
+     "footprint": "C0402",
+     "at_mm": [
+      4.018,
+      3.91
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.141
+    },
+    {
+     "ref": "C_T",
+     "footprint": "C0603",
+     "at_mm": [
+      0.107,
+      -5.934
+     ],
+     "rot": 90.0,
+     "near_pin": "6",
+     "pin_net": "CANL",
+     "role": "signal",
+     "pad_gap_mm": 2.686
+    },
+    {
+     "ref": "C_ZS2",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.417,
+      7.808
+     ],
+     "rot": 270.0,
+     "near_pin": "2",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 4.793
+    },
+    {
+     "ref": "C_ADC",
+     "footprint": "C0402",
+     "at_mm": [
+      -8.336,
+      -0.168
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "CAN_RS",
+     "role": "signal",
+     "pad_gap_mm": 6.484
+    },
+    {
+     "ref": "JP_T1",
+     "footprint": "SJ_2S-NO",
+     "at_mm": [
+      -0.668,
+      -8.735
+     ],
+     "rot": 90.0,
+     "near_pin": "7",
+     "pin_net": "CANH",
+     "role": "signal",
+     "pad_gap_mm": 5.685
+    },
+    {
+     "ref": "JP_T2",
+     "footprint": "SJ_2S-NO",
+     "at_mm": [
+      1.626,
+      -8.735
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "unconnected-(U11-VREF-Pad5)",
+     "role": "signal",
+     "pad_gap_mm": 5.692
+    },
+    {
+     "ref": "Q1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+     "at_mm": [
+      -4.668,
+      8.642
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "signal",
+     "pad_gap_mm": 5.75
+    },
+    {
+     "ref": "C_X2",
+     "footprint": "C0402",
+     "at_mm": [
+      4.755,
+      8.99
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "signal",
+     "pad_gap_mm": 6.836
+    },
+    {
+     "ref": "C_RTC2",
+     "footprint": "C0402",
+     "at_mm": [
+      11.105,
+      0.912
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "signal",
+     "pad_gap_mm": 8.94
+    },
+    {
+     "ref": "C_DV3",
+     "footprint": "C0603",
+     "at_mm": [
+      -0.757,
+      11.326
+     ],
+     "rot": 90.0,
+     "near_pin": "2",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 8.028
+    },
+    {
+     "ref": "C_ENV",
+     "footprint": "C0402",
+     "at_mm": [
+      11.34,
+      2.367
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "signal",
+     "pad_gap_mm": 9.018
+    },
+    {
+     "ref": "C_IO3",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.103,
+      11.428
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "decap:GND",
+     "pad_gap_mm": 8.41
+    },
+    {
+     "ref": "X1",
+     "footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+     "at_mm": [
+      3.586,
+      11.225
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "signal",
+     "pad_gap_mm": 7.797
+    },
+    {
+     "ref": "C_IO4",
+     "footprint": "C0402",
+     "at_mm": [
+      -3.406,
+      11.433
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "decap:GND",
+     "pad_gap_mm": 8.546
+    },
+    {
+     "ref": "C_X1",
+     "footprint": "C0402",
+     "at_mm": [
+      0.741,
+      12.038
+     ],
+     "rot": 90.0,
+     "near_pin": "3",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 9.019
+    },
+    {
+     "ref": "R_EX4",
+     "footprint": "R0805",
+     "at_mm": [
+      -11.629,
+      3.783
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "signal",
+     "pad_gap_mm": 9.725
+    },
+    {
+     "ref": "R_QG",
+     "footprint": "R0402",
+     "at_mm": [
+      -4.668,
+      11.359
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "signal",
+     "pad_gap_mm": 8.772
+    },
+    {
+     "ref": "D1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
+     "at_mm": [
+      0.517,
+      -13.102
+     ],
+     "rot": 0.0,
+     "near_pin": "6",
+     "pin_net": "CANL",
+     "role": "series:GND",
+     "pad_gap_mm": 9.538
+    },
+    {
+     "ref": "C_IMU1",
+     "footprint": "C0402",
+     "at_mm": [
+      6.764,
+      11.773
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "CAN_RX",
+     "role": "signal",
+     "pad_gap_mm": 10.191
+    },
+    {
+     "ref": "C_EX",
+     "footprint": "C0402",
+     "at_mm": [
+      -13.381,
+      2.945
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "CAN_TX",
+     "role": "signal",
+     "pad_gap_mm": 11.476
+    }
+   ]
+  },
+  "J2": {
+   "anchor_ref": "J2",
+   "anchor_footprint": "TF-SMD_TF-PUSH",
+   "anchor_value": "TF PUSH",
+   "slots": [
+    {
+     "ref": "C_SD1",
+     "footprint": "C0402",
+     "at_mm": [
+      0.809,
+      7.44
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.737
+    },
+    {
+     "ref": "R_SDCS",
+     "footprint": "R0402",
+     "at_mm": [
+      -1.143,
+      7.493
+     ],
+     "rot": 270.0,
+     "near_pin": "2",
+     "pin_net": "SD_CS_N",
+     "role": "series:+3V3",
+     "pad_gap_mm": 1.76
+    },
+    {
+     "ref": "R_SDD2",
+     "footprint": "R0402",
+     "at_mm": [
+      -2.159,
+      7.493
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "SD_DAT2",
+     "role": "series:+3V3",
+     "pad_gap_mm": 1.763
+    },
+    {
+     "ref": "C_SD2",
+     "footprint": "C0603",
+     "at_mm": [
+      2.032,
+      7.747
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "SD_SCK",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.751
+    },
+    {
+     "ref": "R_SDD1",
+     "footprint": "R0402",
+     "at_mm": [
+      5.385,
+      7.492
+     ],
+     "rot": 270.0,
+     "near_pin": "8",
+     "pin_net": "SD_DAT1",
+     "role": "series:+3V3",
+     "pad_gap_mm": 1.76
+    },
+    {
+     "ref": "C_BUF",
+     "footprint": "C0402",
+     "at_mm": [
+      6.809,
+      10.94
+     ],
+     "rot": 0.0,
+     "near_pin": "CD",
+     "pin_net": "unconnected-(J2-PadCD)",
+     "role": "decap:GND",
+     "pad_gap_mm": 5.642
+    }
+   ]
+  },
+  "U1": {
+   "anchor_ref": "U1",
+   "anchor_footprint": "QFN-60_L7.0-W7.0-P0.40-TL-EP3.4",
+   "anchor_value": "RP2350A",
+   "slots": [
+    {
+     "ref": "C_X1",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.409,
+      5.727
+     ],
+     "rot": 270.0,
+     "near_pin": "22",
+     "pin_net": "XOUT",
+     "role": "series:GND",
+     "pad_gap_mm": 1.732
+    },
+    {
+     "ref": "C_DV2",
+     "footprint": "C0402",
+     "at_mm": [
+      5.864,
+      0.266
+     ],
+     "rot": 0.0,
+     "near_pin": "37",
+     "pin_net": "CAM1_TRIG",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.874
+    },
+    {
+     "ref": "C_IO5",
+     "footprint": "C0402",
+     "at_mm": [
+      5.864,
+      -0.725
+     ],
+     "rot": 0.0,
+     "near_pin": "40",
+     "pin_net": "CAN_RX",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.871
+    },
+    {
+     "ref": "C_AVD",
+     "footprint": "C0402",
+     "at_mm": [
+      5.847,
+      -1.704
+     ],
+     "rot": 0.0,
+     "near_pin": "42",
+     "pin_net": "unconnected-(U1-GPIO28_ADC2-Pad42)",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.855
+    },
+    {
+     "ref": "C_DV1",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.167,
+      -0.815
+     ],
+     "rot": 180.0,
+     "near_pin": "6",
+     "pin_net": "+1V1",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.171
+    },
+    {
+     "ref": "C_IO2",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.149,
+      1.257
+     ],
+     "rot": 180.0,
+     "near_pin": "11",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.155
+    },
+    {
+     "ref": "C_IO6",
+     "footprint": "C0402",
+     "at_mm": [
+      5.833,
+      -2.779
+     ],
+     "rot": 0.0,
+     "near_pin": "45",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.838
+    },
+    {
+     "ref": "C_DV3",
+     "footprint": "C0603",
+     "at_mm": [
+      1.089,
+      6.439
+     ],
+     "rot": 270.0,
+     "near_pin": "26",
+     "pin_net": "SYS_RST_N",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.166
+    },
+    {
+     "ref": "C_IO1",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.149,
+      -2.553
+     ],
+     "rot": 180.0,
+     "near_pin": "2",
+     "pin_net": "GNSS_RXD",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.16
+    },
+    {
+     "ref": "C_1V1",
+     "footprint": "C0603",
+     "at_mm": [
+      1.572,
+      -6.567
+     ],
+     "rot": 90.0,
+     "near_pin": "49",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.292
+    },
+    {
+     "ref": "C_IO3",
+     "footprint": "C0402",
+     "at_mm": [
+      2.435,
+      6.337
+     ],
+     "rot": 270.0,
+     "near_pin": "29",
+     "pin_net": "RST_ASSERT",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.342
+    },
+    {
+     "ref": "C_VIN",
+     "footprint": "C0603",
+     "at_mm": [
+      -0.663,
+      -6.769
+     ],
+     "rot": 90.0,
+     "near_pin": "55",
+     "pin_net": "QSPI_SD3",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.498
+    },
+    {
+     "ref": "L_VREG",
+     "footprint": "IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T",
+     "at_mm": [
+      3.249,
+      -6.363
+     ],
+     "rot": 90.0,
+     "near_pin": "46",
+     "pin_net": "VREG_AVDD",
+     "role": "series:+1V1",
+     "pad_gap_mm": 1.843
+    },
+    {
+     "ref": "X1",
+     "footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+     "at_mm": [
+      -3.254,
+      6.54
+     ],
+     "rot": 180.0,
+     "near_pin": "16",
+     "pin_net": "SD_MISO",
+     "role": "series:GND",
+     "pad_gap_mm": 2.212
+    },
+    {
+     "ref": "C_OTP",
+     "footprint": "C0402",
+     "at_mm": [
+      -1.832,
+      -7.075
+     ],
+     "rot": 90.0,
+     "near_pin": "58",
+     "pin_net": "QSPI_SD2",
+     "role": "decap:GND",
+     "pad_gap_mm": 3.084
+    },
+    {
+     "ref": "C_IO4",
+     "footprint": "C0402",
+     "at_mm": [
+      3.738,
+      6.332
+     ],
+     "rot": 270.0,
+     "near_pin": "30",
+     "pin_net": "+3V3",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518
+    },
+    {
+     "ref": "C_AVDD",
+     "footprint": "C0603",
+     "at_mm": [
+      6.373,
+      -4.001
+     ],
+     "rot": 0.0,
+     "near_pin": "45",
+     "pin_net": "+3V3",
+     "role": "series:GND",
+     "pad_gap_mm": 2.417
+    },
+    {
+     "ref": "C_QIO",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.797,
+      -7.075
+     ],
+     "rot": 90.0,
+     "near_pin": "60",
+     "pin_net": "QSPI_SS",
+     "role": "decap:GND",
+     "pad_gap_mm": 3.08
+    },
+    {
+     "ref": "R_AVDD",
+     "footprint": "R0402",
+     "at_mm": [
+      6.043,
+      -5.346
+     ],
+     "rot": 180.0,
+     "near_pin": "45",
+     "pin_net": "+3V3",
+     "role": "series:+3V3",
+     "pad_gap_mm": 3.26
+    },
+    {
+     "ref": "R_QG",
+     "footprint": "R0402",
+     "at_mm": [
+      5.0,
+      6.406
+     ],
+     "rot": 90.0,
+     "near_pin": "30",
+     "pin_net": "+3V3",
+     "role": "series:GND",
+     "pad_gap_mm": 3.255
+    },
+    {
+     "ref": "C_IMU2",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.432,
+      5.0
+     ],
+     "rot": 0.0,
+     "near_pin": "15",
+     "pin_net": "SD_MOSI",
+     "role": "signal",
+     "pad_gap_mm": 3.283
+    },
+    {
+     "ref": "C_3V3B",
+     "footprint": "C0603",
+     "at_mm": [
+      -3.965,
+      -7.531
+     ],
+     "rot": 90.0,
+     "near_pin": "60",
+     "pin_net": "QSPI_SS",
+     "role": "decap:GND",
+     "pad_gap_mm": 3.459
+    },
+    {
+     "ref": "C_IMU1",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.432,
+      5.992
+     ],
+     "rot": 0.0,
+     "near_pin": "15",
+     "pin_net": "SD_MOSI",
+     "role": "signal",
+     "pad_gap_mm": 4.016
+    },
+    {
+     "ref": "R_XOUT",
+     "footprint": "R0402",
+     "at_mm": [
+      -2.187,
+      8.775
+     ],
+     "rot": 180.0,
+     "near_pin": "18",
+     "pin_net": "CS_BARO1_N",
+     "role": "signal",
+     "pad_gap_mm": 5.206
+    },
+    {
+     "ref": "RP_SCL",
+     "footprint": "R0402",
+     "at_mm": [
+      -9.528,
+      -0.521
+     ],
+     "rot": 0.0,
+     "near_pin": "7",
+     "pin_net": "SPI0_MISO",
+     "role": "series:+3V3",
+     "pad_gap_mm": 5.521
+    },
+    {
+     "ref": "RP_SDA",
+     "footprint": "R0402",
+     "at_mm": [
+      -9.528,
+      -1.614
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SDA",
+     "role": "series:+3V3",
+     "pad_gap_mm": 5.52
+    },
+    {
+     "ref": "C_X2",
+     "footprint": "C0402",
+     "at_mm": [
+      -4.423,
+      8.775
+     ],
+     "rot": 180.0,
+     "near_pin": "16",
+     "pin_net": "SD_MISO",
+     "role": "signal",
+     "pad_gap_mm": 5.337
+    },
+    {
+     "ref": "C_ZS2",
+     "footprint": "C0402",
+     "at_mm": [
+      0.749,
+      9.957
+     ],
+     "rot": 90.0,
+     "near_pin": "25",
+     "pin_net": "unconnected-(U1-SWDIO-Pad25)",
+     "role": "signal",
+     "pad_gap_mm": 5.962
+    },
+    {
+     "ref": "Q1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+     "at_mm": [
+      5.0,
+      9.123
+     ],
+     "rot": 90.0,
+     "near_pin": "30",
+     "pin_net": "+3V3",
+     "role": "series:GND",
+     "pad_gap_mm": 4.717
+    },
+    {
+     "ref": "R_USBN",
+     "footprint": "R0402",
+     "at_mm": [
+      0.353,
+      -10.783
+     ],
+     "rot": 270.0,
+     "near_pin": "52",
+     "pin_net": "USB_DP",
+     "role": "signal",
+     "pad_gap_mm": 6.775
+    },
+    {
+     "ref": "R_USBP",
+     "footprint": "R0402",
+     "at_mm": [
+      -0.613,
+      -10.783
+     ],
+     "rot": 270.0,
+     "near_pin": "55",
+     "pin_net": "QSPI_SD3",
+     "role": "signal",
+     "pad_gap_mm": 6.778
+    },
+    {
+     "ref": "C_ZS1",
+     "footprint": "C0603",
+     "at_mm": [
+      -1.0,
+      12.516
+     ],
+     "rot": 180.0,
+     "near_pin": "20",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 8.955
+    },
+    {
+     "ref": "FB1",
+     "footprint": "L0603",
+     "at_mm": [
+      2.283,
+      12.56
+     ],
+     "rot": 180.0,
+     "near_pin": "29",
+     "pin_net": "RST_ASSERT",
+     "role": "signal",
+     "pad_gap_mm": 9.004
+    },
+    {
+     "ref": "R_BOOT",
+     "footprint": "R0402",
+     "at_mm": [
+      -11.585,
+      -5.499
+     ],
+     "rot": 90.0,
+     "near_pin": "1",
+     "pin_net": "+3V3",
+     "role": "signal",
+     "pad_gap_mm": 8.324
+    }
+   ]
+  },
+  "U2": {
+   "anchor_ref": "U2",
+   "anchor_footprint": "LGA-16_L4.5-W3.0-P0.50-BL",
+   "anchor_value": "BMI088",
+   "slots": [
+    {
+     "ref": "C_IMU1",
+     "footprint": "C0402",
+     "at_mm": [
+      3.68,
+      -1.157
+     ],
+     "rot": 0.0,
+     "near_pin": "10",
+     "pin_net": "SPI0_MISO",
+     "role": "series:GND",
+     "pad_gap_mm": 2.066
+    },
+    {
+     "ref": "C_IMU2",
+     "footprint": "C0402",
+     "at_mm": [
+      3.68,
+      -2.15
+     ],
+     "rot": 0.0,
+     "near_pin": "9",
+     "pin_net": "SPI0_MOSI",
+     "role": "series:GND",
+     "pad_gap_mm": 2.159
+    },
+    {
+     "ref": "C_X2",
+     "footprint": "C0402",
+     "at_mm": [
+      5.689,
+      1.626
+     ],
+     "rot": 180.0,
+     "near_pin": "15",
+     "pin_net": "SPI0_MISO",
+     "role": "signal",
+     "pad_gap_mm": 4.072
+    },
+    {
+     "ref": "R_CSB",
+     "footprint": "R0402",
+     "at_mm": [
+      -4.826,
+      4.064
+     ],
+     "rot": 0.0,
+     "near_pin": "1",
+     "pin_net": "unconnected-(U2-INT2-Pad1)",
+     "role": "signal",
+     "pad_gap_mm": 4.097
+    },
+    {
+     "ref": "X1",
+     "footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+     "at_mm": [
+      6.858,
+      -0.609
+     ],
+     "rot": 180.0,
+     "near_pin": "11",
+     "pin_net": "3V3_SENS",
+     "role": "signal",
+     "pad_gap_mm": 4.618
+    },
+    {
+     "ref": "C_IO2",
+     "footprint": "C0402",
+     "at_mm": [
+      3.963,
+      -5.892
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "SPI0_MOSI",
+     "role": "signal",
+     "pad_gap_mm": 4.976
+    },
+    {
+     "ref": "C_B1",
+     "footprint": "C0402",
+     "at_mm": [
+      -7.061,
+      4.013
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "unconnected-(U2-INT2-Pad1)",
+     "role": "series:GND",
+     "pad_gap_mm": 5.994
+    },
+    {
+     "ref": "C_ENV",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.896,
+      8.249
+     ],
+     "rot": 180.0,
+     "near_pin": "16",
+     "pin_net": "ACC_INT",
+     "role": "series:GND",
+     "pad_gap_mm": 6.352
+    },
+    {
+     "ref": "C_DV1",
+     "footprint": "C0402",
+     "at_mm": [
+      3.945,
+      -7.965
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "SPI0_MOSI",
+     "role": "signal",
+     "pad_gap_mm": 6.868
+    },
+    {
+     "ref": "C_CAN",
+     "footprint": "C0402",
+     "at_mm": [
+      6.426,
+      6.706
+     ],
+     "rot": 180.0,
+     "near_pin": "15",
+     "pin_net": "SPI0_MISO",
+     "role": "signal",
+     "pad_gap_mm": 7.086
+    },
+    {
+     "ref": "C_RTC2",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.661,
+      9.703
+     ],
+     "rot": 180.0,
+     "near_pin": "16",
+     "pin_net": "ACC_INT",
+     "role": "signal",
+     "pad_gap_mm": 7.792
+    },
+    {
+     "ref": "C_X1",
+     "footprint": "C0402",
+     "at_mm": [
+      9.703,
+      -1.422
+     ],
+     "rot": 270.0,
+     "near_pin": "9",
+     "pin_net": "SPI0_MOSI",
+     "role": "signal",
+     "pad_gap_mm": 8.51
+    },
+    {
+     "ref": "C_IO1",
+     "footprint": "C0402",
+     "at_mm": [
+      3.963,
+      -9.703
+     ],
+     "rot": 180.0,
+     "near_pin": "9",
+     "pin_net": "SPI0_MOSI",
+     "role": "signal",
+     "pad_gap_mm": 8.528
+    },
+    {
+     "ref": "C_ZS1",
+     "footprint": "C0603",
+     "at_mm": [
+      9.112,
+      5.367
+     ],
+     "rot": 180.0,
+     "near_pin": "15",
+     "pin_net": "SPI0_MISO",
+     "role": "series:GND",
+     "pad_gap_mm": 8.184
+    },
+    {
+     "ref": "C_ZS2",
+     "footprint": "C0402",
+     "at_mm": [
+      10.861,
+      2.807
+     ],
+     "rot": 90.0,
+     "near_pin": "15",
+     "pin_net": "SPI0_MISO",
+     "role": "series:GND",
+     "pad_gap_mm": 9.702
+    },
+    {
+     "ref": "C_DV3",
+     "footprint": "C0603",
+     "at_mm": [
+      11.201,
+      -0.711
+     ],
+     "rot": 270.0,
+     "near_pin": "11",
+     "pin_net": "3V3_SENS",
+     "role": "signal",
+     "pad_gap_mm": 10.014
+    },
+    {
+     "ref": "C_IO3",
+     "footprint": "C0402",
+     "at_mm": [
+      12.547,
+      -0.812
+     ],
+     "rot": 270.0,
+     "near_pin": "10",
+     "pin_net": "SPI0_MISO",
+     "role": "signal",
+     "pad_gap_mm": 11.35
+    },
+    {
+     "ref": "FB1",
+     "footprint": "L0603",
+     "at_mm": [
+      12.395,
+      5.41
+     ],
+     "rot": 180.0,
+     "near_pin": "15",
+     "pin_net": "SPI0_MISO",
+     "role": "signal",
+     "pad_gap_mm": 11.201
+    },
+    {
+     "ref": "C_TMP",
+     "footprint": "C0402",
+     "at_mm": [
+      7.163,
+      11.582
+     ],
+     "rot": 270.0,
+     "near_pin": "15",
+     "pin_net": "SPI0_MISO",
+     "role": "series:GND",
+     "pad_gap_mm": 11.356
+    },
+    {
+     "ref": "C_IO4",
+     "footprint": "C0402",
+     "at_mm": [
+      13.85,
+      -0.818
+     ],
+     "rot": 270.0,
+     "near_pin": "10",
+     "pin_net": "SPI0_MISO",
+     "role": "signal",
+     "pad_gap_mm": 12.652
+    }
+   ]
+  },
+  "U7": {
+   "anchor_ref": "U7",
+   "anchor_footprint": "DFN-8_L2.5-W2.5-P0.50-BL-EP",
+   "anchor_value": "SHT31-DIS-B2.5kS",
+   "slots": [
+    {
+     "ref": "C_RTC2",
+     "footprint": "C0402",
+     "at_mm": [
+      0.724,
+      3.169
+     ],
+     "rot": 90.0,
+     "near_pin": "8",
+     "pin_net": "GND",
+     "role": "signal",
+     "pad_gap_mm": 1.55
+    },
+    {
+     "ref": "C_ENV",
+     "footprint": "C0402",
+     "at_mm": [
+      -0.731,
+      3.405
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 1.785
+    },
+    {
+     "ref": "C_CAN",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.274,
+      -3.917
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 2.756
+    },
+    {
+     "ref": "C_TMP",
+     "footprint": "C0402",
+     "at_mm": [
+      2.603,
+      -4.654
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "I2C1_SDA",
+     "role": "series:GND",
+     "pad_gap_mm": 3.739
+    },
+    {
+     "ref": "C_ZS1",
+     "footprint": "C0603",
+     "at_mm": [
+      -3.613,
+      -6.603
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "series:GND",
+     "pad_gap_mm": 5.506
+    },
+    {
+     "ref": "C_X2",
+     "footprint": "C0402",
+     "at_mm": [
+      -7.354,
+      -3.18
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 6.786
+    },
+    {
+     "ref": "R_CSB",
+     "footprint": "R0402",
+     "at_mm": [
+      -4.916,
+      7.335
+     ],
+     "rot": 270.0,
+     "near_pin": "5",
+     "pin_net": "3V3_SENS",
+     "role": "signal",
+     "pad_gap_mm": 7.062
+    },
+    {
+     "ref": "C_IMU1",
+     "footprint": "C0402",
+     "at_mm": [
+      -10.137,
+      -1.171
+     ],
+     "rot": 270.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "series:GND",
+     "pad_gap_mm": 9.395
+    },
+    {
+     "ref": "C_ZS2",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.172,
+      -8.352
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "series:GND",
+     "pad_gap_mm": 8.727
+    },
+    {
+     "ref": "FB1",
+     "footprint": "L0603",
+     "at_mm": [
+      -3.569,
+      -9.886
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 8.469
+    },
+    {
+     "ref": "X1",
+     "footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+     "at_mm": [
+      -9.589,
+      -4.349
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 8.247
+    },
+    {
+     "ref": "C_B1",
+     "footprint": "C0402",
+     "at_mm": [
+      -4.966,
+      9.57
+     ],
+     "rot": 90.0,
+     "near_pin": "5",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 8.999
+    },
+    {
+     "ref": "C_T",
+     "footprint": "C0603",
+     "at_mm": [
+      7.57,
+      -7.828
+     ],
+     "rot": 180.0,
+     "near_pin": "1",
+     "pin_net": "I2C1_SDA",
+     "role": "signal",
+     "pad_gap_mm": 9.021
+    },
+    {
+     "ref": "C_IMU2",
+     "footprint": "C0402",
+     "at_mm": [
+      -11.129,
+      -1.171
+     ],
+     "rot": 270.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "series:GND",
+     "pad_gap_mm": 10.386
+    },
+    {
+     "ref": "R_RS",
+     "footprint": "R0402",
+     "at_mm": [
+      4.371,
+      -11.646
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "I2C1_SDA",
+     "role": "signal",
+     "pad_gap_mm": 10.648
+    },
+    {
+     "ref": "C_X1",
+     "footprint": "C0402",
+     "at_mm": [
+      -10.402,
+      -7.194
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 11.007
+    },
+    {
+     "ref": "C_DV3",
+     "footprint": "C0603",
+     "at_mm": [
+      -9.691,
+      -8.692
+     ],
+     "rot": 180.0,
+     "near_pin": "4",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 11.137
+    }
+   ]
+  },
+  "U3": {
+   "anchor_ref": "U3",
+   "anchor_footprint": "LGA-16_L3.0-W3.0-P0.50-BL_SQ",
+   "anchor_value": "MMC5983MA",
+   "slots": [
+    {
+     "ref": "C_MAG2",
+     "footprint": "C0603",
+     "at_mm": [
+      0.174,
+      -3.429
+     ],
+     "rot": 90.0,
+     "near_pin": "10",
+     "pin_net": "MAG_CAP",
+     "role": "series:GND",
+     "pad_gap_mm": 1.467
+    },
+    {
+     "ref": "C_MAG3",
+     "footprint": "C0402",
+     "at_mm": [
+      -3.783,
+      -0.65
+     ],
+     "rot": 180.0,
+     "near_pin": "13",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 2.102
+    },
+    {
+     "ref": "C_MAG1",
+     "footprint": "C0402",
+     "at_mm": [
+      -3.783,
+      0.85
+     ],
+     "rot": 180.0,
+     "near_pin": "16",
+     "pin_net": "I2C1_SDA",
+     "role": "series:GND",
+     "pad_gap_mm": 2.102
+    },
+    {
+     "ref": "C_ADC",
+     "footprint": "C0402",
+     "at_mm": [
+      2.131,
+      5.943
+     ],
+     "rot": 0.0,
+     "near_pin": "4",
+     "pin_net": "3V3_SENS",
+     "role": "series:GND",
+     "pad_gap_mm": 4.778
+    },
+    {
+     "ref": "R_RS",
+     "footprint": "R0402",
+     "at_mm": [
+      6.756,
+      3.376
+     ],
+     "rot": 180.0,
+     "near_pin": "5",
+     "pin_net": "unconnected-(U3-SPI_SDO-Pad5)",
+     "role": "signal",
+     "pad_gap_mm": 5.702
+    },
+    {
+     "ref": "C_FC",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.673,
+      4.382
+     ],
+     "rot": 0.0,
+     "near_pin": "16",
+     "pin_net": "I2C1_SDA",
+     "role": "signal",
+     "pad_gap_mm": 6.172
+    },
+    {
+     "ref": "C_FA",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.622,
+      6.211
+     ],
+     "rot": 0.0,
+     "near_pin": "16",
+     "pin_net": "I2C1_SDA",
+     "role": "signal",
+     "pad_gap_mm": 7.363
+    },
+    {
+     "ref": "C_EX",
+     "footprint": "C0402",
+     "at_mm": [
+      -2.913,
+      9.056
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 7.684
+    },
+    {
+     "ref": "R_EX3",
+     "footprint": "R0805",
+     "at_mm": [
+      1.155,
+      9.841
+     ],
+     "rot": 90.0,
+     "near_pin": "4",
+     "pin_net": "3V3_SENS",
+     "role": "signal",
+     "pad_gap_mm": 7.589
+    },
+    {
+     "ref": "R_EX4",
+     "footprint": "R0805",
+     "at_mm": [
+      -1.161,
+      9.894
+     ],
+     "rot": 270.0,
+     "near_pin": "1",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 7.643
+    },
+    {
+     "ref": "C_T",
+     "footprint": "C0603",
+     "at_mm": [
+      10.575,
+      0.177
+     ],
+     "rot": 90.0,
+     "near_pin": "6",
+     "pin_net": "unconnected-(U3-NC-Pad6)",
+     "role": "signal",
+     "pad_gap_mm": 9.333
+    },
+    {
+     "ref": "C_FB",
+     "footprint": "C0402",
+     "at_mm": [
+      -6.673,
+      8.446
+     ],
+     "rot": 0.0,
+     "near_pin": "1",
+     "pin_net": "I2C1_SCL",
+     "role": "signal",
+     "pad_gap_mm": 9.049
+    },
+    {
+     "ref": "D1",
+     "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
+     "at_mm": [
+      10.985,
+      -6.99
+     ],
+     "rot": 0.0,
+     "near_pin": "8",
+     "pin_net": "unconnected-(U3-NC-Pad8)",
+     "role": "signal",
+     "pad_gap_mm": 10.218
+    },
+    {
+     "ref": "R_EX5",
+     "footprint": "R0805",
+     "at_mm": [
+      -12.743,
+      4.43
+     ],
+     "rot": 0.0,
+     "near_pin": "16",
+     "pin_net": "I2C1_SDA",
+     "role": "signal",
+     "pad_gap_mm": 11.107
+    }
+   ]
+  }
+ },
+ "matched": {
+  "mcu_core": {
+   "anchor": "U1",
+   "template_from": "U1",
+   "anchor_footprint": "QFN-60_L7.0-W7.0-P0.40-TL-EP3.4",
+   "placed": {
+    "C18": {
+     "at_mm": [
+      -6.513,
+      -2.8
+     ],
+     "rot": 0.0,
+     "from_ref": "rule@U1.1",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C19": {
+     "at_mm": [
+      -6.149,
+      1.257
+     ],
+     "rot": 180.0,
+     "from_ref": "C_IO2",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.155,
+     "how": "human slot for the same pin"
+    },
+    "C20": {
+     "at_mm": [
+      -1.2,
+      6.513
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@U1.20",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C21": {
+     "at_mm": [
+      3.738,
+      6.332
+     ],
+     "rot": 270.0,
+     "from_ref": "C_IO4",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human slot for the same pin"
+    },
+    "C22": {
+     "at_mm": [
+      6.513,
+      0.0
+     ],
+     "rot": 0.0,
+     "from_ref": "rule@U1.38",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C23": {
+     "at_mm": [
+      6.513,
+      -2.4
+     ],
+     "rot": 0.0,
+     "from_ref": "rule@U1.44",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C36": {
+     "at_mm": [
+      5.833,
+      -2.779
+     ],
+     "rot": 0.0,
+     "from_ref": "C_IO6",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.838,
+     "how": "human slot for the same pin"
+    },
+    "C35": {
+     "at_mm": [
+      1.6,
+      -6.513
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@U1.49",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C10": {
+     "at_mm": [
+      0.0,
+      -6.513
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@U1.53",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C2": {
+     "at_mm": [
+      -0.4,
+      -6.793
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@U1.54",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C13": {
+     "at_mm": [
+      -6.167,
+      -0.815
+     ],
+     "rot": 180.0,
+     "from_ref": "C_DV1",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.171,
+     "how": "human slot for the same pin"
+    },
+    "C14": {
+     "at_mm": [
+      0.0,
+      6.513
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@U1.23",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C15": {
+     "at_mm": [
+      6.793,
+      -0.4
+     ],
+     "rot": 0.0,
+     "from_ref": "rule@U1.39",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C4": {
+     "at_mm": [
+      -6.793,
+      -2.8
+     ],
+     "rot": 0.0,
+     "from_ref": "rule@U1.1",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    },
+    "C3": {
+     "at_mm": [
+      -6.513,
+      -2.8
+     ],
+     "rot": 0.0,
+     "from_ref": "rule@U1.1",
+     "role": "decap:GND",
+     "pad_gap_mm": 2.518,
+     "how": "human standoff, this part's own pin"
+    }
+   },
+   "unmatched": []
+  },
+  "mcu_flash": {
+   "anchor": "U8",
+   "template_from": "U6",
+   "anchor_footprint": "SOP-8_L4.9-W3.9-P1.27-LS6.0-BL",
+   "placed": {
+    "C16": {
+     "at_mm": [
+      -2.387,
+      -4.419
+     ],
+     "rot": 180.0,
+     "from_ref": "C_FLS",
+     "role": "decap:GND",
+     "pad_gap_mm": 1.738,
+     "how": "human slot for the same pin"
+    },
+    "R11": {
+     "at_mm": [
+      -3.505,
+      2.439
+     ],
+     "rot": 90.0,
+     "from_ref": "R_BOOT",
+     "role": "signal",
+     "pad_gap_mm": 1.611,
+     "how": "human slot for the same pin"
+    }
+   },
+   "unmatched": []
+  },
+  "stack_if": {
+   "anchor": "J1",
+   "template_from": "J1",
+   "anchor_footprint": "HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2",
+   "placed": {
+    "R5": {
+     "at_mm": [
+      8.89,
+      4.232
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.27",
+     "role": "series:+3V3",
+     "pad_gap_mm": 2.529,
+     "how": "human standoff, this part's own pin"
+    },
+    "Q3": {
+     "at_mm": [
+      8.89,
+      -4.799
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.28",
+     "role": "series:GND",
+     "pad_gap_mm": 2.529,
+     "how": "human standoff, this part's own pin"
+    },
+    "R18": {
+     "at_mm": [
+      -21.59,
+      8.898
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.3",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    },
+    "C37": {
+     "at_mm": [
+      -21.59,
+      -8.885
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.4",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    },
+    "R35": {
+     "at_mm": [
+      6.001,
+      3.749
+     ],
+     "rot": 0.0,
+     "from_ref": "R_PPS_STK",
+     "role": "signal",
+     "pad_gap_mm": 2.48,
+     "how": "human slot for the same pin"
+    },
+    "R34": {
+     "at_mm": [
+      11.43,
+      8.898
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.29",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    },
+    "R37": {
+     "at_mm": [
+      13.97,
+      8.898
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.31",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    },
+    "R36": {
+     "at_mm": [
+      13.97,
+      -8.898
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.32",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    },
+    "R33": {
+     "at_mm": [
+      8.89,
+      8.898
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.27",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    },
+    "R38": {
+     "at_mm": [
+      8.89,
+      -8.898
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J1.28",
+     "role": "signal",
+     "pad_gap_mm": 7.195,
+     "how": "human standoff, this part's own pin"
+    }
+   },
+   "unmatched": []
+  },
+  "can_xcvr": {
+   "anchor": "U9",
+   "template_from": "U11",
+   "anchor_footprint": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
+   "placed": {
+    "C12": {
+     "at_mm": [
+      0.741,
+      12.038
+     ],
+     "rot": 90.0,
+     "from_ref": "C_X1",
+     "role": "signal",
+     "pad_gap_mm": 9.019,
+     "how": "human slot for the same pin"
+    },
+    "D1": {
+     "at_mm": [
+      -0.635,
+      -6.129
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@U9.7",
+     "role": "series:GND",
+     "pad_gap_mm": 2.529,
+     "how": "human standoff, this part's own pin"
+    },
+    "R19": {
+     "at_mm": [
+      -3.711,
+      -2.735
+     ],
+     "rot": 180.0,
+     "from_ref": "R_RS",
+     "role": "series:GND",
+     "pad_gap_mm": 1.38,
+     "how": "human slot for the same pin"
+    }
+   },
+   "unmatched": []
+  },
+  "usb_if": {
+   "anchor": "J4",
+   "template_from": "J6",
+   "anchor_footprint": "USB-C_SMD-TYPE-C-31-M-12_1",
+   "placed": {
+    "R9": {
+     "at_mm": [
+      -1.25,
+      -5.436
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J4.A5",
+     "role": "series:GND",
+     "pad_gap_mm": 2.529,
+     "how": "human standoff, this part's own pin"
+    },
+    "R10": {
+     "at_mm": [
+      2.0,
+      -5.477
+     ],
+     "rot": 90.0,
+     "from_ref": "R_CC2",
+     "role": "series:GND",
+     "pad_gap_mm": 2.582,
+     "how": "human slot for the same pin"
+    },
+    "U2": {
+     "at_mm": [
+      -2.4,
+      -6.152
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J4.A4B9",
+     "role": "series:GND",
+     "pad_gap_mm": 2.529,
+     "how": "human standoff, this part's own pin"
+    },
+    "R29": {
+     "at_mm": [
+      -3.0,
+      -5.477
+     ],
+     "rot": 90.0,
+     "from_ref": "R_CC1",
+     "role": "series:GND",
+     "pad_gap_mm": 2.578,
+     "how": "free slot of the same footprint"
+    },
+    "C43": {
+     "at_mm": [
+      2.4,
+      -5.703
+     ],
+     "rot": 90.0,
+     "from_ref": "rule@J4.B4A9",
+     "role": "series:GND",
+     "pad_gap_mm": 2.529,
+     "how": "human standoff, this part's own pin"
+    }
+   },
+   "unmatched": [
+    [
+     "R28",
+     "R0402",
+     "no serves, and no slot with this footprint"
+    ]
+   ]
+  }
+ }
+}

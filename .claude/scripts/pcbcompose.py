@@ -659,7 +659,9 @@ def seed_unplaced(pose, anchor, unplaced, comps, cache):
     return seeded
 
 
-def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=None):
+def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=None,
+                templates=None):
+    templates = templates or {}
     comps = {c["des"]: c for c in snap["components"]}
     nets = ps.collect_nets(snap)
     explicit = set(plan.get("plane_nets", [])) | set(((netclasses.get("plane") or {}).get("nets") or []))
@@ -699,6 +701,22 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
             a = comps[anchor]
             pose = {m: (comps[m]["at_mm"][0] - a["at_mm"][0], comps[m]["at_mm"][1] - a["at_mm"][1],
                         comps[m]["rot"], comps[m]["layer"]) for m in members}
+            # A HUMAN ARRANGEMENT OF THE SAME PART BEATS ANY RULE WE HAVE. If this anchor
+            # carries a template measured off a fabricated board (refplace_k), start from the
+            # slots the human used -- the decoupling column the RP2350 wants on each side, the
+            # crystal above the package facing in -- instead of re-deriving an arrangement.
+            # Still a STARTING pose: separate/compact/gates all run after it.
+            slots = (templates.get(b["name"]) or {}).get("placed") or {}
+            n_tpl = 0
+            for m, sl in slots.items():
+                if m in pose and m != anchor and not comps.get(m, {}).get("lock"):
+                    pose[m] = (sl["at_mm"][0], sl["at_mm"][1], sl["rot"], pose[m][3])
+                    n_tpl += 1
+            if n_tpl and report is not None:
+                src = (templates.get(b["name"]) or {}).get("template_from", "?")
+                report.append(f"  {b['name']}: {n_tpl} satellite(s) placed from the human "
+                              f"layout of {src} on the fabricated board")
+
             # Members pcblayout never placed are still on the RESET grid; their coordinates say
             # nothing about where they belong, so do not build a tile out of them.
             #
@@ -716,6 +734,7 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                     if m not in trusted and tgt and tgt in trusted:
                         trusted.add(m)
                         grew = True
+            trusted |= set(slots)
             stray = [m for m in members if m not in trusted]
             # A LOCK PINS THE TILE, IT DOES NOT FREEZE THE PARTS INSIDE IT. Every pass below
             # holds the anchor and moves only satellites, so a tile whose ONLY locked member is
@@ -1323,7 +1342,10 @@ def compose(tiles, planes, power_k, args):
                 if released:
                     note.append("group(s) released: " + ", ".join(released))
                 if best_pack is None or score < best_pack[0] - 1e-6:
-                    best_pack = (score, cand, "; ".join(note))
+                    # A pose lives on the Tile, and the next attempt overwrites it. Keep the
+                    # coordinates, not just the objects that currently hold them.
+                    best_pack = (score, cand, "; ".join(note),
+                                 [(t, t.d, t.x, t.y) for t in cand])
                 break_early = qw >= 1.0 and not released
                 if break_early:
                     break             # full cohesion at full weight: nothing above this rung
@@ -1342,6 +1364,8 @@ def compose(tiles, planes, power_k, args):
             released.append(worst.name)
         if best_pack is not None:
             got = best_pack[1]
+            for t, d, x, y in best_pack[3]:
+                t.d, t.x, t.y = d, x, y          # restore the winning arrangement
             if best_pack[2]:
                 report.append(f"  the board would not take the placement wirelength alone chose; "
                               f"best of the fallbacks: {best_pack[2]}")
@@ -1560,6 +1584,10 @@ def main(argv):
     p.add_argument("--pack", choices=("auto", "rows", "free"), default="auto",
                    help="auto (default): free-rectangle packing on a bounded board, rows on a free "
                         "one; rows: always the row/skyline shelf; free: always free rectangles")
+    p.add_argument("--templates", action="store_true",
+                   help="start blocks from boards/<b>/block-templates.json -- the placement a "
+                        "HUMAN gave the same part on a fabricated board (refplace_k). "
+                        "EXPERIMENTAL: see the note where it is read.")
     p.add_argument("--no-envelope", action="store_true",
                    help="compose freely and let the outline be fitted afterwards (the old behaviour; "
                         "only right when the board's size is genuinely still open)")
@@ -1628,9 +1656,23 @@ def main(argv):
               f"hole/2 + {SCREW_HEAD_MM} mm screw head")
 
     pre_report = []
+    # OPT-IN, and measured rather than believed. refplace_k extracts the conventions correctly,
+    # but APPLYING them still puts two caps on top of each other whenever the pins they serve are
+    # adjacent on a fine-pitch edge: the rule says "outward from your own pin" and 0.4 mm pitch
+    # does not leave room for two 0402s side by side. The human's measured columns are ~1 mm
+    # apart in y because the pins they serve are spread out, not because the rule spaced them.
+    # Until the slots are de-conflicted ALONG the edge this loses to the rule solver -- 10 hard
+    # violations against 1 on stratos2-comms -- so it is off unless asked for.
+    tpl_p = pathlib.Path(a.plan).parent / "block-templates.json"
+    tpl = {}
+    if getattr(a, "templates", False) and tpl_p.exists():
+        tpl = (json.loads(tpl_p.read_text(encoding="utf-8")) or {}).get("matched") or {}
+        n = sum(len((v.get("placed") or {})) for v in tpl.values())
+        print(f"  {n} satellite(s) start from a human layout of the same part "
+              f"({tpl_p.name})")
     tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report,
                                                (a.env_w, a.env_h) if a.env_w > 0 else None,
-                                               getattr(a, "env_box", None))
+                                               getattr(a, "env_box", None), tpl)
     placed, units, width, report = compose(tiles, planes, power_k, a)
     report = pre_report + report
     for w in report:
