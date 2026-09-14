@@ -288,10 +288,15 @@ def _text_at(img, view, xy, txt, col, font, rot: float = 0.0):
     if not txt:
         return
     d0 = ImageDraw.Draw(img)
-    w = int(d0.textlength(txt, font=font)) + 4
-    h = int(font.size * 1.6) + 4
+    # Silk text may be MULTILINE, and textlength() refuses a string with a newline in it -- which
+    # took the whole board render down with a ValueError. Measure the widest line and stack them.
+    lines = str(txt).splitlines() or [""]
+    w = int(max(d0.textlength(l, font=font) for l in lines)) + 4
+    h = int(font.size * 1.35 * len(lines)) + 4
     tile = Image.new("RGBA", (max(w, 1), max(h, 1)), (0, 0, 0, 0))
-    ImageDraw.Draw(tile).text((2, 2), txt, fill=col, font=font)
+    td = ImageDraw.Draw(tile)
+    for i, l in enumerate(lines):
+        td.text((2, 2 + i * font.size * 1.35), l, fill=col, font=font)
     rot = rot % 360
     if rot:
         tile = tile.rotate(rot, expand=True, resample=Image.BICUBIC)
