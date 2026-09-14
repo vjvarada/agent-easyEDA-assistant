@@ -32,22 +32,33 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PREVIEW = join(ROOT, 'preview');
 const HEALTH = 'http://localhost:3737/api/health';
+const KHEALTH = 'http://localhost:3838/api/boards';
 
 const did = [];   // work actually performed, reported only if non-empty
 const failed = [];
 
 // Whether this checkout wants the EasyEDA preview panel at all.
 let wantPreview = true;
+// ... and whether it wants the KiCad fork's own live panel (kicadpreview.py on :3838).
+// These are different panels: the EasyEDA one is a Node service talking to the bridge,
+// this one is stdlib Python watching `boards/<b>/*.kicad_sch|*.kicad_pcb` on disk.
+let wantKicadPreview = false;
 try {
 	const cfg = JSON.parse(readFileSync(join(ROOT, '.claude', 'bootstrap.config.json'), 'utf8'));
 	if (cfg.preview === false)
 		wantPreview = false;
+	if (cfg.kicadPreview === true)
+		wantKicadPreview = true;
 }
 catch { /* no config = the EasyEDA default, panel on */ }
 if (process.env.AGENT_PREVIEW === '0')
 	wantPreview = false;
 else if (process.env.AGENT_PREVIEW === '1')
 	wantPreview = true;
+if (process.env.AGENT_KICAD_PREVIEW === '0')
+	wantKicadPreview = false;
+else if (process.env.AGENT_KICAD_PREVIEW === '1')
+	wantKicadPreview = true;
 
 /**
  * Runs a shell command line. The command is passed as ONE string rather than
@@ -69,11 +80,11 @@ function run(cmdline, cwd, label) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function healthy(timeoutMs = 1500) {
+async function healthy(timeoutMs = 1500, url = HEALTH) {
 	try {
 		const ac = new AbortController();
 		const t = setTimeout(() => ac.abort(), timeoutMs);
-		const res = await fetch(HEALTH, { signal: ac.signal });
+		const res = await fetch(url, { signal: ac.signal });
 		clearTimeout(t);
 		return res.ok;
 	}
@@ -126,6 +137,30 @@ if (wantPreview && !up) {
 		failed.push('preview server did not come up on :3737 within 15s');
 }
 
+// ---- 6: KiCad live panel (schematic + board, :3838) -------------------------
+// Files-first, so it needs nothing but python + kicad-cli. Skipped silently when the
+// checkout has no KiCad boards, so the EasyEDA branch never pays for it.
+if (wantKicadPreview) {
+	let kup = await healthy(800, KHEALTH);
+	if (!kup) {
+		const child = spawn('python .claude/scripts/kicadpreview.py --port 3838', {
+			cwd: ROOT,
+			shell: true,
+			detached: true,
+			stdio: 'ignore',
+		});
+		child.unref();
+		for (let i = 0; i < 20 && !kup; i++) {
+			await sleep(500);
+			kup = await healthy(800, KHEALTH);
+		}
+		if (kup)
+			did.push('started KiCad live panel :3838');
+		else
+			failed.push('KiCad live panel did not come up on :3838 within 10s');
+	}
+}
+
 // ---- annealing backlog (the loop only works if someone reads the log) ---------
 try {
 	const { readFileSync } = await import('node:fs');
@@ -142,7 +177,9 @@ catch { /* no log, nothing to report */ }
 if (!did.length && !failed.length) {
 	console.log(wantPreview
 		? 'agent bootstrap: ok (deps present, preview server up on :3737)'
-		: 'agent bootstrap: ok (deps present; preview panel off -- pcbnew/eeschema are the view on this branch)');
+		: wantKicadPreview
+			? 'agent bootstrap: ok (deps present, KiCad live panel up on :3838 -- schematic + board)'
+			: 'agent bootstrap: ok (deps present; preview panel off -- pcbnew/eeschema are the view on this branch)');
 }
 else {
 	if (did.length)

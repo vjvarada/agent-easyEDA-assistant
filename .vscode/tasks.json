@@ -2,8 +2,10 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			// Installs anything missing. The preview server is OFF on this branch
-			// (.claude/bootstrap.config.json); on main the same script starts it on :3737.
+			// Installs anything missing, then starts the KiCad live panel on :3838.
+			// The EasyEDA preview server (:3737) stays OFF on this branch
+			// (.claude/bootstrap.config.json "preview": false); on main the same
+			// script starts that one instead.
 			// Same script the Claude Code SessionStart hook runs, so whichever
 			// happens first does the work and the other one no-ops.
 			"label": "agent:bootstrap",
@@ -16,10 +18,14 @@
 				"panel": "dedicated",
 				"close": true
 			},
+			// NOT runOn folderOpen: `agent:open-preview` below already dependsOn this
+			// task, and VS Code would otherwise run bootstrap TWICE at folder-open --
+			// two cold starts racing to bind :3838, one of which loses.
 			"problemMatcher": []
 		},
 		{
-			// Opens the preview panel in VS Code's built-in Simple Browser.
+			// Opens the KiCad live panel in VS Code's built-in Simple Browser:
+			// schematic and board side by side, rebuilt whenever the files change.
 			//
 			// Simple Browser is a VS Code *command*, not something a shell can
 			// invoke -- so it is triggered through an `input` of type "command",
@@ -32,11 +38,6 @@
 			"type": "shell",
 			"command": "echo",
 			"args": ["${input:openPreviewPanel}"],
-			// NOT runOn folderOpen on this branch: the KiCad fork has no preview panel
-			// (pcbnew/eeschema are the view, kicadstatus.py the agent's glance), and
-			// .claude/bootstrap.config.json keeps the server from starting at all, so
-			// auto-opening this would show a connection error every time the folder opens.
-			// Run it by hand (Tasks: Run Task -> agent:open-preview) if the server is up.
 			"dependsOn": ["agent:bootstrap"],
 			"dependsOrder": "sequence",
 			"presentation": {
@@ -44,7 +45,8 @@
 				"panel": "dedicated",
 				"close": true
 			},
-			"problemMatcher": []
+			"problemMatcher": [],
+			"runOptions": { "runOn": "folderOpen" }
 		}
 	],
 	"inputs": [
@@ -52,7 +54,7 @@
 			"id": "openPreviewPanel",
 			"type": "command",
 			"command": "simpleBrowser.show",
-			"args": "http://localhost:3737"
+			"args": "http://localhost:3838"
 		}
 	]
 }

@@ -1,4 +1,6 @@
 {
  "preview": false,
- "_why": "The KiCad fork has no preview panel by design: pcbnew/eeschema are the human's view, kicadstatus.py / kicadrender.py are the agent's, git is the checkpoint and `boardstate handoff` is the approval. Starting the EasyEDA preview server here boots a service that talks to a bridge nothing is connected to. Delete this file (or set AGENT_PREVIEW=1) to get the panel back."
+ "_why": "The KiCad fork has no preview panel by design: pcbnew/eeschema are the human's view, kicadstatus.py / kicadrender.py are the agent's, git is the checkpoint and `boardstate handoff` is the approval. Starting the EasyEDA preview server here boots a service that talks to a bridge nothing is connected to. Delete this file (or set AGENT_PREVIEW=1) to get the panel back.",
+ "kicadPreview": true,
+ "_why_kicadPreview": "The KiCad fork's OWN live panel: .claude/scripts/kicadpreview.py on :3838. Not the EasyEDA one -- no node, no bridge, no npm. It watches boards/<b>/*.kicad_sch and *.kicad_pcb on disk and rebuilds two artifacts when they move: the full-canvas schematic SVG (kicad-cli, with the paper re-tagged on a throwaway copy because schgen_k writes 'A3' onto sheets metres tall) and the 2D board raster with rat's nest (boardview_k.py, ~1.5 s, no pcbnew). Added 2026-09-13 at the user's request so a human can WATCH the schematic and board change while the agent works. AGENT_KICAD_PREVIEW=0/1 overrides for one run."
 }

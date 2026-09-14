@@ -420,11 +420,27 @@ on a throwaway copy in `.tmp` and **never touches the board's own file**. It is 
 value or net label on the sheet (`/`), a block sidebar and block-map minimap, independent
 pan/zoom on **Schematic / Board / Split**, colour invert, per-board view memory and a keyboard
 map (`?` lists it). The search index is built server-side from the export's invisible `<text>`
-elements, whose coordinates are the sheet's own millimetres. `slim_svg()` then strips them
-from the SERVED file -- an SVG in an `<img>` has no reachable DOM, so they are ballast
-(3.20 -> 2.60 MB on comms). Pan/zoom writes the transform immediately but defers the minimap
-and the view memory to one requestAnimationFrame: `getBoundingClientRect()` + `sessionStorage`
-on every pointermove forced a layout flush of a 45k-path tree ~8x per frame, which is what made
-panning a big sheet feel heavy. `AGENT_KICAD_PREVIEW=0`
+elements, whose coordinates are the sheet's own millimetres. `slim_svg()` then rewrites the
+SERVED file: it strips those `<text>`/`<desc>` runs (an SVG in an `<img>` has no reachable DOM,
+so after the index is built they are ballast), rounds 4-decimal coordinates to 2, and
+`fold_svg()` folds `kicad-cli`'s **one-`<path>`-per-line-segment** into one path per group --
+45,441 paths -> 2,725 on comms, 3.20 -> 1.67 MB -- hoisting the 17 repeated style strings to
+classes. Folding is identical only for a stroke with NO fill (linecap/linejoin are per-subpath,
+and with no fill there is no fill rule for subpaths to interact through), so the fill is CHECKED
+per group, not assumed; `kicadtest` guards that clause, and the fold was proved by rasterising
+both files in Chromium and diffing pixels (3 of 4 views bit-identical, the 4th 62 px of
+symmetric antialiasing jitter in 810,000).
+
+**The panel's biggest cost was never rendering, it was the transport.** It binds 127.0.0.1
+**and** ::1, because `localhost` resolves to `::1` first and a v4-only listener made every
+client eat an IPv6 refusal -- 215 ms of pure connect time, per connection, measured. The stdlib
+default `protocol_version` of HTTP/1.0 then paid that on *every* request (130+ sockets in
+TIME_WAIT), so it speaks HTTP/1.1 with TCP_NODELAY, caches each built artifact with a gzip of it
+keyed on (mtime, size), and serves rev-stamped URLs `immutable` -- returning to a board already
+seen costs 744 bytes. Page open 1667 -> 129 ms. Client-side, pan/zoom writes the transform
+immediately but defers the minimap and the view memory to one requestAnimationFrame, and the
+pane's `getBoundingClientRect()` is cached and invalidated by a ResizeObserver: reading layout
+during a gesture forced 219 synchronous style+layout flushes per drag (now 119, costing 0.7 ms
+against 33). The poll stops while the tab is hidden. `AGENT_KICAD_PREVIEW=0`
 turns it off for a run; `AGENT_PREVIEW=1` brings the EasyEDA panel back. pcbnew/eeschema remain
 the human's editing surface, git the checkpoint, `boardstate handoff` the approval.

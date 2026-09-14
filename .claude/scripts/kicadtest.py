@@ -617,6 +617,34 @@ def main() -> int:
             assert _r not in seen_ref, f"{seen_ref[_r]!r} and {_pid!r} both resolve to {_r!r}"
             seen_ref[_r] = _pid
         print("  PASS  no two plan ids resolve to the same designator")
+        # THE PANEL'S SVG FOLD IS ONLY SAFE WHILE THE FILL CHECK HOLDS. Concatenating a group's
+        # one-path-per-segment into subpaths of a single path is identical *for a stroke with no
+        # fill* -- linecap and linejoin are per-subpath, so there is nothing to interact. Let it
+        # fold a FILLED group and overlapping subpaths start cancelling under the fill rule, which
+        # would quietly redraw pin circles and power-symbol bodies. Nothing else checks this.
+        import kicadpreview as _kp
+        _stroke = ('<svg><title>t</title>'
+                   '<g style="fill:none; stroke:#840000; stroke-width:0.15;">'
+                   '<path d="M1 1\nL2 2\n" /><path d="M2 2\nL3 3\n" /></g></svg>')
+        _folded = _kp.fold_svg(_stroke)
+        assert _folded.count('<path') == 1, "a stroke-only group must fold to ONE path"
+        assert 'M1 1 L2 2 M2 2 L3 3' in _folded, f"fold lost or reordered geometry: {_folded}"
+        assert 'stroke-width:0.15' in _folded, "hoisting styles to a class dropped a declaration"
+        assert 'style="fill:none' not in _folded, "the repeated style string was not hoisted"
+
+        _filled = ('<svg><title>t</title>'
+                   '<g style="fill:#009600; stroke:#000;">'
+                   '<path d="M1 1 L2 2" /><path d="M2 2 L3 3" /></g></svg>')
+        assert _kp.fold_svg(_filled).count('<path') == 2, (
+            "a FILLED group must never be folded -- subpaths would interact through the fill rule")
+
+        _nested = ('<svg><title>t</title><g style="fill:none; stroke:#006464;">'
+                   '<g class="stroked-text"><path d="M1 1 L2 2" /><path d="M2 2 L3 3" /></g>'
+                   '</g></svg>')
+        assert _kp.fold_svg(_nested).count('<path') == 1, (
+            "fill:none must be INHERITED into a nested group, or glyph strokes never fold")
+        print("  PASS  the panel folds stroke-only svg groups and refuses to fold filled ones")
+
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")
