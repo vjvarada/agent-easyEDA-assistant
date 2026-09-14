@@ -401,8 +401,13 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bou
     return moved
 
 
-def separate(pose, anchor, comps, cache, clearance, rounds=6):
-    """Push overlapping members apart inside a tile (least-penetration axis, satellite moves)."""
+def separate(pose, anchor, comps, cache, clearance, rounds=6, keep=()):
+    """Push overlapping members apart inside a tile (least-penetration axis, satellite moves).
+
+    `keep` holds parts that must not move -- the ones the user locked. The anchor is always held,
+    so an immovable member is simply another anchor as far as this pass is concerned.
+    """
+    keep = set(keep) | {anchor}
     order = [anchor] + [m for m in pose if m != anchor]
     for _ in range(rounds):
         moved = False
@@ -415,12 +420,23 @@ def separate(pose, anchor, comps, cache, clearance, rounds=6):
                 py = min(ba[3], bb[3]) - max(ba[1], bb[1]) + pc
                 if px <= 0 or py <= 0:
                     continue
-                dx, dy, rot, layer = pose[b]
+                # the pass moves `b`; when `b` is held, move `a` the other way instead, and
+                # when both are held there is nothing to do but leave it to the gate
+                mover, other, sgn = b, a, 1.0
+                if b in keep:
+                    if a in keep:
+                        continue
+                    mover, other, sgn = a, b, -1.0
+                mb = part_box(cache[comps[mover]["footprint"]], pose[mover][:2],
+                              pose[mover][2], pose[mover][3])
+                ob = part_box(cache[comps[other]["footprint"]], pose[other][:2],
+                              pose[other][2], pose[other][3])
+                dx, dy, rot, layer = pose[mover]
                 if px <= py:
-                    dx += px if (bb[0] + bb[2]) >= (ba[0] + ba[2]) else -px
+                    dx += px * sgn if (mb[0] + mb[2]) >= (ob[0] + ob[2]) else -px * sgn
                 else:
-                    dy += py if (bb[1] + bb[3]) >= (ba[1] + ba[3]) else -py
-                pose[b] = (round(dx, 3), round(dy, 3), rot, layer)
+                    dy += py * sgn if (mb[1] + mb[3]) >= (ob[1] + ob[3]) else -py * sgn
+                pose[mover] = (round(dx, 3), round(dy, 3), rot, layer)
                 moved = True
         if not moved:
             return
@@ -604,7 +620,7 @@ HUG_STEP = 0.25    # mm per slide step toward the served pad
 HUG_MAX = 12.0     # mm: how far a satellite may be pulled in
 
 
-def hug_served(pose, serves, comps, cache, clearance):
+def hug_served(pose, serves, comps, cache, clearance, keep=()):
     """A satellite is AT the pin it serves (pipeline rule 1.8, hug distance): after alignment each
     served member slides toward its served pad, one axis at a time, while every courtyard stays
     clear. pcblayout leaves a decoupling cap 7-10 mm from the drain it serves when it has to
@@ -901,8 +917,12 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
             # the reset grid: a 649 x 82 mm tile on a 75 mm board.
             # A lock on a NON-anchor member is a decision about an interior part that these
             # passes would walk, so that tile is still frozen whole.
-            locked_others = [m for m in members if m != anchor and comps.get(m, {}).get("lock")]
-            composable = not locked_others
+            # A LOCK IS A STATEMENT ABOUT ONE PART. Freezing the whole tile because one member
+            # is locked left everything else in it unplaced -- locking SW1 and SW2 stopped R8 and
+            # R20 being placed at all, and the composition came out 139.9 x 214.4 mm on a 75 mm
+            # board. Hold the locked members, compose the rest around them.
+            frozen = {m for m in members if comps.get(m, {}).get("lock")}
+            composable = True
             if stray and composable:
                 n = seed_unplaced(pose, anchor, stray, comps, cache)
                 if report is not None and n:
@@ -921,16 +941,17 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                 if laned and report is not None:
                     report.append(f"  {b['name']}: {len(laned)} satellite(s) laned along "
                                   f"{anchor}'s package edges")
-                separate(pose, anchor, comps, cache, clearance)
+                separate(pose, anchor, comps, cache, clearance, keep=frozen)
                 # THE REMAINING PASSES MUST NOT UNDO THE LANES. align snaps a part onto another
                 # part's axis, hug drags it at its pin, compact pulls it toward the tile centre --
                 # each of them takes a laned member off the lane that put it where an expert
                 # would. They exist for the members lanes do NOT cover, and now only see those.
-                align_members(pose, anchor, comps, cache, clearance, keep=laned)
-                hug_served(pose, {k: v for k, v in srv.items() if k not in laned},
-                           comps, cache, clearance)
+                align_members(pose, anchor, comps, cache, clearance, keep=laned | frozen)
+                hug_served(pose, {k: v for k, v in srv.items()
+                                  if k not in laned and k not in frozen},
+                           comps, cache, clearance, keep=frozen)
                 # ... and then pull back in what separate() pushed out and nothing pulls back.
-                gained = compact(pose, anchor, comps, cache, clearance, keep=laned)
+                gained = compact(pose, anchor, comps, cache, clearance, keep=laned | frozen)
                 if report is not None and gained > 1.0:
                     report.append(f"  {b['name']}: compaction recovered {gained:.0f} mm2")
                 if locked and env_box:
@@ -940,9 +961,7 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                     if report is not None and n:
                         report.append(f"  {b['name']}: {n} member(s) pulled back inside the "
                                       f"outline ({anchor} is locked at the board edge)")
-            elif report is not None:
-                report.append(f"  {b['name']}: left as pcblayout placed it -- "
-                              f"{', '.join(sorted(locked_others))} is locked and is not the anchor")
+
             t = Tile(b["name"], anchor, members, pose, comps, cache)
             t.template = "pcblayout"
             if locked:
@@ -1350,7 +1369,10 @@ def compose(tiles, planes, power_k, args):
     # single tile may sit top-aligned, centred on, or bottom-aligned with its predecessor.
     shelf_nets = set().union(*(t.nets for t in shelf + south)) if (shelf or south) else set()
     chain_bottom = None
+    spilled_names: set[str] = set()
     for _pass in range(2):
+        units = [[t for t in u if t.name not in spilled_names] for u in units]
+        units = [u for u in units if u]
         placed, cursor, prev_ext, spine_h = [], 0.0, None, 0.0
         for ui, unit in enumerate(units):
             down_nets = set()
@@ -1407,6 +1429,17 @@ def compose(tiles, planes, power_k, args):
                     cand_shift = step_right(poses, d, fixed_local, TILE_GAP)
                     if cand_shift is None:
                         continue
+                    # ... and it has to still be ON THE BOARD afterwards. Without this the spine
+                    # walks round a locked connector and off the edge, and the composition is
+                    # rejected for a reason no other stage can fix.
+                    if pinned and args.env_w > 0 and cursor + w + cand_shift > args.env_w + 1e-6:
+                        continue
+                    # ... and the same in Y. "Go under the obstacle" is a good candidate when the
+                    # obstacle is near the top; offered against a connector locked at the BOTTOM
+                    # edge it put a 57 mm tile at y = 172.5 on a board ending at 174, and the
+                    # composition was rejected 44.8 mm too tall for one spine unit.
+                    if pinned and args.env_h > 0 and top0 + h_all > args.env_h + 1e-6:
+                        continue
                     cost += SHIFT_W * cand_shift
                     shape = AREA_W * (cursor + w + cand_shift) * max(spine_h, top0 + h_all)
                     if os.environ.get("PCBCOMPOSE_DEBUG") and _pass:
@@ -1414,6 +1447,15 @@ def compose(tiles, planes, power_k, args):
                     cost += shape
                     if best is None or cost < best[0] - 1e-9:
                         best = (cost, d, w, poses, top0, top0 + h_all, cand_shift)
+            if best is None:
+                # No rotation and no top offset keeps this unit inside the width. It is not a
+                # spine tile on this board; hand it to the shelf, where the free packer has the
+                # whole envelope to work with. Done HERE, before the rows are built from `shelf`.
+                for t in unit:
+                    if t not in shelf:
+                        shelf.append(t)
+                    spilled_names.add(t.name)
+                continue
             cost, d, w, poses, t0, t1, shift = best
             if shift and report is not None and _pass:
                 report.append(f"  spine: {unit[0].name} stepped {shift:.1f} mm right to clear a "
@@ -1428,6 +1470,10 @@ def compose(tiles, planes, power_k, args):
             spine_h = max(spine_h, t1)
             cursor += w + SPINE_GAP + shift
         chain_bottom = max((t.box()[3] for u in units if len(u) == 1 for t in u), default=0.0)
+    if spilled_names:
+        report.append("  spine: " + ", ".join(sorted(spilled_names))
+                      + f" moved to the shelf -- no pose keeps them inside the "
+                        f"{args.env_w:.1f} mm usable width")
     spine_w = max((t.box()[2] for t in placed), default=0.0)
     chain_right = max((t.box()[2] for u in units if len(u) == 1 and not u[0].edge for t in u), default=spine_w)
     spine_bottom = max((t.box()[3] for t in placed), default=0.0)
