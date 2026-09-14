@@ -676,6 +676,54 @@ def main() -> int:
         assert kd.first(_fp, "locked") is None, "set_lock could not remove a lock"
         print("  PASS  an inherited placement flips y into the KiCad frame, and locks stick")
 
+        # A RENDER THAT FRAMES THE OUTLINE HIDES EVERY PART NOT YET ON THE BOARD. pcbgen_k seeds
+        # unplaced parts outside the outline, so framing Edge.Cuts cropped 129 of 135 footprints
+        # away and the picture read as an empty board -- the one failure mode a picture cannot
+        # report about itself. And a hole is drawn in the colour of the BOARD: a non-plated hole's
+        # pad and drill are the same diameter, so the fill landed on a zero-width annulus and all
+        # four M3 holes rendered as bare background. Both were invisible to every other gate.
+        import boardview_k as _bv
+        _bpcb = kd.Pcb(dst / f"{b}.kicad_pcb")
+        _ob = _bv.outline_bbox(_bpcb)
+        assert _ob, "the scratch board should have an outline by now"
+        _all = _bv.board_bbox(_bpcb, "all")
+        _out = _bv.board_bbox(_bpcb, "outline")
+        assert _out == _ob, "--fit outline must frame exactly the Edge.Cuts extent"
+        assert (_all[0] <= _ob[0] + 1e-6 and _all[1] <= _ob[1] + 1e-6
+                and _all[2] >= _ob[2] - 1e-6 and _all[3] >= _ob[3] - 1e-6), (
+            f"--fit all must CONTAIN the outline, got {_all} vs outline {_ob}")
+
+        # plant a part far outside and the default view must grow to hold it
+        _far = next(f for f in _bpcb.footprints())
+        _fx, _fy = kd.at(_far)[0], kd.at(_far)[1]
+        _atn = kd.first(_far, "at")
+        _atn[1], _atn[2] = _ob[2] + 60.0, _ob[3] + 40.0
+        _grown = _bv.board_bbox(_bpcb, "all")
+        assert _grown[2] >= _ob[2] + 59.0 and _grown[3] >= _ob[3] + 39.0, (
+            f"a part 60 mm off the board must still be framed, got {_grown}")
+        _rep = _bv.outside_report(_bpcb)
+        assert "outside the board outline" in _rep.lower(), (
+            f"the renderer must SAY that parts are off the board, not just draw them; got {_rep!r}")
+        _atn[1], _atn[2] = _fx, _fy
+
+        # a hole must be distinguishable from the board it is drilled in
+        assert _bv.HOLE == _bv.BG, "this guard assumes a hole is painted in the board colour"
+        assert _bv.HOLE_RIM != _bv.HOLE, "a hole drawn in the board colour needs a visible rim"
+        # Silk TEXT is not the designator. A legend attached to a footprint so it reaches the
+        # silkscreen Gerber (`BRIDGE=BUS END` beside a solder jumper that must ship bridged) was
+        # in the file, in the Gerber, and invisible in every picture we check the board with.
+        _sil = _bv.silk_texts(_bpcb)
+        assert isinstance(_sil, list), "silk_texts must return a list"
+        _plant = next(f for f in _bpcb.footprints())
+        _li = _plant.index(kd.first(_plant, "layer"))
+        _plant.insert(_li + 1, kd.S("fp_text", kd.Sym("user"), "BRIDGE=BUS END",
+                                    kd.S("at", 0, 2.2, 0), kd.S("layer", "F.SilkS")))
+        _after = _bv.silk_texts(_bpcb)
+        assert len(_after) == len(_sil) + 1, "a silk fp_text must be picked up for drawing"
+        assert any(t[0] == "BRIDGE=BUS END" for t in _after), "the legend's text was lost"
+        kd.remove_children(_plant, "fp_text")
+        print("  PASS  the board render frames what is drawn, a hole is visible, silk text prints")
+
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

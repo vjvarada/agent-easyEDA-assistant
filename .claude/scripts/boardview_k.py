@@ -35,6 +35,12 @@ LAYER_RGB = {"F.Cu": (200, 52, 52), "In1.Cu": (127, 200, 127), "In2.Cu": (206, 1
 PAD_TH = (194, 194, 0)
 VIA = (236, 236, 236)
 HOLE = (0, 16, 35)
+# A HOLE IS THE COLOUR OF THE BOARD, so on its own it is only visible as the gap it
+# leaves in a copper annulus -- and a NON-PLATED hole has no annulus: its pad and its
+# drill are the same diameter, so the fill landed on a zero-width ring and all four M3
+# mounting holes rendered as bare background (seen 2026-09-14 on stratos2-comms). Every
+# hole now gets a rim, which is also how pcbnew draws one.
+HOLE_RIM = (158, 162, 170)
 SILK_F = (242, 237, 161)
 SILK_B = (232, 178, 167)
 EDGE = (208, 210, 205)
@@ -271,6 +277,59 @@ def _polys(g):
     return list(g.geoms) if g.geom_type == "MultiPolygon" else [g]
 
 
+def _text_at(img, view, xy, txt, col, font, rot: float = 0.0):
+    """Stamp `txt` centred on a world point, rotated like the board rotates it.
+
+    PIL cannot draw rotated text directly, so it is rendered flat and rotated as an image.
+    Silk text that reads sideways on the board must read sideways here, or a legend that
+    collides with a part looks fine in the picture and wrong on the fabricated board.
+    """
+    from PIL import Image, ImageDraw
+    if not txt:
+        return
+    d0 = ImageDraw.Draw(img)
+    w = int(d0.textlength(txt, font=font)) + 4
+    h = int(font.size * 1.6) + 4
+    tile = Image.new("RGBA", (max(w, 1), max(h, 1)), (0, 0, 0, 0))
+    ImageDraw.Draw(tile).text((2, 2), txt, fill=col, font=font)
+    rot = rot % 360
+    if rot:
+        tile = tile.rotate(rot, expand=True, resample=Image.BICUBIC)
+    x, y = view.px(*xy)
+    img.alpha_composite(tile, (int(x - tile.width / 2), int(y - tile.height / 2)))
+
+
+def silk_texts(pcb: kd.Pcb):
+    """Every piece of text that is actually printed on a silk layer, in world coordinates."""
+    out = []
+    for n in pcb.root:
+        if not (isinstance(n, list) and kd.tag(n) == "gr_text"):
+            continue
+        ln = kd.first(n, "layer")
+        lname = str(kd.atoms(ln)[0]) if ln is not None else ""
+        if lname not in ("F.SilkS", "B.SilkS") or kd.first(n, "hide") is not None:
+            continue
+        at = kd.first(n, "at")
+        out.append((str(n[1]), (float(at[1]), float(at[2])),
+                    float(at[3]) if len(at) > 3 else 0.0, lname == "B.SilkS"))
+    for fp in pcb.footprints():
+        _, _, frot, bottom = fp_transform(fp)
+        for t in kd.all_(fp, "fp_text"):
+            ln = kd.first(t, "layer")
+            lname = str(kd.atoms(ln)[0]) if ln is not None else ""
+            if lname not in ("F.SilkS", "B.SilkS") or kd.first(t, "hide") is not None:
+                continue
+            if str(t[1]) == "reference":       # already drawn as the designator
+                continue
+            at = kd.first(t, "at")
+            txt = str(t[2])
+            if "${REFERENCE}" in txt:
+                txt = txt.replace("${REFERENCE}", kd.prop(fp, "Reference") or "")
+            out.append((txt, local_to_world(fp, float(at[1]), float(at[2])),
+                        (float(at[3]) if len(at) > 3 else 0.0) + frot, bottom))
+    return out
+
+
 def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layers=(), show_ref=True,
          free_gfx=None):
     from PIL import Image, ImageDraw, ImageFont
@@ -334,7 +393,8 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
         if p["drill"] > 0:
             r = p["drill"] / 2 * s
             x, y = view.px(p["x"], p["y"])
-            d.ellipse([x - r, y - r, x + r, y + r], fill=HOLE + (255,))
+            d.ellipse([x - r, y - r, x + r, y + r], fill=HOLE + (255,),
+                      outline=HOLE_RIM + (255,), width=max(1, int(round(0.12 * s))))
     for it in items:
         if it["tag"] != "via":
             continue
@@ -342,7 +402,8 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
         r = it["size"] / 2 * s
         d.ellipse([x - r, y - r, x + r, y + r], fill=VIA + (235,))
         r2 = it["drill"] / 2 * s
-        d.ellipse([x - r2, y - r2, x + r2, y + r2], fill=HOLE + (255,))
+        d.ellipse([x - r2, y - r2, x + r2, y + r2], fill=HOLE + (255,),
+                  outline=HOLE_RIM + (200,), width=1)
     img.alpha_composite(ov)
     # silk: the board's OWN graphics first (logos as filled polygons, hand-placed text), then the
     # footprints'. A logo is a group of gr_poly FILLS, not an outline -- stroking it draws a wireframe
@@ -422,6 +483,17 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
             tw = d.textlength(ref, font=font)
             d.text((x - tw / 2, y - font.size / 2), ref, fill=col, font=font)
     img.alpha_composite(ov)
+    # Silk TEXT -- legends, polarity marks, pin-1 marks. Composited after the silk graphics so a
+    # legend sits on top of the outline it labels, and stamped rotated: `BRIDGE=BUS END` beside a
+    # solder jumper is an assembly instruction, and one printed the wrong way round is as good as
+    # missing.
+    if s >= 4:
+        try:
+            tfont = ImageFont.truetype("arial.ttf", max(7, int(0.8 * s)))
+        except OSError:
+            tfont = font
+        for txt, xy, rot, bottom in silk_texts(pcb):
+            _text_at(img, view, xy, txt, (SILK_B if bottom else SILK_F) + (235,), tfont, -rot)
     # edge cuts
     ov = layer_img(); d = ImageDraw.Draw(ov)
     w = max(1, int(round(0.1 * s)))
@@ -448,13 +520,91 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
     return img.convert("RGB")
 
 
-def board_bbox(pcb: kd.Pcb):
+def outline_bbox(pcb: kd.Pcb):
+    """The Edge.Cuts extent, or None when the board has no closed outline yet."""
     try:
         ring = chain(outline_segments(pcb))
-        return (min(q[0] for q in ring), min(q[1] for q in ring), max(q[0] for q in ring), max(q[1] for q in ring))
     except SystemExit:
-        xs = [kd.at(fp)[0] for fp in pcb.footprints()]; ys = [kd.at(fp)[1] for fp in pcb.footprints()]
-        return (min(xs) - 5, min(ys) - 5, max(xs) + 5, max(ys) + 5)
+        return None
+    return (min(q[0] for q in ring), min(q[1] for q in ring),
+            max(q[0] for q in ring), max(q[1] for q in ring))
+
+
+def content_bbox(pcb: kd.Pcb, pads=None, items=None):
+    """Everything the renderer will actually DRAW."""
+    copper = kb.copper_layers(pcb)
+    if pads is None:
+        pads = board_pads(pcb, copper)
+    if items is None:
+        items = board_items(pcb, copper)
+    xs, ys = [], []
+
+    def take(x0, y0, x1, y1):
+        xs.extend((x0, x1)); ys.extend((y0, y1))
+
+    for p in pads:
+        if not p["geom"].is_empty:
+            take(*p["geom"].bounds)
+    for it in items:
+        if it["tag"] in ("segment", "arc"):
+            for x, y in it["pts"]:
+                take(x, y, x, y)
+        elif it["tag"] == "via":
+            x, y = it["at"]; r = it["size"] / 2
+            take(x - r, y - r, x + r, y + r)
+        elif it["tag"] == "zone":
+            for g in it["geoms"]:
+                if not g.is_empty:
+                    take(*g.bounds)
+    for layer in ("Edge.Cuts", "F.SilkS", "B.SilkS"):
+        for g in pcb.graphics(layer):
+            for tag in ("start", "end", "mid", "center", "at"):
+                q = _xy(g, tag)
+                if q:
+                    take(q[0], q[1], q[0], q[1])
+    if not xs:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
+    """What the picture should FRAME.
+
+    Framing the Edge.Cuts ring is right for a finished board and actively misleading for one
+    mid-placement: `pcbgen_k` seeds every part outside the outline, so 129 of the 135 footprints
+    on stratos2-comms were simply cropped away and the render read as an empty board (reported
+    2026-09-14). `all` is the union of the outline and everything drawn, which EQUALS the outline
+    once nothing is left outside -- so a finished board looks exactly as it did, and a stray part
+    can no longer hide off-canvas. `outline` forces the product framing.
+    """
+    ob = outline_bbox(pcb)
+    if fit == "outline":
+        if ob:
+            return ob
+        fit = "all"
+    cb = content_bbox(pcb, pads, items)
+    if ob and cb:
+        return (min(ob[0], cb[0]), min(ob[1], cb[1]), max(ob[2], cb[2]), max(ob[3], cb[3]))
+    if ob or cb:
+        return ob or cb
+    xs = [kd.at(fp)[0] for fp in pcb.footprints()]; ys = [kd.at(fp)[1] for fp in pcb.footprints()]
+    return (min(xs) - 5, min(ys) - 5, max(xs) + 5, max(ys) + 5)
+
+
+def outside_report(pcb: kd.Pcb, pads=None, items=None) -> str:
+    """Say what is outside the outline, because a render cannot say it for itself."""
+    ob = outline_bbox(pcb)
+    if not ob:
+        return "no board outline yet"
+    stray = []
+    for fp in pcb.footprints():
+        x, y = kd.at(fp)[0], kd.at(fp)[1]
+        if not (ob[0] <= x <= ob[2] and ob[1] <= y <= ob[3]):
+            stray.append(kd.prop(fp, "Reference") or "?")
+    if not stray:
+        return ""
+    return (f"{len(stray)} footprint(s) sit OUTSIDE the board outline and are drawn beyond it: "
+            + ", ".join(sorted(stray)[:10]) + (" ..." if len(stray) > 10 else ""))
 
 
 def main() -> int:
@@ -464,14 +614,20 @@ def main() -> int:
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
+    ap.add_argument("--fit", choices=("all", "outline"), default="all",
+                    help="all (default): frame the outline AND anything drawn outside it; "
+                         "outline: frame the board only, cropping strays")
     a = ap.parse_args()
     p = kb.paths(a.board)
     src = Path(a.source) if a.source else p["pcb"]
     pcb = kd.Pcb(src)
-    view = View(board_bbox(pcb), a.size, a.size)
     copper = kb.copper_layers(pcb)
     pads = board_pads(pcb, copper)
     items = board_items(pcb, copper)
+    view = View(board_bbox(pcb, a.fit, pads, items), a.size, a.size)
+    note = outside_report(pcb, pads, items)
+    if note:
+        print(note if a.fit == "all" else note + "  -- CROPPED by --fit outline")
     rats = None
     if a.ratsnest:
         conn = Connectivity(pads, items)

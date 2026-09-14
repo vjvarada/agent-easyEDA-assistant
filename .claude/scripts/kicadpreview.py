@@ -313,11 +313,17 @@ def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
     # Match the phrase, not the substring: a board called "st-RAT-os2" lives under a path
     # that contains "rat", and a bare `"rat" in line` returned the output FILE PATH as the
     # status note (seen 2026-09-13 on stratos2-avionics-kicad).
-    note = ""
+    note = []
     for line in (r.stdout or "").splitlines():
-        if "rat's nest" in line.lower():
-            note = line.strip()
-    return True, note or "ok"
+        low = line.lower()
+        if "rat's nest" in low:
+            note.append(line.strip())
+        # A board mid-placement has every unplaced part seeded OUTSIDE the outline. The render
+        # now shows them, but "why is my board empty" is a question a picture cannot answer, so
+        # the panel says it in words too.
+        elif "outside the board outline" in low:
+            note.append(line.strip().split(" and are drawn")[0])
+    return True, "   ·   ".join(note) or "ok"
 
 
 class Preview(ThreadingHTTPServer):
