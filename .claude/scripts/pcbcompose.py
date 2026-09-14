@@ -1031,13 +1031,18 @@ def nest_cost(pins, idx, planes, virtual=None):
 
 ALIGN_BONUS = 1.5
 CONTACT_W = 0.45      # mm of cost per mm of tile perimeter placed against something solid
-SHIFT_W = 1.2         # cost per mm a spine unit must step sideways to clear an obstacle
+SHIFT_W = 6.0         # cost per mm a spine unit must step sideways to clear an obstacle.
+                      # Steep on purpose: the spine is laid along +x with no width bound, so a
+                      # unit that walks 14.8 mm round a locked USB-C puts the whole spine past
+                      # the board (measured: 0.6 mm over a 73 mm envelope, with zero tile
+                      # overlaps -- nothing else could recover it). Going UNDER the obstacle is
+                      # already a candidate; this makes the cost say so.
 # How much of the rat's-nest objective to keep, tried in order until the board takes the result.
 # 1.0 is the placement wirelength alone would choose; 0.0 is pure packing.
 QUALITY_SWEEP = (1.0, 0.35, 0.1, 0.0)
 # How many blocks may be broken into loose parts before the composition is called impossible.
 # Each one is a real loss of block identity, so this is a budget, not a limit to spend.
-DISSOLVE_MAX = 4     # cost discount for lining an edge or centre up with a placed tile
+DISSOLVE_MAX = 8     # cost discount for lining an edge or centre up with a placed tile
 ALIGN_TOL = 0.26      # mm: within half a grid step counts as aligned (tidyscore uses 0.05)
 
 
