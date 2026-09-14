@@ -1,0 +1,610 @@
+{
+ "_doc": "DRAFT pcbplan for stratos2-comms-kicad, derived by pcbplan_k.py from ir.json: one block per schematic block, anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set _edited: true so the generator never overwrites it.",
+ "_edited": false,
+ "board": "stratos2-comms-kicad",
+ "clearance_mm": 0.5,
+ "blocks": [
+  {
+   "name": "mcu_core",
+   "anchor": "U1",
+   "parts": [
+    {
+     "id": "C_IO1",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_IO2",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_IO3",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_IO4",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_IO5",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_IO6",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_QIO",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_OTP",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_AVD",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_3V3B",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C_DV1",
+     "serves": "U1.6"
+    },
+    {
+     "id": "C_DV2",
+     "serves": "U1.6"
+    },
+    {
+     "id": "C_DV3",
+     "serves": "U1.6"
+    }
+   ],
+   "group": "mcu",
+   "flow": 1
+  },
+  {
+   "name": "mcu_vreg",
+   "anchor": "R_AVDD",
+   "parts": [
+    {
+     "id": "L_VREG"
+    },
+    {
+     "id": "C_VIN",
+     "serves": "R_AVDD.1"
+    },
+    {
+     "id": "C_1V1"
+    },
+    {
+     "id": "C_AVDD",
+     "serves": "R_AVDD.2"
+    }
+   ],
+   "group": "mcu",
+   "flow": 1
+  },
+  {
+   "name": "mcu_xtal",
+   "anchor": "X1",
+   "parts": [
+    {
+     "id": "C_X1",
+     "serves": "X1.1"
+    },
+    {
+     "id": "C_X2",
+     "serves": "X1.3"
+    },
+    {
+     "id": "R_XOUT",
+     "serves": "X1.3"
+    }
+   ],
+   "group": "mcu",
+   "flow": 1
+  },
+  {
+   "name": "mcu_flash",
+   "anchor": "U6",
+   "parts": [
+    {
+     "id": "C_FLS",
+     "serves": "U6.8"
+    },
+    {
+     "id": "R_CSPU",
+     "serves": "U6.1"
+    }
+   ],
+   "group": "mcu",
+   "flow": 1
+  },
+  {
+   "name": "mcu_boot",
+   "anchor": "SW2",
+   "parts": [
+    {
+     "id": "SW1",
+     "serves": "SW2.4"
+    },
+    {
+     "id": "R_BOOT"
+    },
+    {
+     "id": "R_RST",
+     "serves": "SW2.1"
+    }
+   ],
+   "group": "mcu",
+   "flow": 1
+  },
+  {
+   "name": "stack_if",
+   "anchor": "J1",
+   "parts": [
+    {
+     "id": "R_ARM",
+     "serves": "J1.27"
+    },
+    {
+     "id": "Q3",
+     "serves": "J1.28"
+    },
+    {
+     "id": "R_Q3G",
+     "serves": "J1.3"
+    }
+   ],
+   "group": "stack",
+   "flow": 0.0,
+   "edge": "W"
+  },
+  {
+   "name": "stack_bulk",
+   "anchor": "C_5VD",
+   "parts": [
+    {
+     "id": "C_5VB",
+     "serves": "C_5VD.1"
+    },
+    {
+     "id": "C_3V3L",
+     "serves": "C_5VD.2"
+    },
+    {
+     "id": "C_3V3D",
+     "serves": "C_5VD.2"
+    }
+   ],
+   "group": "stack",
+   "flow": 1
+  },
+  {
+   "name": "can_xcvr",
+   "anchor": "U7",
+   "parts": [
+    {
+     "id": "C_CAN",
+     "serves": "U7.3"
+    },
+    {
+     "id": "D1",
+     "serves": "U7.7"
+    },
+    {
+     "id": "R_RS",
+     "serves": "U7.8"
+    }
+   ],
+   "group": "stack",
+   "flow": 1
+  },
+  {
+   "name": "can_term",
+   "anchor": "R_T2",
+   "parts": [
+    {
+     "id": "R_T1",
+     "serves": "R_T2.2"
+    },
+    {
+     "id": "JP_T1"
+    },
+    {
+     "id": "JP_T2",
+     "serves": "R_T2.1"
+    },
+    {
+     "id": "C_T",
+     "serves": "R_T2.2"
+    }
+   ],
+   "group": "stack",
+   "flow": 1,
+   "edge": "E"
+  },
+  {
+   "name": "gsm_pwr",
+   "anchor": "U4",
+   "parts": [
+    {
+     "id": "C_LDOI",
+     "serves": "U4.2"
+    },
+    {
+     "id": "C_LDOI2",
+     "serves": "U4.2"
+    },
+    {
+     "id": "R_EN_S",
+     "serves": "U4.1"
+    },
+    {
+     "id": "R_ENPD",
+     "serves": "U4.1"
+    },
+    {
+     "id": "R_ADJ1",
+     "serves": "U4.5"
+    },
+    {
+     "id": "R_ADJ2",
+     "serves": "U4.5"
+    },
+    {
+     "id": "C_VB_A1",
+     "serves": "U4.4"
+    },
+    {
+     "id": "C_VB_A2",
+     "serves": "U4.4"
+    },
+    {
+     "id": "C_VB_B",
+     "serves": "U4.4"
+    },
+    {
+     "id": "R_VS1",
+     "serves": "U4.4"
+    },
+    {
+     "id": "R_VS2",
+     "serves": "U4.3"
+    }
+   ],
+   "group": "gsm",
+   "flow": 1
+  },
+  {
+   "name": "gsm_mod",
+   "anchor": "U3",
+   "parts": [
+    {
+     "id": "C_GSM",
+     "serves": "U3.34"
+    },
+    {
+     "id": "Q2",
+     "serves": "U3.39"
+    },
+    {
+     "id": "R_Q2G",
+     "serves": "U3.8"
+    }
+   ],
+   "group": "gsm",
+   "flow": 1
+  },
+  {
+   "name": "gsm_sim",
+   "anchor": "J5",
+   "parts": [
+    {
+     "id": "R_SIM_R",
+     "serves": "J5.2"
+    },
+    {
+     "id": "R_SIM_C",
+     "serves": "J5.3"
+    },
+    {
+     "id": "R_SIM_D",
+     "serves": "J5.7"
+    },
+    {
+     "id": "C_SIM_R",
+     "serves": "J5.5"
+    },
+    {
+     "id": "C_SIM_C",
+     "serves": "J5.5"
+    },
+    {
+     "id": "C_SIM_D",
+     "serves": "J5.5"
+    },
+    {
+     "id": "C_SIM_V",
+     "serves": "J5.1"
+    },
+    {
+     "id": "R_SIM_DET",
+     "serves": "J5.8"
+    },
+    {
+     "id": "D_SIM",
+     "serves": "J5.1"
+    }
+   ],
+   "group": "gsm",
+   "flow": 1,
+   "edge": "S"
+  },
+  {
+   "name": "gsm_rf",
+   "anchor": "J3",
+   "parts": [
+    {
+     "id": "C_ANT1",
+     "serves": "J3.2"
+    },
+    {
+     "id": "R_ANT",
+     "serves": "J3.1"
+    },
+    {
+     "id": "C_ANT2",
+     "serves": "J3.1"
+    },
+    {
+     "id": "R_ANTESD",
+     "serves": "J3.1"
+    }
+   ],
+   "group": "gsm",
+   "flow": 1,
+   "edge": "S"
+  },
+  {
+   "name": "lvl_shift",
+   "anchor": "U5",
+   "parts": [
+    {
+     "id": "C_VCCA",
+     "serves": "U5.2"
+    },
+    {
+     "id": "C_VCCA2",
+     "serves": "U5.2"
+    },
+    {
+     "id": "C_VCCB",
+     "serves": "U5.19"
+    },
+    {
+     "id": "R_OE",
+     "serves": "U5.10"
+    }
+   ],
+   "group": "gsm",
+   "flow": 1
+  },
+  {
+   "name": "usb_if",
+   "anchor": "J6",
+   "parts": [
+    {
+     "id": "R_CC1",
+     "serves": "J6.A5"
+    },
+    {
+     "id": "R_CC2",
+     "serves": "J6.B5"
+    },
+    {
+     "id": "U13",
+     "serves": "J6.A4B9"
+    },
+    {
+     "id": "R_USBP"
+    },
+    {
+     "id": "R_USBN"
+    },
+    {
+     "id": "C_VBUS",
+     "serves": "J6.A4B9"
+    }
+   ],
+   "flow": 1,
+   "edge": "S"
+  },
+  {
+   "name": "bench_pwr",
+   "anchor": "U14",
+   "parts": [
+    {
+     "id": "D_VBUS",
+     "serves": "U14.3"
+    },
+    {
+     "id": "C_LDI",
+     "serves": "U14.3"
+    },
+    {
+     "id": "C_LDO",
+     "serves": "U14.2"
+    },
+    {
+     "id": "D_BENCH",
+     "serves": "U14.2"
+    },
+    {
+     "id": "C_VSYS",
+     "serves": "U14.3"
+    },
+    {
+     "id": "C_5V",
+     "serves": "U14.3"
+    }
+   ],
+   "flow": 1
+  },
+  {
+   "name": "lora",
+   "anchor": "U2",
+   "parts": [
+    {
+     "id": "C_LORA1",
+     "serves": "U2.3"
+    },
+    {
+     "id": "C_LORA2",
+     "serves": "U2.3"
+    },
+    {
+     "id": "R_LORARST",
+     "serves": "U2.4"
+    }
+   ],
+   "flow": 1
+  },
+  {
+   "name": "arm_kill",
+   "anchor": "Q6",
+   "parts": [
+    {
+     "id": "Q4",
+     "serves": "Q6.1"
+    },
+    {
+     "id": "R_ARMI",
+     "serves": "Q6.1"
+    },
+    {
+     "id": "Q5",
+     "serves": "Q6.1"
+    }
+   ],
+   "flow": 1
+  },
+  {
+   "name": "buzzer",
+   "anchor": "Q1",
+   "parts": [
+    {
+     "id": "BZ1",
+     "serves": "Q1.3"
+    },
+    {
+     "id": "R_Q1G",
+     "serves": "Q1.1"
+    },
+    {
+     "id": "D_BZ",
+     "serves": "Q1.3"
+    }
+   ],
+   "flow": 1
+  },
+  {
+   "name": "heartbeat_led",
+   "anchor": "LED1",
+   "parts": [
+    {
+     "id": "C_LED",
+     "serves": "LED1.1"
+    },
+    {
+     "id": "C_LEDB",
+     "serves": "LED1.1"
+    }
+   ],
+   "flow": 1
+  },
+  {
+   "name": "test_points",
+   "anchor": "TP_VDDEXT",
+   "parts": [
+    {
+     "id": "TP_5V"
+    },
+    {
+     "id": "TP_3V3"
+    },
+    {
+     "id": "TP_4V0"
+    },
+    {
+     "id": "TP_GND"
+    },
+    {
+     "id": "TP_1V1"
+    }
+   ],
+   "flow": 1
+  }
+ ],
+ "_serves_audit": [
+  "mcu_core: C_IO1 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO2 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO3 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO4 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO5 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO6 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_QIO serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_OTP serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_AVD serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_3V3B serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_DV1 serves the anchor's rail pin U1.6 (shares only ['+1V1', 'GND'])",
+  "mcu_core: C_DV2 serves the anchor's rail pin U1.6 (shares only ['+1V1', 'GND'])",
+  "mcu_core: C_DV3 serves the anchor's rail pin U1.6 (shares only ['+1V1', 'GND'])",
+  "mcu_vreg: L_VREG is a bus member (shares no net with R_AVDD)",
+  "mcu_vreg: C_VIN serves the anchor's rail pin R_AVDD.1 (shares only ['+3V3'])",
+  "mcu_vreg: C_1V1 is a bus member (shares no net with R_AVDD)",
+  "mcu_flash: C_FLS serves the anchor's rail pin U6.8 (shares only ['+3V3', 'GND'])",
+  "mcu_boot: SW1 serves the anchor's rail pin SW2.4 (shares only ['GND'])",
+  "mcu_boot: R_BOOT is a bus member (shares no net with SW2)",
+  "stack_if: R_Q3G serves the anchor's rail pin J1.3 (shares only ['GND'])",
+  "stack_bulk: C_5VB serves the anchor's rail pin C_5VD.1 (shares only ['+5V', 'GND'])",
+  "stack_bulk: C_3V3L serves the anchor's rail pin C_5VD.2 (shares only ['GND'])",
+  "stack_bulk: C_3V3D serves the anchor's rail pin C_5VD.2 (shares only ['GND'])",
+  "can_xcvr: C_CAN serves the anchor's rail pin U7.3 (shares only ['+3V3', 'GND'])",
+  "can_term: JP_T1 is a bus member (shares no net with R_T2)",
+  "gsm_pwr: C_LDOI serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
+  "gsm_pwr: C_LDOI2 serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
+  "gsm_pwr: C_VB_A1 serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
+  "gsm_pwr: C_VB_A2 serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
+  "gsm_pwr: C_VB_B serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
+  "gsm_pwr: R_VS1 serves the anchor's rail pin U4.4 (shares only ['+4V0'])",
+  "gsm_pwr: R_VS2 serves the anchor's rail pin U4.3 (shares only ['GND'])",
+  "gsm_mod: C_GSM serves the anchor's rail pin U3.34 (shares only ['+4V0', 'GND'])",
+  "gsm_mod: R_Q2G serves the anchor's rail pin U3.8 (shares only ['GND'])",
+  "gsm_sim: C_SIM_R serves the anchor's rail pin J5.5 (shares only ['GND'])",
+  "gsm_sim: C_SIM_C serves the anchor's rail pin J5.5 (shares only ['GND'])",
+  "gsm_sim: C_SIM_D serves the anchor's rail pin J5.5 (shares only ['GND'])",
+  "gsm_rf: C_ANT1 serves the anchor's rail pin J3.2 (shares only ['GND'])",
+  "lvl_shift: C_VCCA serves the anchor's rail pin U5.2 (shares only ['VDD_EXT', 'GND'])",
+  "lvl_shift: C_VCCA2 serves the anchor's rail pin U5.2 (shares only ['VDD_EXT', 'GND'])",
+  "lvl_shift: C_VCCB serves the anchor's rail pin U5.19 (shares only ['+3V3', 'GND'])",
+  "usb_if: R_USBP is a bus member (shares no net with J6)",
+  "usb_if: R_USBN is a bus member (shares no net with J6)",
+  "bench_pwr: D_VBUS serves the anchor's rail pin U14.3 (shares only ['+5V'])",
+  "bench_pwr: C_LDI serves the anchor's rail pin U14.3 (shares only ['+5V', 'GND'])",
+  "bench_pwr: C_VSYS serves the anchor's rail pin U14.3 (shares only ['+5V', 'GND'])",
+  "bench_pwr: C_5V serves the anchor's rail pin U14.3 (shares only ['+5V', 'GND'])",
+  "lora: C_LORA1 serves the anchor's rail pin U2.3 (shares only ['+3V3', 'GND'])",
+  "lora: C_LORA2 serves the anchor's rail pin U2.3 (shares only ['+3V3', 'GND'])",
+  "heartbeat_led: C_LED serves the anchor's rail pin LED1.1 (shares only ['+5V', 'GND'])",
+  "heartbeat_led: C_LEDB serves the anchor's rail pin LED1.1 (shares only ['+5V', 'GND'])",
+  "test_points: TP_5V is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_3V3 is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_4V0 is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_GND is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_1V1 is a bus member (shares no net with TP_VDDEXT)",
+  "flow: stack_if (W) -> ... -> can_term (E); ranks stack_if=0.0, mcu_core=1, mcu_vreg=1, mcu_xtal=1, mcu_flash=1, mcu_boot=1, stack_bulk=1, can_xcvr=1, can_term=1, gsm_pwr=1, gsm_mod=1, gsm_sim=1, gsm_rf=1, lvl_shift=1, usb_if=1, bench_pwr=1, lora=1, arm_kill=1, buzzer=1, heartbeat_led=1, test_points=1"
+ ]
+}

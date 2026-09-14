@@ -645,6 +645,37 @@ def main() -> int:
             "fill:none must be INHERITED into a nested group, or glyph strokes never fold")
         print("  PASS  the panel folds stroke-only svg groups and refuses to fold filled ones")
 
+        # AN INHERITED MECHANICAL POSITION IS ONE SIGN AWAY FROM UNMATEABLE. placement-constraints
+        # states positions board-centre, y UP (the frame the ICD and the EasyEDA drawings use);
+        # a .kicad_pcb is absolute, y DOWN. Get that flip wrong and the stack connector lands
+        # mirrored about the board's waist -- every render still looks right, DRC is silent, and
+        # the boards do not go together. Nothing else in the chain checks it.
+        import pcbplace_k as _pp
+        _pcb = kd.Pcb(dst / f"{b}.kicad_pcb")
+        _cx, _cy = _pp.outline_centre(_pcb)
+        _plan = _pp.plan_from_constraints(_pcb, {"placements": [
+            {"designator": "X1", "at": [2.0, 10.0], "rotation": 0},
+            {"designator": "X2", "at": [-3.0, -4.0]},
+        ]})
+        _got = {q["designator"]: q["at"] for q in _plan["placements"]}
+        assert _got["X1"] == [round(_cx + 2.0, 3), round(_cy - 10.0, 3)], (
+            f"y must NEGATE going to KiCad, not carry through: {_got['X1']}")
+        assert _got["X2"] == [round(_cx - 3.0, 3), round(_cy + 4.0, 3)], (
+            f"the flip must hold for a negative y too: {_got['X2']}")
+        assert "locked" in _pp.KNOWN, "a constraints entry carries `locked`; the plan must accept it"
+
+        # A lock is what makes an inherited position safe to hand to the placement engine, and
+        # every solver here skips a locked footprint by contract -- so it has to actually land in
+        # the file, and it has to be removable.
+        _ref = next(_pp.kp.footprint_info(f)["ref"] for f in _pcb.footprints())
+        _pp.set_lock(_pcb, {_ref: True})
+        _fp = next(f for f in _pcb.footprints() if _pp.kp.footprint_info(f)["ref"] == _ref)
+        assert kd.first(_fp, "locked") is not None, "set_lock did not write the lock"
+        _pp.set_lock(_pcb, {_ref: False})
+        _fp = next(f for f in _pcb.footprints() if _pp.kp.footprint_info(f)["ref"] == _ref)
+        assert kd.first(_fp, "locked") is None, "set_lock could not remove a lock"
+        print("  PASS  an inherited placement flips y into the KiCad frame, and locks stick")
+
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

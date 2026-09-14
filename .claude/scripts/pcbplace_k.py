@@ -50,7 +50,8 @@ import kicadpcb as kp  # noqa: E402
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-KNOWN = {"designator", "at", "rotation", "layer", "relative_to", "note", "_note", "_doc"}
+KNOWN = {"designator", "at", "rotation", "layer", "relative_to", "note", "_note", "_doc",
+         "locked", "part"}
 TOL = 0.001
 
 
@@ -115,6 +116,69 @@ def rebuild(fp_old: list, x: float, y: float, rot: float, layer: str, fplib: kp.
     if a is not None:
         fp_new.insert(at_i, kd.deepcopy(a))
     return fp_new
+
+
+def outline_centre(pcb: kd.Pcb) -> tuple[float, float]:
+    """The centre of the Edge.Cuts extent -- the only frame two boards in a stack share."""
+    xs, ys = [], []
+    for kind in ("gr_line", "gr_arc", "gr_rect"):
+        for g in kd.all_(pcb.root, kind):
+            lay = kd.first(g, "layer")
+            if not lay or str(lay[1]) != "Edge.Cuts":
+                continue
+            for tag in ("start", "end", "mid"):
+                e = kd.first(g, tag)
+                if e:
+                    xs.append(float(e[1]))
+                    ys.append(float(e[2]))
+    if not xs:
+        sys.exit("the board has no Edge.Cuts outline, so there is no centre to place against")
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+def plan_from_constraints(pcb: kd.Pcb, cons: dict) -> dict:
+    """`placement-constraints.json` -> a placement plan in this board's own absolute frame.
+
+    The constraints file states MECHANICAL positions -- the ones a board inherits from the other
+    boards it has to mate with -- relative to the board centre and **y UP**, which is the frame
+    the EasyEDA-era drawings and the ICD use. A `.kicad_pcb` is absolute and **y DOWN**. That
+    single sign is the whole risk: flip it by hand in a throwaway script and the stack connector
+    lands mirrored about the board's waist, every render still looks right, and the two boards
+    do not mate. So the conversion lives here, once, next to the outline it is measured from.
+    """
+    cx, cy = outline_centre(pcb)
+    out = []
+    for item in cons.get("placements", []):
+        q = dict(item)
+        if "at" in q:
+            x, y = float(q["at"][0]), float(q["at"][1])
+            q["at"] = [round(cx + x, 3), round(cy - y, 3)]
+        q.pop("_source", None)
+        out.append(q)
+    return {"name": "placement-constraints", "placements": out}
+
+
+def set_lock(pcb: kd.Pcb, refs: dict[str, bool]) -> list[str]:
+    """A lock is a DECISION, so it is written into the board, not remembered in a plan.
+
+    Every solver in this repo skips a locked footprint by contract, which is exactly what makes
+    an inherited mechanical position safe to hand to the placement engine.
+    """
+    done = []
+    for fp in pcb.footprints():
+        ref = kp.footprint_info(fp)["ref"]
+        want = refs.get(ref)
+        if want is None:
+            continue
+        has = kd.first(fp, "locked") is not None
+        if want and not has:
+            li = fp.index(kd.first(fp, "layer"))
+            fp.insert(li + 1, kd.S("locked", kd.Sym("yes")))
+            done.append(f"{ref} locked")
+        elif not want and has:
+            kd.remove_children(fp, "locked")
+            done.append(f"{ref} unlocked")
+    return done
 
 
 def apply_plan(pcb: kd.Pcb, plan: dict, board: str) -> tuple[list[tuple], list[str]]:
@@ -195,28 +259,50 @@ def main() -> int:
     ap.add_argument("plan", nargs="?")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--dump", action="store_true")
+    ap.add_argument("--constraints", action="store_true",
+                    help="apply boards/<b>/placement-constraints.json (board-centre, y-up)")
     a = ap.parse_args()
     pcb_path = board_paths(a.board)
     pcb = kd.Pcb(pcb_path)
     if a.dump:
         cmd_dump(pcb)
         return 0
-    if not a.plan:
-        sys.exit("give a plan JSON or --dump")
-    plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
+    if a.constraints:
+        cpath = kicadlib.board_dir(a.board) / "placement-constraints.json"
+        if not cpath.exists():
+            sys.exit(f"no {cpath.name} for {a.board}")
+        cons = json.loads(cpath.read_text(encoding="utf-8"))
+        plan = plan_from_constraints(pcb, cons)
+        cx, cy = outline_centre(pcb)
+        print(f"{cpath.name}: outline centre ({cx:.3f}, {cy:.3f}), "
+              f"{len(plan['placements'])} inherited placement(s), y flipped to KiCad")
+    elif not a.plan:
+        sys.exit("give a plan JSON, --constraints, or --dump")
+    else:
+        plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
     moves, locked = apply_plan(pcb, plan, a.board)
     for des, x, y, rot, layer in moves:
         print(f"{des:8} -> ({x:.3f}, {y:.3f}) mm  rot {rot:g}  {'BOTTOM' if layer == 'B.Cu' else 'TOP'}")
     if locked:
         print("LOCKED (untouched, human placement wins): " + ", ".join(locked))
-    if not moves:
+    want_lock = {q["designator"]: bool(q["locked"])
+                 for q in plan.get("placements", []) if "locked" in q}
+    if not moves and not want_lock:
         print("plan contains no effective moves")
         return 0
     if not a.apply:
+        if want_lock:
+            print("would set lock: " + ", ".join(f"{k}={'yes' if v else 'no'}"
+                                                 for k, v in sorted(want_lock.items())))
         print("dry run only -- re-run with --apply")
         return 0
     import kicadboard as kb
-    write_moves(pcb, moves, a.board, kb.copper_layer_count(pcb))
+    if moves:
+        write_moves(pcb, moves, a.board, kb.copper_layer_count(pcb))
+    # AFTER the move: write_moves rebuilds the footprint from the library, which would drop a
+    # lock set before it, and apply_plan refuses to move a part that is already locked.
+    for line in set_lock(pcb, want_lock):
+        print(f"  {line}")
     pcb.save(pcb_path)
     print(f"wrote {pcb_path.name}")
     return verify(pcb_path, moves)

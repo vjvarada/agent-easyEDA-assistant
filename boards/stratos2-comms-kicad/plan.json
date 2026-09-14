@@ -1,0 +1,1893 @@
+{
+ "_comment": "Stratos 2 Comms / LoRa board -- top board of the 3-board stack (PDB -> Avionics -> Comms). CAN<->RF gateway: mandatory 865-867 MHz LoRa downlink, best-effort uplink onto CAN, GSM landing beacon, on-board telemetry log. Authored 2026-09-13 from the product-repo docs (stack_bus_icd v1.5, power_comms_ics v1.3, PRD FR-9/10/12/18) plus a primary-datasheet review of every part (boards/stratos2-comms-kicad/spec.md section 9). The MCU subsystem is copied VERBATIM from boards/stratos2-avionics-kicad so both boards share libraries, footprints and firmware pinout.",
+ "_pin_refs": "numbers, from .claude/scripts/cache-kicad/symbol-metrics.json, each cross-checked against the part datasheet",
+ "_rules": "Per-part datasheet rules cited in the block notes live in knowledge/component-layout-rules.json",
+ "sheet": {
+  "origin": [
+   300,
+   700
+  ],
+  "max_row_width": 6400,
+  "grid": 5,
+  "_note": "2026-09-13: 'groups' now carries the block grouping, the per-block 'row' hints are gone, and max_row_width is 6400. MEASURED ON THE DRAWN SHEET each time, not estimated from the frames (frames-only underestimates height ~1.7x -- wires, ports and labels extend past them). Before: 781 x 2420 mm, aspect 0.32 -- a ribbon, unreadable as a drawing. After: 1454 x 1573, aspect 0.92, 35% shorter. Sheet AREA does not improve (1.9 -> 2.3 m2) because the content is what it is; the win is SHAPE. Each group and the ungrouped remainder get their own shelf band, so a group frame can never enclose a non-member (usb_if did land inside the MCU frame before that fix)."
+ },
+ "groups": [
+  {
+   "name": "mcu",
+   "title": "MCU",
+   "blocks": [
+    "mcu_core",
+    "mcu_vreg",
+    "mcu_xtal",
+    "mcu_flash",
+    "mcu_boot"
+   ],
+   "_note": "USER DIRECTIVE 2026-09-13: the RP2350 and its four support blocks are ONE circuit, not five neighbours. The core LDO's 1V1 output feeds 4 MCU pins, the crystal is a 2-pin oscillator whose loop must stay inside its own block, the QSPI flash is a 6-net bus at 60+ MHz, and BOOTSEL/RUN are pin-adjacent. Every one of those degrades with distance, so they are placed as one rigid body."
+  },
+  {
+   "name": "gsm",
+   "title": "GSM / SIM800C",
+   "blocks": [
+    "gsm_pwr",
+    "gsm_mod",
+    "gsm_sim",
+    "gsm_rf",
+    "lvl_shift"
+   ],
+   "_note": "Same rule, datasheet-driven: SIM800C wants its 100uF VBAT bulk AT the module (2 A / 577 us burst, <150 mOhm source), the SIM lines short with their 22 pF at the holder, the RF pad on a short 50 ohm run to the u.FL, and the TXS0108E one-shot is ~30 ns so its traces must be short. Splitting this group is what breaks it."
+  },
+  {
+   "name": "stack",
+   "title": "STACK / CAN",
+   "blocks": [
+    "stack_if",
+    "stack_bulk",
+    "can_xcvr",
+    "can_term"
+   ],
+   "_note": "Everything that belongs AT the J1 connector: the local 5 V bulk that keeps the GSM burst off the stack contacts, the CAN transceiver, its ESD at the connector entry (HVD230-PROTECTION-AT-CONNECTOR) and the jumpered bus-end termination."
+  }
+ ],
+ "blocks": [
+  {
+   "name": "mcu_core",
+   "template": "central-ic",
+   "row": 1,
+   "_note": "DISCRETE RP2350A -- copied verbatim from boards/stratos2-avionics-kicad so both boards share libraries, footprints and firmware pinout. Decoupling per RP2350 rules in knowledge/component-layout-rules.json (RP2350-DVDD-NEAR/FAR: 100n on the two DVDD pins closest to the regulator, 4.7u on the furthest -- pin 23).",
+   "parts": [
+    {
+     "id": "U1",
+     "lcsc": "C42411118"
+    },
+    {
+     "id": "C_IO1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_IO2",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_IO3",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_IO4",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_IO5",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_IO6",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_QIO",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_OTP",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_AVD",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_3V3B",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left"
+    },
+    {
+     "id": "C_DV1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right"
+    },
+    {
+     "id": "C_DV2",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right"
+    },
+    {
+     "id": "C_DV3",
+     "lcsc": "C19666",
+     "search_query": "capacitor 4.7uF 0603 16V X5R",
+     "side": "right"
+    }
+   ]
+  },
+  {
+   "name": "mcu_flash",
+   "template": "central-ic",
+   "row": 1,
+   "_note": "W25Q32JVSSIQ 4MB -- same size as the Pico 2's flash so the firmware flash map is unchanged.",
+   "parts": [
+    {
+     "id": "U6",
+     "lcsc": "C5355146"
+    },
+    {
+     "id": "C_FLS",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "R_CSPU",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "side": "left",
+     "serves": "U6.1",
+     "_note": "W25Q32JV 4.1: 'The /CS input must track the VCC supply level at power-up and power-down... If needed a pull-up resister on the /CS pin can be used.' RP2350 guide 3.1: QSPI_SS defaults to a pull-up but 'there is a short period of time during switch-on where the state of the QSPI_SS pin cannot be guaranteed', and its R1 is DNF only because the guide qualified W25Q128JVS. This board fits a DIFFERENT flash (W25Q32JVSNIQ), which is the case the guide says to fit it for. 10k against the BOOTSEL button's 1k series still gives 0.3 V pressed. Added 2026-09-13; the old note wrongly lumped R1 in with the R9/R10 secondary-flash straps -- R1 is the /CS pull-up and is a separate question."
+    }
+   ]
+  },
+  {
+   "name": "mcu_xtal",
+   "template": "central-ic",
+   "row": 1,
+   "_note": "ABM8 12MHz: 2x15p C0G + 1k series on XOUT only. Keep beside U1 on the PCB.",
+   "parts": [
+    {
+     "id": "X1",
+     "lcsc": "C20625731"
+    },
+    {
+     "id": "C_X1",
+     "lcsc": "C1548",
+     "search_query": "15pF 0402 C0G",
+     "side": "left"
+    },
+    {
+     "id": "C_X2",
+     "lcsc": "C1548",
+     "search_query": "15pF 0402 C0G",
+     "side": "right"
+    },
+    {
+     "id": "R_XOUT",
+     "lcsc": "C11702",
+     "search_query": "1k 0402",
+     "side": "right"
+    }
+   ]
+  },
+  {
+   "name": "mcu_boot",
+   "template": "passive-row",
+   "row": 1,
+   "_note": "BOOTSEL: QSPI_SS -> 1k -> button -> GND. RESET: SYS_RST_N -> 1k -> button -> GND (RUN is open-drain wired-OR on the stack, series R per the RP2350 reference).",
+   "parts": [
+    {
+     "id": "SW1",
+     "lcsc": "C318884"
+    },
+    {
+     "id": "R_BOOT",
+     "lcsc": "C11702",
+     "search_query": "1k 0402"
+    },
+    {
+     "id": "SW2",
+     "lcsc": "C318884"
+    },
+    {
+     "id": "R_RST",
+     "lcsc": "C11702",
+     "search_query": "1k 0402"
+    }
+   ]
+  },
+  {
+   "name": "mcu_vreg",
+   "template": "passive-row",
+   "row": 1,
+   "_note": "RP2350 core buck. L_VREG is orientation-marked (RP2350-LX-ORIENTATION) -- the polarity dot must match the footprint. VREG_FB (pin 50) is fed from the COUT output.",
+   "parts": [
+    {
+     "id": "L_VREG",
+     "lcsc": "C42411119",
+     "search_query": "power inductor 3.3uH 0806 shielded",
+     "_note": "orientation-marked 3.3uH; dot per datasheet"
+    },
+    {
+     "id": "C_VIN",
+     "lcsc": "C19666",
+     "search_query": "capacitor 4.7uF 0603 16V X5R"
+    },
+    {
+     "id": "C_1V1",
+     "lcsc": "C19666",
+     "search_query": "capacitor 4.7uF 0603 16V X5R"
+    },
+    {
+     "id": "R_AVDD",
+     "lcsc": "C2906868",
+     "search_query": "resistor 33R 0402 1%"
+    },
+    {
+     "id": "C_AVDD",
+     "lcsc": "C19666",
+     "search_query": "capacitor 4.7uF 0603 16V X5R"
+    }
+   ]
+  },
+  {
+   "name": "usb_if",
+   "template": "connector-column",
+   "_note": "Bench USB-C, board is a power SINK (CC1/CC2 each 5.1k to GND). USBLC6 ESD at the connector, 27R series close to U1.",
+   "parts": [
+    {
+     "id": "J6",
+     "lcsc": "C165948"
+    },
+    {
+     "id": "R_CC1",
+     "lcsc": "C25905",
+     "search_query": "5.1k 0402"
+    },
+    {
+     "id": "R_CC2",
+     "lcsc": "C25905",
+     "search_query": "5.1k 0402"
+    },
+    {
+     "id": "U13",
+     "lcsc": "C7519"
+    },
+    {
+     "id": "R_USBP",
+     "lcsc": "C2909343",
+     "search_query": "27R 0402"
+    },
+    {
+     "id": "R_USBN",
+     "lcsc": "C2909343",
+     "search_query": "27R 0402"
+    },
+    {
+     "id": "C_VBUS",
+     "lcsc": "C19666",
+     "search_query": "capacitor 4.7uF 0603 16V X5R"
+    }
+   ]
+  },
+  {
+   "name": "bench_pwr",
+   "template": "series-pass",
+   "_note": "Bench power over USB. Drawn as a SERIES-PASS path because that is what it is: VBUS_USB -> D_VBUS -> +5V -> U14 (AMS1117-3.3) -> BENCH_3V3 -> D_BENCH -> +3V3. As a plain power-chain the shunt capacitors sat IN the trunk, so the BENCH_3V3 wire had to cross a capacitor body to get from U14 to D_BENCH (schcheck WIRE-THROUGH-BODY, 2026-09-13). series-pass puts the conduction path on one line and drops every shunt part to a row underneath. D_BENCH's Vf IS the ORing threshold and that is deliberate -- see the avionics decision 16: an ideal-diode IC would let this regulator take over the whole stack 3V3 rail in production whenever the PDB rail read a few mV low.",
+   "parts": [
+    {
+     "id": "D_VBUS",
+     "lcsc": "C22452",
+     "search_query": "SS54 SMA schottky 5A 40V"
+    },
+    {
+     "id": "C_VSYS",
+     "lcsc": "C45783",
+     "search_query": "capacitor 22uF 0805 25V X5R"
+    },
+    {
+     "id": "C_5V",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R"
+    },
+    {
+     "id": "C_LDI",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R"
+    },
+    {
+     "id": "U14",
+     "lcsc": "C6186"
+    },
+    {
+     "id": "C_LDO",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R"
+    },
+    {
+     "id": "D_BENCH",
+     "lcsc": "C22452",
+     "search_query": "SS54 SMA schottky 5A 40V"
+    }
+   ],
+   "flow": [
+    "VBUS_USB",
+    "+5V",
+    "BENCH_3V3",
+    "+3V3"
+   ]
+  },
+  {
+   "name": "stack_if",
+   "template": "central-ic",
+   "row": 2,
+   "_note": "Frozen ICD v1.5 pin map. ARM_N carries a 10k pull-up on THIS board (the one net every board pulls up). SYS_RST_N/PWR_FAIL_N/I2C pull-ups live on the PDB only -- do not duplicate. 21->17 and 22->18 are the v1.5 redundant CAN contact bond. PESD1CAN sits at the connector entry (HVD230-PROTECTION-AT-CONNECTOR).",
+   "parts": [
+    {
+     "id": "J1",
+     "lcsc": "C35165",
+     "value": "PC104 2x20 2.54mm"
+    },
+    {
+     "id": "R_ARM",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "side": "left"
+    },
+    {
+     "id": "Q3",
+     "lcsc": "C20917",
+     "search_query": "AO3400A SOT-23 N-MOSFET",
+     "side": "left"
+    },
+    {
+     "id": "R_Q3G",
+     "lcsc": "C25900",
+     "search_query": "4.7k 0402",
+     "side": "left",
+     "_note": "Gate pull-down for Q3 (SYS_RST_N driver). MUST be <= 8.2k: an RP2350 Bank-0 input sitting mid-range sources ~120 uA and self-holds near 2.2 V, which 100k cannot pull below AO3400A Vgs(th) -- RUN would stay low and the stack would deadlock in reset until a power cycle. 120 uA x 4.7k = 0.56 V. Reset pulse = 4.7k x C_RSTP x 0.858."
+    },
+    {
+     "id": "C_RSTP",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left",
+     "serves": "Q3.1",
+     "_note": "Sets the SYS_RST_N pulse WIDTH. Without it the assertion self-terminates: GP18 high -> Q3 on -> SYS_RST_N low -> RUN low -> the RP2350 resets -> GP18 goes back to input-with-pull-down -> Q3 releases. The pulse was then whatever this chip's reset propagation happens to be, which is not a specified quantity. With 100nF against R_Q3G's 100k the gate decays from 3.3 V to the AO3400A's ~1.4 V V_GS(th) in R*C*ln(3.3/1.4) = 8.6 ms, so the stack sees a defined pulse. Added in review 2026-09-13 (finding M5). If the ICD ever states a minimum SYS_RST_N width, size C_RSTP from it: t = 100k * C * 0.858."
+    },
+    {
+     "id": "R_PPSS",
+     "lcsc": "C2906868",
+     "search_query": "33R 0402 1%",
+     "side": "right",
+     "_note": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1 is NOT 5 V tolerant. 33R is the ICD's own series-termination value and costs nothing on a DC or <=400 kHz net; the same part is already on this BOM (R_AVDD). PPS is a 1 Hz edge from Avionics. Kept on J1's RIGHT side: tried LEFT 2026-09-14 and the sheet came out worse (3 text overlaps against 2)."
+    },
+    {
+     "id": "R_PFS",
+     "lcsc": "C2906868",
+     "search_query": "33R 0402 1%",
+     "side": "right",
+     "_note": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1 is NOT 5 V tolerant. 33R is the ICD's own series-termination value and costs nothing on a DC or <=400 kHz net; the same part is already on this BOM (R_AVDD). Open-drain, driven by the PDB only. Kept on J1's RIGHT side: tried LEFT 2026-09-14 and the sheet came out worse (3 text overlaps against 2)."
+    },
+    {
+     "id": "R_SDAS",
+     "lcsc": "C2906868",
+     "search_query": "33R 0402 1%",
+     "side": "right",
+     "_note": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1 is NOT 5 V tolerant. 33R is the ICD's own series-termination value and costs nothing on a DC or <=400 kHz net; the same part is already on this BOM (R_AVDD). Open-drain I2C; 33R x 3 mA = 0.1 V of V_OL offset, immaterial at <=400 kHz. Kept on J1's RIGHT side: tried LEFT 2026-09-14 and the sheet came out worse (3 text overlaps against 2)."
+    },
+    {
+     "id": "R_SCLS",
+     "lcsc": "C2906868",
+     "search_query": "33R 0402 1%",
+     "side": "right",
+     "_note": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1 is NOT 5 V tolerant. 33R is the ICD's own series-termination value and costs nothing on a DC or <=400 kHz net; the same part is already on this BOM (R_AVDD). Open-drain I2C. Kept on J1's RIGHT side: tried LEFT 2026-09-14 and the sheet came out worse (3 text overlaps against 2)."
+    },
+    {
+     "id": "R_ARMS",
+     "lcsc": "C2906868",
+     "search_query": "33R 0402 1%",
+     "side": "right",
+     "_note": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1 is NOT 5 V tolerant. 33R is the ICD's own series-termination value and costs nothing on a DC or <=400 kHz net; the same part is already on this BOM (R_AVDD). R_ARM's 10k pull-up stays on the BUS side: it holds the shared RBF line high when the jumper is pulled, which is the mechanism ICD v1.5 section 6 describes. Kept on J1's RIGHT side: tried LEFT 2026-09-14 and the sheet came out worse (3 text overlaps against 2)."
+    },
+    {
+     "id": "R_SRS",
+     "lcsc": "C2906868",
+     "search_query": "33R 0402 1%",
+     "side": "right",
+     "_note": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1 is NOT 5 V tolerant. 33R is the ICD's own series-termination value and costs nothing on a DC or <=400 kHz net; the same part is already on this BOM (R_AVDD). The one that lands on RUN. Q3 (this board's open-drain driver) and the reset button stay on the BUS side -- any board may assert the global reset -- so only U1.26 sits behind the resistor. Kept on J1's RIGHT side: tried LEFT 2026-09-14 and the sheet came out worse (3 text overlaps against 2)."
+    }
+   ]
+  },
+  {
+   "name": "stack_bulk",
+   "template": "passive-row",
+   "row": 2,
+   "_note": "Local bulk at the J1 +5V entry. C_5VB (470 uF RVT, -55..+105 C) is SLOW bulk only: its tan-delta of 24% at 120 Hz works out to 0.68 ohm ESR and it is rated 290 mA RMS ripple, so it can neither supply the 2.1 A GSM burst (1.42 V drop) nor survive being asked to (0.74 A RMS, 2.1x rating). The burst is served by the ceramic bank at the LDO input (C_LDOI3-5) and by the PDB through the connector, which is fine: 0.26 A average over four +5V contacts is 66 mA each against the ICD's 2 A per contact, a 30x margin. Corrected 2026-09-13 -- the old claim that this capacitor 'keeps the 2 A pulse off the stack connector' was backwards, because the connector is the LOWER impedance path.",
+   "parts": [
+    {
+     "id": "C_5VB",
+     "lcsc": "C2858856",
+     "search_query": "470uF 10V SMD aluminium electrolytic"
+    },
+    {
+     "id": "C_5VD",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R"
+    },
+    {
+     "id": "C_3V3L",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R"
+    },
+    {
+     "id": "C_3V3D",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R"
+    }
+   ]
+  },
+  {
+   "name": "can_xcvr",
+   "template": "central-ic",
+   "row": 2,
+   "_note": "R_RS = 0R to GND -> High Speed mode (HVD230-RS-PIN8). VREF (pin 5) is left FLOATING by decision: this stack has two terminated ends and two Vref drivers on one common-mode node would fight (HVD230-VREF-PIN5).",
+   "parts": [
+    {
+     "id": "U7",
+     "lcsc": "C12084"
+    },
+    {
+     "id": "C_CAN",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "R_RS",
+     "lcsc": "C60485",
+     "search_query": "0R 0402 jumper",
+     "side": "right"
+    },
+    {
+     "id": "D1",
+     "lcsc": "C2687121",
+     "side": "left"
+    }
+   ]
+  },
+  {
+   "name": "can_term",
+   "template": "series-tap",
+   "row": 2,
+   "_note": "Split termination, POPULATED and ENABLED -- this board is the physical top end of the bus (ICD 6). 2 x 60.4R with the centre tap to GND through 4.7nF gives common-mode filtering. JP_T1/JP_T2 are normally-open solder jumpers in series with each leg (same part as avionics), so the end-node role can move with an iron instead of a rework station. They ship BRIDGED here; avionics ships its pair open. SHIP BRIDGED -- see JP_T1/JP_T2 notes; silk legend is a stage-H deliverable and the ~60R bring-up measurement is the check.",
+   "parts": [
+    {
+     "id": "R_T1",
+     "lcsc": "C2933247",
+     "search_query": "resistor 60.4R 0603 1%"
+    },
+    {
+     "id": "R_T2",
+     "lcsc": "C2933247",
+     "search_query": "resistor 60.4R 0603 1%"
+    },
+    {
+     "id": "C_T",
+     "lcsc": "C53987",
+     "search_query": "capacitor 4.7nF 0603 50V C0G",
+     "side": "tap"
+    },
+    {
+     "id": "JP_T1",
+     "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
+     "dnp": true,
+     "_note": "SHIP BRIDGED. Comms is the TOP of the stack and therefore a bus END, so its half of the split termination must be closed (ICD v1.5 section 6: split term at PDB and Comms only, Avionics DNP). This is a normally-OPEN solder jumper, so the default is wrong for this board and the error is silent -- a one-ended bus gives intermittent CAN error frames at rate, not a dead link. Stage H must silk 'BRIDGE = BUS END' beside it; bring-up must measure ~60R across CANH/CANL with the stack assembled.",
+     "_serves": "R_T1",
+     "silk": "BRIDGE=BUS END",
+     "silk_offset": 2.2
+    },
+    {
+     "id": "JP_T2",
+     "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
+     "dnp": true,
+     "_note": "SHIP BRIDGED. Comms is the TOP of the stack and therefore a bus END, so its half of the split termination must be closed (ICD v1.5 section 6: split term at PDB and Comms only, Avionics DNP). This is a normally-OPEN solder jumper, so the default is wrong for this board and the error is silent -- a one-ended bus gives intermittent CAN error frames at rate, not a dead link. Stage H must silk 'BRIDGE = BUS END' beside it; bring-up must measure ~60R across CANH/CANL with the stack assembled.",
+     "_serves": "R_T2",
+     "silk": "BRIDGE=BUS END",
+     "silk_offset": 2.2
+    }
+   ]
+  },
+  {
+   "name": "lora",
+   "template": "central-ic",
+   "_note": "Ra-01SH (SX1262). TXEN/RXEN are NO-CONNECTS: DIO2 drives the module's RF switch internally through a 0R (RA01SH-DIO2-DRIVES-RFSWITCH) -- firmware calls SetDIO2AsRfSwitchCtrl. ANT (pin 1) is a NO-CONNECT: the antenna is the module's own IPEX (RA01SH-ANT-DUAL-PORT). NRESET is an open-drain node (10k pull-up) pulled by either the MCU or the ARM kill FET -- firmware must drive GP8 as open-drain, never push-pull.",
+   "parts": [
+    {
+     "id": "U2",
+     "lcsc": "C2764087"
+    },
+    {
+     "id": "C_LORA1",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_LORA2",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left"
+    },
+    {
+     "id": "R_LORARST",
+     "lcsc": "C25900",
+     "search_query": "4.7k 0402",
+     "side": "right",
+     "_note": "4.7k, not 10k (owner decision 2026-09-14). The Ra-01SH digital-port table (datasheets/pdf/ra-01sh.pdf p7) prints VIL 0.2 / VIH 0.8 / VOL 0.1 / VOH 0.9 with unit 'V' -- but a 0.1 V absolute V_OL max is not a real spec, and those four numbers are the SX126x table's 0.2/0.8/0.1/0.9 x VDD with the multiplier lost. Read that way V_IH = 2.64 V and 10k's worst corner (2.58 V) FAILS. 4.7k gives 3.3 x 36/(36+4.7) = 2.92 V and closes the ambiguity either way. Same 0402 land, already on this BOM (R_Q3G), no new feeder."
+    }
+   ]
+  },
+  {
+   "name": "gsm_pwr",
+   "template": "central-ic",
+   "row": 4,
+   "_note": "MIC29302A 5V -> 3.98V. DIVIDER IS THE REGULATOR'S MINIMUM LOAD: R220/R100 draws 12.4 mA against the 10 mA minimum (MIC29302-MIN-LOAD-DIVIDER) -- a normal high-value divider would let the output rise. Bulk is TANTALUM by requirement from BOTH datasheets (MIC29302-COUT-NEEDS-ESR + SIM800C-VBAT-BYPASS): 2 x 100uF/10V C-case gives ~200uF at ~0.45 ohm ESR, beating the SIM800C's 100uF/0.7 ohm reference on both counts. EN is the AND of GP20 and the ARM kill.",
+   "parts": [
+    {
+     "id": "U4",
+     "lcsc": "C627907"
+    },
+    {
+     "id": "R_ADJ1",
+     "lcsc": "C2907014",
+     "search_query": "resistor 220R 0603 1%",
+     "side": "right"
+    },
+    {
+     "id": "R_ADJ2",
+     "lcsc": "C2906981",
+     "search_query": "resistor 100R 0603 1%",
+     "side": "right"
+    },
+    {
+     "id": "C_LDOI",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_LDOI2",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left"
+    },
+    {
+     "id": "C_VB_A1",
+     "lcsc": "C8649",
+     "search_query": "100uF 10V tantalum C-case",
+     "side": "right"
+    },
+    {
+     "id": "C_VB_A2",
+     "lcsc": "C8649",
+     "search_query": "100uF 10V tantalum C-case",
+     "side": "right"
+    },
+    {
+     "id": "C_VB_B",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "right"
+    },
+    {
+     "id": "R_EN_S",
+     "lcsc": "C11702",
+     "search_query": "1k 0402",
+     "side": "left",
+     "_note": "Series into LDO_EN, with R_ENPD 10k to GND. 1k not 10k: at 10k/10k the divider gives 1.65 V and MIC29302A needs 2.4 V min to enable, so the +4V0 rail could never be commanded on (review 3, 2026-09-13). 1k/10k = 2.93 V at the 75 uA worst-case I_ENABLE. Q6's ARM kill then sinks 3.3 mA, well inside AO3400A."
+    },
+    {
+     "id": "R_VS1",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "side": "right"
+    },
+    {
+     "id": "R_VS2",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "side": "right"
+    },
+    {
+     "id": "C_VS",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right",
+     "_note": "Filter across R_VS2 on the 4V0 sense divider (owner decision 2026-09-14). NOT for SAR settling -- rp2350a.pdf p1065 says the ADC needs no buffer and a 5k source is 20x inside its limit. It is for CONTENT: VSENSE_4V0 taps the one rail carrying the SIM800C's 2.1 A / 577 us burst, so an unfiltered divider samples rail dips at random burst phase. 100nF x 5k = 0.5 ms; 1uF if the whole 4.615 ms GSM frame should be averaged."
+    },
+    {
+     "id": "R_ENPD",
+     "lcsc": "C25744",
+     "search_query": "10k 0402",
+     "side": "left",
+     "serves": "U4.1",
+     "_note": "MIC29302 pin 1 EN: the datasheet says in as many words 'Do not float.' Without this the only thing holding EN low before the MCU boots is the RP2350's internal pad pull-down -- another chip's reset state, not a circuit element. With +5V present and +3V3 absent, Q6's gate floats too (its pull-up references +3V3) and the 4 V rail could come up uncommanded. Added in review 2026-09-13."
+    },
+    {
+     "id": "C_LDOI3",
+     "lcsc": "C2918511",
+     "search_query": "capacitor 22uF 1210 25V X7R",
+     "side": "left",
+     "serves": "U4.2",
+     "_note": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF effective against the 44.6 uF the PDB buck's loop-response window needs. ESR is milliohms, where C_5VB's electrolytic is 0.68 ohm -- which is the whole point: the transient is an ESR problem, not a capacitance problem. Added 2026-09-13 closing review finding M3."
+    },
+    {
+     "id": "C_LDOI4",
+     "lcsc": "C2918511",
+     "search_query": "capacitor 22uF 1210 25V X7R",
+     "side": "left",
+     "serves": "U4.2",
+     "_note": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF effective against the 44.6 uF the PDB buck's loop-response window needs. ESR is milliohms, where C_5VB's electrolytic is 0.68 ohm -- which is the whole point: the transient is an ESR problem, not a capacitance problem. Added 2026-09-13 closing review finding M3."
+    },
+    {
+     "id": "C_LDOI5",
+     "lcsc": "C2918511",
+     "search_query": "capacitor 22uF 1210 25V X7R",
+     "side": "left",
+     "serves": "U4.2",
+     "_note": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF effective against the 44.6 uF the PDB buck's loop-response window needs. ESR is milliohms, where C_5VB's electrolytic is 0.68 ohm -- which is the whole point: the transient is an ESR problem, not a capacitance problem. Added 2026-09-13 closing review finding M3."
+    }
+   ]
+  },
+  {
+   "name": "gsm_mod",
+   "template": "central-ic",
+   "row": 4,
+   "_note": "SIM800C. PWRKEY is internally pulled to 3V -- NO external pull-up (SIM800C-PWRKEY); an N-FET pulling it below 0.7V for >1s is the whole power-on circuit. VBAT copper >= 60 mil (SIM800C-VBAT-TRACE-60MIL). NETLIGHT/STATUS deliberately unwired -- polled with AT+CREG?.",
+   "parts": [
+    {
+     "id": "U3",
+     "lcsc": "C2981431"
+    },
+    {
+     "id": "C_GSM",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "Q2",
+     "lcsc": "C20917",
+     "search_query": "AO3400A SOT-23 N-MOSFET",
+     "side": "left"
+    },
+    {
+     "id": "R_Q2G",
+     "lcsc": "C25900",
+     "search_query": "4.7k 0402",
+     "side": "left",
+     "_note": "GSM PWRKEY gate pull-down, <= 8.2k per the RP2350 pad erratum -- a latched PWRKEY held past the SIM800C's >1 s threshold would toggle the module's power state."
+    },
+    {
+     "id": "R_STAT",
+     "lcsc": "C25741",
+     "search_query": "100k 0402",
+     "side": "left",
+     "serves": "U3.42",
+     "_note": "Pull-down on GSM_STATUS so 'module unpowered' reads as a solid 0 at the MCU rather than a floating input -- VDD_EXT is off whenever the LDO is disabled, which is most of the flight."
+    },
+    {
+     "id": "C_VRTC",
+     "lcsc": "C19666",
+     "search_query": "capacitor 4.7uF 0603 10V X5R",
+     "side": "left",
+     "serves": "U3.28",
+     "_note": "SIM800C pin 28 VRTC: the datasheet permits leaving it open but recommends 'a battery or a capacitor (e.g. 4.7uF)'. GSM_PWR_EN cycles the 4 V rail, so without this the module's RTC restarts on every power cycle. Added 2026-09-13 (finding N4)."
+    }
+   ]
+  },
+  {
+   "name": "gsm_sim",
+   "template": "central-ic",
+   "row": 4,
+   "_note": "Reproduces SIM800C Figure 31 exactly (SIM800C-SIM-SUPPORT): 51R series in RST/CLK/DATA, 22pF from each to GND on the MODULE side, 100nF on SIM_VDD at the holder, 4.7k from VDD_EXT to SIM_DET, and an ESD array of 0.3 pF/channel (<< the 50 pF ceiling). Card detect comes from the holder's SW contact into the module's own SIM_DET -- zero MCU pins. Holder must sit FAR from the GSM antenna (SIM800C-SIM-PLACEMENT).",
+   "parts": [
+    {
+     "id": "J5",
+     "lcsc": "C720512"
+    },
+    {
+     "id": "R_SIM_R",
+     "lcsc": "C2909368",
+     "search_query": "resistor 51R 0402 1%",
+     "side": "left"
+    },
+    {
+     "id": "R_SIM_C",
+     "lcsc": "C2909368",
+     "search_query": "resistor 51R 0402 1%",
+     "side": "left"
+    },
+    {
+     "id": "R_SIM_D",
+     "lcsc": "C2909368",
+     "search_query": "resistor 51R 0402 1%",
+     "side": "left"
+    },
+    {
+     "id": "C_SIM_R",
+     "lcsc": "C1555",
+     "search_query": "22pF 0402 C0G",
+     "side": "left"
+    },
+    {
+     "id": "C_SIM_C",
+     "lcsc": "C1555",
+     "search_query": "22pF 0402 C0G",
+     "side": "left"
+    },
+    {
+     "id": "C_SIM_D",
+     "lcsc": "C1555",
+     "search_query": "22pF 0402 C0G",
+     "side": "left"
+    },
+    {
+     "id": "C_SIM_V",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right"
+    },
+    {
+     "id": "R_SIM_DET",
+     "lcsc": "C25900",
+     "search_query": "4.7k 0402",
+     "side": "right"
+    },
+    {
+     "id": "D_SIM",
+     "lcsc": "C558418",
+     "side": "right"
+    }
+   ]
+  },
+  {
+   "name": "gsm_rf",
+   "template": "passive-row",
+   "row": 4,
+   "_note": "SIM800C Figure 37/38 pi network (SIM800C-ANT-MATCH). R_ANT = 0R series, POPULATED -- the datasheet's default (\"Normally R101 is 0 ohm, C101 and C102 are not mounted\"). C_ANT1/C_ANT2 are the two shunt tuning lands and R_ANTESD a third shunt land: all three are DNP AND NOW CARRY THE FLAG. Until 2026-09-13 this note claimed they were DNP while no part had dnp set, so the BOM ordered them and R_ANTESD -- a 0R jumper -- SHORTED THE ANTENNA FEED TO GROUND. Caught in review; the same class of defect as the mid-stack CAN terminator schcheck calls PLAN FLAG DROPPED. WHY NO TVS IS FITTED IN THE R_ANTESD LAND: this is a transmit antenna. SIM800C is GSM850/900 Class 4 = 2 W = 33 dBm, which is 14.1 V peak into 50 ohm (DCS/PCS Class 1 = 1 W = 10.0 V peak). A low-capacitance RF ESD diode such as the ESD9R3.3ST5G used on the avionics GNSS path stands off 3.3 V and breaks down at 4.8 V -- it would clamp every transmit burst and destroy itself. Any part fitted here must stand off >15 V AND stay under ~1 pF. The u.FL sits inside the sealed payload, so the ESD exposure that would justify one is small; the land stays empty by decision, not by omission. 50 ohm controlled impedance between every component; J3 as close to pin 32 as layout allows.",
+   "parts": [
+    {
+     "id": "C_ANT1",
+     "lcsc": "C1555",
+     "search_query": "22pF 0402 C0G",
+     "dnp": true
+    },
+    {
+     "id": "R_ANT",
+     "lcsc": "C60485",
+     "search_query": "0R 0402 jumper"
+    },
+    {
+     "id": "C_ANT2",
+     "lcsc": "C1555",
+     "search_query": "22pF 0402 C0G",
+     "dnp": true
+    },
+    {
+     "id": "R_ANTESD",
+     "lcsc": "C60485",
+     "search_query": "0R 0402 jumper",
+     "dnp": true
+    },
+    {
+     "id": "J3",
+     "lcsc": "C88374"
+    }
+   ]
+  },
+  {
+   "name": "lvl_shift",
+   "template": "central-ic",
+   "row": 4,
+   "_note": "TXS0108E, VCCA = SIM800C VDD_EXT (2.8V), VCCB = +3V3. R_OE is a PULL-DOWN and is NOT optional (TXS0108E-OE-PULLDOWN): an RP2350 pin is high-Z until firmware configures it, so OE would float through reset. No external pulls on the A/B lines (TXS0108E-NO-EXTERNAL-PULLS). Place U5 physically between the MCU and the GSM module -- the one-shot is ~30 ns (TXS0108E-SHORT-TRACES).",
+   "parts": [
+    {
+     "id": "U5",
+     "lcsc": "C17206"
+    },
+    {
+     "id": "C_VCCA",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "left"
+    },
+    {
+     "id": "C_VCCA2",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R",
+     "side": "left"
+    },
+    {
+     "id": "C_VCCB",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R",
+     "side": "right"
+    },
+    {
+     "id": "R_OE",
+     "lcsc": "C25900",
+     "search_query": "4.7k 0402",
+     "side": "right",
+     "_note": "TXS0108E OE pull-down. <= 8.2k for the same RP2350 pad erratum: at 10k the pad can hold OE near 1.2 V, indeterminate against a V_CCA-referenced input, during exactly the window TXS0108E-OE-PULLDOWN exists to protect."
+    }
+   ]
+  },
+  {
+   "name": "arm_kill",
+   "template": "passive-row",
+   "_note": "HARDWARE RF INHIBIT (user decision D4). Q4 inverts ARM_N to /ARM (10k pull-up). RBF jumper in => ARM_N low => Q4 off => /ARM high => Q5 holds the LoRa NRESET low AND Q6 forces the MIC29302 EN low. A safed stack therefore has no powered transmitter even with a hung MCU. Firmware keeps the airborne GSM inhibit; hardware owns ground safety.",
+   "parts": [
+    {
+     "id": "Q4",
+     "lcsc": "C20917",
+     "search_query": "AO3400A SOT-23 N-MOSFET"
+    },
+    {
+     "id": "R_ARMI",
+     "lcsc": "C25744",
+     "search_query": "10k 0402"
+    },
+    {
+     "id": "Q5",
+     "lcsc": "C20917",
+     "search_query": "AO3400A SOT-23 N-MOSFET"
+    },
+    {
+     "id": "Q6",
+     "lcsc": "C20917",
+     "search_query": "AO3400A SOT-23 N-MOSFET"
+    }
+   ]
+  },
+  {
+   "name": "buzzer",
+   "template": "passive-row",
+   "_note": "TMB12A05 magnetic buzzer, the RECOVERY device (gap G6) -- chosen for SPL and cold, 2026-09-13. >=95 dB at 10 cm (datasheet p2 row 3) vs the MLT-8530's min 80 dB, and that 80 dB is quoted at 5 Vo-p which is ABOVE the 8530's own 4.5 V max, so in this circuit (3V3) it was quieter still. Operating -40 to +85 C; every other LCSC candidate examined stops at -20 C, and the recovery case is exactly the cold one. ACTIVE (built-in drive): DC on = tone, so firmware just holds the GPIO high -- no 2.7 kHz PWM, and no way to cook it by leaving it on. 30 mA at 5 V (the 8530 would sink 206 mA DC). Driven from +5V, its rated voltage, because the >=95 dB is specified there. Q1 low-side AO3400A, R_Q1G gate pulldown keeps it off through reset, SS54 flyback. THT, 12.0 mm dia x 9.5 mm tall, 7.6 mm pin pitch -- TOP side, and the board already runs a THT step for the J1 PC104 header.",
+   "parts": [
+    {
+     "id": "BZ1",
+     "lcsc": "C96093",
+     "search_query": "buzzer magnetic active 12mm 5V"
+    },
+    {
+     "id": "Q1",
+     "lcsc": "C20917",
+     "search_query": "AO3400A SOT-23 N-MOSFET"
+    },
+    {
+     "id": "R_Q1G",
+     "lcsc": "C25900",
+     "search_query": "4.7k 0402",
+     "_note": "Buzzer gate pull-down, <= 8.2k per the RP2350 pad erratum so the FET cannot latch on across an MCU reset."
+    },
+    {
+     "id": "D_BZ",
+     "lcsc": "C22452",
+     "search_query": "SS54 SMA schottky 5A 40V"
+    }
+   ]
+  },
+  {
+   "name": "heartbeat_led",
+   "template": "power-chain",
+   "_note": "WS2812B straight off +5V, no series diode (carried over from avionics decision 3: the V5 datasheet gives VIH = 2.7 V absolute, which 3.3 V clears at VDD = 5 V).",
+   "parts": [
+    {
+     "id": "LED1",
+     "lcsc": "C2761795"
+    },
+    {
+     "id": "C_LED",
+     "lcsc": "C1525",
+     "search_query": "capacitor 100nF 0402 16V X7R"
+    },
+    {
+     "id": "C_LEDB",
+     "lcsc": "C19702",
+     "search_query": "capacitor 10uF 0603 10V X5R"
+    }
+   ]
+  },
+  {
+   "name": "test_points",
+   "template": "passive-row",
+   "_note": "Rail test points (gap G11). Hand-made Test-Point-0.5mm part copied from the avionics library -- not an LCSC line item.",
+   "parts": [
+    {
+     "id": "TP_5V",
+     "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+     "dnp": true
+    },
+    {
+     "id": "TP_3V3",
+     "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+     "dnp": true
+    },
+    {
+     "id": "TP_4V0",
+     "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+     "dnp": true
+    },
+    {
+     "id": "TP_GND",
+     "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+     "dnp": true
+    },
+    {
+     "id": "TP_1V1",
+     "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+     "dnp": true
+    },
+    {
+     "id": "TP_VDDEXT",
+     "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+     "dnp": true
+    }
+   ]
+  }
+ ],
+ "nets": [
+  {
+   "name": "+5V",
+   "class": "power",
+   "pins": [
+    "J1.5",
+    "J1.6",
+    "J1.7",
+    "J1.8",
+    "C_5VB.1",
+    "C_5VD.1",
+    "C_VSYS.1",
+    "C_5V.1",
+    "D_VBUS.2",
+    "U14.3",
+    "C_LDI.1",
+    "LED1.1",
+    "C_LED.1",
+    "C_LEDB.1",
+    "U4.2",
+    "C_LDOI.1",
+    "C_LDOI2.1",
+    "TP_5V.1",
+    "BZ1.1",
+    "D_BZ.2",
+    "C_LDOI3.1",
+    "C_LDOI4.1",
+    "C_LDOI5.1"
+   ]
+  },
+  {
+   "name": "+3V3",
+   "class": "power",
+   "pins": [
+    "J1.11",
+    "J1.12",
+    "J1.13",
+    "J1.14",
+    "C_3V3L.1",
+    "C_3V3D.1",
+    "D_BENCH.2",
+    "TP_3V3.1",
+    "U1.1",
+    "U1.11",
+    "U1.20",
+    "U1.30",
+    "U1.38",
+    "U1.45",
+    "U1.54",
+    "U1.53",
+    "U1.44",
+    "U1.49",
+    "C_IO1.1",
+    "C_IO2.1",
+    "C_IO3.1",
+    "C_IO4.1",
+    "C_IO5.1",
+    "C_IO6.1",
+    "C_QIO.1",
+    "C_OTP.1",
+    "C_AVD.1",
+    "C_3V3B.1",
+    "C_VIN.1",
+    "R_AVDD.1",
+    "U6.8",
+    "C_FLS.1",
+    "U7.3",
+    "C_CAN.1",
+    "U2.3",
+    "C_LORA1.1",
+    "C_LORA2.1",
+    "R_LORARST.1",
+    "U5.19",
+    "C_VCCB.1",
+    "R_ARM.1",
+    "R_ARMI.1",
+    "R_CSPU.2"
+   ]
+  },
+  {
+   "name": "+1V1",
+   "class": "power",
+   "pins": [
+    "U1.6",
+    "U1.23",
+    "U1.39",
+    "U1.50",
+    "L_VREG.2",
+    "C_1V1.1",
+    "C_DV1.1",
+    "C_DV2.1",
+    "C_DV3.1",
+    "TP_1V1.1"
+   ]
+  },
+  {
+   "name": "+4V0",
+   "class": "power",
+   "pins": [
+    "U4.4",
+    "C_VB_A1.1",
+    "C_VB_A2.1",
+    "C_VB_B.1",
+    "R_ADJ1.1",
+    "U3.34",
+    "U3.35",
+    "C_GSM.1",
+    "R_VS1.1",
+    "TP_4V0.1"
+   ]
+  },
+  {
+   "name": "VDD_EXT",
+   "class": "power",
+   "pins": [
+    "U3.40",
+    "U5.2",
+    "C_VCCA.1",
+    "C_VCCA2.1",
+    "R_SIM_DET.1",
+    "TP_VDDEXT.1"
+   ]
+  },
+  {
+   "name": "GND",
+   "class": "power",
+   "pins": [
+    "J1.3",
+    "J1.4",
+    "J1.9",
+    "J1.10",
+    "J1.15",
+    "J1.16",
+    "J1.19",
+    "J1.20",
+    "J1.23",
+    "J1.24",
+    "J1.26",
+    "J1.30",
+    "J1.35",
+    "J1.36",
+    "U1.61",
+    "U1.47",
+    "C_IO1.2",
+    "C_IO2.2",
+    "C_IO3.2",
+    "C_IO4.2",
+    "C_IO5.2",
+    "C_IO6.2",
+    "C_QIO.2",
+    "C_OTP.2",
+    "C_AVD.2",
+    "C_3V3B.2",
+    "C_DV1.2",
+    "C_DV2.2",
+    "C_DV3.2",
+    "C_VIN.2",
+    "C_1V1.2",
+    "C_AVDD.2",
+    "C_FLS.2",
+    "U6.4",
+    "X1.2",
+    "X1.4",
+    "C_X1.2",
+    "C_X2.2",
+    "SW1.4",
+    "SW2.4",
+    "U13.2",
+    "U14.1",
+    "J6.A1B12",
+    "J6.B1A12",
+    "J6.1",
+    "J6.2",
+    "J6.3",
+    "J6.4",
+    "R_CC1.2",
+    "R_CC2.2",
+    "C_LDI.2",
+    "C_LDO.2",
+    "C_VSYS.2",
+    "C_5V.2",
+    "C_5VB.2",
+    "C_5VD.2",
+    "C_3V3L.2",
+    "C_3V3D.2",
+    "D1.3",
+    "U7.2",
+    "C_CAN.2",
+    "R_RS.2",
+    "C_T.2",
+    "R_Q3G.2",
+    "Q3.2",
+    "Q4.2",
+    "Q5.2",
+    "Q6.2",
+    "U2.2",
+    "U2.9",
+    "U2.16",
+    "C_LORA1.2",
+    "C_LORA2.2",
+    "U4.3",
+    "U4.6",
+    "R_ADJ2.2",
+    "C_LDOI.2",
+    "C_LDOI2.2",
+    "C_VB_A1.2",
+    "C_VB_A2.2",
+    "C_VB_B.2",
+    "R_VS2.2",
+    "C_VS.2",
+    "U3.8",
+    "U3.13",
+    "U3.19",
+    "U3.21",
+    "U3.27",
+    "U3.30",
+    "U3.31",
+    "U3.33",
+    "U3.36",
+    "U3.37",
+    "C_GSM.2",
+    "U5.11",
+    "C_VCCA.2",
+    "C_VCCB.2",
+    "R_OE.2",
+    "C_SIM_R.2",
+    "C_SIM_C.2",
+    "C_SIM_D.2",
+    "C_SIM_V.2",
+    "J5.5",
+    "J5.9",
+    "J5.10",
+    "J5.11",
+    "D_SIM.2",
+    "C_ANT1.2",
+    "C_ANT2.2",
+    "R_ANTESD.2",
+    "J3.2",
+    "J3.3",
+    "LED1.3",
+    "C_LED.2",
+    "C_LEDB.2",
+    "Q1.2",
+    "R_Q1G.2",
+    "Q2.2",
+    "R_Q2G.2",
+    "C_VBUS.2",
+    "C_VCCA2.2",
+    "TP_GND.1",
+    "R_ENPD.2",
+    "C_RSTP.2",
+    "R_STAT.2",
+    "C_VRTC.2",
+    "C_LDOI3.2",
+    "C_LDOI4.2",
+    "C_LDOI5.2"
+   ]
+  },
+  {
+   "name": "BENCH_3V3",
+   "pins": [
+    "U14.2",
+    "U14.4",
+    "C_LDO.1",
+    "D_BENCH.1"
+   ]
+  },
+  {
+   "name": "VBUS_USB",
+   "pins": [
+    "J6.A4B9",
+    "J6.B4A9",
+    "U13.5",
+    "D_VBUS.1",
+    "C_VBUS.1"
+   ]
+  },
+  {
+   "name": "USB_CC1",
+   "pins": [
+    "J6.A5",
+    "R_CC1.1"
+   ]
+  },
+  {
+   "name": "USB_CC2",
+   "pins": [
+    "J6.B5",
+    "R_CC2.1"
+   ]
+  },
+  {
+   "name": "USB_DN_J",
+   "pins": [
+    "J6.A7",
+    "J6.B7",
+    "U13.1"
+   ]
+  },
+  {
+   "name": "USB_DP_J",
+   "pins": [
+    "J6.A6",
+    "J6.B6",
+    "U13.3"
+   ]
+  },
+  {
+   "name": "USB_DN_R",
+   "pins": [
+    "U13.6",
+    "R_USBN.1"
+   ]
+  },
+  {
+   "name": "USB_DP_R",
+   "pins": [
+    "U13.4",
+    "R_USBP.1"
+   ]
+  },
+  {
+   "name": "USB_DM",
+   "pins": [
+    "R_USBN.2",
+    "U1.51"
+   ]
+  },
+  {
+   "name": "USB_DP",
+   "pins": [
+    "R_USBP.2",
+    "U1.52"
+   ]
+  },
+  {
+   "name": "VREG_LX",
+   "pins": [
+    "U1.48",
+    "L_VREG.1"
+   ]
+  },
+  {
+   "name": "VREG_AVDD",
+   "pins": [
+    "U1.46",
+    "R_AVDD.2",
+    "C_AVDD.1"
+   ]
+  },
+  {
+   "name": "XIN",
+   "pins": [
+    "U1.21",
+    "X1.1",
+    "C_X1.1"
+   ]
+  },
+  {
+   "name": "XOUT",
+   "pins": [
+    "U1.22",
+    "R_XOUT.1"
+   ]
+  },
+  {
+   "name": "XTAL_X2",
+   "pins": [
+    "R_XOUT.2",
+    "X1.3",
+    "C_X2.1"
+   ]
+  },
+  {
+   "name": "QSPI_SS",
+   "pins": [
+    "U1.60",
+    "U6.1",
+    "R_BOOT.1",
+    "R_CSPU.1"
+   ]
+  },
+  {
+   "name": "BOOT_BTN",
+   "pins": [
+    "R_BOOT.2",
+    "SW1.1"
+   ]
+  },
+  {
+   "name": "QSPI_SCLK",
+   "pins": [
+    "U1.56",
+    "U6.6"
+   ]
+  },
+  {
+   "name": "QSPI_SD0",
+   "pins": [
+    "U1.57",
+    "U6.5"
+   ]
+  },
+  {
+   "name": "QSPI_SD1",
+   "pins": [
+    "U1.59",
+    "U6.2"
+   ]
+  },
+  {
+   "name": "QSPI_SD2",
+   "pins": [
+    "U1.58",
+    "U6.3"
+   ]
+  },
+  {
+   "name": "QSPI_SD3",
+   "pins": [
+    "U1.55",
+    "U6.7"
+   ]
+  },
+  {
+   "name": "RST_BTN",
+   "pins": [
+    "R_RST.2",
+    "SW2.1"
+   ]
+  },
+  {
+   "name": "SYS_RST_N",
+   "pins": [
+    "J1.28",
+    "R_RST.1",
+    "Q3.3",
+    "R_SRS.1"
+   ]
+  },
+  {
+   "name": "SYS_RST_MCU",
+   "pins": [
+    "R_SRS.2",
+    "U1.26"
+   ]
+  },
+  {
+   "name": "RST_ASSERT",
+   "pins": [
+    "U1.29",
+    "Q3.1",
+    "R_Q3G.1",
+    "C_RSTP.1"
+   ]
+  },
+  {
+   "name": "ARM_N",
+   "pins": [
+    "J1.27",
+    "R_ARM.2",
+    "R_ARMS.1"
+   ]
+  },
+  {
+   "name": "ARM_MCU",
+   "pins": [
+    "R_ARMS.2",
+    "U1.34",
+    "Q4.1"
+   ]
+  },
+  {
+   "name": "ARM_N_INV",
+   "pins": [
+    "Q4.3",
+    "R_ARMI.2",
+    "Q5.1",
+    "Q6.1"
+   ]
+  },
+  {
+   "name": "PWR_FAIL_N",
+   "pins": [
+    "J1.29",
+    "R_PFS.1"
+   ]
+  },
+  {
+   "name": "PWR_FAIL_MCU",
+   "pins": [
+    "R_PFS.2",
+    "U1.28"
+   ]
+  },
+  {
+   "name": "PPS_IN",
+   "pins": [
+    "J1.25",
+    "R_PPSS.1"
+   ]
+  },
+  {
+   "name": "PPS_MCU",
+   "pins": [
+    "R_PPSS.2",
+    "U1.19"
+   ]
+  },
+  {
+   "name": "STACK_SDA",
+   "pins": [
+    "J1.31",
+    "R_SDAS.1"
+   ]
+  },
+  {
+   "name": "STACK_SDA_M",
+   "pins": [
+    "R_SDAS.2",
+    "U1.4"
+   ]
+  },
+  {
+   "name": "STACK_SCL",
+   "pins": [
+    "J1.32",
+    "R_SCLS.1"
+   ]
+  },
+  {
+   "name": "STACK_SCL_M",
+   "pins": [
+    "R_SCLS.2",
+    "U1.5"
+   ]
+  },
+  {
+   "name": "CANH",
+   "class": "can",
+   "pins": [
+    "J1.17",
+    "J1.21",
+    "D1.1",
+    "JP_T1.2",
+    "U7.7"
+   ]
+  },
+  {
+   "name": "CANL",
+   "class": "can",
+   "pins": [
+    "J1.18",
+    "J1.22",
+    "D1.2",
+    "JP_T2.2",
+    "U7.6"
+   ]
+  },
+  {
+   "name": "CAN_TERM_MID",
+   "pins": [
+    "R_T1.2",
+    "R_T2.2",
+    "C_T.1"
+   ]
+  },
+  {
+   "name": "CAN_TX",
+   "pins": [
+    "U1.41",
+    "U7.1"
+   ]
+  },
+  {
+   "name": "CAN_RX",
+   "pins": [
+    "U1.40",
+    "U7.4"
+   ]
+  },
+  {
+   "name": "CAN_RS",
+   "pins": [
+    "U7.8",
+    "R_RS.1"
+   ]
+  },
+  {
+   "name": "LORA_SCK",
+   "pins": [
+    "U1.9",
+    "U2.12"
+   ]
+  },
+  {
+   "name": "LORA_MOSI",
+   "pins": [
+    "U1.10",
+    "U2.14"
+   ]
+  },
+  {
+   "name": "LORA_MISO",
+   "pins": [
+    "U1.7",
+    "U2.13"
+   ]
+  },
+  {
+   "name": "LORA_NSS",
+   "pins": [
+    "U1.8",
+    "U2.15"
+   ]
+  },
+  {
+   "name": "LORA_NRESET",
+   "pins": [
+    "U1.12",
+    "U2.4",
+    "R_LORARST.2",
+    "Q5.3"
+   ]
+  },
+  {
+   "name": "LORA_DIO1",
+   "pins": [
+    "U1.13",
+    "U2.6"
+   ]
+  },
+  {
+   "name": "LORA_BUSY",
+   "pins": [
+    "U1.18",
+    "U2.10"
+   ]
+  },
+  {
+   "name": "WS_DIN",
+   "pins": [
+    "U1.31",
+    "LED1.4"
+   ]
+  },
+  {
+   "name": "BUZZ_DRV",
+   "pins": [
+    "BZ1.2",
+    "Q1.3",
+    "D_BZ.1"
+   ]
+  },
+  {
+   "name": "BUZZ_GATE",
+   "pins": [
+    "U1.33",
+    "Q1.1",
+    "R_Q1G.1"
+   ]
+  },
+  {
+   "name": "GSM_PWR_EN",
+   "pins": [
+    "U1.32",
+    "R_EN_S.1"
+   ]
+  },
+  {
+   "name": "LDO_EN",
+   "pins": [
+    "U4.1",
+    "R_EN_S.2",
+    "Q6.3",
+    "R_ENPD.1"
+   ]
+  },
+  {
+   "name": "LDO_ADJ",
+   "pins": [
+    "R_ADJ1.2",
+    "R_ADJ2.1",
+    "U4.5"
+   ]
+  },
+  {
+   "name": "VSENSE_4V0",
+   "pins": [
+    "R_VS1.2",
+    "R_VS2.1",
+    "U1.42",
+    "C_VS.1"
+   ]
+  },
+  {
+   "name": "GSM_PWRKEY",
+   "pins": [
+    "U3.39",
+    "Q2.3"
+   ]
+  },
+  {
+   "name": "GSM_PK_GATE",
+   "pins": [
+    "U1.27",
+    "Q2.1",
+    "R_Q2G.1"
+   ]
+  },
+  {
+   "name": "LVL_OE",
+   "pins": [
+    "U1.35",
+    "U5.10",
+    "R_OE.1"
+   ]
+  },
+  {
+   "name": "GSM_TX_3V3",
+   "pins": [
+    "U1.2",
+    "U5.18"
+   ]
+  },
+  {
+   "name": "GSM_RX_3V3",
+   "pins": [
+    "U1.3",
+    "U5.20"
+   ]
+  },
+  {
+   "name": "GSM_RXD_2V8",
+   "pins": [
+    "U5.3",
+    "U3.2"
+   ]
+  },
+  {
+   "name": "GSM_TXD_2V8",
+   "pins": [
+    "U5.1",
+    "U3.1"
+   ]
+  },
+  {
+   "name": "GSM_ANT",
+   "class": "rf",
+   "pins": [
+    "U3.32",
+    "C_ANT1.1",
+    "R_ANT.1"
+   ]
+  },
+  {
+   "name": "GSM_ANT_FEED",
+   "class": "rf",
+   "pins": [
+    "R_ANT.2",
+    "C_ANT2.1",
+    "R_ANTESD.1",
+    "J3.1"
+   ]
+  },
+  {
+   "name": "SIM_VDD",
+   "pins": [
+    "U3.18",
+    "C_SIM_V.1",
+    "J5.1",
+    "D_SIM.5"
+   ]
+  },
+  {
+   "name": "SIM_RST_M",
+   "pins": [
+    "U3.17",
+    "R_SIM_R.1",
+    "C_SIM_R.1"
+   ]
+  },
+  {
+   "name": "SIM_RST_C",
+   "pins": [
+    "R_SIM_R.2",
+    "J5.2",
+    "D_SIM.1"
+   ]
+  },
+  {
+   "name": "SIM_CLK_M",
+   "pins": [
+    "U3.16",
+    "R_SIM_C.1",
+    "C_SIM_C.1"
+   ]
+  },
+  {
+   "name": "SIM_CLK_C",
+   "pins": [
+    "R_SIM_C.2",
+    "J5.3",
+    "D_SIM.3"
+   ]
+  },
+  {
+   "name": "SIM_DATA_M",
+   "pins": [
+    "U3.15",
+    "R_SIM_D.1",
+    "C_SIM_D.1"
+   ]
+  },
+  {
+   "name": "SIM_DATA_C",
+   "pins": [
+    "R_SIM_D.2",
+    "J5.7",
+    "D_SIM.4"
+   ]
+  },
+  {
+   "name": "SIM_DET",
+   "pins": [
+    "U3.14",
+    "R_SIM_DET.2",
+    "J5.8"
+   ]
+  },
+  {
+   "name": "CAN_T1",
+   "pins": [
+    "JP_T1.1",
+    "R_T1.1"
+   ]
+  },
+  {
+   "name": "CAN_T2",
+   "pins": [
+    "JP_T2.1",
+    "R_T2.1"
+   ]
+  },
+  {
+   "name": "GSM_STATUS",
+   "pins": [
+    "U3.42",
+    "U1.14",
+    "R_STAT.1"
+   ]
+  },
+  {
+   "name": "GSM_VRTC",
+   "pins": [
+    "U3.28",
+    "C_VRTC.1"
+   ]
+  }
+ ],
+ "nc_pins": [
+  "D_SIM.6",
+  "J1.1",
+  "J1.2",
+  "J1.33",
+  "J1.34",
+  "J1.37",
+  "J1.38",
+  "J1.39",
+  "J1.40",
+  "J5.6",
+  "J6.A8",
+  "J6.B8",
+  "LED1.2",
+  "SW1.2",
+  "SW1.3",
+  "SW2.2",
+  "SW2.3",
+  "U1.15",
+  "U1.16",
+  "U1.17",
+  "U1.24",
+  "U1.25",
+  "U1.36",
+  "U1.37",
+  "U1.43",
+  "U2.1",
+  "U2.11",
+  "U2.5",
+  "U2.7",
+  "U2.8",
+  "U3.10",
+  "U3.11",
+  "U3.12",
+  "U3.20",
+  "U3.22",
+  "U3.23",
+  "U3.24",
+  "U3.25",
+  "U3.26",
+  "U3.29",
+  "U3.3",
+  "U3.38",
+  "U3.4",
+  "U3.41",
+  "U3.5",
+  "U3.6",
+  "U3.7",
+  "U3.9",
+  "U5.12",
+  "U5.13",
+  "U5.14",
+  "U5.15",
+  "U5.16",
+  "U5.17",
+  "U5.4",
+  "U5.5",
+  "U5.6",
+  "U5.7",
+  "U5.8",
+  "U5.9",
+  "U7.5"
+ ],
+ "nc_pins_note": "Every entry is a deliberate no-connect with a reason in the comment above it. Adding a pin here without a datasheet justification is not allowed.",
+ "route": true,
+ "designators": "numbered",
+ "_designators_note": "numbered (R1/C1) rather than the stack-semantic ids. This board is NOT fabricated, so the choice is free here; the avionics board stays semantic because its silkscreen already reads C_IO1/R_PPS_PU and renumbering would put the model out of step with hardware in hand. The plan id survives as the `Plan ID` field on every symbol and footprint, and annotation.json is the permanent id->designator map, so a cross-board reference still resolves."
+}

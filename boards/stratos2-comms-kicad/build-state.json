@@ -1,0 +1,44 @@
+{
+ "board": "stratos2-comms-kicad",
+ "created": "2026-09-13",
+ "stage": "B",
+ "stages": {
+  "A": {
+   "status": "done",
+   "completed": "2026-09-13"
+  },
+  "B": {
+   "status": "active"
+  },
+  "C": {
+   "status": "pending"
+  },
+  "D": {
+   "status": "pending"
+  },
+  "E": {
+   "status": "pending"
+  },
+  "F": {
+   "status": "pending"
+  },
+  "G": {
+   "status": "pending"
+  },
+  "H": {
+   "status": "pending"
+  }
+ },
+ "handoffs": [],
+ "accepted_failures": [
+  {
+   "stage": "A",
+   "date": "2026-09-13",
+   "gates": [
+    "IR/plan validity + solver regression",
+    "interface support-circuit completeness"
+   ],
+   "reason": "Stage A complete: netlist == plan (80/80 nets), ERC 0 errors. Two gate FAILs accepted knowingly. (1) 'IR/plan validity + solver regression' requires a .kicad_pcb, which is a stage-B artifact -- the gate is mis-scoped for stage A on a board that has no PCB yet; the plan/IR self-check (schplan) PASSES. (2) circuitcheck I2C-PU-PRESENT on STACK_SDA/STACK_SCL: absent BY DESIGN -- stack_bus_icd.md v1.5 section 6 assigns I2C pull-up ownership to the PDB ONLY ('4.7k pull-ups on the PDB only -- no other board fits them'); fitting them here would over-load the nets and violate the ICD."
+  }
+ ]
+}

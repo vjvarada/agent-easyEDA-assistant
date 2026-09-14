@@ -1,0 +1,345 @@
+{
+ "_doc": "Net-class rules-as-code for stratos2-comms-kicad (stage D of board-creation-workflow, authored 2026-09-14 BEFORE placement -- widths are a prerequisite of placement, not a follow-up: routability.py cannot run without them and a board placed to the wrong widths is placed twice). Read by netrules_k.py (-> .kicad_pro net classes + .kicad_dru), dsngen_k (Freerouting classes), powerpoly_k, routability/viaspace/escapecheck and the DRC pass. Widths are MIL-PRIMARY with an 8 mil absolute floor, same directive as the avionics board. This board differs from avionics in one way that matters: it carries a 2.1 A / 577 us GSM burst, so it has two power classes (pwr-gsm 60 mil, pwr-bank 40 mil) that avionics has no equivalent of.",
+ "rule_display_unit": "mil",
+ "stackup": "4-layer, 1.6 mm, SIG-GND-GND-SIG -- same stackup as avionics (spec section 1). Verify the rf-50 width in the JLC impedance calculator at order time.",
+ "layers": {
+  "F.Cu": "signal + RF + the poured power terminals; GSM 50 Ohm microstrip lives here",
+  "In1.Cu": "solid GND reference -- unbroken under the RF trace, the crystal and the QSPI bus",
+  "In2.Cu": "GND, with poured regions for the +4V0 / +5V burst path where the outer layer runs out",
+  "B.Cu": "signal + GND pour",
+  "_why": "SIG-GND-GND-SIG, not SIG-GND-PWR-SIG: the board has one dominant rail plus a bursty one, and a split power plane on In2 would cost bottom-layer signals their return path exactly where the GSM burst current flows."
+ },
+ "board_max_current_A": 2.1,
+ "_board_max_current_why": "SIM800C transmit burst, 2.1 A peak / 577 us at 12.5% duty (spec section 15). Sourced from the local bulk bank, not through the stack connector -- the connector sees 66 mA average per +5V contact against the ICD's 2 A rating.",
+ "min_trace_mil": 8,
+ "fr_clearance_mil": 6.3,
+ "_fr_clearance_why": "The AUTOROUTER clearance, deliberately below the 8 mil open-field target. JLCPCB's DRC preset is a TYPED matrix: track-track 4 mil but track-PAD 6 mil, so one 6.3 mil router clearance dominates every row. Learned on avionics -- an 8 mil router clearance makes every fine-pitch pad entry an automatic violation, and 4.5 mil produced 464 pad-track violations.",
+ "vias": {
+  "default": "0.6/0.3mm",
+  "power_transitions": ">=2 vias"
+ },
+ "drc_matrix_mm": {
+  "track_track": 0.152,
+  "track_pad": 0.152,
+  "via_pad": 0.152,
+  "hole_any": 0.176,
+  "copper_zone": 0.254,
+  "outline": 0.3,
+  "_source": "JLCPCB Capability (Multiple Layers Board) preset, 1 oz table. INHERITED from stratos2-avionics-kicad, where it was read live 2026-08-21/25 -- these are FAB limits and identical for any board on the same process, but re-verify at order time rather than carrying them forever."
+ },
+ "clearance": {
+  "track_track_mil": 5.9843,
+  "_why": "viaspace.py reads clearance.track_track_mil while escapecheck/pcbopt read drc_matrix_mm.track_track. The two are the SAME quantity and on the avionics board they drifted apart for two days, so the gates judged that board at 0.102 mm while it enforced 0.152. Generated from one constant here, and netrules_k --verify now fails if they disagree."
+ },
+ "plane": {
+  "name": "plane",
+  "nets": [
+   "GND"
+  ]
+ },
+ "router_tiers": {
+  "pwr60": {
+   "min_mil": 8,
+   "default_mil": 60,
+   "max_mil": 120
+  },
+  "pwr40": {
+   "min_mil": 8,
+   "default_mil": 40,
+   "max_mil": 100
+  },
+  "pwr24": {
+   "min_mil": 8,
+   "default_mil": 24,
+   "max_mil": 60
+  },
+  "pwr16": {
+   "min_mil": 8,
+   "default_mil": 16,
+   "max_mil": 40
+  },
+  "sig12": {
+   "min_mil": 8,
+   "default_mil": 12,
+   "max_mil": 24
+  },
+  "sig10": {
+   "min_mil": 8,
+   "default_mil": 10,
+   "max_mil": 20
+  },
+  "_doc": "{min, default, max} per class, written into the .kicad_dru as `track_width` -- a KiCad net class carries only ONE width, so the neck-down floor and the widening cap live in the rules file. min = 8 mil everywhere is the NECK-DOWN mechanism: it makes a narrowed pad entry legal so a fat trunk may taper into a fine-pitch pin without the whole trunk shrinking. max lets powerpoly_k and the pours widen a power net without tripping DRC."
+ },
+ "classes": [
+  {
+   "name": "plane",
+   "width_mil": 8,
+   "width_mm": 0.2032,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#2C3E50",
+   "nets": [
+    "GND"
+   ],
+   "why": "GND = pours top and bottom plus a solid In1 (and In2 region); never a routed trace. Stitching vias per the coppergen plan, and a GND via within 0.5-1 mm of every critical-signal layer change."
+  },
+  {
+   "name": "pwr-gsm",
+   "width_mil": 60,
+   "width_mm": 1.524,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#C0392B",
+   "nets": [
+    "+4V0"
+   ],
+   "why": "SIM800C VBAT. `SIM800C-VBAT-TRACE-60MIL` (spec 9.2): VBAT copper >= 60 mil (1.52 mm) and source impedance < 150 mOhm. The load is 2.1 A in 577 us bursts at 12.5% duty -- RMS is only ~0.74 A so this is NOT a thermal width, it is an IMPEDANCE one: the rail must not sag more than the SIM800C's 350 mV budget during the pulse. powerpoly_k should draw this as polygon, not route it; 60 mil is the floor a trace may never go below.",
+   "router_tier": "pwr60"
+  },
+  {
+   "name": "pwr-bank",
+   "width_mil": 40,
+   "width_mm": 1.016,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#E67E22",
+   "nets": [
+    "+5V"
+   ],
+   "why": "+5V. Two different currents on one net: the STACK feed averages 66 mA per contact (spec 15 -- 30x margin on the ICD's 2 A rating, no connector problem), but the segment from the local bulk bank to U4's input carries the full 2.1 A burst. A class carries one width, so it is sized for the segment that matters. Same treatment as pwr-gsm: poured, not routed.",
+   "router_tier": "pwr40"
+  },
+  {
+   "name": "pwr-main",
+   "width_mil": 24,
+   "width_mm": 0.6096,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#E74C3C",
+   "nets": [
+    "+3V3",
+    "BENCH_3V3",
+    "VBUS_USB"
+   ],
+   "why": "+3V3 (RP2350 + LoRa Tx + flash + level shifter, ~0.5 A worst case), BENCH_3V3 (AMS1117 out, same load on the USB path) and VBUS_USB. IPC-2221 1 oz external needs ~8 mil at 0.5 A / 10 C rise; 24 mil is for IR drop, and on the bench path the whole 3V3 budget is only 3.251 V (AMS1117 min) - 0.22 V (SS54 at 0.2 A) = ~3.05 V against the SN65HVD230's 3.0 V minimum. There is no IR drop to spend.",
+   "router_tier": "pwr24"
+  },
+  {
+   "name": "pwr-core",
+   "width_mil": 24,
+   "width_mm": 0.6096,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#9B59B6",
+   "nets": [
+    "+1V1",
+    "VREG_LX"
+   ],
+   "why": "RP2350 internal buck. The metric is LOOP AREA, not width -- short, fat, ZERO vias, nothing sensitive under or parallel to VREG_LX, and VREG_FB fed from the OUTPUT of COUT and never under LX (RP2350-VREG-FB-ROUTE). Both are in hand_route_first; the width is a floor for whatever the router does with the rest of the net.",
+   "router_tier": "pwr24"
+  },
+  {
+   "name": "pwr-filtered",
+   "width_mil": 14,
+   "width_mm": 0.3556,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#8E44AD",
+   "nets": [
+    "VREG_AVDD",
+    "SIM_VDD",
+    "VDD_EXT",
+    "GSM_VRTC"
+   ],
+   "why": "Low-current supplies that are quiet BY DESIGN: VREG_AVDD (RC-filtered ADC supply, its cap needs its own GND path and must not share vias with the CIN/COUT return -- RP2350-CFILT-SEPARATE-GND), SIM_VDD and VDD_EXT (2.8 V, tens of mA), GSM_VRTC (RTC backup).",
+   "router_tier": "pwr16"
+  },
+  {
+   "name": "can",
+   "width_mil": 12,
+   "width_mm": 0.3048,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#27AE60",
+   "nets": [
+    "CANH",
+    "CANL",
+    "CAN_TERM_MID",
+    "CAN_T1",
+    "CAN_T2"
+   ],
+   "why": "CAN A at 500 kbit/s. The on-board run is a STUB -- the 120 Ohm lives in the split termination at the two bus ENDS (PDB and Comms, ICD v1.5 section 6), so no on-board impedance control is needed; keep it under a third of the critical length. CAN_TERM_MID, CAN_T1 and CAN_T2 are in this class because the termination's TOPOLOGY is the requirement: R_T1.2 / R_T2.2 / C_T.1 must meet as a proper TEE at the electrical midpoint, not daisy-chain through one resistor.",
+   "router_tier": "sig12"
+  },
+  {
+   "name": "usb-fs",
+   "width_mil": 10,
+   "width_mm": 0.254,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#2980B9",
+   "nets": [
+    "USB_DM",
+    "USB_DP",
+    "USB_DN_R",
+    "USB_DP_R",
+    "USB_DN_J",
+    "USB_DP_J"
+   ],
+   "why": "USB FULL SPEED. Per sop-interconnect-highspeed, FS needs TOPOLOGY discipline, not impedance control: keep the pair together, keep the ESD flow-through (pad in-line, never a T-stub), and do not split the return. Deliberately NOT declared as a diff pair -- see diff_pairs.",
+   "router_tier": "sig10"
+  },
+  {
+   "name": "rf-50",
+   "width_mil": 14,
+   "width_mm": 0.3556,
+   "clearance_mil": 12,
+   "clearance_mm": 0.3048,
+   "color": "#F1C40F",
+   "nets": [
+    "GSM_ANT",
+    "GSM_ANT_FEED"
+   ],
+   "why": "GSM 50 Ohm microstrip, TOP layer over the solid In1 ground. WIDTH IS THE IMPEDANCE -- never widen it 'for safety' and never let a tier neck it down, which is why this class has no router_tier. Ground keep-out at the u.FL feed, stitch both flanks, 45 degree miters or curves. 14 mil is the avionics value for the same JLC 4-layer 1.6 mm stackup; CONFIRM in the JLC impedance calculator at order time before believing it."
+  },
+  {
+   "name": "qspi",
+   "width_mil": 8,
+   "width_mm": 0.2032,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#16A085",
+   "nets": [
+    "QSPI_SCLK",
+    "QSPI_SD0",
+    "QSPI_SD1",
+    "QSPI_SD2",
+    "QSPI_SD3",
+    "QSPI_SS"
+   ],
+   "why": "133 MHz flash bus. Keep it tight and give every layer-change via a GND stitch within 0.5-1 mm. On this board the neighbour to protect is the LoRa module at -140 dBm sensitivity, not a GNSS receiver -- but the discipline is identical.",
+   "router_tier": "sig10"
+  },
+  {
+   "name": "xtal",
+   "width_mil": 8,
+   "width_mm": 0.2032,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#D35400",
+   "nets": [
+    "XIN",
+    "XOUT",
+    "XTAL_X2"
+   ],
+   "why": "12 MHz crystal. Bends are irrelevant (lambda ~14 m in FR4); STRAY CAPACITANCE is what matters -- shortest possible, ONE layer, ZERO vias (a via is 0.3-0.5 pF and eats startup margin), guard ring stitched to GND, keep-out on the layer beneath.",
+   "router_tier": "sig12"
+  },
+  {
+   "name": "analog-sense",
+   "width_mil": 8,
+   "width_mm": 0.2032,
+   "clearance_mil": 10,
+   "clearance_mm": 0.254,
+   "color": "#7F8C8D",
+   "nets": [
+    "VSENSE_4V0",
+    "LDO_ADJ"
+   ],
+   "why": "VSENSE_4V0 is a 5 kOhm divider off the one rail carrying the 2.1 A burst, read by the RP2350 ADC; LDO_ADJ is the MIC29302's feedback node. Both are high-impedance sense nodes: extra clearance keeps switching copper off them, and neither may run alongside the rail it measures.",
+   "router_tier": "sig12"
+  },
+  {
+   "name": "stack-bus",
+   "width_mil": 10,
+   "width_mm": 0.254,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#34495E",
+   "nets": [
+    "ARM_N",
+    "PWR_FAIL_N",
+    "PPS_IN",
+    "STACK_SDA",
+    "STACK_SCL",
+    "SYS_RST_N"
+   ],
+   "why": "The six inter-board receivers on the CONNECTOR side of their new 33 Ohm series resistors. DC or <= 400 kHz, so width is not the point -- they are a class so that the ICD's discipline is visible to the router and to a human: ground-flanked at the connector, and one driver per net (PPS from Avionics only, ARM_N from the PDB RBF jumper, PWR_FAIL_N from the PDB; SYS_RST_N and the I2C pair are open-drain wired-OR that no board may ever drive high).",
+   "router_tier": "sig10"
+  },
+  {
+   "name": "default",
+   "width_mil": 8,
+   "width_mm": 0.2032,
+   "clearance_mil": 8,
+   "clearance_mm": 0.2032,
+   "color": "#95A5A6",
+   "nets": [
+    "ARM_MCU",
+    "ARM_N_INV",
+    "BOOT_BTN",
+    "BUZZ_DRV",
+    "BUZZ_GATE",
+    "CAN_RS",
+    "CAN_RX",
+    "CAN_TX",
+    "GSM_PK_GATE",
+    "GSM_PWRKEY",
+    "GSM_PWR_EN",
+    "GSM_RXD_2V8",
+    "GSM_RX_3V3",
+    "GSM_STATUS",
+    "GSM_TXD_2V8",
+    "GSM_TX_3V3",
+    "LDO_EN",
+    "LORA_BUSY",
+    "LORA_DIO1",
+    "LORA_MISO",
+    "LORA_MOSI",
+    "LORA_NRESET",
+    "LORA_NSS",
+    "LORA_SCK",
+    "LVL_OE",
+    "PPS_MCU",
+    "PWR_FAIL_MCU",
+    "RST_ASSERT",
+    "RST_BTN",
+    "SIM_CLK_C",
+    "SIM_CLK_M",
+    "SIM_DATA_C",
+    "SIM_DATA_M",
+    "SIM_DET",
+    "SIM_RST_C",
+    "SIM_RST_M",
+    "STACK_SCL_M",
+    "STACK_SDA_M",
+    "SYS_RST_MCU",
+    "USB_CC1",
+    "USB_CC2",
+    "WS_DIN"
+   ],
+   "why": "Everything else: local signals, gate drives, the MCU side of the stack receivers, the SIM card lines, the LoRa SPI bus and the GSM UART. 8 mil is the house floor (house-rules-fracktal) and nothing on this board may route below it.",
+   "router_tier": "sig10"
+  }
+ ],
+ "diff_pairs": [],
+ "diff_pairs_doc": "EMPTY ON PURPOSE. The only candidate pairs here are USB FULL SPEED and CAN, and sop-interconnect-highspeed says neither needs impedance control -- FS and CAN are topology problems. Declaring a pair also invites a router to re-route it by a separate path that does not credit existing copper. Keep them together by placement and by hand-routing, not by declaration.",
+ "hand_route_first": {
+  "_doc": "Route these BY HAND, LOCK them, verify with routecheck, THEN autoroute -- a width tier can say how WIDE a net is but not what SHAPE it must be, and for these the shape IS the requirement. Same user directive as avionics (2026-08-25). A net listed here that has not been drawn will be SKIPPED by the router and stay unrouted: that is the intended failure mode, because a silent omission beats a wrong shape.",
+  "nets": {
+   "GSM_ANT": "50 Ohm microstrip on F.Cu over solid In1. Width IS the impedance; ground keep-out at the feed, stitch both flanks.",
+   "GSM_ANT_FEED": "Same chain, u.FL side of the pi network. The pi's topology is the match -- a router that satisfies connectivity can still destroy it.",
+   "+4V0": "SIM800C VBAT: >= 60 mil and < 150 mOhm source impedance, drawn as polygon from the bulk bank to the module. The 2.1 A edge must stay in a small loop.",
+   "+5V": "Bulk bank -> U4 input: the other half of the same burst loop. Everything upstream of the bank (the stack feed) is an ordinary rail.",
+   "VREG_LX": "RP2350 buck switch node: loop AREA is the metric. Short, fat, ZERO vias, copper cutout under the inductor.",
+   "+1V1": "Carries VREG_FB. Feed it from the OUTPUT of COUT and never route it under LX (RP2350-VREG-FB-ROUTE). A pin ROLE is not its net -- a router sees an ordinary rail.",
+   "VREG_AVDD": "RC-filtered analog supply; CFILT needs its OWN short GND path and must not share GND vias with the CIN/COUT return.",
+   "XIN": "Crystal: shortest possible, ONE layer, ZERO vias, no signals on the layer beneath.",
+   "XOUT": "Crystal, same rule.",
+   "XTAL_X2": "Crystal load-cap node, same rule.",
+   "CAN_TERM_MID": "R_T1.2 / R_T2.2 / C_T.1 must meet as a proper TEE at the electrical midpoint with the cap to GND from that point -- not a daisy chain.",
+   "VSENSE_4V0": "High-impedance sense tap; keep it off the rail it measures and away from the GSM burst copper, or it reads its own IR drop."
+  }
+ },
+ "_kicad_note": "netrules_k.py --apply writes .kicad_pro net_settings + design_settings.rules and the .kicad_dru; --verify re-reads both and runs DRC to prove the rules parse and bind. Net names here are PLAN names; netrules_k matches each to the KiCad net that exists on the board and reports anything unmatched on either side rather than guessing."
+}
