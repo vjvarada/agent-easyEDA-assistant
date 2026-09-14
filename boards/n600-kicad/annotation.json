@@ -1,0 +1,384 @@
+{
+ "board": "n600-kicad",
+ "style": "semantic",
+ "_doc": "id -> designator/value/description. A designator here is PERMANENT: it is what the silkscreen, the BOM and the CPL say, and on a fabricated board it is what the copper in someone's hand says. Never reassign one; only add.",
+ "mirror": "C:\\Users\\VijayRaghavVarada\\AppData\\Local\\fastmcp\\jlcpcb-mcp\\components.sqlite",
+ "parts": {
+  "C1": {
+   "ref": "C1",
+   "value": "220nF",
+   "lcsc": "C5378",
+   "description": "220nF 50V X7R ±10% 0805 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "charge pump",
+   "value_from": "mirror"
+  },
+  "C10": {
+   "ref": "C10",
+   "value": "470uF",
+   "lcsc": "C5263872",
+   "description": "-55℃~+105℃ 10.2mm 10mm 2000hrs@105℃ 35V 470uF ±20% SMD,D10xL10.2mm Aluminum Electrolytic Capacitors - SMD ROHS",
+   "block": "bus protection + bulk",
+   "value_from": "mirror"
+  },
+  "C11": {
+   "ref": "C11",
+   "value": "100nF",
+   "lcsc": "C14663",
+   "description": "100nF 50V X7R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "A89307 decoupling",
+   "value_from": "mirror"
+  },
+  "C12": {
+   "ref": "C12",
+   "value": "100pF",
+   "lcsc": "C14858",
+   "description": "100pF 50V C0G ±5% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "SPD attenuator + clamp",
+   "value_from": "mirror"
+  },
+  "C13": {
+   "ref": "C13",
+   "value": "1uF",
+   "lcsc": "C15849",
+   "description": "1uF 50V X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "A89307 decoupling",
+   "value_from": "mirror"
+  },
+  "C14": {
+   "ref": "C14",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "input filter (CM choke + X-cap)",
+   "value_from": "mirror"
+  },
+  "C15": {
+   "ref": "C15",
+   "value": "1uF",
+   "lcsc": "C15849",
+   "description": "1uF 50V X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "soft-start gate network",
+   "value_from": "mirror"
+  },
+  "C2": {
+   "ref": "C2",
+   "value": "220nF",
+   "lcsc": "C5378",
+   "description": "220nF 50V X7R ±10% 0805 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "charge pump",
+   "value_from": "mirror"
+  },
+  "C3": {
+   "ref": "C3",
+   "value": "1uF",
+   "lcsc": "C15849",
+   "description": "1uF 50V X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "A89307 decoupling",
+   "value_from": "mirror"
+  },
+  "C4": {
+   "ref": "C4",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bus decoupling (hot loop)",
+   "value_from": "mirror"
+  },
+  "C5": {
+   "ref": "C5",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bus decoupling (hot loop)",
+   "value_from": "mirror"
+  },
+  "C6": {
+   "ref": "C6",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bus decoupling (hot loop)",
+   "value_from": "mirror"
+  },
+  "C7": {
+   "ref": "C7",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bus decoupling (hot loop)",
+   "value_from": "mirror"
+  },
+  "C8": {
+   "ref": "C8",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bus decoupling (hot loop)",
+   "value_from": "mirror"
+  },
+  "C9": {
+   "ref": "C9",
+   "value": "10uF",
+   "lcsc": "C138687",
+   "description": "10uF 50V X7R ±10% 1210 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bus decoupling (hot loop)",
+   "value_from": "mirror"
+  },
+  "D1": {
+   "ref": "D1",
+   "value": "BZT52C10",
+   "lcsc": "C707140",
+   "description": "-65℃~+150℃ 1 Independent 10V 150Ω 200nA@7V 20Ω 500mW 9.4V~10.6V SOD-123 Zener Diodes ROHS",
+   "block": "PWM 10V pull-up + clamp",
+   "value_from": "mpn"
+  },
+  "D2": {
+   "ref": "D2",
+   "value": "BZT52C5V1S-TP",
+   "lcsc": "C435879",
+   "description": "",
+   "block": "SPD attenuator + clamp",
+   "value_from": "mpn"
+  },
+  "D3": {
+   "ref": "D3",
+   "value": "BZT52C15_C213127",
+   "lcsc": "C213127",
+   "description": "",
+   "block": "soft-start gate network",
+   "value_from": "mpn"
+  },
+  "D4": {
+   "ref": "D4",
+   "value": "SMCJ18A",
+   "lcsc": "C140800",
+   "description": "",
+   "block": "bus protection + bulk",
+   "value_from": "mpn"
+  },
+  "J1": {
+   "ref": "J1",
+   "value": "KF128L-5.08-2P",
+   "lcsc": "C474940",
+   "description": "-40℃~+105℃ 1 12~22 1x2P 2 2.5 24A 250V 2P 5.08mm Green Through Hole 插件,P=5.08mm Screw Terminal Blocks ROHS",
+   "block": "input filter (CM choke + X-cap)",
+   "value_from": "mpn"
+  },
+  "J2": {
+   "ref": "J2",
+   "value": "KF128L-5.08-3P",
+   "lcsc": "C474941",
+   "description": "-40℃~+105℃ 1 12~22 1x3P 2.5 24A 250V 3 3P 5.08mm Green Through Hole 插件,P=5.08mm Screw Terminal Blocks ROHS",
+   "block": "motor phases U/V/W",
+   "value_from": "mpn"
+  },
+  "J3": {
+   "ref": "J3",
+   "value": "XH-4A-2_54",
+   "lcsc": "C9900009905",
+   "description": "",
+   "block": "signal connector",
+   "value_from": "mpn"
+  },
+  "L1": {
+   "ref": "L1",
+   "value": "COMMONMODECHOKETD1918-10MH",
+   "lcsc": "C9900012272",
+   "description": "",
+   "block": "input filter (CM choke + X-cap)",
+   "value_from": "mpn"
+  },
+  "Q1": {
+   "ref": "Q1",
+   "value": "SIR626DP-T1-RE3",
+   "lcsc": "C467944",
+   "description": "-55℃~+150℃ 1 N-channel 1.7mΩ@10V 3.4V 42.8A 5.13nF 52nC@10V 6.25W 60V 94pF PowerPAK-SO-8 MOSFETs ROHS",
+   "block": "half-bridge U",
+   "value_from": "mpn"
+  },
+  "Q10": {
+   "ref": "Q10",
+   "value": "IPD90P04P4L-04-VB",
+   "lcsc": "C7429006",
+   "description": "",
+   "block": "reverse polarity + soft start",
+   "value_from": "mpn"
+  },
+  "Q11": {
+   "ref": "Q11",
+   "value": "BSS138",
+   "lcsc": "C3015220",
+   "description": "-55℃~+150℃ 1 N-channel 1.6V 220mA 225mW 25pF 50V 50pF 6Ω@4.5V N-Channel SOT-23 MOSFETs ROHS",
+   "block": "FG tach buffer",
+   "value_from": "mpn"
+  },
+  "Q2": {
+   "ref": "Q2",
+   "value": "SIR626DP-T1-RE3",
+   "lcsc": "C467944",
+   "description": "-55℃~+150℃ 1 N-channel 1.7mΩ@10V 3.4V 42.8A 5.13nF 52nC@10V 6.25W 60V 94pF PowerPAK-SO-8 MOSFETs ROHS",
+   "block": "half-bridge U",
+   "value_from": "mpn"
+  },
+  "Q3": {
+   "ref": "Q3",
+   "value": "SIR626DP-T1-RE3",
+   "lcsc": "C467944",
+   "description": "-55℃~+150℃ 1 N-channel 1.7mΩ@10V 3.4V 42.8A 5.13nF 52nC@10V 6.25W 60V 94pF PowerPAK-SO-8 MOSFETs ROHS",
+   "block": "half-bridge V",
+   "value_from": "mpn"
+  },
+  "Q4": {
+   "ref": "Q4",
+   "value": "SIR626DP-T1-RE3",
+   "lcsc": "C467944",
+   "description": "-55℃~+150℃ 1 N-channel 1.7mΩ@10V 3.4V 42.8A 5.13nF 52nC@10V 6.25W 60V 94pF PowerPAK-SO-8 MOSFETs ROHS",
+   "block": "half-bridge V",
+   "value_from": "mpn"
+  },
+  "Q5": {
+   "ref": "Q5",
+   "value": "SIR626DP-T1-RE3",
+   "lcsc": "C467944",
+   "description": "-55℃~+150℃ 1 N-channel 1.7mΩ@10V 3.4V 42.8A 5.13nF 52nC@10V 6.25W 60V 94pF PowerPAK-SO-8 MOSFETs ROHS",
+   "block": "half-bridge W",
+   "value_from": "mpn"
+  },
+  "Q6": {
+   "ref": "Q6",
+   "value": "SIR626DP-T1-RE3",
+   "lcsc": "C467944",
+   "description": "-55℃~+150℃ 1 N-channel 1.7mΩ@10V 3.4V 42.8A 5.13nF 52nC@10V 6.25W 60V 94pF PowerPAK-SO-8 MOSFETs ROHS",
+   "block": "half-bridge W",
+   "value_from": "mpn"
+  },
+  "Q7": {
+   "ref": "Q7",
+   "value": "IPD90P04P4L-04-VB",
+   "lcsc": "C7429006",
+   "description": "",
+   "block": "reverse polarity + soft start",
+   "value_from": "mpn"
+  },
+  "Q8": {
+   "ref": "Q8",
+   "value": "IPD90P04P4L-04-VB",
+   "lcsc": "C7429006",
+   "description": "",
+   "block": "reverse polarity + soft start",
+   "value_from": "mpn"
+  },
+  "Q9": {
+   "ref": "Q9",
+   "value": "IPD90P04P4L-04-VB",
+   "lcsc": "C7429006",
+   "description": "",
+   "block": "reverse polarity + soft start",
+   "value_from": "mpn"
+  },
+  "R1": {
+   "ref": "R1",
+   "value": "1k",
+   "lcsc": "C21190",
+   "description": "-55℃~+155℃ 100mW 1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "PWM 10V pull-up + clamp",
+   "value_from": "mirror"
+  },
+  "R10": {
+   "ref": "R10",
+   "value": "1k",
+   "lcsc": "C21190",
+   "description": "-55℃~+155℃ 100mW 1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "mode straps + fault",
+   "value_from": "mirror"
+  },
+  "R11": {
+   "ref": "R11",
+   "value": "10k",
+   "lcsc": "C25804",
+   "description": "-55℃~+155℃ 100mW 10kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "mode straps + fault",
+   "value_from": "mirror"
+  },
+  "R2": {
+   "ref": "R2",
+   "value": "10k",
+   "lcsc": "C25804",
+   "description": "-55℃~+155℃ 100mW 10kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "SPD attenuator + clamp",
+   "value_from": "mirror"
+  },
+  "R3": {
+   "ref": "R3",
+   "value": "5.1k",
+   "lcsc": "C23186",
+   "description": "-55℃~+155℃ 100mW 5.1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "SPD attenuator + clamp",
+   "value_from": "mirror"
+  },
+  "R4": {
+   "ref": "R4",
+   "value": "100k",
+   "lcsc": "C25803",
+   "description": "-55℃~+155℃ 100kΩ 100mW 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "soft-start gate network",
+   "value_from": "mirror"
+  },
+  "R5": {
+   "ref": "R5",
+   "value": "10k",
+   "lcsc": "C25804",
+   "description": "-55℃~+155℃ 100mW 10kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "soft-start gate network",
+   "value_from": "mirror"
+  },
+  "R6": {
+   "ref": "R6",
+   "value": "10k",
+   "lcsc": "C25804",
+   "description": "-55℃~+155℃ 100mW 10kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "FG tach buffer",
+   "value_from": "mirror"
+  },
+  "R7": {
+   "ref": "R7",
+   "value": "1k",
+   "lcsc": "C21190",
+   "description": "-55℃~+155℃ 100mW 1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "FG tach buffer",
+   "value_from": "mirror"
+  },
+  "R8": {
+   "ref": "R8",
+   "value": "10k",
+   "lcsc": "C25804",
+   "description": "-55℃~+155℃ 100mW 10kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "FG tach buffer",
+   "value_from": "mirror"
+  },
+  "R9": {
+   "ref": "R9",
+   "value": "1k",
+   "lcsc": "C21190",
+   "description": "-55℃~+155℃ 100mW 1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "mode straps + fault",
+   "value_from": "mirror"
+  },
+  "RS1": {
+   "ref": "RS1",
+   "value": "3m",
+   "lcsc": "C2903488",
+   "description": "3W 3mΩ Current Sense Resistor SMD ±1% 2512 Current Sense Resistors / Shunt Resistors ROHS",
+   "block": "bus current shunt (Kelvin)",
+   "value_from": "mirror"
+  },
+  "U1": {
+   "ref": "U1",
+   "value": "A89307KETSR-J",
+   "lcsc": "C3681173",
+   "description": "-40℃~+105℃ I2C No Three Phase QFN-28(5x5) Brushless DC (BLDC) Motor Driver ROHS",
+   "block": "A89307 controller",
+   "value_from": "mpn"
+  }
+ }
+}

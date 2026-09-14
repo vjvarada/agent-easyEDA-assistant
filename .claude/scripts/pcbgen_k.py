@@ -31,10 +31,39 @@ import kicaddoc as kd  # noqa: E402
 import kicadpcb as kp  # noqa: E402
 import kicadlib  # noqa: E402
 import kicadsnap  # noqa: E402
-from kicaddoc import S  # noqa: E402
+from kicaddoc import S, Sym  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def live_netnames(ir: dict, refs: dict, pin_to_live: dict) -> dict:
+    """{IR net name: the name KiCad gives that net on the sheet}, matched pin by pin.
+
+    **The pin key is the DESIGNATOR, never the plan id.** `pin_to_live` comes from
+    `kicad-cli sch netlist`, which speaks references; the IR speaks plan ids. On a `semantic`
+    board those are equal by construction and this distinction is invisible, which is why it
+    survived: the 555 regression board is semantic and reported parity 0 throughout.
+
+    On stratos2-comms (`designators: numbered`) plan `U3` is the SIM800C and the sheet's `U3` is
+    a different part entirely, so looking up `U3.34` bound the IR's `+4V0` to whatever net that
+    other part's pin 34 sat on. **24 pads were built on the wrong net** -- `+4V0` (the 2.1 A GSM
+    rail) came out as `LORA_NRESET`, `GSM_ANT_FEED` as `SIM_VDD`, `VDD_EXT` as `GSM_RXD_2V8` --
+    and four nets never reached the board at all. The netlist-vs-plan check passes, because that
+    checks the SHEET; only `drc --schematic-parity` could see it, and it reported it as a warning
+    among 300 others.
+
+    Same defect as the `_claim` cross-claim (E12.11): identity inferred from a name that means
+    something else after a rename.
+    """
+    out: dict[str, str] = {}
+    for p in ir["parts"]:
+        ref = refs.get(p["id"], p["id"])
+        for num, net in (p.get("nets") or {}).items():
+            ln = pin_to_live.get(f"{ref}.{num}")
+            if ln and not ln.startswith("unconnected-"):
+                out.setdefault(net, ln)
+    return out
 
 
 def fp_extent(node: list) -> tuple[float, float, float, float]:
@@ -57,6 +86,11 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
     man = kicadlib.load_manifest(board)
     sch_path = bd / f"{board}.kicad_sch"
     sch = kd.Sch(sch_path) if sch_path.exists() else None
+    try:
+        import schannotate_k
+        refs = schannotate_k.designators(board)
+    except Exception:
+        refs = {}
     sym_uuid: dict[str, dict] = {}
     if sch is not None:
         import schsync_k
@@ -72,11 +106,7 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
         from kicadcli import KicadCli
         live = KicadCli().netlist(sch_path)
         pin_to_live = {pin: n for n, pins in live.items() for pin in pins}
-        for p in ir["parts"]:
-            for num, net in (p.get("nets") or {}).items():
-                ln = pin_to_live.get(f"{p['id']}.{num}")
-                if ln and not ln.startswith("unconnected-"):
-                    netname.setdefault(net, ln)
+        netname = live_netnames(ir, refs, pin_to_live)
     fplib = kp.FootprintLib(project_libs={kicadlib.LIB_NICK: kicadlib.lib_dir(board) / f"{kicadlib.LIB_NICK}.pretty"})
     b = kp.BoardBuilder(copper_layers=layers, fplib=fplib)
 
@@ -110,20 +140,42 @@ def generate(board: str, outline: tuple[float, float] | None, layers: int, gap: 
                 y += row_h + gap
                 row_h = 0.0
             cx, cy = x - x0, y - y0
+            # The footprint is named by the DESIGNATOR, like the symbol. `nodes` above is an
+            # internal dict keyed by plan id and stays that way; everything that has to agree with
+            # the SHEET -- the netlist keys, the no-connect list, the symbol uuid path, schematic
+            # parity -- speaks references. On a `numbered` board those differ from the plan id.
+            ref = refs.get(p["id"], p["id"])
             # every pad carries the sheet's own net name -- including KiCad's `unconnected-(REF-PIN-PadN)`
             # names for open pins, or `drc --schematic-parity` reports a net_conflict on each of them
             pad_nets = {num: netname.get(net, net) for num, net in (p.get("nets") or {}).items()}
-            for num, ln in ((k.split(".", 1)[1], v) for k, v in pin_to_live.items() if k.startswith(p["id"] + ".")):
-                if f"{p['id']}.{num}" in nc_pins:
-                    continue  # a no-connect pin's pad carries NO net (parity semantics)
+            # ... INCLUDING the no-connect pins. The comment above is the contract and the code
+            # used to contradict it: `continue`-ing on nc_pins left those pads netless, and KiCad
+            # reports a `net_conflict` for every one (61 of them here) -- a wall of warnings that
+            # hid 24 genuinely wrong nets in the same list. A single-pad `unconnected-` net is
+            # what KiCad's own netlister produces and is inert on the board.
+            for num, ln in ((k.split(".", 1)[1], v) for k, v in pin_to_live.items() if k.startswith(ref + ".")):
                 pad_nets.setdefault(num, ln)
-            b.place(m["footprint"], p["id"], round(cx, 3), round(cy, 3), 0, "F.Cu", value=m.get("value", ""), dnp=bool(p.get("dnp")),
+            b.place(m["footprint"], ref, round(cx, 3), round(cy, 3), 0, "F.Cu", value=m.get("value", ""), dnp=bool(p.get("dnp")),
                     pad_nets=pad_nets, node=node,
-                    fields={"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", "")})
-            fp = b.refs[p["id"]]
-            if p["id"] in sym_uuid:
+                    fields={"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", ""),
+                            "Plan ID": p["id"]})
+            fp = b.refs[ref]
+            # A PART'S OWN SILK LEGEND. An assembly instruction that lives in a `_note`, a spec
+            # section or a chat message is an instruction nobody assembling the board will ever
+            # see -- `JP_T1`/`JP_T2` are normally-OPEN solder jumpers that this board (the bus
+            # END) must ship BRIDGED, and the only record of that was prose. Attaching the text to
+            # the FOOTPRINT rather than to a coordinate means it travels with the part through
+            # placement and lands in the silkscreen Gerber, which is the one artefact the
+            # assembler actually reads.
+            if p.get("silk"):
+                fp.append(S("fp_text", Sym("user"), str(p["silk"]),
+                            S("at", 0, float(p.get("silk_offset", 2.2)), 0),
+                            S("layer", "F.SilkS"),
+                            S("uuid", kd.new_uuid()),
+                            S("effects", S("font", S("size", 0.8, 0.8), S("thickness", 0.15)))))
+            if ref in sym_uuid:
                 # KiCad writes (path ...) after (uuid ...)/(at ...)
-                info = sym_uuid[p["id"]]
+                info = sym_uuid[ref]
                 i = fp.index(kd.first(fp, "at")) + 1
                 fp.insert(i, S("path", info["path"]))
                 fp.insert(i + 1, S("sheetname", info["sheetname"]))

@@ -89,6 +89,45 @@ def main() -> int:
             # the health check exits 2 on warnings (a scratch board has no pcbplan) -- not a failure
             sh(args, must, ok_codes=(0, 2) if "kicadcheck" in args[0] else (0,))
             print(f"  PASS  {label}  ({time.time() - t:.1f} s)")
+
+        # A GENERATED SHEET LEAVES NOTHING HANGING -- checked HERE, while the sheet is still
+        # exactly what schgen_k wrote, and before the co-editing steps below plant a hand edit on
+        # purpose. Both of these are ERC *warnings*, so the "ERC 0 errors" step passes straight
+        # over them and they accumulate unseen:
+        #  * a promoted crossing-wire tail whose group was already named kept its wire and lost
+        #    its port, leaving a 2.54 mm stub pointing at nothing -- 12 of them on Stratos 2
+        #    comms, invisible at sheet zoom and real in the file;
+        #  * a junction spur rounded to the nearest IR unit instead of the drawing GRID, which is
+        #    a connection point no hand-drawn wire in eeschema can ever land on.
+        import kicadcli as _kcl
+        _rep = _kcl.KicadCli().erc(dst / f"{b}.kicad_sch")
+        _loose = [v for v in _rep.violations if v.type == "unconnected_wire_endpoint"]
+        _offgrid = [v for v in _rep.violations if v.type == "endpoint_off_grid"]
+        assert not _loose, f"{len(_loose)} wire endpoint(s) left hanging by the generator"
+        assert not _offgrid, f"{len(_offgrid)} endpoint(s) off the drawing grid"
+        print("  PASS  the generated sheet leaves no loose or off-grid wire endpoint")
+
+        # RUN IT HERE, before the planted hand edit below: from that point on the sheet is
+        # deliberately out of step with the board, and this check would report the plant.
+        # ... and the same thing end to end, which catches any other way of getting it wrong:
+        # every pad on the generated board must carry the net the SCHEMATIC gives that REF.PIN.
+        import kicadcli as _kcl2
+        import kicaddoc as kd            # bound later in this function too; bind it before use
+        _cli2 = _kcl2.KicadCli()
+        _nl2 = _cli2.netlist(str(dst / f"{b}.kicad_sch"))
+        _sch_of = {pin: n for n, pins in _nl2.items() for pin in pins}
+        _pcb2 = kd.parse((dst / f"{b}.kicad_pcb").read_text(encoding="utf-8"))
+        _wrong = []
+        for _fp in kd.all_(_pcb2, "footprint"):
+            _r = kd.prop(_fp, "Reference")
+            for _pad in kd.all_(_fp, "pad"):
+                _n2 = kd.first(_pad, "net")
+                _have = str(_n2[-1]) if _n2 is not None and len(_n2) > 1 else ""
+                _want = _sch_of.get(f"{_r}.{_pad[1]}")
+                if _want and _have.lstrip("/") != _want.lstrip("/"):
+                    _wrong.append((f"{_r}.{_pad[1]}", _have, _want))
+        assert not _wrong, f"{len(_wrong)} pad(s) built on the wrong net: {_wrong[:4]}"
+        print("  PASS  every pad carries the net the schematic gives its REF.PIN")
         # co-editing: simulate a hand edit, expect detection + guard refusal, then absorb
         import kicaddoc as kd
         sch = dst / f"{b}.kicad_sch"
@@ -188,6 +227,396 @@ def main() -> int:
         assert not eei._in_ring((3.5, 3.5), letter), "the counter still fills"
         assert eei._in_ring((1.0, 1.0), letter), "the stroke stopped filling"
         print("  PASS  logo counters are cut out of the outline, island inside them kept")
+        # The schematic tidiness pass moves things that carry connectivity, and the failure mode is
+        # SILENT: a shorted net is a legal schematic and ERC reports nothing, so the only witness is
+        # a netlist diff. Both halves are asserted here, because a guard that has never FIRED is not
+        # a guard -- first that the clearance check refuses a move it should refuse, then that a
+        # real --apply leaves the netlist byte-identical.
+        import schtidy_k as stk
+        # two parallel stubs: sliding the left label right lands it on the right-hand wire
+        wr = ((10.0, 0.0), (10.0, 20.0))
+        segs = [((0.0, 5.0), (0.0, 9.0), ["wire"]), (wr[0], wr[1], ["other"])]
+        pts = [(0.0, 5.0), (0.0, 9.0), wr[0], wr[1]]
+        assert stk._clear_run((0.0, 5.0), (10.0, 5.0), segs[0][2], segs, pts) is None, (
+            "clearance guard allowed a run whose ENDPOINT lands on another net's wire")
+        assert stk._clear_run((0.0, 5.0), (0.0, 15.0), segs[0][2],
+                              [((0.0, 12.0), (0.0, 18.0), ["third"])], []) is None, (
+            "clearance guard allowed a collinear overlap, which MERGES the two wires")
+        assert stk._clear_run((0.0, 5.0), (5.0, 5.0), segs[0][2], segs, pts) == 0, (
+            "clearance guard refused a run that touches nothing")
+        # ... and a proper X is COSTED, not refused: KiCad does not connect two wires that merely
+        # cross (a T needs a junction), and refusing every crossing left `CANL` sitting ON three
+        # of the GND wires it could not legally step over.
+        assert stk._clear_run((0.0, 5.0), (12.0, 5.0), segs[0][2], segs, pts) == 1, (
+            "a transverse crossing must be counted, not vetoed")
+        # ... but a run through another wire's ENDPOINT is a T, not an X: KiCad bonds there, and
+        # the sign test alone calls it a clean crossing.
+        assert stk._clear_run((0.0, 5.0), (12.0, 5.0), segs[0][2],
+                              [((10.0, 5.0), (10.0, 20.0), ["tee"])], []) is None, (
+            "a run through another wire's endpoint was priced as a crossing; it BONDS there")
+        # THE PIN KEY IS THE DESIGNATOR, NEVER THE PLAN ID. On a `semantic` board the two are
+        # equal by construction, which is exactly why this survived: the smoke board above is
+        # semantic and reported "parity 0" while stratos2-comms (numbered) built 24 pads on the
+        # WRONG net -- `+4V0`, its 2.1 A GSM rail, came out as `LORA_NRESET`, and four nets never
+        # reached the board at all. A test that only ever runs the case where two things are
+        # equal cannot tell you which one the code used.
+        import pcbgen_k as _pg
+        _ir_n = {"parts": [{"id": "U3", "nets": {"34": "ir_gsm_rail"}}]}
+        _refs_n = {"U3": "U5"}                      # numbered: plan U3 is the SHEET's U5 ...
+        _live_n = {"U5.34": "+4V0", "U3.34": "LORA_NRESET"}   # ... and the sheet's U3 is another part
+        _got_n = _pg.live_netnames(_ir_n, _refs_n, _live_n)
+        assert _got_n == {"ir_gsm_rail": "+4V0"}, (
+            f"board net names resolved by PLAN ID instead of designator: {_got_n} -- this is how "
+            f"the GSM rail was built as LORA_NRESET")
+        print("  PASS  board net names are looked up by designator, not plan id")
+
+        # A PLAN KEY THAT MEANS SOMETHING TO THE BOARD MUST CROSS plan -> IR. Three flags have
+        # now been dropped at that boundary (`dnp` on the mid-stack CAN terminator, and `silk`,
+        # the "BRIDGE=BUS END" legend on the jumpers of the board that must ship bridged) -- and
+        # the failure mode is fabricated copper that is silently missing an instruction, with
+        # every gate green. The whitelist is the contract; this proves it is honoured.
+        import schlayout as _sl
+        import json as _json
+        _irj = _json.loads((dst / "ir.json").read_text(encoding="utf-8"))
+        _planj = _json.loads((dst / "plan.json").read_text(encoding="utf-8"))
+        _pp = {q["id"]: q for b_ in _planj["blocks"] for q in b_.get("parts", [])}
+        assert _sl.BOARD_PASSTHROUGH, "schlayout declares no board-facing passthrough keys"
+        for _part in _irj["parts"]:
+            for _k in _sl.BOARD_PASSTHROUGH:
+                _want = (_pp.get(_part["id"]) or {}).get(_k)
+                if _want is not None:
+                    assert _part.get(_k) == _want, (
+                        f"plan key {_k!r} on {_part['id']} was dropped compiling plan -> IR")
+        print("  PASS  board-facing plan keys survive the plan -> IR boundary")
+
+
+        print("  PASS  schtidy clearance guard refuses a bond and prices a crossing")
+
+        # A LABEL'S BOX IS NOT JUST TEXT: it is a box, and somebody else's wire drawn through it
+        # is the first thing a reader sees. Nothing modelled that -- `CANL` sat inside the stack
+        # header's fan of GND wires with three of them through the chevron, while the text audit,
+        # the symbol-body audit, ERC and the netlist all passed, because a wire crossing a BOX is
+        # not a wire crossing a NET.
+        _root = kd.parse((dst / f"{b}.kicad_sch").read_text(encoding="utf-8"))
+        _its = stk.items(_root)
+        _lab = next(q for q in _its if q["kind"] == "label")
+        _lx, _ly, _lr = _lab["at"]
+        _bx = _lab["box"]
+        # ACROSS the box, PERPENDICULAR to the text and three quarters along it -- so it is nowhere
+        # near the anchor. A wire through the anchor would be a wire this label is CONNECTED to,
+        # which is not the defect: a label's own net running under it is how every stub is drawn.
+        if int(_lr) % 180 == 0:
+            _t = _bx[0] + 0.75 * (_bx[2] - _bx[0])
+            _cross = [kd.S("wire", kd.S("pts", kd.S("xy", _t, _bx[1] - 2.0),
+                                        kd.S("xy", _t, _bx[3] + 2.0)), kd.S("uuid", kd.new_uuid()))]
+        else:
+            _t = _bx[1] + 0.75 * (_bx[3] - _bx[1])
+            _cross = [kd.S("wire", kd.S("pts", kd.S("xy", _bx[0] - 2.0, _t),
+                                        kd.S("xy", _bx[2] + 2.0, _t)), kd.S("uuid", kd.new_uuid()))]
+        assert not stk.label_on_wire(_root), "the clean sheet already has a label on a wire"
+        _root.extend(_cross)
+        _hit = stk.label_on_wire(_root)
+        assert any(q[0]["text"] == _lab["text"] for q in _hit), (
+            f"a wire drawn through {_lab['text']}'s box was not seen: {_hit}")
+        assert stk.clashes_split(_root)[0] >= 1, "label-on-wire is missing from the ONE verdict"
+        print("  PASS  a foreign wire through a label's box is an overlap")
+
+        # A FRAME MUST CONTAIN WHAT IT FRAMES. Its bbox comes from schlayout, which sizes a block
+        # from its PARTS -- it cannot know about the outward stub at every pin, the net name at
+        # the end of it or the collector rail that gathers a multi-pin net. On Stratos 2 comms the
+        # stack header's GND rail ran 6.35 mm past its block and the frame line was drawn straight
+        # through eight wires and both `CANL` boxes.
+        _root = kd.parse((dst / f"{b}.kicad_sch").read_text(encoding="utf-8"))   # without the plant
+        _rects = [n for n in _root if isinstance(n, list) and kd.tag(n) == "rectangle"]
+        assert _rects, "the generated sheet has no block frames, so this proves nothing"
+        _cut = []
+        for _r in _rects:
+            _s0 = kd.atoms(kd.first(_r, "start"))
+            _e0 = kd.atoms(kd.first(_r, "end"))
+            _f = (min(float(_s0[0]), float(_e0[0])), min(float(_s0[1]), float(_e0[1])),
+                  max(float(_s0[0]), float(_e0[0])), max(float(_s0[1]), float(_e0[1])))
+            for _p, _q, _n in stk.wire_segs(_root):
+                _pi = _f[0] <= _p[0] <= _f[2] and _f[1] <= _p[1] <= _f[3]
+                _qi = _f[0] <= _q[0] <= _f[2] and _f[1] <= _q[1] <= _f[3]
+                if _pi != _qi:
+                    _cut.append((_f, _p, _q))
+        assert not _cut, f"a block frame line is drawn through {len(_cut)} wire(s): {_cut[:2]}"
+        print("  PASS  no block frame line is drawn through a wire")
+
+        # A LABEL MUST POINT AWAY FROM ITS OWN STUB. `promote_crossings` negated the direction at
+        # one end of every promoted tail, so that end's name printed along the very wire it names
+        # and on into whatever lay beyond -- the `CANL` and `CANH` boxes at the stack header sat
+        # across the fan of GND wires that way. Same net, so no connectivity check could object.
+        _root = kd.parse((dst / f"{b}.kicad_sch").read_text(encoding="utf-8"))
+        _segs = stk.wire_segs(_root)
+        assert not stk.label_on_wire(_root), "a generated label already lies on a wire"
+        def _parallel(q):
+            """A label whose stub runs ALONG its text, so flipping the box lands it on the stub.
+            A horizontal name on a vertical stub cannot be turned onto its own wire at all."""
+            run = stk.own_stub_run(_segs, q["at"][0], q["at"][1])
+            if run is None:
+                return False
+            (ax, ay), (bx2, by2) = run
+            return (abs(by2 - ay) < 1e-6) == (int(q["at"][2]) % 180 == 0)
+        _lab2 = next((q for q in stk.items(_root) if q["kind"] == "label" and _parallel(q)), None)
+        assert _lab2 is not None, "no label on this sheet has a stub along its own text to test"
+        stk._flip_side(_lab2["node"])                    # turn its box back down its own stub
+        assert any(q[0]["text"] == _lab2["text"] for q in stk.label_on_wire(_root)), (
+            f"{_lab2['text']} was turned back over its own stub and nothing saw it")
+        print("  PASS  a label turned back over its own stub is an overlap")
+
+        # THE CHAIN, NOT ONE TOOL. The frame refit was first written as a step of schgen_k and ran
+        # last -- last WITHIN schgen_k. `schannotate_k --apply` then re-tidied the sheet, slid a
+        # `CANL` port 6 mm further out and saved, and the frame no longer held its own drawing:
+        # the user pointed at the same blue line a second time. A rule enforced by one writer is
+        # not enforced, so the assertion is on the sheet the LAST writer leaves behind.
+        _r = subprocess.run([sys.executable, str(HERE / "schannotate_k.py"), "--board", b,
+                             "--apply"], cwd=str(ROOT), capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=900)
+        assert _r.returncode == 0, "schannotate_k --apply failed: " + _r.stdout[-800:]
+        _root = kd.parse((dst / f"{b}.kicad_sch").read_text(encoding="utf-8"))
+        _fc = stk.frame_clashes(_root)
+        assert not _fc, ("after the whole chain a frame line cuts through "
+                         f"{len(_fc)} thing(s): {[q[0]['text'] for q in _fc][:4]}")
+        print("  PASS  the frames still hold their drawing after the LAST writer in the chain")
+
+        sch_t = dst / f"{b}.kicad_sch"
+        import kicadcli as kcl
+        _cli = kcl.KicadCli()
+        net_before = {k: sorted(v) for k, v in _cli.netlist(str(sch_t)).items()}
+        # PLANT the defect this pass exists for, or the checks below prove nothing. A designator is
+        # dropped onto a live label: relievable (the label can slide out along its own stub, the
+        # designator can move anywhere) and it exercises the dangerous path, which is the one that
+        # moves a wire. Two labels stacked at the SAME point would not do -- neither can escape
+        # along its own stub, schtidy correctly refuses, and the test would prove only that.
+        doc_t = kd.Sch(sch_t)
+        lab0 = next(n for n in doc_t.root if isinstance(n, list)
+                    and kd.tag(n) in ("label", "global_label"))
+        la = kd.atoms(kd.first(lab0, "at"))
+        ref0 = next(pr for sym in doc_t.symbols() for pr in kd.all_(sym, "property")
+                    if str(pr[1]) == "Reference" and not str(pr[2]).startswith("#"))
+        kd.first(ref0, "at")[1:] = [float(la[0]), float(la[1]), 0.0]
+        doc_t.save(sch_t)
+        seen_p = subprocess.run([sys.executable, str(HERE / "schtidy_k.py"), "--board", b,
+                                 "--sch", str(sch_t)], cwd=str(ROOT), capture_output=True,
+                                text=True, encoding="utf-8", errors="replace", timeout=900)
+        assert "0 overlap" not in seen_p.stdout, (
+            "schtidy did not SEE a planted overlap: " + seen_p.stdout[-500:])
+        print("  PASS  schtidy sees a planted text overlap")
+        r = subprocess.run([sys.executable, str(HERE / "schtidy_k.py"), "--board", b,
+                            "--sch", str(sch_t), "--apply"],
+                           cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=900)
+        assert r.returncode in (0, 1), "schtidy --apply failed: " + r.stdout[-800:]
+        assert "REVERTED" not in r.stdout, "schtidy changed connectivity: " + r.stdout[-800:]
+        assert "relieved 0," not in r.stdout, "schtidy relieved nothing: " + r.stdout[-600:]
+        net_after = {k: sorted(v) for k, v in _cli.netlist(str(sch_t)).items()}
+        assert net_before == net_after, "schtidy --apply changed the netlist"
+        print("  PASS  schtidy relieves a planted overlap with the netlist identical")
+
+        # a dry run must not touch the board's own co-editing state
+        meta_p = dst / f"{b}.sheetmeta.json"
+        base_p = dst / "baseline.json"
+        stamp = [q.read_text(encoding="utf-8") if q.exists() else "" for q in (meta_p, base_p)]
+        # --force because an earlier step deliberately hand-edited this sheet and the wipe guard
+        # is doing its job; the point here is only that writing ELSEWHERE touches no board metadata
+        sh([f"{S}/schgen_k.py", "--board", b, "--force",
+            "--out", str(ROOT / ".tmp" / f"{b}-dry.kicad_sch")], "dry run")
+        now = [q.read_text(encoding="utf-8") if q.exists() else "" for q in (meta_p, base_p)]
+        assert stamp == now, "schgen_k --out elsewhere still rewrote the board's sheetmeta/baseline"
+        print("  PASS  schgen_k --out elsewhere leaves board metadata alone")
+        # Net RE-SPELL. Global-label terminators name a net "X" where a local label named it "/X",
+        # and on these boards a net reference is a NAME with no index indirection -- so renaming the
+        # pads alone SPLITS the net from its own tracks. n600 went 8 unconnected -> 31 that way with
+        # schematic parity reading 0 and no DRC error naming the cause. Assert the rename is total,
+        # and that it refuses to merge two nets that genuinely both exist.
+        import kicadboard as kbb
+        root = kd.parse('(kicad_pcb (net 1 "/LSS") (segment (net "/LSS")) '
+                        '(footprint "x" (pad "1" (net "/LSS"))) (zone (net "/LSS")))')
+        root = root[0] if isinstance(root, list) and root and isinstance(root[0], list) else root
+        assert len([q for q in kd.walk(root, "net")]) == 4
+        hits = kbb.rename_nets(root, {"/LSS": "LSS"})
+        assert hits == 4, f"rename reached only {hits} of 4 net references"
+        left = [kd._net_ref(q)[1] for q in kd.walk(root, "net")]
+        assert left == ["LSS"] * 4, f"rename left something behind: {left}"
+        assert kbb.slash_rename({"/LSS"}, ["LSS"]) == {"/LSS": "LSS"}
+        assert kbb.slash_rename({"/LSS", "LSS"}, ["LSS"]) == {}, (
+            "slash_rename would have merged two nets that both exist on the board")
+        print("  PASS  net re-spell is total, and refuses to merge two existing nets")
+        # Annotation. Two properties carry the weight: values must READ like values, and a
+        # designator must be PERMANENT -- it is what the silkscreen, the BOM and the CPL say, and
+        # on a fabricated board it is what the copper in someone's hand says.
+        import schannotate_k as san
+        assert san.eng(1e-7, "F") == "100nF", san.eng(1e-7, "F")
+        assert san.eng(1.5e-11, "F") == "15pF", san.eng(1.5e-11, "F")
+        assert san.eng(1e-5, "F") == "10uF", san.eng(1e-5, "F")
+        assert san.eng(12e6, "Hz", 3) == "12MHz", san.eng(12e6, "Hz", 3)
+        assert san.eng(10000.0, "") == "10k", san.eng(10000.0, "")
+        assert san.value_from_query("capacitor 100nF 0402 16V X7R") == "100nF"
+        assert san.value_from_query("10k 0402") == "10k"
+        # STABILITY: an id that already has a designator keeps it, whatever else changes
+        parts = {"C_A": {}, "C_B": {}, "R_A": {}}
+        prev = {"C_B": {"ref": "C7"}}
+        got = san.assign("x", parts, "numbered", prev)
+        assert got["C_B"] == "C7", f"a fabricated part was renumbered: {got}"
+        assert got["C_A"] != "C7" and got["R_A"].startswith("R"), got
+        again = san.assign("x", dict(parts, C_C={}), "numbered",
+                           {k: {"ref": v} for k, v in got.items()})
+        assert all(again[k] == got[k] for k in got), f"adding a part renumbered its neighbours: {again}"
+        assert san.assign("x", parts, "semantic", {})["C_A"] == "C_A"
+        print("  PASS  values read as values; a designator once assigned is never reassigned")
+
+        # A property's rotation is RELATIVE to its symbol. Reading the stored angle alone measured
+        # 85% of Stratos 2's text in the wrong orientation and called a sheet with visible
+        # Reference-over-Value collisions clean.
+        rot_sheet = kd.parse('(kicad_sch (symbol (at 0 0 90) '
+                             '(property "Reference" "C_5V" (at 0 0 0) (effects (font (size 1.27 1.27)))) '
+                             '(property "Value" "100nF" (at 0 2.54 0) (effects (font (size 1.27 1.27))))))')
+        rot_sheet = rot_sheet[0] if isinstance(rot_sheet, list) and rot_sheet and isinstance(rot_sheet[0], list) else rot_sheet
+        its = [q for q in stk.items(rot_sheet) if q["kind"] == "prop"]
+        assert len(its) == 2, its
+        assert all(q["at"][2] == 90 for q in its), f"property orientation ignored its symbol: {its}"
+        assert stk.clashes(its), "the rotated Reference/Value collision was not seen"
+        print("  PASS  property text is measured in the orientation it is DRAWN")
+        # A shaped label's BOX SIDE comes from `justify`, not from the angle: KiCad never draws
+        # label text upside down, so rot 0 and 180 render identically and so do 90 and 270 (E12.8,
+        # verified by rendering all eight combinations). Writing `justify left` unconditionally
+        # made every port extend +x whatever direction was asked for, so a port on a right-hand
+        # pin ran back across the pin numbers into the symbol -- invisible to the netlist, to ERC
+        # and to a text-vs-text overlap check alike.
+        import kicadsch as _ks
+        bb = _ks.SheetBuilder("just")
+        for rot, want_angle, want_just in ((0, 0, "left"), (180, 0, "right"),
+                                           (90, 90, "left"), (270, 90, "right")):
+            nd = bb.label("N", 10.0, 10.0, rot, kind="global", shape="bidirectional")
+            ang = kd.atoms(kd.first(nd, "at"))[2]
+            ju = [str(v) for v in kd.atoms(kd.first(kd.first(nd, "effects"), "justify"))]
+            assert int(ang) == want_angle, f"rot {rot}: angle {ang} != {want_angle}"
+            assert want_just in ju, f"rot {rot}: justify {ju} lacks {want_just}"
+        print("  PASS  a port's box side follows the direction asked for, not just the angle")
+        # ... and it carries NO vertical justify. `bottom` puts the text's baseline on the anchor
+        # while KiCad centres the chevron BOX on it, so the glyphs ride up and the box's own top
+        # edge cuts through them -- every port on the sheet read as text overflowing its box.
+        for rot in (0, 90, 180, 270):
+            nd = bb.label("N", 20.0, 20.0, rot, kind="global", shape="bidirectional")
+            ju = [str(v) for v in kd.atoms(kd.first(kd.first(nd, "effects"), "justify"))]
+            assert not ({"top", "bottom"} & set(ju)), f"rot {rot}: vertical justify {ju}"
+        print("  PASS  a port's text is centred in its own box")
+
+        # A PROPERTY's box side comes from justify too, and its symbol's rotation FLIPS the
+        # justify (KiCad never draws text upside down). Every one of Stratos 2 comms' 1798
+        # properties carries `justify left`, and modelling them all as CENTRED put every box half
+        # a text-length away from its text -- `GND` printed straight through `C_VCCB` while the
+        # audit called the sheet clean. 93 real overlaps were invisible that way.
+        for srot, prot, want in ((0, 0, 0), (90, 0, 90), (180, 0, 180), (270, 0, 270)):
+            nd = kd.parse(f'(property "Value" "GND" (at 0 0 {prot}) '
+                          f'(effects (font (size 1.27 1.27)) (justify left)))')
+            nd = nd[0] if isinstance(nd[0], list) else nd
+            got = stk.prop_dir(srot, prot, nd)
+            assert got == want, f"symbol {srot} + prop {prot}: box side {got} != {want}"
+        nd = kd.parse('(property "Value" "GND" (at 0 0 0) (effects (font (size 1.27 1.27))))')
+        nd = nd[0] if isinstance(nd[0], list) else nd
+        assert stk.prop_dir(0, 0, nd) is None, "a property with no justify is centred, not sided"
+        cross = kd.parse('(kicad_sch '
+                         '(symbol (at 0 0 90) (property "Reference" "C_VCCB" (at 0 6.0 0) '
+                         '  (effects (font (size 1.27 1.27)) (justify left)))) '
+                         '(symbol (at 2 0 180) (property "Value" "GND" (at 2.0 1.0 0) '
+                         '  (effects (font (size 1.27 1.27)) (justify left)))))')
+        cross = cross[0] if isinstance(cross[0], list) else cross
+        assert stk.clashes(stk.items(cross)), "text crossing at right angles read as no overlap"
+        print("  PASS  a property's box follows justify, flipped by its symbol's rotation")
+
+        # ONE definition of the verdict. relieve() once tallied only clashes() and dropped the
+        # label-on-symbol half, and report() kept a third copy that predated prop_on_symbol -- so
+        # the generator printed "0 left" on a sheet the CLI then called 1, and vice versa.
+        import inspect
+        for fn in (stk.report, stk._relieve_once, stk.relieve):
+            src = inspect.getsource(fn)
+            assert "clashes_split" in src, (
+                f"{fn.__name__} states the overlap verdict itself instead of using clashes_split")
+        # ... and the verdict has to KNOW about every class of object that is drawn. Each one that
+        # was missing had the same symptom -- the sheet reported clean while a reader could point
+        # at the defect: text-on-text alone missed ports sitting on IC pin numbers, that missed
+        # names printed across wires, and that missed a frame line cutting through both.
+        _verdict = inspect.getsource(stk.clashes_split)
+        for _cls in ("clashes", "label_on_symbol", "prop_on_symbol", "label_on_wire",
+                     "frame_clashes"):
+            assert _cls in _verdict, f"clashes_split does not include {_cls}"
+        # and the repair for the frame half must be reached through relieve(), because relieve()
+        # is what every writer in the chain calls -- see the chain step below
+        assert "fit_frames" in inspect.getsource(stk.relieve), (
+            "relieve() does not refit the frames, so only whoever calls fit_frames directly gets it")
+        import schgen_k as _sgk
+        assert "fit_frames" not in inspect.getsource(_sgk.Generator), (
+            "schgen_k keeps its own copy of the frame rule; it is not the last writer to the sheet")
+        print("  PASS  the overlap verdict is defined in exactly one place, over every class")
+
+        # A power symbol IS its glyph, and the pin is at the origin, so a fixed property offset
+        # lands the net name inside its own arrow as soon as the symbol is rotated: 69 of Stratos
+        # 2 comms' 180 power texts printed through their own glyph, and the overlap audit cannot
+        # see it because power symbols are deliberately excluded as obstacles.
+        pb = _ks.SheetBuilder("pwr")
+        for prot in (0, 90, 180, 270):
+            nd = pb.power("GND", 50.0, 50.0, prot)
+            sym = next(q for q in kd.all_(kd.first(pb.root, "lib_symbols"), "symbol")
+                       if str(q[1]) == str(kd.first(nd, "lib_id")[1]))
+            pts = [_ks.pin_world(float(kd.atoms(xy)[0]), float(kd.atoms(xy)[1]), 50.0, 50.0, prot, None)
+                   for sub in kd.walk(sym, "polyline") for xy in kd.all_(kd.first(sub, "pts"), "xy")]
+            if not pts:
+                continue
+            glyph = (min(q[0] for q in pts), min(q[1] for q in pts),
+                     max(q[0] for q in pts), max(q[1] for q in pts))
+            pr = next(q for q in kd.all_(nd, "property") if str(q[1]) == "Value")
+            px, py, _pr = stk._at(pr)
+            box = stk.text_box("GND", px, py, 0, centre=stk.prop_dir(prot, 0, pr) is None)
+            assert not stk.overlap(box, glyph, pad=0.0), (
+                f"power symbol at {prot}: its name prints over its own glyph")
+        print("  PASS  a power symbol's name never prints over its own glyph")
+
+        # A SYMBOL'S NAME LIVES IN TWO PLACES and KiCad reads the one that is easy to forget: the
+        # reference is in the `(instances ...)` block, and the `Reference` property is display
+        # text. Setting only the property renamed nothing -- 112 of the comms board's 124 symbols
+        # said `C18` in the property and `C_IO1` in the instance, and the sheet netlisted, rendered
+        # and exported as `C_IO1`. `--style numbered` had never renumbered anything.
+        import schannotate_k as _san
+        pb2 = _ks.SheetBuilder("refs")
+        nd2 = pb2.power("GND", 10.0, 10.0, 0)
+        inst = [str(r[1]) for r in kd.walk(kd.first(nd2, "instances"), "reference")]
+        assert inst and inst[0] == kd.prop(nd2, "Reference"), (
+            f"instances says {inst} but the property says {kd.prop(nd2, 'Reference')!r}")
+        for sym in kd.all_(kd.parse(sch.read_text(encoding="utf-8")), "symbol"):
+            r = kd.prop(sym, "Reference") or ""
+            ins = kd.first(sym, "instances")
+            got = [str(q[1]) for q in kd.walk(ins, "reference")] if ins is not None else []
+            assert not got or got[0] == r, f"{r}: instances says {got}"
+        print("  PASS  a symbol's reference agrees with its instances block")
+
+        # IDENTITY IS STAMPED, NOT INFERRED. Matching a plan id to "the symbol whose Reference
+        # equals it" is only true while references ARE plan ids; once they are designators it
+        # silently picks a different part -- the SIM holder's part number was written onto the
+        # u.FL antenna connector that way, with the netlist, ERC and the BOM all still passing.
+        symA, symB = ["symA"], ["symB"]                  # stand-ins; _claim only checks identity
+        by_ref = {"J3": symA, "J5": symB}
+        claimed = set()
+        got_a = _san._claim(by_ref, {}, claimed, "J3", "J2")
+        got_b = _san._claim(by_ref, {}, claimed, "J5", "J3")
+        assert got_a is symA and got_b is symB, "a renumber cross-claimed another part's symbol"
+        by_plan = {"J3": symA, "J5": symB}
+        claimed = set()
+        assert _san._claim({"J3": symB}, by_plan, claimed, "J3", "J2") is symA, "Plan ID must win"
+        planned = [sym for sym in kd.all_(kd.parse(sch.read_text(encoding="utf-8")), "symbol")
+                   if not (kd.prop(sym, "Reference") or "#").startswith("#")]
+        assert planned and all(kd.prop(sym, "Plan ID") for sym in planned), (
+            "the generator must stamp Plan ID on every placed symbol")
+        print("  PASS  a symbol carries its plan id, and a renumber cannot cross-claim")
+
+        # Two parts may never resolve to one designator: KiCad would netlist them as one component
+        # and the BOM would lose the other.
+        seen_ref = {}
+        for _pid, _r in _san.designators(b).items():
+            assert _r not in seen_ref, f"{seen_ref[_r]!r} and {_pid!r} both resolve to {_r!r}"
+            seen_ref[_r] = _pid
+        print("  PASS  no two plan ids resolve to the same designator")
     except AssertionError as e:
         print(f"  FAIL  {e}")
         print(f"scratch board kept at boards/{b}")

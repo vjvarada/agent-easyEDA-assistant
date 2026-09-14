@@ -258,7 +258,7 @@ AFTER rotation in the schematic, pad angles are ABSOLUTE in a board, a T needs a
 collinear overlap does NOT merge). Set `AGENT_CACHE_DIR=.claude/scripts/cache-kicad` so
 the unchanged offline scorers read the KiCad caches.
 
-Start every KiCad session with `python .claude/scripts/kicadcheck.py --board <b>` (health, sync, parity, annealing backlog) and `boardstate.py status`; `python .claude/scripts/kicadtest.py` is the 20-step end-to-end regression (~45 s) to run after ANY change to a `*_k` script.
+Start every KiCad session with `python .claude/scripts/kicadcheck.py --board <b>` (health, sync, parity, annealing backlog) and `boardstate.py status`; `python .claude/scripts/kicadtest.py` is the 45-step end-to-end regression (~51 s) to run after ANY change to a `*_k` script.
 
 | Script | Use for (first sentence; full contract in `.claude/scripts/AGENTS.md`) |
 |---|---|
@@ -268,8 +268,10 @@ Start every KiCad session with `python .claude/scripts/kicadcheck.py --board <b>
 | `kicadpcb.py` | `.kicad_pcb` builder: footprints from `.kicad_mod` (top/bottom via `flip_to_bottom`, absolute pad angles), segments, vias, Edge.Cuts; `pad_world()`. |
 | `kicadsnap.py` | KiCad board → the snapshot JSONs the 26 offline gates read (placescore `--from`, `.tmp/all-pads.json`, `.tmp/live-geom.json`, `footprint-metrics.json` with `F.Fab` bodies... |
 | `kicadlib.py` | `fetch --board <b> --from-plan`: LCSC codes → `boards/<b>/lib/` via JLC2KiCadLib 1.3.1 (pads match EasyEDA to ≤0.002 mm), `kicad-cli fp/sym upgrade` (JLC2KiCadLib writes... |
-| `schgen_k.py` | schgen IR (from the unchanged `schlayout.py`) -> `.kicad_sch`; `--verify-only` proves a sheet on disk against the plan without drawing. |
-| `pcbgen_k.py` | IR + sheet → netted `.kicad_pcb` with schematic parity links and a block-row seed placement; runs `placescore` and `kicad-cli pcb drc --schematic-parity`. |
+| `schgen_k.py` | schgen IR (from the unchanged `schlayout.py`) -> `.kicad_sch`; `--verify-only` proves a sheet on disk against the plan without drawing. Signal names terminate in a `global_label` port (the EasyEDA net-port look; KiCad has no shaped LOCAL label), and a wire crossing 3+ others becomes a named tail at each end. It draws the block frames but does not fit them: schtidy_k refits them from `relieve()`, because schgen_k is not the last writer to the sheet (E12.14). |
+| `schannotate_k.py` | Name / value / description as three fields + `annotation.json`, the STABLE id->designator record (never reassigns one). Values resolve from the JLCPCB mirror (`100nF`, `10k`, `12MHz`) instead of printing the MPN; the plan's `_note` becomes `Description`. `--style numbered` for R1/C1 on a NEW board; default `semantic` keeps the stack matching the fabricated avionics silkscreen. **`designators()` resolves the map before schgen_k draws** -- a reference lives in the symbol's `instances` block, so renaming the property alone renames nothing (E12.11). `--renumber` is the deliberate style change and refuses once a `.kicad_pcb` exists. |
+| `schtidy_k.py` | Does the sheet READ? Text-overlap audit and relief for a `.kicad_sch` -- the schematic's `silkname.py`. Labels slide along their own stub (with the wire grown and the swept run cleared against every other net first) or FLIP their box to the other side of the anchor, which moves no wire at all; Reference/Value move to the symbol's own edges. A property's box side comes from `justify`, flipped by its symbol's rotation (E12.9) -- modelling properties as centred hid 93 real overlaps. `--board <b>`, `--apply`; schgen_k and schannotate_k both run it before saving. `clashes_split()` is THE verdict over every class of drawn object -- including a FRAME LINE through a wire or a name, whose repair (`fit_frames`) runs from `relieve()` so every writer in the chain gets it. A label is a BOX: a FOREIGN wire drawn through it is an obstacle class, and it is invisible to the netlist and to ERC because a wire crossing a box is not a wire crossing a net (E12.13); *foreign* comes from connectivity, a crossing is priced rather than vetoed, and the slide reaches 28 steps because a label inside a fan has to clear the whole fan. |
+| `pcbgen_k.py` | IR + sheet → netted `.kicad_pcb` with schematic parity links and a block-row seed placement; runs `placescore` and `kicad-cli pcb drc --schematic-parity`. Pin lookups cross a plan-id/designator boundary (`live_netnames`): getting it wrong put 24 pads on the wrong net and is invisible on a `semantic` board (E12.15). |
 | `netrules_k.py` | `netclasses.json` -> `.kicad_pro` net classes + per-net assignments + board minimums, and a `.kicad_dru` with the `{min,opt,max}` width triple per class. |
 | `pcbplace_k.py` | Placement plan (same schema as `pcbplace.py`, mm y-down) -> footprints rebuilt at the new pose with identity transplant (uuid, path, pad nets, fields); lock contract; `--... |
 | `outlinegen_k.py` | Edge.Cuts rectangle with real arcs + `MountingHole` footprints (locked, `board_only`); ring-closure and `invalid_outline` gate. |
@@ -284,6 +286,7 @@ Start every KiCad session with `python .claude/scripts/kicadcheck.py --board <b>
 | `schsync_k.py` / `schwatch_k.py` | live.json / baseline.json / changes.json from the `.kicad_sch` in the EasyEDA shapes (schsync.changes_structured, schlayout --absorb, schlive run unchanged); file-hash wa... |
 | `fpvalidate_k.py` / `bomcheck_k.py` | Symbol pins vs footprint pads, courtyard/fab/3D presence, EasyEDA-cache cross-check; BOM stock / Basic-Extended / price from the local JLCPCB mirror with its age printed... |
 | `boardstate_kicad.py` | The KiCad stage table `boardstate.py` selects for any board dir holding `.kicad_pcb`/`.kicad_sch`: same stages/owners/handoffs, files-first chains, offline gates. |
+| `replicaparity_k.py` | **Is a generated schematic the same CIRCUIT as the board that was actually FABRICATED?** Compares the sheet's netlist against the 1:1 EasyEDA import (`<board>-easyeda-replica.kicad_pcb`) by PARTITION -- which pins share a net -- never by net name, because the two tools name nets differently and always will. "I generated it from the same plan" is not evidence: the plan is the thing that could be wrong. Run it before trusting a rebuilt board as a reference for the flight article. |
 | `kicadrender.py` | PNGs for in-chat verification: `--view top|bottom|iso` and `--sch`. Renders are stamped with the board sha; `--check` lists which existing pictures (`.tmp/` and `outputs/`) are STALE. |
 | `netmove_k.py` | Move a net between pins of a part in ONE guarded command: plan.json -> IR -> sheet (schgen_k) -> board (pcbupdate_k, no re-place) -> ripup_k on the moved nets -> DRC. |
 | `autolayout_k.py` | **THE automatic layout: after the user's locked parts, COMPOSE the rest (pcbcompose: power spine, control shelf, stamped twins, connectors on edges), fit the outline, gate it (placescore + routability + tidyscore), then pour power/thermal copper, route in order (power nets locked first, then classes widest-first), finish, stitch, score, and feed the router's leftovers back.** `--place-only`, `--route-only`, `--candidates N`, `--legacy-floor` (the old pcbfloor+pcbopt minimiser), lab copy by default, `--apply` for the board itself. |
@@ -403,9 +406,25 @@ Two triggers, whichever fires first does the work:
 So: **do not tell the user to run `npm install` or start the server manually** —
 if the panel is down, the fix is `node .claude/scripts/bootstrap.mjs`.
 
-**On the `kicad` branch the panel is OFF.** `.claude/bootstrap.config.json` carries
-`{"preview": false}`, so bootstrap installs dependencies and skips the preview npm install,
-the web bundle and the :3737 server, and `.vscode/tasks.json` no longer opens Simple Browser
-at folder-open. Nothing on this branch talks to that server: pcbnew/eeschema are the human's
-view, `kicadstatus.py --watch` is the agent's glance, git is the checkpoint. Delete the config
-file or run with `AGENT_PREVIEW=1` to get the panel back for a session.
+**On the `kicad` branch the EasyEDA panel is OFF and a different one is ON.**
+`.claude/bootstrap.config.json` carries `{"preview": false, "kicadPreview": true}`: bootstrap
+skips the preview npm install, the web bundle and the :3737 server (nothing here talks to that
+bridge), and instead starts **`.claude/scripts/kicadpreview.py` on :3838** -- the fork's own live
+panel, **schematic AND board, rebuilding as the files change**. `.vscode/tasks.json` opens it in
+Simple Browser at folder-open. It is stdlib-only (no node, no npm): it watches
+`boards/<b>/*.kicad_sch` and `*.kicad_pcb` by mtime+size, draws the sheet with
+`kicad-cli sch export svg` and the board with `boardview_k.py --ratsnest`. **The paper trap it
+works around:** schgen_k tags every sheet `(paper "A3")` while the solver lays blocks over a
+canvas metres tall, so a straight export clips to a near-empty A3 frame -- it re-tags the paper
+on a throwaway copy in `.tmp` and **never touches the board's own file**. It is a panel you NAVIGATE, not a picture: a search box that jumps to any part,
+value or net label on the sheet (`/`), a block sidebar and block-map minimap, independent
+pan/zoom on **Schematic / Board / Split**, colour invert, per-board view memory and a keyboard
+map (`?` lists it). The search index is built server-side from the export's invisible `<text>`
+elements, whose coordinates are the sheet's own millimetres. `slim_svg()` then strips them
+from the SERVED file -- an SVG in an `<img>` has no reachable DOM, so they are ballast
+(3.20 -> 2.60 MB on comms). Pan/zoom writes the transform immediately but defers the minimap
+and the view memory to one requestAnimationFrame: `getBoundingClientRect()` + `sessionStorage`
+on every pointermove forced a layout flush of a 45k-path tree ~8x per frame, which is what made
+panning a big sheet feel heavy. `AGENT_KICAD_PREVIEW=0`
+turns it off for a run; `AGENT_PREVIEW=1` brings the EasyEDA panel back. pcbnew/eeschema remain
+the human's editing surface, git the checkpoint, `boardstate handoff` the approval.

@@ -54,6 +54,17 @@ def main() -> int:
     man = kicadlib.load_manifest(a.board)
     by_ref = {kp.footprint_info(fp)["ref"]: fp for fp in pcb.footprints()}
 
+    # A net that the sheet has merely RE-SPELLED gets renamed on the whole board first. The sheet's
+    # signal terminators are global labels, which name a net `X` where a local label named it `/X`;
+    # setting only the PAD to the new spelling leaves every track, via and zone on the old one and
+    # splits the net in two. Parity still reads 0 and DRC says nothing useful -- n600 went from 8
+    # unconnected to 31 that way. Do this before the pad pass, so the pads then already agree.
+    ren = kb.slash_rename(kb.net_names(pcb), live.keys())
+    if ren:
+        hits = kb.rename_nets(pcb.root, ren)
+        print(f"net re-spell: {len(ren)} net(s) lost a leading '/' on the sheet "
+              f"({', '.join(sorted(ren)[:4])}...); {hits} reference(s) rewritten on the board")
+
     relinked, net_changes, field_changes, added, extra = 0, [], 0, [], []
     for ref, info in syms.items():
         fp = by_ref.get(ref)

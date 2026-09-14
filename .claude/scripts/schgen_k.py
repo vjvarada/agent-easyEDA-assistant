@@ -48,6 +48,26 @@ STUB_UNITS = 10          # 2.54 mm stub from the pin to its marker
 MARGIN_UNITS = 100       # sheet margin
 _DIR = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}   # IR frame, y-down
 
+# A net name that TERMINATES a stub is drawn as a port, not as bare text: KiCad puts a shape on a
+# `global_label` and on nothing else -- a local label is always plain text, whatever its effects say.
+# `bidirectional` is the chevron-both-ends box, the shape EasyEDA's net port reads as, and the only
+# one that is never WRONG: an arrow that encodes direction needs pin electrical types we do not
+# trust on vendor symbols, and a backwards arrow is worse than no arrow.
+# The cost is real but already absorbed: a global label names its net `USB_DP` where a local one
+# names it `/USB_DP`, and `kicadboard.match_net` has always tried both spellings -- so the board's
+# names now equal the plan's instead of merely mapping to them.
+PORT_SHAPE = "bidirectional"
+
+# A wire that crosses this many others stops being a wire and becomes a pair of ports. The rule is
+# the repo's own -- readability outranks wiring -- and the numbers say where to apply it: on
+# Stratos 2 comms 543 of 626 segments cross NOTHING, while 18 segments cross three or more each and
+# carry most of the 85 crossings between them. Redrawing the whole sheet to save those is the wrong
+# trade; naming them is the right one. Below 3 a crossing is cheap to read and a port pair costs
+# more than it saves.
+CROSS_PROMOTE = 3
+PROMOTE_MIN_MM = 12.0     # a short wire is legible however it crosses; leave it alone
+TAIL_UNITS = 10           # 2.54 mm of wire left at each end of a promoted run, in IR units
+
 
 def rot_point(x, y, rot):
     r = rot % 360
@@ -117,6 +137,30 @@ class Generator:
         return (round((x + self.offset[0]) * UNIT, 4), round((y + self.offset[1]) * UNIT, 4))
 
     # ---- parts
+    @property
+    def refs(self) -> dict:
+        """{plan id: designator}, resolved ONCE per build. A reference lives in the symbol's
+        `instances` block, so it has to be right when the symbol is created -- see
+        schannotate_k.designators for what happens when it is patched in afterwards."""
+        if getattr(self, "_refs", None) is None:
+            try:
+                import schannotate_k
+                self._refs = schannotate_k.designators(self.board)
+            except Exception as e:
+                print(f"  designators: falling back to plan ids ({e})")
+                self._refs = {}
+            # TWO PARTS, ONE NAME is not a cosmetic problem: KiCad would netlist them as the same
+            # component and the BOM would lose one. Cheap to check, and the only reason it ever
+            # happened was a stale annotation record, which is exactly the thing a guard is for.
+            seen: dict = {}
+            for pid, r in sorted(self._refs.items()):
+                if r in seen:
+                    raise SystemExit(f"designator collision: {seen[r]!r} and {pid!r} both resolve "
+                                     f"to {r!r}. annotation.json is inconsistent -- delete it and "
+                                     f"re-run schannotate_k to rebuild the map from the plan.")
+                seen[r] = pid
+        return self._refs
+
     def place_parts(self) -> None:
         for p in self.ir["parts"]:
             e = self.metrics[p["lcsc"]]
@@ -126,12 +170,19 @@ class Generator:
             k_rot = (-rot) % 360 if mirror else rot
             k_mirror = "y" if mirror else None
             X, Y = self.mm(p["x"], p["y"])
-            fields = {"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", "")}
-            node = self.b.place(m["symbol"], p["id"], X, Y, k_rot, k_mirror, value=m.get("value", ""),
+            # `Plan ID` is stamped HERE, by the generator, because it is the symbol's IDENTITY and
+            # everything else about it can change. Inferring it later from the Reference is what
+            # broke: schannotate matched plan id `J3` to the symbol whose reference read `J3` --
+            # which, once references are designators rather than plan ids, is a different part
+            # (the SIM holder), so the u.FL's part number landed on the SIM socket. The netlist is
+            # by pin and did not notice; ERC did not notice; only reading the sheet did.
+            fields = {"LCSC Part #": p["lcsc"], "LCSC": p["lcsc"], "Datasheet": m.get("datasheet", ""),
+                      "Plan ID": p["id"]}
+            node = self.b.place(m["symbol"], self.refs.get(p["id"], p["id"]), X, Y, k_rot, k_mirror, value=m.get("value", ""),
                                 footprint=m.get("footprint", ""), fields=fields,
                                 in_bom=not p.get("dnp"), dnp=bool(p.get("dnp")))
             # self-check: KiCad pin positions vs schlayout's model
-            pred = self.b.pin_positions(p["id"])
+            pred = self.b.pin_positions(self.refs.get(p["id"], p["id"]))
             for num, (px, py) in e["pins"].items():
                 lx, ly = (-px, py) if mirror else (px, py)
                 rx, ry = rot_point(lx, ly, rot)
@@ -181,7 +232,7 @@ class Generator:
             e = self.metrics[p["lcsc"]]
             rot = int(p.get("rot", 0)) % 360
             mirror = bool(p.get("mirror"))
-            pins = self.b.pin_positions(p["id"])
+            pins = self.b.pin_positions(self.refs.get(p["id"], p["id"]))
             for num, net in (p.get("nets") or {}).items():
                 if num not in pins:
                     self.errors.append(f"{p['id']}: net {net} on unknown pin {num}")
@@ -199,11 +250,246 @@ class Generator:
                 else:
                     self.label(net, x2, y2, d)
 
+    def promote_crossings(self, wires: list, marker_pts: set | None = None) -> tuple[list, list]:
+        """A wire that crosses too many others is deleted and NAMED at both ends instead.
+
+        Crossings are electrically harmless in KiCad and visually expensive -- they are the single
+        biggest thing making a dense generated sheet hard to follow. The cheap fix is not a better
+        router: it is not drawing the wire. Both ends take the same net name, so the net is intact
+        (that is how the solver names every other group already), and the reader follows a name
+        instead of tracing a line across the page.
+
+        Greedy and re-counted each round, because removing the worst wire changes who is worst.
+        Only a wire whose net HAS a name may go -- an unnamed group would be split into two nets by
+        exactly the operation meant to keep it together.
+        """
+        def segs_of(w):
+            pts = [tuple(w["line"][i:i + 2]) for i in range(0, len(w["line"]), 2)]
+            return [(a, b) for a, b in zip(pts, pts[1:]) if a != b]
+
+        def crosses(p, q):
+            def cr(a, b, c):
+                return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            d1, d2 = cr(q[0], q[1], p[0]), cr(q[0], q[1], p[1])
+            d3, d4 = cr(p[0], p[1], q[0]), cr(p[0], p[1], q[1])
+            e = 1e-9
+            return (((d1 > e and d2 < -e) or (d1 < -e and d2 > e))
+                    and ((d3 > e and d4 < -e) or (d3 < -e and d4 > e)))
+
+        def length(w):
+            return sum(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 for a, b in segs_of(w))
+
+        keep, promoted = list(wires), []
+        for _round in range(len(wires)):
+            cache = [segs_of(w) for w in keep]
+            score = []
+            for i, si in enumerate(cache):
+                n = sum(1 for j, sj in enumerate(cache) if j != i
+                        for a in si for b in sj if crosses(a, b))
+                score.append(n)
+            def ok(i):
+                w = keep[i]
+                if not (score[i] >= CROSS_PROMOTE and w.get("net") and length(w) >= PROMOTE_MIN_MM):
+                    return False
+                # A promoted wire loses its middle, so each end has to be able to carry a NAME. An
+                # end that already holds a marker cannot also hold the tail's port -- that marker is
+                # this wire's own terminus and gets suppressed (see draw_all). If BOTH ends are
+                # markers there is no end left to name the stub, so the wire stays drawn.
+                pts = [tuple(w["line"][k:k + 2]) for k in range(0, len(w["line"]), 2)]
+                return not (marker_pts and pts[0] in marker_pts and pts[-1] in marker_pts)
+
+            order = sorted(range(len(keep)), key=lambda i: -score[i])
+            hit = next((i for i in order if ok(i)), None)
+            if hit is None:
+                break
+            w = keep.pop(hit)
+            pts = [tuple(w["line"][i:i + 2]) for i in range(0, len(w["line"]), 2)]
+            # NOT deleted outright -- a TAIL is left at each end. Deleting the whole polyline is
+            # what a first attempt did, and it stranded whatever the endpoint served: six ERC
+            # errors on comms, three dangling ports and three bare power pins, because an endpoint
+            # is usually a LEAF (a pin) rather than a junction. A short tail keeps every endpoint
+            # attached to a wire exactly as before, carries the port, and still takes the long
+            # crossing middle off the sheet -- which is the whole point and the only part that
+            # was ever costing anything.
+            for end, nxt in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+                dx = (nxt[0] > end[0]) - (nxt[0] < end[0])
+                dy = (nxt[1] > end[1]) - (nxt[1] < end[1])
+                run = abs(nxt[0] - end[0]) + abs(nxt[1] - end[1])
+                # The tip is a NEW free end, and `add_junctions` bonds a free end that lands
+                # mid-segment of another wire. The long runs being promoted are exactly the ones
+                # that cross things, so a tip dropped at a crossing point bonds the two nets: this
+                # is how CANH swallowed CANL and GND, through D1, with ERC still reporting zero.
+                # Walk the tail back until the tip is on nothing but its own wire.
+                # walk back a GRID step at a time -- a tip off the 1.27 mm grid is an
+                # `endpoint_off_grid` ERC warning and a nuisance to anyone editing the sheet by hand
+                tip = None
+                top = min(TAIL_UNITS, max(GRID_UNITS, int(run * 0.5) // GRID_UNITS * GRID_UNITS))
+                for step in range(top, 0, -GRID_UNITS):
+                    cand = (end[0] + dx * step, end[1] + dy * step)
+                    if not any(_on_segment(cand, a2, b2, eps=1e-6)
+                               for w2 in keep for a2, b2 in segs_of(w2)):
+                        tip = cand
+                        break
+                if tip is None:
+                    continue
+                # OUTWARD IS `end` -> `tip`, at both ends. The tail is the piece of wire that
+                # SURVIVES, running from the old endpoint inward to the tip, and the name sits at
+                # the tip -- so the box has to run on past it. This used to negate the direction
+                # for the last point ("away"), which pointed that end's name back down its own
+                # wire: `CANL` and `CANH` at the stack header each printed their box across the
+                # wire they name and into the fan of GND wires beyond it. The tidy pass then had
+                # to spend a move undoing it, and twice could not.
+                d = ((tip[0] > end[0]) - (tip[0] < end[0]),
+                     (tip[1] > end[1]) - (tip[1] < end[1]))
+                promoted.append({"net": w["net"], "from": end, "to": tip, "dir": d, "wid": _round})
+        if promoted:
+            print(f"  promoted {len(promoted) // 2} crossing wire(s) to named tails "
+                  f"({len(wires)} -> {len(keep)} routed wires)")
+        return keep, promoted
+
+    def dedupe_labels(self) -> int:
+        """Drop a label whose own wire group ALREADY carries that net's name.
+
+        Two different passes can name the same piece of wire: the junction-spur port that gives an
+        intra-block node its name, and the caption the router leaves at each end of an MST edge it
+        could not route. When those ends turn out to be wire-connected anyway -- by some other path
+        the router did take -- the sheet grows two identical chevron boxes ten millimetres apart on
+        one net, which is exactly what a reader stops at. Seven of them on Stratos 2 comms,
+        including the pair of `SIM_DET` boxes hanging off the SIM socket's own junction.
+
+        Safe by construction: the group keeps one name, so no net loses its identity, and a same-net
+        duplicate carries no connectivity of its own. Verified anyway -- schgen_k re-proves the
+        netlist against the IR after this runs, which is the only claim that matters.
+
+        Deliberately NOT a distance rule. `CANH` and `CANL` each carry two labels 3.81 mm apart and
+        both are needed: those ends are not wire-connected, so the name is the only thing joining
+        them. Connectivity is the test, proximity is not.
+        """
+        root = self.b.root
+        segs = []
+        for w in kd.walk(root, "wire"):
+            xy = [q for q in kd.first(w, "pts") if isinstance(q, list) and kd.tag(q) == "xy"]
+            pts = [(round(float(q[1]), 4), round(float(q[2]), 4)) for q in xy]
+            if len(pts) == 2 and pts[0] != pts[1]:
+                segs.append((pts[0], pts[1]))
+        parent: dict = {}
+
+        def find(q):
+            while parent.setdefault(q, q) != q:
+                parent[q] = parent[parent[q]]
+                q = parent[q]
+            return q
+
+        def union(a, b):
+            parent[find(a)] = find(b)
+
+        nodes = []
+        for n in root:
+            if isinstance(n, list) and kd.tag(n) in ("global_label", "label", "hierarchical_label"):
+                a = kd.atoms(kd.first(n, "at"))
+                nodes.append((str(n[1]), (round(float(a[0]), 4), round(float(a[1]), 4)), n))
+        for _net, q, _n in nodes:
+            find(q)
+        for a, b in segs:
+            union(a, b)
+        for a, b in segs:                      # a point mid-segment is connected to it
+            for q in list(parent):
+                if q not in (a, b) and _on_segment(q, a, b, eps=1e-4):
+                    union(q, a)
+
+        deg: dict = {}
+        for a, b in segs:
+            deg[a] = deg.get(a, 0) + 1
+            deg[b] = deg.get(b, 0) + 1
+
+        # every point that something OTHER than a wire depends on: a symbol pin, a junction, a
+        # no-connect. A wire end on one of these is not free, whatever its wire degree says.
+        held = set()
+        for ref in self.b.placed:
+            try:
+                for _num, pos in self.b.pin_positions(ref).items():
+                    held.add((round(float(pos[0]), 4), round(float(pos[1]), 4)))
+            except Exception:
+                continue
+        for n in root:
+            if isinstance(n, list) and kd.tag(n) in ("junction", "no_connect"):
+                a = kd.atoms(kd.first(n, "at"))
+                held.add((round(float(a[0]), 4), round(float(a[1]), 4)))
+
+        groups: dict = {}
+        for net, q, n in nodes:
+            groups.setdefault((net, find(q)), []).append((q, n))
+        drop = trimmed = 0
+        for (net, _g), members in groups.items():
+            if len(members) < 2:
+                continue
+            # keep the one on the freest end -- a name at a leaf reads as the net leaving, a name
+            # on a junction reads as clutter. Position breaks ties so the result is deterministic.
+            members.sort(key=lambda m: (deg.get(m[0], 0), m[0]))
+            for q, n in members[1:]:
+                root.remove(n)
+                drop += 1
+                # The label was the END of a stub, so take the stub with it -- otherwise the wire
+                # is left pointing at nothing, which is an `unconnected_wire_endpoint` warning and
+                # the same litter the promoted tails used to leave.
+                #
+                # But wire-degree alone does NOT say an end is free: a stub whose end sits on a
+                # symbol PIN has degree 1 and is the only thing holding that pin. Removing two such
+                # stubs stranded D_SIM pins 1 and 3, and the netlist-vs-IR check caught it -- so
+                # pins and junctions are in the obstacle set, and a stub goes only when BOTH ends
+                # can spare it.
+                if deg.get(q, 0) != 1 or q in held:
+                    continue
+                victim = far = None
+                for w in root:
+                    if not (isinstance(w, list) and kd.tag(w) == "wire"):
+                        continue
+                    xy = [z for z in kd.first(w, "pts") if isinstance(z, list) and kd.tag(z) == "xy"]
+                    pts = [(round(float(z[1]), 4), round(float(z[2]), 4)) for z in xy]
+                    if len(pts) == 2 and q in pts:
+                        victim, far = w, (pts[1] if pts[0] == q else pts[0])
+                        break
+                if victim is None:
+                    continue
+                # The far end must survive on its own. Wire DEGREE is the wrong question there: a
+                # tee is made by a wire ending on another wire's MIDDLE, so the far end is usually
+                # degree 1 with a junction on it, and refusing on that basis kept all seven stubs.
+                # Ask the real question instead -- is the point still on some other wire?
+                if not _touches_wire(root, far, victim):
+                    # The far end is a PIN, so the wire has to stay -- but it need not run all the
+                    # way out to where the label used to be. Trim it back to the last point that
+                    # is actually joined to something (usually the junction where its own branch
+                    # leaves), which removes the overshoot instead of the connection.
+                    cut = _trim_point(root, victim, q, far)
+                    if cut is None:
+                        continue
+                    for z in kd.all_(kd.first(victim, "pts"), "xy"):
+                        a = kd.atoms(z)
+                        if (round(float(a[0]), 4), round(float(a[1]), 4)) == q:
+                            z[1:] = [round(cut[0], 4), round(cut[1], 4)]
+                            break
+                    deg[q] = 0
+                    trimmed += 1
+                    continue
+                root.remove(victim)
+                deg[q] = 0
+                deg[far] = max(0, deg.get(far, 1) - 1)
+                # a junction that no longer joins anything is a dot drawn on a plain wire
+                if deg[far] == 0:
+                    for j in list(root):
+                        if isinstance(j, list) and kd.tag(j) == "junction":
+                            a = kd.atoms(kd.first(j, "at"))
+                            if (round(float(a[0]), 4), round(float(a[1]), 4)) == far:
+                                root.remove(j)
+                                break
+        if drop:
+            print(f"  {drop} redundant label(s) removed: their wire group was already named"
+                  + (f"; {trimmed} wire(s) trimmed back to their junction" if trimmed else ""))
+        return drop
+
     def label(self, net: str, x: float, y: float, d) -> None:
         rot = {(1, 0): 0, (-1, 0): 180, (0, -1): 90, (0, 1): 270}[d]
-        # a local label is one sheet's scope; on a multi-page board every signal name must
-        # reach across pages, so labels become global (power symbols already are)
-        self.b.label(net, x, y, rot, kind="global" if self.multipage else "label")
+        self.b.label(net, x, y, rot, kind="global", shape=PORT_SHAPE)
 
     def power_marker(self, net: str, kind: str, x: float, y: float, d) -> None:
         lib_id = self._power_symbol(net, kind)
@@ -272,9 +558,9 @@ class Generator:
         plan_p = kicadlib.board_dir(self.board) / "plan.json"
         extra = set((json.loads(plan_p.read_text(encoding="utf-8")).get("nc_pins") or [])) if plan_p.exists() else set()
         for p in self.ir["parts"]:
-            pins = self.b.pin_positions(p["id"])
+            pins = self.b.pin_positions(self.refs.get(p["id"], p["id"]))
             netted = set((p.get("nets") or {}).keys())
-            names = {pin["number"]: pin["name"] for pin in self.b._pins_by_lib[self.b.placed[p["id"]]["lib_id"]]}
+            names = {pin["number"]: pin["name"] for pin in self.b._pins_by_lib[self.b.placed[self.refs.get(p["id"], p["id"])]["lib_id"]]}
             for num, (x, y) in pins.items():
                 if num in netted:
                     continue
@@ -293,6 +579,8 @@ class Generator:
         parts = self.ir["parts"]
         placed = ep.synth_placed(parts, ep.load_cache())
         wires, ports, flags, labels = eg.build_routed_wires(parts, placed, self.ir.get("auto_ports"), self.ir.get("auto_flags"))
+        marker_pts = {(m["x"], m["y"]) for m in ports + flags + labels}
+        wires, promoted = self.promote_crossings(wires, marker_pts)
         end_dir: dict[tuple, tuple] = {}
         for w in wires:
             pts = [tuple(w["line"][i:i + 2]) for i in range(0, len(w["line"]), 2)]
@@ -309,15 +597,66 @@ class Generator:
             d = (dx, dy) if dx is not None and (dx or dy) else end_dir.get((x, y), (1, 0))
             return d
 
+        # A promoted wire runs pin -> terminus, and its terminus is usually a MARKER the solver
+        # already put there (a +5V power symbol, a CANH port). Take the wire's middle away and that
+        # marker is left attached to nothing: three bare power pins and three dangling global
+        # labels on Stratos 2 comms. Draw the tail anyway and the end that kept its marker gets a
+        # 2.54 mm stub pointing at nothing instead -- twelve `unconnected_wire_endpoint` warnings,
+        # invisible at sheet zoom and real in the file. Both were tried; neither is the answer.
+        #
+        # So a promoted end is named exactly ONCE, and the marker moves rather than being orphaned:
+        #   * an end with no marker keeps its tail and takes the name at the tip;
+        #   * an end that HAD a marker loses both the marker and the tail -- that marker was this
+        #     wire's terminus, and the surviving tail carries its name for it, as the same KIND of
+        #     marker so a power rail still ends in a power symbol rather than a text label.
+        # A wire whose BOTH ends are markers is never promoted at all (promote_crossings refuses
+        # it): there would be no end left to name the stub.
+        seen: set = set()
+        keptp = []
+        for q in promoted:
+            if q["to"] in seen:
+                continue
+            seen.add(q["to"])
+            keptp.append(q)
+        promoted = keptp
+
+        flag_kind = {(f["x"], f["y"]): f["kind"] for f in flags}
+        suppressed = {q["from"] for q in promoted if q["from"] in marker_pts}
+        # what each surviving tail must put at its tip: the kind of marker its wire's OTHER end lost
+        inherit: dict[int, str] = {}
+        for q in promoted:
+            if q["from"] in suppressed:
+                inherit[q["wid"]] = flag_kind.get(q["from"], "")
+        kept_tails = [q for q in promoted if q["from"] not in suppressed]
+
         for f in flags:
+            if (f["x"], f["y"]) in suppressed:
+                continue
             x, y = self.mm(f["x"], f["y"])
             self.power_marker(f["net"], f["kind"], x, y, outward(f["x"], f["y"]))
-        for p in ports:
-            x, y = self.mm(p["x"], p["y"])
-            self.label(p["net"], x, y, outward(p["x"], p["y"]))
+        for pt in ports:
+            if (pt["x"], pt["y"]) in suppressed:
+                continue
+            x, y = self.mm(pt["x"], pt["y"])
+            self.label(pt["net"], x, y, outward(pt["x"], pt["y"]))
         for lb in labels:
+            if (lb["x"], lb["y"]) in suppressed:
+                continue
             x, y = self.mm(lb["x"], lb["y"])
             self.label(lb["net"], x, y, outward(lb["x"], lb["y"], lb.get("dx"), lb.get("dy")))
+        for q in kept_tails:
+            A, B = self.mm(*q["from"]), self.mm(*q["to"])
+            if A != B:
+                self.b.wire(A[0], A[1], B[0], B[1])
+            kind = inherit.get(q["wid"])
+            if kind:
+                self.power_marker(q["net"], kind, B[0], B[1], q["dir"])
+            else:
+                self.label(q["net"], B[0], B[1], q["dir"])
+        if suppressed:
+            print(f"  {len(suppressed)} promoted end(s) already carried a marker: marker and tail "
+                  f"dropped there, the name moved to the tail at the other end")
+
         # EVERY WIRE GROUP NEEDS A NAME. EasyEDA merges same-named wires by the wire's own net
         # param, so the solver names a net ONCE; a KiCad net split into two wire groups (555:
         # TIM's C1/R2 side vs the U1 side) is two nets until each group carries a label.
@@ -332,19 +671,30 @@ class Generator:
         def union(a, b):
             parent[find(a)] = find(b)
 
+        def bond_onsegment(pairs):
+            """A free end landing MID-segment of another wire is connected (add_junctions bonds
+            it). The graph has to say so too, or the naming pass reasons about groups that are not
+            the groups on the sheet -- which is how CANH swallowed CANL and GND through D1 with
+            ERC still reporting zero."""
+            for a, b in pairs:
+                for pp in list(parent):
+                    if pp not in (a, b) and _on_segment(pp, a, b, eps=1e-6):
+                        union(pp, a)
+
         segs = []
         for w in wires:
             pts = [tuple(w["line"][i:i + 2]) for i in range(0, len(w["line"]), 2)]
             for a, b in zip(pts, pts[1:]):
                 union(a, b)
                 segs.append((a, b))
-        for a, b in segs:
-            for p in list(parent):
-                if p not in (a, b) and _on_segment(p, a, b, eps=1e-6):
-                    union(p, a)
-        named: set[tuple] = set()
-        for m in ports + flags + labels:
-            named.add(find((m["x"], m["y"])))
+        tail_segs = [(q["from"], q["to"]) for q in kept_tails if q["from"] != q["to"]]
+        for a, b in tail_segs:
+            union(a, b)
+            segs.append((a, b))
+        bond_onsegment(segs)
+
+        named: set[tuple] = {find(m) for m in marker_pts if m not in suppressed}
+        named |= {find(q["to"]) for q in kept_tails}
         added = 0
         for w in wires:
             end = (w["line"][-2], w["line"][-1])
@@ -405,7 +755,7 @@ class Generator:
         pin_net: dict[tuple, str] = {}
         for p in self.ir["parts"]:
             nets = p.get("nets") or {}
-            for num, pt in self.b.pin_positions(p["id"]).items():
+            for num, pt in self.b.pin_positions(self.refs.get(p["id"], p["id"])).items():
                 q = (round(float(pt[0]), 3), round(float(pt[1]), 3))
                 if num in nets:
                     at_pt.setdefault(q, set()).add(nets[num])
@@ -418,7 +768,7 @@ class Generator:
                 a = kd.atoms(kd.first(n, "at")); at_pt.setdefault((round(float(a[0]), 3), round(float(a[1]), 3)), set()).add(str(kd.prop(n, "Value")))
         for p in self.ir["parts"]:
             nets = p.get("nets") or {}
-            for num, pt in self.b.pin_positions(p["id"]).items():
+            for num, pt in self.b.pin_positions(self.refs.get(p["id"], p["id"])).items():
                 q = (round(float(pt[0]), 3), round(float(pt[1]), 3))
                 for a, b in segs:
                     ra, rb = (round(a[0], 3), round(a[1], 3)), (round(b[0], 3), round(b[1], 3))
@@ -432,11 +782,24 @@ class Generator:
 
     # ---- frames
     def draw_frames(self) -> None:
+        # The frames are drawn here and REFITTED by schtidy_k, after the passes that move text:
+        # a frame's bbox comes from schlayout, which sizes a block from its PARTS and cannot know
+        # about the stub at every pin, the name at the end of it, or a multi-pin net's collector
+        # rail. It is deliberately NOT a step of this file -- this file is not the last thing to
+        # touch the sheet, and a rule enforced by one writer is not enforced.
         for f in self.ir.get("frames", []):
             x0, y0, x1, y1 = f["bbox"]
             a = self.mm(x0, y0); b = self.mm(x1, y1)
             self.b.rect(a[0], a[1], b[0], b[1])
             self.b.text(f.get("title") or f["name"], a[0] + 1.27, a[1] - 1.27, size=2.54)
+        # GROUP frames last, so the outer box draws over nothing it should not, and
+        # in a bigger type: the reader has to see at a glance that these blocks are
+        # one circuit, because the PCB will place them as one rigid tile.
+        for g in self.ir.get("groups", []):
+            x0, y0, x1, y1 = g["bbox"]
+            a = self.mm(x0, y0); b = self.mm(x1, y1)
+            self.b.rect(a[0], a[1], b[0], b[1])
+            self.b.text(g.get("title") or g["name"], a[0] + 2.54, a[1] - 4.5, size=5.08)
 
     # ---- run
     def generate(self, out: Path) -> Path:
@@ -455,6 +818,21 @@ class Generator:
                 print("  ERROR", e)
             raise SystemExit(f"{len(self.errors)} model disagreement(s); nothing written")
         self._flush_lib()
+        # Last pass before the file exists: take the net names out of each other's way. It runs
+        # HERE, inside the generator, so the netlist-vs-IR check and ERC below cover it -- a
+        # tidiness pass that can move a wire is a pass that can short a net (schtidy_k's own
+        # docstring records the run where it did), and it should never be the last thing to touch
+        # a sheet that nothing then verifies.
+        # Redundant names go BEFORE the tidy pass -- there is no point spending relief moves
+        # arranging a label that should not be on the sheet at all.
+        self.dedupe_labels()
+        try:
+            import schtidy_k
+            moved, left, _ = schtidy_k.relieve(self.b.root)
+            if moved or left:
+                print(f"  tidy: relieved {moved} text overlap(s), {left} left")
+        except Exception as e:                    # tidiness must never cost a correct sheet
+            print(f"  tidy: skipped ({e})")
         self.b.save(out)
         return out
 
@@ -491,20 +869,74 @@ def _on_segment(p, a, b, eps=1e-3) -> bool:
     L2 = (bx - ax) ** 2 + (by - ay) ** 2
     return dot < L2 - eps
 
+def _touches_wire(root, pt, exclude) -> bool:
+    """Is `pt` still on some wire other than `exclude` -- as an endpoint, or mid-segment?
 
-def ir_nets(ir: dict) -> dict[str, set[str]]:
+    Mid-segment counts: that is how a tee is drawn, and a point can be perfectly well connected
+    while having a wire DEGREE of one.
+    """
+    for w in root:
+        if not (isinstance(w, list) and kd.tag(w) == "wire") or w is exclude:
+            continue
+        xy = [z for z in kd.first(w, "pts") if isinstance(z, list) and kd.tag(z) == "xy"]
+        pts = [(round(float(z[1]), 4), round(float(z[2]), 4)) for z in xy]
+        if len(pts) != 2:
+            continue
+        if pt in pts or _on_segment(pt, pts[0], pts[1], eps=1e-4):
+            return True
+    return False
+
+def _trim_point(root, wire, end, far):
+    """The point nearest `end` on `wire` where some OTHER wire actually joins it, or None.
+
+    Used when a label is removed from a wire whose far end is a pin: the wire must survive, but
+    the run past its last real connection is now an overshoot pointing at nothing.
+    """
+    best = None
+    for w in root:
+        if not (isinstance(w, list) and kd.tag(w) == "wire") or w is wire:
+            continue
+        xy = [z for z in kd.first(w, "pts") if isinstance(z, list) and kd.tag(z) == "xy"]
+        pts = [(round(float(z[1]), 4), round(float(z[2]), 4)) for z in xy]
+        for q in pts:
+            if q == end or q == far:
+                continue
+            if _on_segment(q, end, far, eps=1e-4):
+                d = abs(q[0] - end[0]) + abs(q[1] - end[1])
+                if best is None or d < best[0]:
+                    best = (d, q)
+    return best[1] if best else None
+
+
+def _refs_for(board: str) -> dict:
+    """{plan id: designator} for the netlist comparison, or {} when it cannot be resolved."""
+    try:
+        import schannotate_k
+        return schannotate_k.designators(board)
+    except Exception:
+        return {}
+
+
+def ir_nets(ir: dict, refs: dict | None = None) -> dict[str, set[str]]:
+    """{net: {"REF.PIN", ...}} as the sheet should read it.
+
+    The IR names parts by PLAN id; the sheet names them by DESIGNATOR, and on a `numbered` board
+    those differ (`C_IO1` vs `C18`). Compare the wrong one and every net on the board reports a
+    mismatch -- the gate would be measuring the rename, not the wiring."""
+    refs = refs or {}
     nets: dict[str, set[str]] = {}
     for p in ir["parts"]:
+        r = refs.get(p["id"], p["id"])
         for num, net in (p.get("nets") or {}).items():
-            nets.setdefault(net, set()).add(f"{p['id']}.{num}")
+            nets.setdefault(net, set()).add(f"{r}.{num}")
     return nets
 
 
-def verify(sch: Path, ir: dict) -> bool:
+def verify(sch: Path, ir: dict, refs: dict | None = None) -> bool:
     from kicadcli import KicadCli
     k = KicadCli()
     live = k.netlist(sch)
-    want = ir_nets(ir)
+    want = ir_nets(ir, refs)
     got: dict[str, set[str]] = {}
     for name, pins in live.items():
         n = name[1:] if name.startswith("/") else name
@@ -569,7 +1001,7 @@ def _main() -> int:
         sch = Path(a.out) if a.out else bd / f"{a.board}.kicad_sch"
         if not sch.exists():
             sys.exit(f"no sheet at {sch}")
-        return 0 if verify(sch, ir) else 1
+        return 0 if verify(sch, ir, _refs_for(a.board)) else 1
     out = Path(a.out or bd / f"{a.board}.kicad_sch")
     # THE GUARD: this generator WIPES the sheet. If the human edited it in eeschema since the
     # last baseline, refuse -- absorb the edits into the plan first (schlayout --absorb) or --force.
@@ -598,6 +1030,9 @@ def _main() -> int:
             sub = dict(ir)
             sub["parts"] = [p for p in ir["parts"] if (p.get("page") or keys[0]) == key]
             sub["frames"] = [f for f in (ir.get("frames") or []) if (f.get("page") or keys[0]) == key]
+            onpage = {f["name"] for f in sub["frames"]}
+            sub["groups"] = [g for g in (ir.get("groups") or [])
+                             if set(g["blocks"]) & onpage]
             if not sub["parts"]:
                 continue
             g = Generator(a.board, sub, page=key, multipage=True, flagged=flagged_rails)
@@ -618,8 +1053,17 @@ def _main() -> int:
         print(f"wrote {out}: {len(ir['parts'])} parts, {len(kd.all_(r, 'wire'))} wires, "
               f"{len(kd.all_(r, 'label')) + len(kd.all_(r, 'global_label'))} labels, {len(kd.all_(r, 'junction'))} junctions")
     write_project(a.board, out)
+    # `--out` somewhere else is a DRY RUN: it must not touch the board's own co-editing state.
+    # It used to -- a run written to a scratch path still stamped the board's `sheetmeta.json`
+    # with a `written` time for a sheet that was never written, and re-dated `baseline.json`.
+    # The baseline still hashed the real sheet so nothing was corrupted, but metadata that says
+    # a thing happened when it did not is exactly what a later session trusts and should not.
+    to_board = out.resolve() == (bd / f"{a.board}.kicad_sch").resolve()
+    ok = True if a.no_verify else verify(out, ir, _refs_for(a.board))
+    if not to_board:
+        print(f"  (dry run: {out.name} written elsewhere; board metadata left alone)")
+        return 0 if ok else 1
     (bd / f"{a.board}.sheetmeta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    ok = True if a.no_verify else verify(out, ir)
     # what we last wrote, so schsync_k/schwatch_k can tell a human edit from our own output
     live = schsync_k.write_live(a.board)
     # the baseline is what we last wrote even when verification failed (or the next run would read

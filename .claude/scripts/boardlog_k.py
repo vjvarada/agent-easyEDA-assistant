@@ -168,11 +168,21 @@ EMPTY = {"fps": {}, "counts": {}, "gfx": {}, "zones": [], "seg_by_layer": {}}
 def summarise(text: str) -> dict:
     """Everything a diff needs, in one parse. An empty pre-image means the write CREATED the file."""
     if not text.strip():
-        return dict(EMPTY, fps={}, counts={}, gfx={}, zones=[], seg_by_layer={})
+        return dict(EMPTY, fps={}, counts={}, gfx={}, zones=[], seg_by_layer={}, nets={})
     root = kd.parse(text)
     root = root[0] if isinstance(root, list) and root and isinstance(root[0], list) else root
     fps, counts, gfx, zones = {}, {}, {}, []
     seg_by_layer: dict[str, int] = {}
+    # NET NAMES. A rename is invisible to every other field here -- same parts, same poses, same
+    # copper -- so a run that re-spelled 562 net references on n600 was journalled as "no semantic
+    # change". A journal that misses the one thing a tool did is worse than no journal, because it
+    # reads as reassurance. Counted per name so a SPLIT (some references renamed, some not) shows
+    # up as one name losing references while its twin gains them.
+    nets: dict[str, int] = {}
+    for node in kd.walk(root, "net"):
+        ref = kd._net_ref(node)
+        if ref and ref[1]:
+            nets[ref[1]] = nets.get(ref[1], 0) + 1
     for n in root:
         if not isinstance(n, list):
             continue
@@ -205,13 +215,28 @@ def summarise(text: str) -> dict:
             ref = kd._net_ref(kd.first(n, "net"))
             zones.append({"net": (ref[1] if ref else ""), "layers": sorted({_lay(q) for q in kd.walk(n, "layer")}),
                           "fill_pts": npts})
-    return {"fps": fps, "counts": counts, "gfx": gfx, "zones": zones, "seg_by_layer": seg_by_layer}
+    return {"fps": fps, "counts": counts, "gfx": gfx, "zones": zones, "seg_by_layer": seg_by_layer,
+            "nets": nets}
 
 
 def diff(a: dict, b: dict) -> dict:
     """What changed from a to b, in the terms a board designer uses."""
     out: dict = {"moved": [], "added": [], "removed": [], "reseated": [], "model": [], "counts": {},
-                 "gfx": [], "zones": [], "text": [], "created": not (a["fps"] or a["counts"])}
+                 "gfx": [], "zones": [], "text": [], "nets": [], "created": not (a["fps"] or a["counts"])}
+    na, nb = a.get("nets") or {}, b.get("nets") or {}
+    gone = {k: v for k, v in na.items() if k not in nb}
+    came = {k: v for k, v in nb.items() if k not in na}
+    for k in sorted(gone):
+        # a rename shows as one name leaving and its twin arriving with the same weight
+        twin = next((q for q in came if q.lstrip("/") == k.lstrip("/") and came[q] == gone[k]), None)
+        out["nets"].append(f"{k} -> {twin} ({gone[k]} refs)" if twin
+                           else f"{k} gone ({gone[k]} refs)")
+    for k in sorted(came):
+        if not any(k in q for q in out["nets"]):
+            out["nets"].append(f"{k} new ({came[k]} refs)")
+    moved_refs = [k for k in sorted(set(na) & set(nb)) if na[k] != nb[k]]
+    for k in moved_refs[:6]:
+        out["nets"].append(f"{k}: {na[k]} -> {nb[k]} refs")
     for ref in sorted(set(a["fps"]) | set(b["fps"])):
         fa, fb = a["fps"].get(ref), b["fps"].get(ref)
         if fa and not fb:
@@ -277,6 +302,9 @@ def describe(d: dict, wide: bool = False) -> list[str]:
                                                         "paper", "layers", "setup", "general", "embedded_fonts")]
         out.append("  created: " + (", ".join("%d %s" % (n, k) for k, n in parts[:8]) if parts else "empty document"))
         return out
+    if d.get("nets"):
+        out.append("  nets: " + "; ".join(d["nets"][:6])
+                   + ("" if len(d["nets"]) <= 6 else " (+%d more)" % (len(d["nets"]) - 6)))
     if d["added"]:
         out.append("  + %d part(s): %s" % (len(d["added"]), ", ".join(d["added"][:14])))
     if d["removed"]:

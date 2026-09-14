@@ -82,7 +82,15 @@ def draft(board: str) -> dict:
             if served:
                 entry["serves"] = served
             members.append(entry)
-        blocks.append({"name": name, "anchor": anchor["id"], "parts": members})
+        entry_b = {"name": name, "anchor": anchor["id"], "parts": members}
+        # carry the schematic's GROUP through to the placement plan. Without this the
+        # group would exist only on the sheet and pcbcompose would scatter the members
+        # -- the failure mode the placement_groups declaration already demonstrated.
+        grp = next((f.get("group") for f in (ir.get("frames") or [])
+                    if f["name"] == name and f.get("group")), None)
+        if grp:
+            entry_b["group"] = grp
+        blocks.append(entry_b)
     flow_and_edges(blocks, by_block, nc, rails, audit)
     distribute_decoupling(blocks, by_block, rails, plane, audit)
     return {

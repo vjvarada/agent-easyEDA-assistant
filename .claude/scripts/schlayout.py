@@ -29,6 +29,11 @@ Plan schema (see .claude/scripts/examples/555-astable.plan.json):
   #                 replayed after the template lays the block out. Safe to
   #                 store as data because the forward model reproduces live
   #                 pin geometry exactly (361/361 pins, 0 deviation).
+  # "groups": [{"name","title","blocks":[...]}] -- blocks that are ONE circuit.
+  #   Members are laid out adjacently (never split by an unrelated block), get one
+  #   outer titled frame on the sheet, and are FUSED INTO A SINGLE RIGID TILE by
+  #   pcbcompose, so the PCB cannot scatter what the schematic calls one thing.
+  #   Declared once, read by both solvers -- see _apply_groups below.
   "blocks": [
     {"name": "timer_core", "template": "central-ic",
      "parts": [
@@ -94,6 +99,7 @@ SNAP = 5
 # port/text) -- user-caught 2026-08-02: flat margins let flags of column
 # neighbours overlap and ports pile up on tall connectors.
 MARGIN = 40        # cross-axis base
+GROUP_PAD = 45     # sheet units between a group frame and its member frames
 MARGIN_ALONG = 25  # along-axis base inside a row/column
 # extra padding around a block's union bbox (user feedback 2026-08-02:
 # blocks were bunched together; ports and net-name text need air).
@@ -128,6 +134,9 @@ TEMPLATES = (ROW_TEMPLATES | COL_TEMPLATES
 
 
 # ---------------------------------------------------------------- metrics --
+
+# Plan keys that are meaningless to the layout solver and MUST reach the board anyway.
+BOARD_PASSTHROUGH = ("silk", "silk_offset")
 
 def load_cache() -> dict:
     if CACHE.is_file():
@@ -1067,9 +1076,13 @@ def compose(plan: dict, cache: dict, netinfo=None):
     into independent canvases (each page packs from the sheet origin), and
     every placed part / frame is tagged with its page key. Without "pages"
     this is the single-canvas compose it always was."""
+    # groups first: it REORDERS plan["blocks"], so it must run before either the
+    # single-canvas or the per-page split reads that list
+    grecs = _apply_groups(plan)
     pages = plan.get("pages")
     if not pages:
-        return _compose_canvas(plan, cache, netinfo)
+        parts, frames = _compose_canvas(plan, cache, netinfo)
+        return parts, frames, _group_boxes(grecs, frames)
     keys = [pg["key"] for pg in pages]
     groups: dict[str, list] = {k: [] for k in keys}
     for b in plan["blocks"]:
@@ -1091,7 +1104,104 @@ def compose(plan: dict, cache: dict, netinfo=None):
             f["page"] = k
         all_parts += placed
         all_frames += frames
-    return all_parts, all_frames
+    # a group whose members straddle two pages is a plan error, not something to
+    # draw half of: _group_boxes unions only the frames it finds, so check first
+    for g in grecs:
+        pg = {f.get("page") for f in all_frames if f["name"] in g["blocks"]}
+        if len(pg) > 1:
+            raise SystemExit(f"group '{g['name']}' is split across pages {sorted(pg)} "
+                             "-- a group is one circuit and belongs on one page")
+    return all_parts, all_frames, _group_boxes(grecs, all_frames)
+
+
+GROUP_ROW_BASE = 9000        # synthetic shelf ids, far from any hand-written "row"
+
+
+def _apply_groups(plan: dict) -> list[dict]:
+    """Reorder plan["blocks"] so each group's members are CONTIGUOUS and share a
+    shelf id, and return the group records.
+
+    Why reorder rather than add a constraint: the shelf packer already keeps
+    same-"row" blocks together and breaks the shelf when the value changes. Making
+    a group one synthetic row therefore needs no new packing rule -- the members
+    pack adjacently, wrap together if they are wider than the sheet, and nothing
+    unrelated can land between them. The group's box is then the union of its
+    members' frames, measured AFTER layout rather than predicted.
+    """
+    groups = plan.get("groups") or []
+    if not groups:
+        return []
+    blocks = plan["blocks"]
+    name_of = lambda b: b.get("name") or b.get("id")
+    index = {name_of(b): b for b in blocks}
+
+    owner: dict[str, str] = {}
+    for g in groups:
+        if not g.get("name") or not g.get("blocks"):
+            raise SystemExit(f"group {g!r}: needs a 'name' and a non-empty 'blocks' list")
+        for bn in g["blocks"]:
+            if bn not in index:
+                raise SystemExit(f"group '{g['name']}' names block '{bn}', which does not exist "
+                                 f"(blocks: {', '.join(sorted(index))})")
+            if bn in owner:
+                raise SystemExit(f"block '{bn}' is in two groups: '{owner[bn]}' and '{g['name']}' "
+                                 "-- a block belongs to at most one group")
+            owner[bn] = g["name"]
+
+    # rebuild the block order: a group lands, whole and in declared order, at the
+    # position of its FIRST member, and every other member is lifted out
+    out, done = [], set()
+    for b in blocks:
+        bn = name_of(b)
+        if bn in done:
+            continue
+        g = next((x for x in groups if bn in x["blocks"]), None)
+        if g is None:
+            out.append(b)
+            done.add(bn)
+            continue
+        row = GROUP_ROW_BASE + groups.index(g)
+        for mn in g["blocks"]:
+            mb = index[mn]
+            mb["row"] = row          # one shelf for the whole group
+            mb["_group"] = g["name"]
+            out.append(mb)
+            done.add(mn)
+    # A group's frame is the BOX ROUND ITS MEMBERS, so nothing else may share its
+    # shelf -- an outsider landing in that band is drawn inside the group and reads
+    # as a member. The packer only breaks a shelf when the row value CHANGES and
+    # both sides are non-None, so every ungrouped run needs an id of its own:
+    # measured 2026-09-13, usb_if landed inside the MCU group's frame.
+    # ... and since every band costs the height of its tallest block, the ungrouped
+    # blocks are collected into ONE band at the end rather than forming a new band
+    # after each group. Measured on stratos2-comms: 7 bands -> 4, 1766 -> 1229 mm tall.
+    # Reading order becomes structure-first (the subsystems, then the odds and ends),
+    # which is also how the board is described.
+    run = GROUP_ROW_BASE - 1
+    loose = [b for b in out if not b.get("_group")]
+    for b in loose:
+        b["row"] = run
+    plan["blocks"] = [b for b in out if b.get("_group")] + loose
+    return [{"name": g["name"],
+             "title": g.get("title") or g["name"].replace("_", " ").upper(),
+             "blocks": list(g["blocks"]),
+             "note": g.get("_note") or g.get("note") or ""} for g in groups]
+
+
+def _group_boxes(groups: list[dict], frames: list[dict]) -> list[dict]:
+    """Union of each group's member frames, plus a margin, as its own frame."""
+    by = {f["name"]: f for f in frames}
+    out = []
+    for g in groups:
+        boxes = [by[b]["bbox"] for b in g["blocks"] if b in by]
+        if not boxes:
+            continue
+        pad = GROUP_PAD
+        out.append(dict(g, bbox=[min(b[0] for b in boxes) - pad,
+                                 min(b[1] for b in boxes) - pad,
+                                 max(b[2] for b in boxes) + pad,
+                                 max(b[3] for b in boxes) + pad]))
+    return out
 
 
 def _compose_canvas(plan: dict, cache: dict, netinfo=None):
@@ -1201,6 +1311,8 @@ def _compose_canvas(plan: dict, cache: dict, netinfo=None):
             "title": block.get("title") or name.replace("_", " ").upper(),
             "bbox": list(box),
         }
+        if block.get("_group"):
+            frame["group"] = block["_group"]
         if absorbed:
             # flag it so schgen.fit_frames does not re-derive it from the
             # predicted redraw and lose the real sheet's geometry
@@ -1221,7 +1333,9 @@ def _compose_canvas(plan: dict, cache: dict, netinfo=None):
             gx = max(a[0], b[0]) - min(a[2], b[2])
             gy = max(a[1], b[1]) - min(a[3], b[3])
             gap = max(gx, gy)
-            if gap < MIN_FRAME_GAP:
+            same_group = (frames[i].get("group") and
+                          frames[i].get("group") == frames[j].get("group"))
+            if gap < MIN_FRAME_GAP and not same_group:
                 word = "OVERLAP" if gap < 0 else f"gap {gap:.0f}"
                 print(f"  FRAME-GAP: {frames[i]['name']} <-> "
                       f"{frames[j]['name']} {word} (< {MIN_FRAME_GAP})"
@@ -1377,7 +1491,7 @@ def compile_plan(plan: dict, cache: dict) -> dict:
     # face each other.
     netinfo = (nets, set(flag_kind), set(auto_ports),
                _distributed_rails(plan, flag_kind))
-    placed, frames = compose(plan, cache, netinfo)
+    placed, frames, groups = compose(plan, cache, netinfo)
     unwired = [p["id"] for p in placed if p["id"] not in nets]
     if unwired:
         print(f"  warn - parts with no nets: {', '.join(unwired)}")
@@ -1394,6 +1508,15 @@ def compile_plan(plan: dict, cache: dict) -> dict:
             # of the BOM; dropping it here fabricates DNP parts (schcheck
             # PLAN FLAG DROPPED -- the stratos2 mid-stack CAN terminator)
             entry["dnp"] = True
+        # Keys the plan may set that mean nothing to the LAYOUT but everything to the BOARD, and
+        # that therefore have to be copied ACROSS this boundary explicitly. The `dnp` comment
+        # above is the first instance of this defect; `silk` was the third -- an assembly legend
+        # ("BRIDGE=BUS END" on the termination jumpers of the board that must ship bridged) was
+        # authored in plan.json, dropped here, and would have reached fabrication as nothing at
+        # all. Add to this tuple rather than writing another `if`.
+        for _k in BOARD_PASSTHROUGH:
+            if p.get(_k) is not None:
+                entry[_k] = p[_k]
         if p.get("_rail_bus"):
             entry["rail_bus"] = True
         if p.get("_bus_nets"):
@@ -1408,6 +1531,7 @@ def compile_plan(plan: dict, cache: dict) -> dict:
           "wipe": plan.get("wipe", True),
           "parts": ir_parts,
           "frames": frames,
+          "groups": groups,
           "auto_ports": auto_ports,
           "auto_flags": flag_kind}
     if plan.get("pages"):

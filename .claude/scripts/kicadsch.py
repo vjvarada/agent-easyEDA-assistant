@@ -219,7 +219,62 @@ class SheetBuilder:
         for p in kd.all_(node, "property"):
             if p[1] == "Reference":
                 kd._set_hide(p, True)
+        self._place_power_text(node, lib_id, net, x, y, rot)
         return node
+
+    def _place_power_text(self, node, lib_id: str, net: str, x: float, y: float, rot: float) -> None:
+        """Put a power symbol's net name BEYOND its glyph, centred on the stub.
+
+        `place()` gives every property the same (+2.54, +1.27) offset from the origin. That is
+        fine for a part body, whose text belongs beside it, but a power symbol IS its glyph and
+        the pin sits at the origin -- so as soon as the symbol is rotated to point the other way,
+        the fixed offset lands the name inside its own arrow or bar. 69 of Stratos 2 comms' 180
+        power texts printed through their own glyph that way, and nothing could see it: the
+        overlap audit excludes power symbols as obstacles, deliberately, because a port may
+        legitimately sit near a power stub.
+
+        The glyph's real extent is in the library symbol, so it is measured rather than assumed,
+        and the justify token is dropped so KiCad centres the name on the axis -- which is what
+        KiCad's own power symbols do, and what a reader expects above a rail or below a ground.
+        """
+        ls = kd.first(self.root, "lib_symbols")
+        sym = next((q for q in (kd.all_(ls, "symbol") if ls is not None else [])
+                    if str(q[1]) == lib_id), None)
+        if sym is None:
+            return
+        pts = []
+        for sub in kd.walk(sym, "polyline"):
+            for xy in kd.all_(kd.first(sub, "pts"), "xy"):
+                a = kd.atoms(xy)
+                pts.append(pin_world(float(a[0]), float(a[1]), x, y, rot, None))
+        for sub in kd.walk(sym, "rectangle"):
+            for t in ("start", "end"):
+                g = kd.first(sub, t)
+                if g is not None:
+                    a = kd.atoms(g)
+                    pts.append(pin_world(float(a[0]), float(a[1]), x, y, rot, None))
+        if not pts:
+            return
+        gx0, gy0 = min(q[0] for q in pts), min(q[1] for q in pts)
+        gx1, gy1 = max(q[0] for q in pts), max(q[1] for q in pts)
+        dx, dy = (gx0 + gx1) / 2 - x, (gy0 + gy1) / 2 - y
+        if abs(dx) >= abs(dy):                      # glyph runs sideways: name past its far edge
+            sx = 1.0 if dx > 0 else -1.0
+            tx = (gx1 if sx > 0 else gx0) + sx * (len(net) * 0.45 + 0.9)
+            ty = y
+        else:                                       # the usual: name above a rail, below a ground
+            sy = 1.0 if dy > 0 else -1.0
+            tx = x
+            ty = (gy1 if sy > 0 else gy0) + sy * 1.6
+        for pr in kd.all_(node, "property"):
+            if str(pr[1]) != "Value":
+                continue
+            at = kd.first(pr, "at")
+            at[1:] = [round(tx, 4), round(ty, 4), 0]
+            ef = kd.first(pr, "effects")
+            if ef is not None:
+                kd.remove_children(ef, "justify")   # no justify -> KiCad centres it on the anchor
+            break
 
     # ---- graphics
     def wire(self, x1: float, y1: float, x2: float, y2: float) -> list:
@@ -229,12 +284,31 @@ class SheetBuilder:
         return node
 
     def label(self, text: str, x: float, y: float, rot: float = 0, kind: str = "label", shape: str = "input") -> list:
+        """A label at (x, y) reading outward in direction `rot`.
+
+        **`justify` picks the side the body is drawn on; the angle only picks horizontal vs
+        vertical.** Verified by rendering all eight combinations (E12.8): 0 and 180 are the same
+        glyph, and so are 90 and 270 -- KiCad never draws label text upside down. `justify left`
+        puts the box to the RIGHT (horizontal) or UP (vertical) of the anchor; `justify right` puts
+        it left / down. Writing `justify left` unconditionally, as this did, made every port extend
+        +x whatever `rot` said, so a port on a right-hand pin ran back across the pin numbers into
+        the symbol -- which is what a reader notices first and what no gate could see, since it is
+        neither a netlist fault nor a text-versus-text overlap.
+        """
         tagname = {"label": "label", "global": "global_label", "hier": "hierarchical_label"}[kind]
+        r = int(rot) % 360
+        angle = 0 if r in (0, 180) else 90
+        just = "left" if r in (0, 90) else "right"
         node = S(tagname, text)
         if kind != "label":
             node.append(S("shape", Sym(shape)))
-        node += [S("at", x, y, rot),
-                 S("effects", S("font", S("size", 1.27, 1.27)), S("justify", Sym("left"), Sym("bottom"))),
+        node += [S("at", x, y, angle),
+                 # HORIZONTAL justify only. `bottom` puts the text's baseline on the anchor while
+                 # KiCad centres the label's CHEVRON BOX on it, so the glyphs ride up and their
+                 # tops are cut by the box's own top edge -- every port on the sheet read as text
+                 # that did not fit its box. Omitting the vertical token centres the text in the
+                 # box, which is what the box is sized for.
+                 S("effects", S("font", S("size", 1.27, 1.27)), S("justify", Sym(just))),
                  S("uuid", kd.new_uuid())]
         self.root.append(node)
         return node

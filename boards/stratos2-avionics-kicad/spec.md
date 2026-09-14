@@ -403,3 +403,30 @@ mode with zero board copper — umbilical UART is the baseline; nothing to provi
   traces, baro venting clear of pour, GNSS RF rules, SD near edge, R_EX1-4 close together and away from the bucks so they share one temperature)
 - [ ] `mfgexport.py --name Stratos2-Avionics` (no EAGLE rotation preset needed — all
   native footprints)
+
+---
+
+## KiCad schematic re-derived and proved against the fabricated board (2026-09-14)
+
+The KiCad sheet is generated from `plan.json`, so on its own it is only as good as the plan. It is
+now **proved** against the article that was actually fabricated: `replicaparity_k.py` compares the
+sheet's netlist with the pad nets of `stratos2-avionics-kicad-easyeda-replica.kicad_pcb`, the 1:1
+import of the live EasyEDA board, by PARTITION (which pins share a net) rather than by net name --
+the two tools name nets differently and always will.
+
+    455 pins compared - 89 nets identical - 0 groupings on either side only - 0 stray pins
+
+Regenerated with the current toolchain at the same time, which brought the readability work done
+on the comms board to this sheet: **106 text overlaps -> 5**, 5 redundant labels removed, 12
+crossing wires promoted to named tails, frames refitted to their own drawing. Netlist still equals
+the plan on all 89 nets.
+
+**Two ERC errors are PRE-EXISTING, not introduced** (verified by running ERC on the previous sheet:
+identical): `U13` (USBLC6-2SC6) pins 1 and 3 are declared `Input` in the library symbol and sit on
+`USB_DN_J`/`USB_DP_J` with no pin KiCad considers an Output. An ESD array's I/O pins are passive by
+nature; the fix is the symbol's electrical type, and this repo does not mutate shared libraries.
+Note also that `kicadcheck` reported "ERC 0 at the last schgen_k" for this board -- a *recorded*
+value that did not match a fresh run.
+
+Two `frame x wire` overlaps remain: wires that leave their block by more than `FRAME_GROW`, which
+`fit_frames` reports rather than swallowing.

@@ -107,6 +107,63 @@ def annealing_check(r: Report) -> None:
           "review skill-observations/log.md, action or archive entries, bump last-review-date.txt")
 
 
+def spec_drift_check(r: Report) -> None:
+    """An input document COPIED into this repo DRIFTS, and a stale spec is worse than a missing one.
+
+    `inputs/stratos-2/stack_bus_icd.md` sat at v1.4 while its master in the product repo had been
+    at v1.5 for three weeks. Two independent schematic reviews then read the stale copy and raised
+    the comms board's *correct* v1.5 CAN contact-bond (pins 21/22 tied to 17/18) as an ICD
+    violation -- and the proposed remedy was to change the board. A stale copy does not merely
+    fail to help; it argues, with citations, for breaking something that works.
+
+    No configuration: the master is wherever the board is actually git-tracked. A junction under
+    `boards/` resolves into the product repo, and the repo root above it holds the documents.
+    """
+    root = HERE.parents[1]
+    inputs = root / "inputs"
+    boards = root / "boards"
+    if not inputs.is_dir() or not boards.is_dir():
+        return
+    masters: list = []
+    for b in boards.iterdir():
+        try:
+            real = b.resolve()
+        except OSError:
+            continue
+        if real == b or not real.exists():
+            continue                      # a real directory here, not a junction elsewhere
+        for up in [real, *real.parents]:
+            if (up / ".git").exists():
+                if up not in masters:
+                    masters.append(up)
+                break
+    if not masters:
+        return
+    index: dict = {}
+    for m in masters:
+        for depth in ("*.md", "*/*.md"):
+            for f in m.glob(depth):
+                index.setdefault(f.name, f)
+    stale, checked = [], 0
+    for copy in inputs.glob("*/*.md"):
+        src = index.get(copy.name)
+        if src is None:
+            continue
+        checked += 1
+        try:
+            if src.read_bytes() != copy.read_bytes():
+                stale.append(copy.relative_to(root).as_posix())
+        except OSError:
+            continue
+    if not checked:
+        return
+    r.add("input docs", not stale,
+          (f"{checked} copied doc(s) match their master"
+           if not stale else
+           f"{len(stale)} of {checked} STALE vs the product repo: " + ", ".join(stale[:3])),
+          "copy the master over the stale copy before reading it -- it is the authority")
+
+
 def board_checks(r: Report, board: str) -> None:
     import kicaddoc as kd
     import kicadlib
@@ -173,7 +230,9 @@ def main() -> int:
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
     r = Report()
-    if env_checks(r) and a.board:
+    ok_env = env_checks(r)
+    spec_drift_check(r)
+    if ok_env and a.board:
         board_checks(r, a.board)
     worst = 0
     for row in r.rows:

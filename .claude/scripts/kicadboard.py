@@ -118,6 +118,54 @@ def net_names(pcb: kd.Pcb | Path | str) -> set[str]:
     return out
 
 
+def rename_nets(root, mapping: dict[str, str]) -> int:
+    """Rename nets EVERYWHERE on the board. Returns the number of references rewritten.
+
+    On these boards (KiCad 10.0.6) a net reference is `(net "GND")` -- a NAME, with no index
+    indirection -- so a net is renamed only by rewriting every occurrence: the net table, pads,
+    segments, vias, zones, all of it. Renaming one kind and not the others does not fail loudly;
+    it SPLITS the net. Switching the sheet's signal terminators from local labels to global ones
+    drops the leading `/` from every name, and a `pcbupdate_k` that set pad nets alone left n600's
+    tracks and vias on `/LSS` while its pads moved to `LSS`: schematic parity read 0, DRC reported
+    no error about it, and the board quietly went from 8 unconnected to 31.
+    """
+    n = 0
+    for node in kd.walk(root, "net"):
+        ref = kd._net_ref(node)
+        if not ref or not ref[1] or ref[1] not in mapping:
+            continue
+        a = kd.atoms(node)
+        new = mapping[ref[1]]
+        if len(a) == 1:
+            node[1:] = [new]
+        else:
+            node[1:] = [a[0], new]
+        n += 1
+    return n
+
+
+def slash_rename(board_nets: set[str], sheet_nets) -> dict[str, str]:
+    """{"/LSS": "LSS", ...} for every board net the sheet now names without the leading slash.
+
+    Local labels name a net `/X`, global labels name it `X`; nothing else about the net changes.
+    Restricted to that exact transformation on purpose -- a general "nearest name" match would
+    happily rename a net onto a DIFFERENT one.
+    """
+    want = set(sheet_nets)
+    out = {}
+    for b in board_nets:
+        if not b.startswith("/") or b[1:] not in want or b in want:
+            continue
+        if b[1:] in board_nets:
+            # the board ALREADY carries the target name as a separate net. Renaming onto it would
+            # merge two nets and look like a tidy-up. Refuse and say so; a genuine merge is the
+            # owner's call, not a side effect of a label-style change.
+            print(f"  net re-spell SKIPPED for {b}: the board already has a separate net {b[1:]!r}")
+            continue
+        out[b] = b[1:]
+    return out
+
+
 def match_net(name: str, nets: set[str]) -> str | None:
     """Plan name -> KiCad name: a local label is "/NAME", a power/global net is "NAME"."""
     for cand in (name, "/" + name):

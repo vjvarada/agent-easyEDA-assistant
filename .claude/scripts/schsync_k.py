@@ -147,6 +147,25 @@ def sheet_hash_all(board: str) -> str:
     return f"{n}:{h.hexdigest()[:7]}"
 
 
+def rebaseline(board: str, verified: bool = True) -> int:
+    """Adopt the sheet as it now is as the baseline. For OUR OWN writes only.
+
+    schsync exists to tell a human's edit from the generator's output, and it does that by diffing
+    against the baseline -- so any tool that legitimately rewrites the sheet after schgen_k has to
+    say so. schannotate_k and schtidy_k did not, and their edits came back as "118 local edit(s)",
+    which would have made the next schgen_k refuse to regenerate over changes it had made itself.
+    """
+    import json as _json
+    bd = kicadlib.board_dir(board)
+    live = write_live(board)
+    live.setdefault("_source", {})["verified"] = bool(verified)
+    (bd / "baseline.json").write_text(_json.dumps(live, indent=1), encoding="utf-8")
+    ch = bd / "changes.json"
+    if ch.exists():
+        ch.unlink()
+    return len(live.get("parts") or [])
+
+
 def write_live(board: str) -> dict:
     p = paths(board)
     live = pull(board)

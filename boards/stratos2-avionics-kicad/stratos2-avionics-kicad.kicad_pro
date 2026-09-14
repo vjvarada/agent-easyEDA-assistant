@@ -301,257 +301,257 @@
       "+5V": [
         "pwr-main"
       ],
-      "/ACC_INT": [
-        "default"
-      ],
-      "/ARM_N": [
-        "default"
-      ],
-      "/BENCH_3V3": [
-        "pwr-main"
-      ],
-      "/BOOT_BTN": [
-        "default"
-      ],
-      "/CAM1_DRN": [
-        "default"
-      ],
-      "/CAM1_TRIG": [
-        "default"
-      ],
-      "/CAM1_TRIG_N": [
-        "default"
-      ],
-      "/CAM2_DRN": [
-        "default"
-      ],
-      "/CAM2_TRIG": [
-        "default"
-      ],
-      "/CAM2_TRIG_N": [
-        "default"
-      ],
-      "/CANH": [
-        "can"
-      ],
-      "/CANL": [
-        "can"
-      ],
-      "/CAN_RS": [
-        "default"
-      ],
-      "/CAN_RX": [
-        "default"
-      ],
-      "/CAN_TERM_MID": [
-        "can"
-      ],
-      "/CAN_TX": [
-        "default"
-      ],
-      "/CS_ACC_N": [
-        "default"
-      ],
-      "/CS_BARO1_N": [
-        "default"
-      ],
-      "/CS_GYR_N": [
-        "default"
-      ],
-      "/GNSS_ANT": [
-        "rf-50"
-      ],
-      "/GNSS_RF": [
-        "rf-50"
-      ],
-      "/GNSS_RXD": [
-        "default"
-      ],
-      "/GNSS_TXD": [
-        "default"
-      ],
-      "/GNSS_VBIAS": [
-        "pwr-filtered"
-      ],
-      "/I2C1_SCL": [
-        "default"
-      ],
-      "/I2C1_SDA": [
-        "default"
-      ],
-      "/JET_RX_UMB": [
-        "default"
-      ],
-      "/JET_TX_UMB": [
-        "default"
-      ],
-      "/JET_UART_RX": [
-        "default"
-      ],
-      "/JET_UART_TX": [
-        "default"
-      ],
-      "/MAG_CAP": [
-        "analog-sense"
-      ],
-      "/PPS": [
-        "default"
-      ],
-      "/PPS_STACK": [
-        "default"
-      ],
-      "/PPS_STK_BUF": [
-        "default"
-      ],
-      "/PPS_UMB": [
-        "default"
-      ],
-      "/PPS_UMB_BUF": [
-        "default"
-      ],
-      "/PWR_FAIL_N": [
-        "default"
-      ],
-      "/QSPI_SCLK": [
-        "qspi"
-      ],
-      "/QSPI_SD0": [
-        "qspi"
-      ],
-      "/QSPI_SD1": [
-        "qspi"
-      ],
-      "/QSPI_SD2": [
-        "qspi"
-      ],
-      "/QSPI_SD3": [
-        "qspi"
-      ],
-      "/QSPI_SS": [
-        "qspi"
-      ],
-      "/RST_ASSERT": [
-        "default"
-      ],
-      "/RST_BTN": [
-        "default"
-      ],
-      "/RTC_INT_N": [
-        "default"
-      ],
-      "/SD_CS_N": [
-        "default"
-      ],
-      "/SD_DAT1": [
-        "default"
-      ],
-      "/SD_DAT2": [
-        "default"
-      ],
-      "/SD_MISO": [
-        "default"
-      ],
-      "/SD_MOSI": [
-        "default"
-      ],
-      "/SD_SCK": [
-        "default"
-      ],
-      "/SPI0_MISO": [
-        "default"
-      ],
-      "/SPI0_MOSI": [
-        "default"
-      ],
-      "/SPI0_SCK": [
-        "default"
-      ],
-      "/SYS_RST_N": [
-        "default"
-      ],
-      "/TEMP1_ADC": [
-        "analog-sense"
-      ],
-      "/TEMP1_SNS": [
-        "analog-sense"
-      ],
-      "/TEMP2_ADC": [
-        "analog-sense"
-      ],
-      "/TEMP2_SNS": [
-        "analog-sense"
-      ],
-      "/TEMP3_ADC": [
-        "analog-sense"
-      ],
-      "/TEMP3_SNS": [
-        "analog-sense"
-      ],
-      "/USB_CC1": [
-        "default"
-      ],
-      "/USB_CC2": [
-        "default"
-      ],
-      "/USB_DM": [
-        "usb-fs"
-      ],
-      "/USB_DN_J": [
-        "usb-fs"
-      ],
-      "/USB_DN_R": [
-        "usb-fs"
-      ],
-      "/USB_DP": [
-        "usb-fs"
-      ],
-      "/USB_DP_J": [
-        "usb-fs"
-      ],
-      "/USB_DP_R": [
-        "usb-fs"
-      ],
-      "/VBUS_USB": [
-        "pwr-main"
-      ],
-      "/VEXC_SNS": [
-        "analog-sense"
-      ],
-      "/VREG_AVDD": [
-        "pwr-filtered"
-      ],
-      "/VREG_LX": [
-        "pwr-core"
-      ],
-      "/WS_DIN": [
-        "default"
-      ],
-      "/XIN": [
-        "xtal"
-      ],
-      "/XOUT": [
-        "xtal"
-      ],
-      "/XTAL_X2": [
-        "xtal"
-      ],
       "3V3_GNSS": [
         "pwr-filtered"
       ],
       "3V3_SENS": [
         "pwr-filtered"
       ],
+      "ACC_INT": [
+        "default"
+      ],
+      "ARM_N": [
+        "default"
+      ],
+      "BENCH_3V3": [
+        "pwr-main"
+      ],
+      "BOOT_BTN": [
+        "default"
+      ],
+      "CAM1_DRN": [
+        "default"
+      ],
+      "CAM1_TRIG": [
+        "default"
+      ],
+      "CAM1_TRIG_N": [
+        "default"
+      ],
+      "CAM2_DRN": [
+        "default"
+      ],
+      "CAM2_TRIG": [
+        "default"
+      ],
+      "CAM2_TRIG_N": [
+        "default"
+      ],
+      "CANH": [
+        "can"
+      ],
+      "CANL": [
+        "can"
+      ],
+      "CAN_RS": [
+        "default"
+      ],
+      "CAN_RX": [
+        "default"
+      ],
+      "CAN_TERM_MID": [
+        "can"
+      ],
+      "CAN_TX": [
+        "default"
+      ],
+      "CS_ACC_N": [
+        "default"
+      ],
+      "CS_BARO1_N": [
+        "default"
+      ],
+      "CS_GYR_N": [
+        "default"
+      ],
       "GND": [
         "plane"
       ],
+      "GNSS_ANT": [
+        "rf-50"
+      ],
+      "GNSS_RF": [
+        "rf-50"
+      ],
+      "GNSS_RXD": [
+        "default"
+      ],
+      "GNSS_TXD": [
+        "default"
+      ],
+      "GNSS_VBIAS": [
+        "pwr-filtered"
+      ],
       "GNSS_VCC_RF": [
         "pwr-filtered"
+      ],
+      "I2C1_SCL": [
+        "default"
+      ],
+      "I2C1_SDA": [
+        "default"
+      ],
+      "JET_RX_UMB": [
+        "default"
+      ],
+      "JET_TX_UMB": [
+        "default"
+      ],
+      "JET_UART_RX": [
+        "default"
+      ],
+      "JET_UART_TX": [
+        "default"
+      ],
+      "MAG_CAP": [
+        "analog-sense"
+      ],
+      "PPS": [
+        "default"
+      ],
+      "PPS_STACK": [
+        "default"
+      ],
+      "PPS_STK_BUF": [
+        "default"
+      ],
+      "PPS_UMB": [
+        "default"
+      ],
+      "PPS_UMB_BUF": [
+        "default"
+      ],
+      "PWR_FAIL_N": [
+        "default"
+      ],
+      "QSPI_SCLK": [
+        "qspi"
+      ],
+      "QSPI_SD0": [
+        "qspi"
+      ],
+      "QSPI_SD1": [
+        "qspi"
+      ],
+      "QSPI_SD2": [
+        "qspi"
+      ],
+      "QSPI_SD3": [
+        "qspi"
+      ],
+      "QSPI_SS": [
+        "qspi"
+      ],
+      "RST_ASSERT": [
+        "default"
+      ],
+      "RST_BTN": [
+        "default"
+      ],
+      "RTC_INT_N": [
+        "default"
+      ],
+      "SD_CS_N": [
+        "default"
+      ],
+      "SD_DAT1": [
+        "default"
+      ],
+      "SD_DAT2": [
+        "default"
+      ],
+      "SD_MISO": [
+        "default"
+      ],
+      "SD_MOSI": [
+        "default"
+      ],
+      "SD_SCK": [
+        "default"
+      ],
+      "SPI0_MISO": [
+        "default"
+      ],
+      "SPI0_MOSI": [
+        "default"
+      ],
+      "SPI0_SCK": [
+        "default"
+      ],
+      "SYS_RST_N": [
+        "default"
+      ],
+      "TEMP1_ADC": [
+        "analog-sense"
+      ],
+      "TEMP1_SNS": [
+        "analog-sense"
+      ],
+      "TEMP2_ADC": [
+        "analog-sense"
+      ],
+      "TEMP2_SNS": [
+        "analog-sense"
+      ],
+      "TEMP3_ADC": [
+        "analog-sense"
+      ],
+      "TEMP3_SNS": [
+        "analog-sense"
+      ],
+      "USB_CC1": [
+        "default"
+      ],
+      "USB_CC2": [
+        "default"
+      ],
+      "USB_DM": [
+        "usb-fs"
+      ],
+      "USB_DN_J": [
+        "usb-fs"
+      ],
+      "USB_DN_R": [
+        "usb-fs"
+      ],
+      "USB_DP": [
+        "usb-fs"
+      ],
+      "USB_DP_J": [
+        "usb-fs"
+      ],
+      "USB_DP_R": [
+        "usb-fs"
       ],
       "VBAT": [
         "pwr-backup"
       ],
       "VBAT_COIN": [
         "pwr-backup"
+      ],
+      "VBUS_USB": [
+        "pwr-main"
+      ],
+      "VEXC_SNS": [
+        "analog-sense"
+      ],
+      "VREG_AVDD": [
+        "pwr-filtered"
+      ],
+      "VREG_LX": [
+        "pwr-core"
+      ],
+      "WS_DIN": [
+        "default"
+      ],
+      "XIN": [
+        "xtal"
+      ],
+      "XOUT": [
+        "xtal"
+      ],
+      "XTAL_X2": [
+        "xtal"
       ]
     },
     "netclass_patterns": []

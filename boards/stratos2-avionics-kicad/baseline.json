@@ -13,7 +13,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "QFN-60_L7.0-W7.0-P0.40-TL-EP3.4",
-   "value": "RP2350A_C42411118",
+   "value": "RP2350A",
    "dnp": false
   },
   {
@@ -29,7 +29,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -45,7 +45,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -61,7 +61,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -77,7 +77,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -93,7 +93,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -109,7 +109,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -125,7 +125,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -141,7 +141,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -157,7 +157,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -173,7 +173,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -189,7 +189,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -205,7 +205,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -221,7 +221,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A475KO8NNNC",
+   "value": "4.7uF",
    "dnp": false
   },
   {
@@ -253,7 +253,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -269,7 +269,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
-   "value": "ABM8-272-T3_C20625731",
+   "value": "12MHz",
    "dnp": false
   },
   {
@@ -285,7 +285,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "0402CG150J500NT",
+   "value": "15pF",
    "dnp": false
   },
   {
@@ -301,7 +301,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "0402CG150J500NT",
+   "value": "15pF",
    "dnp": false
   },
   {
@@ -317,7 +317,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1001TCE",
+   "value": "1k",
    "dnp": false
   },
   {
@@ -349,7 +349,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1001TCE",
+   "value": "1k",
    "dnp": false
   },
   {
@@ -381,7 +381,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1001TCE",
+   "value": "1k",
    "dnp": false
   },
   {
@@ -413,7 +413,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A475KO8NNNC",
+   "value": "4.7uF",
    "dnp": false
   },
   {
@@ -429,7 +429,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A475KO8NNNC",
+   "value": "4.7uF",
    "dnp": false
   },
   {
@@ -445,7 +445,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F33R0TS",
+   "value": "33R",
    "dnp": false
   },
   {
@@ -461,7 +461,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A475KO8NNNC",
+   "value": "4.7uF",
    "dnp": false
   },
   {
@@ -477,7 +477,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2",
-   "value": "2_54mm_2*20P",
+   "value": "2.54-2*20P\u6bcd\u957fPC104",
    "dnp": false
   },
   {
@@ -493,7 +493,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F33R0TS",
+   "value": "33R",
    "dnp": false
   },
   {
@@ -509,7 +509,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -541,7 +541,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1003TCE",
+   "value": "100k",
    "dnp": false
   },
   {
@@ -557,7 +557,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
-   "value": "PESD1CAN_C2687121",
+   "value": "PESD1CAN",
    "dnp": false
   },
   {
@@ -573,7 +573,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0603",
-   "value": "FRC0603F60R4TS",
+   "value": "60.4R",
    "dnp": false
   },
   {
@@ -589,7 +589,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0603",
-   "value": "FRC0603F60R4TS",
+   "value": "60.4R",
    "dnp": false
   },
   {
@@ -637,7 +637,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "0603B472K500NT",
+   "value": "4.7nF",
    "dnp": false
   },
   {
@@ -669,7 +669,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -685,7 +685,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "RC0402JR-070RL",
+   "value": "0R",
    "dnp": false
   },
   {
@@ -717,7 +717,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "L0603",
-   "value": "BLM18AG601SN1D",
+   "value": "600R",
    "dnp": false
   },
   {
@@ -733,7 +733,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -749,7 +749,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -765,7 +765,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -781,7 +781,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -813,7 +813,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -845,7 +845,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -861,7 +861,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -893,7 +893,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -909,7 +909,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -925,7 +925,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -957,7 +957,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -973,7 +973,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -989,7 +989,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "DFN-8_L2.5-W2.5-P0.50-BL-EP",
-   "value": "SHT31-DIS-B",
+   "value": "SHT31-DIS-B2.5kS",
    "dnp": false
   },
   {
@@ -1005,7 +1005,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1037,7 +1037,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1069,7 +1069,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0805",
-   "value": "HOAR0805-1{slash}8W-10KR-0_1%-TCR25",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1085,7 +1085,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0805",
-   "value": "HOAR0805-1{slash}8W-10KR-0_1%-TCR25",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1101,7 +1101,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1117,7 +1117,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1133,7 +1133,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0805",
-   "value": "HOAR0805-1{slash}8W-10KR-0_1%-TCR25",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1149,7 +1149,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F1000TS",
+   "value": "100R",
    "dnp": false
   },
   {
@@ -1165,7 +1165,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1197,7 +1197,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0805",
-   "value": "HOAR0805-1{slash}8W-10KR-0_1%-TCR25",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1213,7 +1213,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F1000TS",
+   "value": "100R",
    "dnp": false
   },
   {
@@ -1229,7 +1229,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1261,7 +1261,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0805",
-   "value": "HOAR0805-1{slash}8W-10KR-0_1%-TCR25",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1277,7 +1277,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F1000TS",
+   "value": "100R",
    "dnp": false
   },
   {
@@ -1293,7 +1293,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1325,7 +1325,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "SOIC-16_L10.3-W7.5-P1.27-LS10.3-BL",
-   "value": "DS3231SN#",
+   "value": "DS3231SN#T&R",
    "dnp": false
   },
   {
@@ -1357,7 +1357,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1373,7 +1373,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1389,7 +1389,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1405,7 +1405,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "TF-SMD_TF-PUSH",
-   "value": "TF_PUSH",
+   "value": "TF PUSH",
    "dnp": false
   },
   {
@@ -1421,7 +1421,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1437,7 +1437,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1453,7 +1453,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1469,7 +1469,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -1485,7 +1485,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1002TCE",
+   "value": "10k",
    "dnp": false
   },
   {
@@ -1501,7 +1501,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "CONN-TH_XH-4AW",
-   "value": "XH-4AW_C2908613",
+   "value": "XH-4AW",
    "dnp": false
   },
   {
@@ -1517,7 +1517,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F33R0TS",
+   "value": "33R",
    "dnp": false
   },
   {
@@ -1533,7 +1533,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F33R0TS",
+   "value": "33R",
    "dnp": false
   },
   {
@@ -1549,7 +1549,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F33R0TS",
+   "value": "33R",
    "dnp": false
   },
   {
@@ -1565,7 +1565,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B",
-   "value": "WS2812B-B{slash}W",
+   "value": "WS2812B-B/T",
    "dnp": false
   },
   {
@@ -1581,7 +1581,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1597,7 +1597,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -1613,7 +1613,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF4701TCE",
+   "value": "4.7k",
    "dnp": false
   },
   {
@@ -1629,7 +1629,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF4701TCE",
+   "value": "4.7k",
    "dnp": false
   },
   {
@@ -1645,7 +1645,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "L0603",
-   "value": "BLM18AG601SN1D",
+   "value": "600R",
    "dnp": false
   },
   {
@@ -1661,7 +1661,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -1677,7 +1677,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1741,7 +1741,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "RF-SMD_FRF05002-JSS103M",
-   "value": "U_FL-R-SMT-1(80)",
+   "value": "U.FL-R-SMT-1(80)",
    "dnp": false
   },
   {
@@ -1757,7 +1757,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "0402CG470J500NT",
+   "value": "47pF",
    "dnp": false
   },
   {
@@ -1773,7 +1773,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "SOD-923_L0.8-W0.6-LS1.0-RD",
-   "value": "ESD9R3_3ST5G",
+   "value": "ESD9R3.3ST5G",
    "dnp": false
   },
   {
@@ -1789,7 +1789,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "L0402",
-   "value": "LQW15AN27NH00D",
+   "value": "27nH",
    "dnp": false
   },
   {
@@ -1805,7 +1805,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   },
   {
@@ -1821,7 +1821,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "L0402",
-   "value": "LQW15AN27NH00D",
+   "value": "27nH",
    "dnp": false
   },
   {
@@ -1837,7 +1837,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1003TCE",
+   "value": "100k",
    "dnp": false
   },
   {
@@ -1869,7 +1869,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F1000TS",
+   "value": "100R",
    "dnp": false
   },
   {
@@ -1901,7 +1901,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF1003TCE",
+   "value": "100k",
    "dnp": false
   },
   {
@@ -1933,7 +1933,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F1000TS",
+   "value": "100R",
    "dnp": false
   },
   {
@@ -1981,7 +1981,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF5101TCE",
+   "value": "5.1k",
    "dnp": false
   },
   {
@@ -1997,7 +1997,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "0402WGF5101TCE",
+   "value": "5.1k",
    "dnp": false
   },
   {
@@ -2029,7 +2029,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F27R0TS",
+   "value": "27R",
    "dnp": false
   },
   {
@@ -2045,7 +2045,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "R0402",
-   "value": "FRC0402F27R0TS",
+   "value": "27R",
    "dnp": false
   },
   {
@@ -2061,7 +2061,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "SMA_L4.4-W2.8-LS5.4-R-RD",
-   "value": "SS54_C22452",
+   "value": "SS54",
    "dnp": false
   },
   {
@@ -2077,7 +2077,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR",
-   "value": "AMS1117-3_3",
+   "value": "AMS1117-3.3",
    "dnp": false
   },
   {
@@ -2093,7 +2093,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -2109,7 +2109,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0603",
-   "value": "CL10A106KP8NNNC",
+   "value": "10uF",
    "dnp": false
   },
   {
@@ -2125,7 +2125,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "SMA_L4.4-W2.8-LS5.4-R-RD",
-   "value": "SS54_C22452",
+   "value": "SS54",
    "dnp": false
   },
   {
@@ -2141,7 +2141,7 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0805",
-   "value": "CL21A226MAQNNNE",
+   "value": "22uF",
    "dnp": false
   },
   {
@@ -2157,18 +2157,11 @@
    "mpn": null,
    "mfr": null,
    "footprint": "C0402",
-   "value": "CL05B104KO5NNNC",
+   "value": "100nF",
    "dnp": false
   }
  ],
  "markers": [
-  {
-   "kind": "Netflag-Power",
-   "net": "+1V1",
-   "x": 620.0,
-   "y": -205.0,
-   "rot": 180.0
-  },
   {
    "kind": "Netflag-Power",
    "net": "+3V3",
@@ -2233,38 +2226,10 @@
    "rot": 180.0
   },
   {
-   "kind": "Netflag-Power",
-   "net": "+3V3",
-   "x": 725.0,
-   "y": -2195.0,
-   "rot": 180.0
-  },
-  {
-   "kind": "Netflag-Power",
-   "net": "+5V",
-   "x": 700.0,
-   "y": -2195.0,
-   "rot": 180.0
-  },
-  {
    "kind": "Netflag-Ground",
    "net": "GND",
    "x": 650.0,
    "y": -2405.0,
-   "rot": 180.0
-  },
-  {
-   "kind": "Netflag-Power",
-   "net": "+3V3",
-   "x": 1070.0,
-   "y": -2195.0,
-   "rot": 180.0
-  },
-  {
-   "kind": "Netflag-Power",
-   "net": "+5V",
-   "x": 1095.0,
-   "y": -2195.0,
    "rot": 180.0
   },
   {
@@ -2303,13 +2268,6 @@
    "rot": 180.0
   },
   {
-   "kind": "Netflag-Power",
-   "net": "3V3_SENS",
-   "x": 630.0,
-   "y": -4140.0,
-   "rot": 180.0
-  },
-  {
    "kind": "Netflag-Ground",
    "net": "GND",
    "x": 605.0,
@@ -2328,13 +2286,6 @@
    "net": "3V3_SENS",
    "x": 1655.0,
    "y": -4250.0,
-   "rot": 180.0
-  },
-  {
-   "kind": "Netflag-Power",
-   "net": "3V3_SENS",
-   "x": 1985.0,
-   "y": -4210.0,
    "rot": 180.0
   },
   {
@@ -2790,13 +2741,6 @@
    "net": "+3V3",
    "x": 545.0,
    "y": -2015.0,
-   "rot": 180.0
-  },
-  {
-   "kind": "Netflag-Ground",
-   "net": "GND",
-   "x": 710.0,
-   "y": -2390.0,
    "rot": 180.0
   },
   {
@@ -3551,7 +3495,7 @@
   {
    "kind": "Netflag-Power",
    "net": "VBAT_COIN",
-   "x": 672.0,
+   "x": 670.0,
    "y": -3420.0,
    "rot": 180.0
   },
@@ -3563,1101 +3507,1225 @@
    "rot": 180.0
   },
   {
-   "kind": "Netport",
-   "net": "CANH",
-   "x": 675.0,
-   "y": -2405.0,
+   "kind": "Netflag-Power",
+   "net": "+5V",
+   "x": 700.0,
+   "y": -2355.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netflag-Power",
+   "net": "+5V",
+   "x": 1095.0,
+   "y": -2355.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netflag-Power",
+   "net": "+3V3",
+   "x": 725.0,
+   "y": -2325.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netflag-Power",
+   "net": "+3V3",
+   "x": 1070.0,
+   "y": -2325.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netflag-Ground",
+   "net": "GND",
+   "x": 615.0,
+   "y": -2350.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
-   "net": "CANL",
-   "x": 1120.0,
-   "y": -2405.0,
-   "rot": 90.0
+   "kind": "Netflag-Power",
+   "net": "+1V1",
+   "x": 620.0,
+   "y": -315.0,
+   "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netflag-Power",
+   "net": "3V3_SENS",
+   "x": 630.0,
+   "y": -4195.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netflag-Power",
+   "net": "3V3_SENS",
+   "x": 1985.0,
+   "y": -4260.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netport-Global",
    "net": "PPS",
    "x": 1185.0,
    "y": -3265.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_MISO",
    "x": 1095.0,
    "y": -4240.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DN_J",
    "x": 515.0,
    "y": -9935.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DP_J",
    "x": 490.0,
    "y": -9935.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VBUS_USB",
    "x": 465.0,
    "y": -9935.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_TX",
-   "x": 990.0,
+   "x": 1035.0,
    "y": -305.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_RX",
    "x": 990.0,
    "y": -295.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_SCK",
-   "x": 580.0,
+   "x": 525.0,
    "y": -295.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_MOSI",
    "x": 730.0,
    "y": -285.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_MISO",
    "x": 730.0,
    "y": -315.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_ACC_N",
    "x": 580.0,
    "y": -305.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_GYR_N",
    "x": 730.0,
    "y": -265.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_BARO1_N",
    "x": 795.0,
-   "y": -120.0,
+   "y": -70.0,
    "rot": 270.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "ACC_INT",
    "x": 885.0,
-   "y": -120.0,
+   "y": -60.0,
    "rot": 270.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
-   "x": 730.0,
+   "x": 675.0,
    "y": -345.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 730.0,
    "y": -335.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_TXD",
    "x": 730.0,
    "y": -355.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_RXD",
-   "x": 730.0,
+   "x": 675.0,
    "y": -365.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS",
    "x": 805.0,
    "y": -120.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "JET_UART_TX",
    "x": 935.0,
-   "y": -120.0,
+   "y": -75.0,
    "rot": 270.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "JET_UART_RX",
-   "x": 990.0,
+   "x": 1030.0,
    "y": -225.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "ARM_N",
    "x": 990.0,
    "y": -235.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SYS_RST_N",
    "x": 875.0,
    "y": -120.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "RST_ASSERT",
    "x": 905.0,
    "y": -120.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PWR_FAIL_N",
    "x": 895.0,
-   "y": -120.0,
+   "y": 10.0,
    "rot": 270.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_SCK",
-   "x": 730.0,
+   "x": 680.0,
    "y": -245.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_MOSI",
-   "x": 730.0,
+   "x": 635.0,
    "y": -235.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_MISO",
    "x": 730.0,
    "y": -225.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_CS_N",
    "x": 785.0,
    "y": -120.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "WS_DIN",
    "x": 925.0,
    "y": -120.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAM1_TRIG",
-   "x": 990.0,
+   "x": 1045.0,
    "y": -265.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAM2_TRIG",
    "x": 990.0,
    "y": -255.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DM",
    "x": 900.0,
-   "y": -480.0,
+   "y": -525.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DP",
    "x": 890.0,
    "y": -480.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VREG_LX",
    "x": 990.0,
    "y": -375.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VREG_AVDD",
    "x": 990.0,
    "y": -355.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "XIN",
    "x": 825.0,
-   "y": -120.0,
+   "y": -80.0,
    "rot": 270.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "XOUT",
    "x": 835.0,
    "y": -120.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SS",
    "x": 810.0,
-   "y": -480.0,
+   "y": -535.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SCLK",
    "x": 850.0,
-   "y": -480.0,
+   "y": -535.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD0",
    "x": 840.0,
-   "y": -480.0,
+   "y": -590.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD1",
    "x": 820.0,
-   "y": -480.0,
+   "y": -585.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD2",
    "x": 830.0,
    "y": -480.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD3",
    "x": 860.0,
    "y": -480.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SS",
-   "x": 1855.0,
+   "x": 1800.0,
    "y": 450.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SCLK",
-   "x": 2125.0,
+   "x": 2180.0,
    "y": 470.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD0",
    "x": 2125.0,
    "y": 480.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD1",
-   "x": 1855.0,
+   "x": 1745.0,
    "y": 460.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD2",
    "x": 1855.0,
    "y": 470.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SD3",
    "x": 2125.0,
    "y": 460.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "XOUT",
    "x": 2990.0,
    "y": 295.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "QSPI_SS",
    "x": 845.0,
    "y": -1515.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SYS_RST_N",
    "x": 1400.0,
    "y": -1525.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VREG_LX",
    "x": 1260.0,
    "y": -1585.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SYS_RST_N",
    "x": 960.0,
    "y": -2255.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PWR_FAIL_N",
    "x": 840.0,
    "y": -2245.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS_STK_BUF",
    "x": 565.0,
    "y": -1945.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SYS_RST_N",
    "x": 535.0,
    "y": -2350.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CANH",
    "x": 1205.0,
    "y": -2240.0,
-   "rot": 270.0
-  },
-  {
-   "kind": "Netport",
-   "net": "CANL",
-   "x": 1225.0,
-   "y": -2240.0,
-   "rot": 270.0
-  },
-  {
-   "kind": "Netport",
-   "net": "CANH",
-   "x": 1710.0,
-   "y": -2370.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
+   "net": "CANL",
+   "x": 1225.0,
+   "y": -2240.0,
+   "rot": 90.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "CANH",
+   "x": 1710.0,
+   "y": -2395.0,
+   "rot": 90.0
+  },
+  {
+   "kind": "Netport-Global",
    "net": "CANL",
    "x": 1710.0,
    "y": -2550.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CANH",
-   "x": 2575.0,
+   "x": 2650.0,
    "y": -2085.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CANL",
    "x": 2575.0,
    "y": -2075.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_TX",
    "x": 2435.0,
    "y": -2095.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_RX",
    "x": 2435.0,
    "y": -2065.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_TXD",
-   "x": 730.0,
+   "x": 675.0,
    "y": -3500.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_RXD",
-   "x": 730.0,
+   "x": 605.0,
    "y": -3490.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS",
    "x": 730.0,
    "y": -3480.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_RF",
    "x": 950.0,
    "y": -3440.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS",
    "x": 500.0,
-   "y": -3855.0,
+   "y": -3865.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS_STK_BUF",
    "x": 1145.0,
-   "y": -3455.0,
+   "y": -3520.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS_UMB_BUF",
    "x": 1155.0,
    "y": -3455.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_SCK",
    "x": 845.0,
    "y": -4075.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_MOSI",
    "x": 960.0,
    "y": -4160.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_ACC_N",
    "x": 960.0,
    "y": -4210.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_GYR_N",
    "x": 730.0,
    "y": -4140.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "ACC_INT",
    "x": 845.0,
    "y": -4305.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
-   "x": 2045.0,
+   "x": 1920.0,
    "y": -4300.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 1680.0,
    "y": -4300.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_SCK",
-   "x": 2675.0,
+   "x": 2730.0,
    "y": -4155.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_MOSI",
    "x": 2675.0,
    "y": -4145.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SPI0_MISO",
-   "x": 2675.0,
+   "x": 2735.0,
    "y": -4135.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_BARO1_N",
    "x": 2515.0,
    "y": -4125.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_BARO1_N",
    "x": 2675.0,
    "y": -4125.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CS_BARO1_N",
    "x": 2825.0,
-   "y": -4115.0,
+   "y": -4125.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
    "x": 600.0,
    "y": -4980.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 600.0,
    "y": -4950.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
    "x": 985.0,
    "y": -4940.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 985.0,
    "y": -4790.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
-   "x": 510.0,
+   "x": 565.0,
    "y": -6010.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 510.0,
    "y": -6020.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP1_ADC",
-   "x": 330.0,
+   "x": 275.0,
    "y": -5990.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP2_ADC",
    "x": 330.0,
    "y": -5980.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP3_ADC",
    "x": 510.0,
    "y": -5990.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
-   "x": 730.0,
+   "x": 675.0,
    "y": -6920.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 730.0,
    "y": -6930.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_SCK",
    "x": 1405.0,
    "y": -6985.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_MOSI",
    "x": 1380.0,
-   "y": -7025.0,
+   "y": -7040.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "SD_MISO",
-   "x": 1405.0,
+   "x": 1355.0,
    "y": -6965.0,
    "rot": 180.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS_UMB_BUF",
    "x": 2110.0,
    "y": -6550.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "JET_UART_TX",
    "x": 2105.0,
    "y": -6700.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "JET_UART_RX",
    "x": 2105.0,
    "y": -6760.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "WS_DIN",
    "x": 605.0,
    "y": -7750.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SDA",
    "x": 1310.0,
-   "y": -7795.0,
+   "y": -7805.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "I2C1_SCL",
    "x": 1415.0,
-   "y": -7795.0,
+   "y": -7805.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VBUS_USB",
-   "x": 805.0,
-   "y": -10300.0,
-   "rot": 270.0
+   "x": 790.0,
+   "y": -10340.0,
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DN_J",
    "x": 590.0,
    "y": -10370.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DP_J",
    "x": 590.0,
    "y": -10310.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DP",
    "x": 655.0,
    "y": -10605.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DM",
    "x": 730.0,
    "y": -10710.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VBUS_USB",
    "x": 1230.0,
    "y": -9930.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "BENCH_3V3",
    "x": 1685.0,
    "y": -9885.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "ARM_N",
    "x": 585.0,
    "y": -2100.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAM1_DRN",
    "x": 640.0,
    "y": -9280.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAM1_TRIG",
    "x": 550.0,
    "y": -9285.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
-   "net": "CAM1_TRIG_N",
-   "x": 1045.0,
-   "y": -9304.0,
-   "rot": 0.0
-  },
-  {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAM2_DRN",
    "x": 1290.0,
    "y": -9280.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAM2_TRIG",
    "x": 1200.0,
    "y": -9285.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_RS",
    "x": 2665.0,
    "y": -2035.0,
-   "rot": 180.0
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_T1",
    "x": 1750.0,
    "y": -2025.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_T2",
    "x": 1750.0,
    "y": -2225.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "CAN_TERM_MID",
    "x": 1750.0,
    "y": -2095.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_ANT",
    "x": 655.0,
    "y": -8740.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_VBIAS",
    "x": 1110.0,
    "y": -8715.0,
-   "rot": 180.0
-  },
-  {
-   "kind": "Netport",
-   "net": "JET_RX_UMB",
-   "x": 2370.0,
-   "y": -6708.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
-   "net": "JET_TX_UMB",
-   "x": 2199.0,
-   "y": -6660.0,
-   "rot": 270.0
+   "kind": "Netport-Global",
+   "net": "JET_RX_UMB",
+   "x": 2370.0,
+   "y": -6710.0,
+   "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
+   "net": "JET_TX_UMB",
+   "x": 2195.0,
+   "y": -6660.0,
+   "rot": 90.0
+  },
+  {
+   "kind": "Netport-Global",
    "net": "MAG_CAP",
    "x": 1490.0,
    "y": -4390.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS_STACK",
    "x": 650.0,
    "y": -1985.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "PPS_UMB",
-   "x": 2268.0,
+   "x": 2270.0,
    "y": -6605.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "RST_ASSERT",
    "x": 585.0,
    "y": -2545.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "RTC_INT_N",
    "x": 895.0,
    "y": -6970.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
-   "net": "SD_CS_N",
-   "x": 1345.0,
-   "y": -6825.0,
-   "rot": 0.0
-  },
-  {
-   "kind": "Netport",
-   "net": "SD_DAT1",
-   "x": 1420.0,
-   "y": -6915.0,
-   "rot": 270.0
-  },
-  {
-   "kind": "Netport",
-   "net": "SD_DAT2",
-   "x": 1420.0,
-   "y": -7065.0,
-   "rot": 90.0
-  },
-  {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP1_ADC",
    "x": 1570.0,
    "y": -5935.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP1_SNS",
    "x": 1570.0,
    "y": -5805.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP2_ADC",
    "x": 2270.0,
    "y": -5935.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP2_SNS",
    "x": 2270.0,
    "y": -5805.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP3_ADC",
    "x": 2970.0,
    "y": -5935.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "TEMP3_SNS",
    "x": 2970.0,
    "y": -5805.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_CC1",
    "x": 695.0,
    "y": -10050.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
-   "net": "USB_CC2",
-   "x": 675.0,
-   "y": -10160.0,
-   "rot": 270.0
-  },
-  {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DN_R",
    "x": 765.0,
    "y": -10410.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "USB_DP_R",
-   "x": 777.0,
+   "x": 775.0,
    "y": -10270.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VEXC_SNS",
    "x": 495.0,
    "y": -5940.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "XIN",
    "x": 2795.0,
    "y": 450.0,
-   "rot": 270.0
+   "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "XTAL_X2",
    "x": 2885.0,
    "y": 350.0,
    "rot": 90.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
+   "net": "SD_CS_N",
+   "x": 1355.0,
+   "y": -7015.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "SD_CS_N",
+   "x": 1305.0,
+   "y": -6850.0,
+   "rot": 90.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "SD_DAT1",
+   "x": 1405.0,
+   "y": -6955.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "SD_DAT1",
+   "x": 1380.0,
+   "y": -7330.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "SD_DAT2",
+   "x": 1405.0,
+   "y": -7025.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "SD_DAT2",
+   "x": 1380.0,
+   "y": -6675.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "BENCH_3V3",
+   "x": 1460.0,
+   "y": -9905.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "BENCH_3V3",
+   "x": 1865.0,
+   "y": -9895.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
    "net": "BOOT_BTN",
    "x": 565.0,
    "y": -1515.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
+   "net": "CAM1_TRIG_N",
+   "x": 950.0,
+   "y": -9300.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
    "net": "CAM2_TRIG_N",
    "x": 1600.0,
    "y": -9300.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "GNSS_RF",
    "x": 705.0,
    "y": -8760.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "RST_BTN",
    "x": 1060.0,
    "y": -1525.0,
    "rot": 0.0
   },
   {
-   "kind": "Netport",
+   "kind": "Netport-Global",
    "net": "VREG_AVDD",
    "x": 1715.0,
    "y": -1575.0,
    "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "USB_CC2",
+   "x": 650.0,
+   "y": -10200.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "CANH",
+   "x": 675.0,
+   "y": -2395.0,
+   "rot": 90.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "CANL",
+   "x": 1120.0,
+   "y": -2395.0,
+   "rot": 90.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "GND",
+   "x": 575.0,
+   "y": -9915.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "GND",
+   "x": 450.0,
+   "y": -9915.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "VBUS_USB",
+   "x": 630.0,
+   "y": -9905.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "CANH",
+   "x": 640.0,
+   "y": -2305.0,
+   "rot": 180.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "CANL",
+   "x": 1155.0,
+   "y": -2305.0,
+   "rot": 0.0
+  },
+  {
+   "kind": "Netport-Global",
+   "net": "USB_CC2",
+   "x": 610.0,
+   "y": -9825.0,
+   "rot": 0.0
   }
  ],
  "wires": [
-  {
-   "line": [
-    620.0,
-    -325.0,
-    620.0,
-    -205.0
-   ],
-   "net": ""
-  },
   {
    "line": [
     595.0,
@@ -4741,64 +4809,10 @@
   },
   {
    "line": [
-    725.0,
-    -2335.0,
-    725.0,
-    -2195.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    700.0,
-    -2365.0,
-    700.0,
-    -2195.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    675.0,
-    -2405.0,
-    675.0,
-    -2285.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
     650.0,
     -2405.0,
     650.0,
     -2215.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1070.0,
-    -2335.0,
-    1070.0,
-    -2195.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1095.0,
-    -2365.0,
-    1095.0,
-    -2195.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1120.0,
-    -2405.0,
-    1120.0,
-    -2285.0
    ],
    "net": ""
   },
@@ -4858,15 +4872,6 @@
   },
   {
    "line": [
-    630.0,
-    -4200.0,
-    630.0,
-    -4140.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
     605.0,
     -4230.0,
     605.0,
@@ -4898,15 +4903,6 @@
     -4290.0,
     1655.0,
     -4250.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1985.0,
-    -4270.0,
-    1985.0,
-    -4210.0
    ],
    "net": ""
   },
@@ -5229,7 +5225,7 @@
    "line": [
     960.0,
     -305.0,
-    990.0,
+    1035.0,
     -305.0
    ],
    "net": ""
@@ -5247,7 +5243,7 @@
    "line": [
     760.0,
     -295.0,
-    580.0,
+    525.0,
     -295.0
    ],
    "net": ""
@@ -5293,7 +5289,7 @@
     795.0,
     -150.0,
     795.0,
-    -120.0
+    -70.0
    ],
    "net": ""
   },
@@ -5302,7 +5298,7 @@
     885.0,
     -150.0,
     885.0,
-    -120.0
+    -60.0
    ],
    "net": ""
   },
@@ -5310,7 +5306,7 @@
    "line": [
     760.0,
     -345.0,
-    730.0,
+    675.0,
     -345.0
    ],
    "net": ""
@@ -5337,7 +5333,7 @@
    "line": [
     760.0,
     -365.0,
-    730.0,
+    675.0,
     -365.0
    ],
    "net": ""
@@ -5356,7 +5352,7 @@
     935.0,
     -150.0,
     935.0,
-    -120.0
+    -75.0
    ],
    "net": ""
   },
@@ -5364,7 +5360,7 @@
    "line": [
     960.0,
     -225.0,
-    990.0,
+    1030.0,
     -225.0
    ],
    "net": ""
@@ -5401,7 +5397,7 @@
     895.0,
     -150.0,
     895.0,
-    -120.0
+    10.0
    ],
    "net": ""
   },
@@ -5409,7 +5405,7 @@
    "line": [
     760.0,
     -245.0,
-    730.0,
+    680.0,
     -245.0
    ],
    "net": ""
@@ -5418,7 +5414,7 @@
    "line": [
     760.0,
     -235.0,
-    730.0,
+    635.0,
     -235.0
    ],
    "net": ""
@@ -5454,7 +5450,7 @@
    "line": [
     960.0,
     -265.0,
-    990.0,
+    1045.0,
     -265.0
    ],
    "net": ""
@@ -5473,7 +5469,7 @@
     900.0,
     -450.0,
     900.0,
-    -480.0
+    -525.0
    ],
    "net": ""
   },
@@ -5554,7 +5550,7 @@
     825.0,
     -150.0,
     825.0,
-    -120.0
+    -80.0
    ],
    "net": ""
   },
@@ -5572,7 +5568,7 @@
     810.0,
     -450.0,
     810.0,
-    -480.0
+    -535.0
    ],
    "net": ""
   },
@@ -5581,7 +5577,7 @@
     850.0,
     -450.0,
     850.0,
-    -480.0
+    -535.0
    ],
    "net": ""
   },
@@ -5590,7 +5586,7 @@
     840.0,
     -450.0,
     840.0,
-    -480.0
+    -590.0
    ],
    "net": ""
   },
@@ -5599,7 +5595,7 @@
     820.0,
     -450.0,
     820.0,
-    -480.0
+    -585.0
    ],
    "net": ""
   },
@@ -5895,7 +5891,7 @@
    "line": [
     1885.0,
     450.0,
-    1855.0,
+    1800.0,
     450.0
    ],
    "net": ""
@@ -5904,7 +5900,7 @@
    "line": [
     2095.0,
     470.0,
-    2125.0,
+    2180.0,
     470.0
    ],
    "net": ""
@@ -5922,7 +5918,7 @@
    "line": [
     1885.0,
     460.0,
-    1855.0,
+    1745.0,
     460.0
    ],
    "net": ""
@@ -6462,7 +6458,7 @@
    "line": [
     870.0,
     -2305.0,
-    675.0,
+    640.0,
     -2305.0
    ],
    "net": ""
@@ -6480,7 +6476,7 @@
    "line": [
     930.0,
     -2305.0,
-    1120.0,
+    1155.0,
     -2305.0
    ],
    "net": ""
@@ -6604,24 +6600,6 @@
   },
   {
    "line": [
-    605.0,
-    -2350.0,
-    710.0,
-    -2350.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    710.0,
-    -2350.0,
-    710.0,
-    -2390.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
     565.0,
     -2350.0,
     535.0,
@@ -6724,7 +6702,7 @@
     1710.0,
     -2340.0,
     1710.0,
-    -2370.0
+    -2395.0
    ],
    "net": ""
   },
@@ -6795,7 +6773,7 @@
    "line": [
     2545.0,
     -2085.0,
-    2575.0,
+    2650.0,
     -2085.0
    ],
    "net": ""
@@ -6939,7 +6917,7 @@
    "line": [
     760.0,
     -3500.0,
-    730.0,
+    675.0,
     -3500.0
    ],
    "net": ""
@@ -6948,7 +6926,7 @@
    "line": [
     760.0,
     -3490.0,
-    730.0,
+    605.0,
     -3490.0
    ],
    "net": ""
@@ -7075,7 +7053,7 @@
     500.0,
     -3825.0,
     500.0,
-    -3855.0
+    -3865.0
    ],
    "net": ""
   },
@@ -7138,7 +7116,7 @@
     1145.0,
     -3425.0,
     1145.0,
-    -3455.0
+    -3520.0
    ],
    "net": ""
   },
@@ -7389,7 +7367,7 @@
    "line": [
     1890.0,
     -4300.0,
-    2045.0,
+    1920.0,
     -4300.0
    ],
    "net": ""
@@ -7488,7 +7466,7 @@
    "line": [
     2645.0,
     -4155.0,
-    2675.0,
+    2730.0,
     -4155.0
    ],
    "net": ""
@@ -7506,7 +7484,7 @@
    "line": [
     2645.0,
     -4135.0,
-    2675.0,
+    2735.0,
     -4135.0
    ],
    "net": ""
@@ -7561,7 +7539,7 @@
     2825.0,
     -4085.0,
     2825.0,
-    -4115.0
+    -4125.0
    ],
    "net": ""
   },
@@ -7785,7 +7763,7 @@
    "line": [
     480.0,
     -6010.0,
-    510.0,
+    565.0,
     -6010.0
    ],
    "net": ""
@@ -7803,7 +7781,7 @@
    "line": [
     360.0,
     -5990.0,
-    330.0,
+    275.0,
     -5990.0
    ],
    "net": ""
@@ -8190,7 +8168,7 @@
    "line": [
     760.0,
     -6920.0,
-    730.0,
+    675.0,
     -6920.0
    ],
    "net": ""
@@ -8371,7 +8349,7 @@
     1380.0,
     -7005.0,
     1380.0,
-    -7025.0
+    -7040.0
    ],
    "net": ""
   },
@@ -8379,7 +8357,7 @@
    "line": [
     1435.0,
     -6965.0,
-    1405.0,
+    1355.0,
     -6965.0
    ],
    "net": ""
@@ -8388,7 +8366,7 @@
    "line": [
     1435.0,
     -7015.0,
-    1405.0,
+    1355.0,
     -7015.0
    ],
    "net": ""
@@ -8433,7 +8411,7 @@
    "line": [
     1345.0,
     -6675.0,
-    1375.0,
+    1380.0,
     -6675.0
    ],
    "net": ""
@@ -8452,7 +8430,7 @@
     1305.0,
     -6810.0,
     1305.0,
-    -6840.0
+    -6850.0
    ],
    "net": ""
   },
@@ -8523,7 +8501,7 @@
    "line": [
     1345.0,
     -7330.0,
-    1375.0,
+    1380.0,
     -7330.0
    ],
    "net": ""
@@ -8704,7 +8682,7 @@
     1310.0,
     -7765.0,
     1310.0,
-    -7795.0
+    -7805.0
    ],
    "net": ""
   },
@@ -8722,7 +8700,7 @@
     1415.0,
     -7765.0,
     1415.0,
-    -7795.0
+    -7805.0
    ],
    "net": ""
   },
@@ -9179,15 +9157,6 @@
   {
    "line": [
     640.0,
-    -9915.0,
-    440.0,
-    -9915.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    640.0,
     -9805.0,
     440.0,
     -9805.0
@@ -9227,15 +9196,6 @@
     -9835.0,
     765.0,
     -9835.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    640.0,
-    -9905.0,
-    465.0,
-    -9905.0
    ],
    "net": ""
   },
@@ -9360,17 +9320,8 @@
    "line": [
     750.0,
     -10340.0,
-    805.0,
+    790.0,
     -10340.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    805.0,
-    -10340.0,
-    805.0,
-    -10300.0
    ],
    "net": ""
   },
@@ -9918,23 +9869,23 @@
    "line": [
     1920.0,
     -4240.0,
-    1960.0,
+    2040.0,
     -4240.0
    ],
    "net": ""
   },
   {
    "line": [
-    1960.0,
+    2040.0,
     -4240.0,
-    1960.0,
+    2040.0,
     -4375.0
    ],
    "net": ""
   },
   {
    "line": [
-    1960.0,
+    2040.0,
     -4375.0,
     1450.0,
     -4375.0
@@ -10181,78 +10132,6 @@
     -7185.0,
     565.0,
     -7185.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1405.0,
-    -7015.0,
-    1305.0,
-    -7015.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1305.0,
-    -7015.0,
-    1305.0,
-    -6840.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1405.0,
-    -6955.0,
-    1525.0,
-    -6955.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1525.0,
-    -6955.0,
-    1525.0,
-    -7330.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1525.0,
-    -7330.0,
-    1375.0,
-    -7330.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1405.0,
-    -7025.0,
-    1445.0,
-    -7025.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1445.0,
-    -7025.0,
-    1445.0,
-    -6675.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1445.0,
-    -6675.0,
-    1375.0,
-    -6675.0
    ],
    "net": ""
   },
@@ -10555,33 +10434,6 @@
   },
   {
    "line": [
-    610.0,
-    -9825.0,
-    620.0,
-    -9825.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    620.0,
-    -9825.0,
-    620.0,
-    -10200.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    620.0,
-    -10200.0,
-    660.0,
-    -10200.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
     780.0,
     -10370.0,
     780.0,
@@ -10611,44 +10463,26 @@
    "line": [
     780.0,
     -10310.0,
-    820.0,
+    900.0,
     -10310.0
    ],
    "net": ""
   },
   {
    "line": [
-    820.0,
+    900.0,
     -10310.0,
-    820.0,
+    900.0,
     -10505.0
    ],
    "net": ""
   },
   {
    "line": [
-    820.0,
+    900.0,
     -10505.0,
     655.0,
     -10505.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1460.0,
-    -9905.0,
-    1865.0,
-    -9905.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1865.0,
-    -9905.0,
-    1865.0,
-    -9895.0
    ],
    "net": ""
   },
@@ -10685,15 +10519,6 @@
     -9245.0,
     550.0,
     -9285.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1005.0,
-    -9304.0,
-    1045.0,
-    -9304.0
    ],
    "net": ""
   },
@@ -10772,17 +10597,17 @@
   {
    "line": [
     2330.0,
-    -6708.0,
+    -6710.0,
     2370.0,
-    -6708.0
+    -6710.0
    ],
    "net": ""
   },
   {
    "line": [
-    2199.0,
+    2195.0,
     -6700.0,
-    2199.0,
+    2195.0,
     -6660.0
    ],
    "net": ""
@@ -10807,9 +10632,9 @@
   },
   {
    "line": [
-    2268.0,
+    2270.0,
     -6645.0,
-    2268.0,
+    2270.0,
     -6605.0
    ],
    "net": ""
@@ -10829,33 +10654,6 @@
     -6930.0,
     895.0,
     -6970.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1305.0,
-    -6825.0,
-    1345.0,
-    -6825.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1420.0,
-    -6955.0,
-    1420.0,
-    -6915.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
-    1420.0,
-    -7025.0,
-    1420.0,
-    -7065.0
    ],
    "net": ""
   },
@@ -10924,15 +10722,6 @@
   },
   {
    "line": [
-    675.0,
-    -10200.0,
-    675.0,
-    -10160.0
-   ],
-   "net": ""
-  },
-  {
-   "line": [
     765.0,
     -10370.0,
     765.0,
@@ -10942,18 +10731,18 @@
   },
   {
    "line": [
-    777.0,
+    775.0,
     -10310.0,
-    777.0,
+    775.0,
     -10270.0
    ],
    "net": ""
   },
   {
    "line": [
-    672.0,
+    670.0,
     -3460.0,
-    672.0,
+    670.0,
     -3420.0
    ],
    "net": ""
@@ -10993,6 +10782,132 @@
     350.0
    ],
    "net": ""
+  },
+  {
+   "line": [
+    700.0,
+    -2365.0,
+    700.0,
+    -2355.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    1095.0,
+    -2365.0,
+    1095.0,
+    -2355.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    725.0,
+    -2335.0,
+    725.0,
+    -2325.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    1070.0,
+    -2335.0,
+    1070.0,
+    -2325.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    660.0,
+    -10200.0,
+    650.0,
+    -10200.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    605.0,
+    -2350.0,
+    615.0,
+    -2350.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    675.0,
+    -2285.0,
+    675.0,
+    -2395.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    1120.0,
+    -2285.0,
+    1120.0,
+    -2395.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    640.0,
+    -9915.0,
+    575.0,
+    -9915.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    440.0,
+    -9915.0,
+    450.0,
+    -9915.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    620.0,
+    -325.0,
+    620.0,
+    -315.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    630.0,
+    -4200.0,
+    630.0,
+    -4195.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    1985.0,
+    -4270.0,
+    1985.0,
+    -4260.0
+   ],
+   "net": ""
+  },
+  {
+   "line": [
+    640.0,
+    -9905.0,
+    630.0,
+    -9905.0
+   ],
+   "net": ""
   }
  ],
  "frames": [
@@ -11005,7 +10920,7 @@
   {
    "x": 1584.0,
    "y": 359.0,
-   "w": 659.5,
+   "w": 665.1700000000001,
    "h": 242.0
   },
   {
@@ -11021,9 +10936,9 @@
    "h": 158.0
   },
   {
-   "x": 1224.0,
+   "x": 1200.66,
    "y": -1695.5,
-   "w": 818.0,
+   "w": 841.3399999999999,
    "h": 291.5
   },
   {
@@ -11033,10 +10948,10 @@
    "h": 828.0
   },
   {
-   "x": 1674.0,
-   "y": -2376.0,
-   "w": 317.0,
-   "h": 432.0
+   "x": 1665.0,
+   "y": -2428.57,
+   "w": 326.0,
+   "h": 484.57000000000016
   },
   {
    "x": 2169.0,
@@ -11046,9 +10961,9 @@
   },
   {
    "x": 464.0,
-   "y": -3741.0,
+   "y": -3746.83,
    "w": 810.5,
-   "h": 752.0
+   "h": 757.8299999999999
   },
   {
    "x": 459.0,
@@ -11075,9 +10990,9 @@
    "h": 623.0
   },
   {
-   "x": 188.0,
+   "x": 182.63,
    "y": -6331.0,
-   "w": 608.0,
+   "w": 613.37,
    "h": 727.0
   },
   {
@@ -11101,7 +11016,7 @@
   {
    "x": 438.0,
    "y": -7221.0,
-   "w": 509.0,
+   "w": 564.37,
    "h": 628.0
   },
   {
@@ -11155,7 +11070,7 @@
   {
    "x": 408.0,
    "y": -10762.0,
-   "w": 484.0,
+   "w": 497.0,
    "h": 1039.0
   },
   {
@@ -11191,7 +11106,7 @@
    "size": 10.0
   },
   {
-   "x": 1229.0,
+   "x": 1205.66,
    "y": -1700.5,
    "text": "MCU VREG",
    "size": 10.0
@@ -11203,8 +11118,8 @@
    "size": 10.0
   },
   {
-   "x": 1679.0,
-   "y": -2381.0,
+   "x": 1670.0,
+   "y": -2433.57,
    "text": "CAN TERM",
    "size": 10.0
   },
@@ -11216,7 +11131,7 @@
   },
   {
    "x": 469.0,
-   "y": -3746.0,
+   "y": -3751.83,
    "text": "GNSS",
    "size": 10.0
   },
@@ -11245,7 +11160,7 @@
    "size": 10.0
   },
   {
-   "x": 193.0,
+   "x": 187.63,
    "y": -6336.0,
    "text": "EXT TEMP - 3x PT1000 via ADS1115",
    "size": 10.0
@@ -11413,6 +11328,41 @@
    "TP_5V.1",
    "U14.3"
   ],
+  "3V3_GNSS": [
+   "C_GNSS1.1",
+   "C_GNSS2.1",
+   "FB2.2",
+   "U4.7",
+   "U4.8"
+  ],
+  "3V3_SENS": [
+   "C_ADC.1",
+   "C_B1.1",
+   "C_ENV.1",
+   "C_IMU1.1",
+   "C_IMU2.1",
+   "C_MAG1.1",
+   "C_MAG3.1",
+   "C_TMP.1",
+   "C_ZS1.1",
+   "C_ZS2.1",
+   "FB1.2",
+   "R_CSB.1",
+   "R_EX1.1",
+   "R_EX2.1",
+   "R_EX3.1",
+   "R_EX5.1",
+   "U2.11",
+   "U2.3",
+   "U3.13",
+   "U3.2",
+   "U3.4",
+   "U5.1",
+   "U7.5",
+   "U8.5",
+   "U9.1",
+   "U9.8"
+  ],
   "ACC_INT": [
    "U1.27",
    "U2.16"
@@ -11511,6 +11461,138 @@
    "U1.12",
    "U2.5"
   ],
+  "GND": [
+   "BT1.2",
+   "C_1V1.2",
+   "C_3V3B.2",
+   "C_5V.2",
+   "C_ADC.2",
+   "C_AVD.2",
+   "C_AVDD.2",
+   "C_B1.2",
+   "C_BCKP.2",
+   "C_BUF.2",
+   "C_CAN.2",
+   "C_DV1.2",
+   "C_DV2.2",
+   "C_DV3.2",
+   "C_ENV.2",
+   "C_EX.2",
+   "C_FA.2",
+   "C_FB.2",
+   "C_FC.2",
+   "C_FLS.2",
+   "C_GNSS1.2",
+   "C_GNSS2.2",
+   "C_IMU1.2",
+   "C_IMU2.2",
+   "C_IO1.2",
+   "C_IO2.2",
+   "C_IO3.2",
+   "C_IO4.2",
+   "C_IO5.2",
+   "C_IO6.2",
+   "C_LDI.2",
+   "C_LDO.2",
+   "C_LED.2",
+   "C_LEDB.2",
+   "C_MAG1.2",
+   "C_MAG2.2",
+   "C_MAG3.2",
+   "C_OTP.2",
+   "C_QIO.2",
+   "C_RFB.2",
+   "C_RTC1.2",
+   "C_RTC2.2",
+   "C_SD1.2",
+   "C_SD2.2",
+   "C_T.2",
+   "C_TMP.2",
+   "C_VIN.2",
+   "C_VSYS.2",
+   "C_X1.2",
+   "C_X2.2",
+   "C_ZS1.2",
+   "C_ZS2.2",
+   "D1.3",
+   "D_RF.2",
+   "J1.10",
+   "J1.15",
+   "J1.16",
+   "J1.19",
+   "J1.20",
+   "J1.23",
+   "J1.24",
+   "J1.26",
+   "J1.3",
+   "J1.30",
+   "J1.35",
+   "J1.36",
+   "J1.4",
+   "J1.9",
+   "J10.2",
+   "J2.10",
+   "J2.11",
+   "J2.12",
+   "J2.13",
+   "J2.6",
+   "J3.4",
+   "J4.2",
+   "J5.2",
+   "J5.3",
+   "J6.1",
+   "J6.2",
+   "J6.3",
+   "J6.4",
+   "J6.A1B12",
+   "J6.B1A12",
+   "J7.2",
+   "J8.2",
+   "J9.2",
+   "LED1.3",
+   "Q1.2",
+   "Q2.2",
+   "Q3.2",
+   "R_CC1.2",
+   "R_CC2.2",
+   "R_CTG.2",
+   "R_CTG2.2",
+   "R_EX4.2",
+   "R_QG.2",
+   "R_RS.2",
+   "SW1.4",
+   "SW2.4",
+   "TP_GND.1",
+   "U1.47",
+   "U1.61",
+   "U10.13",
+   "U11.2",
+   "U12.2",
+   "U13.2",
+   "U14.1",
+   "U2.2",
+   "U2.4",
+   "U2.6",
+   "U2.7",
+   "U3.11",
+   "U3.9",
+   "U4.1",
+   "U4.10",
+   "U4.12",
+   "U5.2",
+   "U5.3",
+   "U6.4",
+   "U7.2",
+   "U7.7",
+   "U7.8",
+   "U7.9",
+   "U8.2",
+   "U8.4",
+   "U8.7",
+   "U9.3",
+   "X1.2",
+   "X1.4"
+  ],
   "GNSS_ANT": [
    "C_DCB.2",
    "J5.1",
@@ -11533,6 +11615,10 @@
    "C_RFB.1",
    "L_B1.2",
    "L_B2.1"
+  ],
+  "GNSS_VCC_RF": [
+   "L_B1.1",
+   "U4.14"
   ],
   "I2C1_SCL": [
    "RP_SCL.2",
@@ -11748,6 +11834,17 @@
    "R_USBP.1",
    "U13.4"
   ],
+  "VBAT": [
+   "J1.1",
+   "J1.2"
+  ],
+  "VBAT_COIN": [
+   "BT1.1",
+   "C_BCKP.1",
+   "C_RTC2.1",
+   "U10.14",
+   "U4.6"
+  ],
   "VBUS_USB": [
    "D_VBUS.1",
    "J6.A4B9",
@@ -11786,194 +11883,12 @@
    "C_X2.1",
    "R_XOUT.2",
    "X1.3"
-  ],
-  "3V3_GNSS": [
-   "C_GNSS1.1",
-   "C_GNSS2.1",
-   "FB2.2",
-   "U4.7",
-   "U4.8"
-  ],
-  "3V3_SENS": [
-   "C_ADC.1",
-   "C_B1.1",
-   "C_ENV.1",
-   "C_IMU1.1",
-   "C_IMU2.1",
-   "C_MAG1.1",
-   "C_MAG3.1",
-   "C_TMP.1",
-   "C_ZS1.1",
-   "C_ZS2.1",
-   "FB1.2",
-   "R_CSB.1",
-   "R_EX1.1",
-   "R_EX2.1",
-   "R_EX3.1",
-   "R_EX5.1",
-   "U2.11",
-   "U2.3",
-   "U3.13",
-   "U3.2",
-   "U3.4",
-   "U5.1",
-   "U7.5",
-   "U8.5",
-   "U9.1",
-   "U9.8"
-  ],
-  "GND": [
-   "BT1.2",
-   "C_1V1.2",
-   "C_3V3B.2",
-   "C_5V.2",
-   "C_ADC.2",
-   "C_AVD.2",
-   "C_AVDD.2",
-   "C_B1.2",
-   "C_BCKP.2",
-   "C_BUF.2",
-   "C_CAN.2",
-   "C_DV1.2",
-   "C_DV2.2",
-   "C_DV3.2",
-   "C_ENV.2",
-   "C_EX.2",
-   "C_FA.2",
-   "C_FB.2",
-   "C_FC.2",
-   "C_FLS.2",
-   "C_GNSS1.2",
-   "C_GNSS2.2",
-   "C_IMU1.2",
-   "C_IMU2.2",
-   "C_IO1.2",
-   "C_IO2.2",
-   "C_IO3.2",
-   "C_IO4.2",
-   "C_IO5.2",
-   "C_IO6.2",
-   "C_LDI.2",
-   "C_LDO.2",
-   "C_LED.2",
-   "C_LEDB.2",
-   "C_MAG1.2",
-   "C_MAG2.2",
-   "C_MAG3.2",
-   "C_OTP.2",
-   "C_QIO.2",
-   "C_RFB.2",
-   "C_RTC1.2",
-   "C_RTC2.2",
-   "C_SD1.2",
-   "C_SD2.2",
-   "C_T.2",
-   "C_TMP.2",
-   "C_VIN.2",
-   "C_VSYS.2",
-   "C_X1.2",
-   "C_X2.2",
-   "C_ZS1.2",
-   "C_ZS2.2",
-   "D1.3",
-   "D_RF.2",
-   "J1.10",
-   "J1.15",
-   "J1.16",
-   "J1.19",
-   "J1.20",
-   "J1.23",
-   "J1.24",
-   "J1.26",
-   "J1.3",
-   "J1.30",
-   "J1.35",
-   "J1.36",
-   "J1.4",
-   "J1.9",
-   "J10.2",
-   "J2.10",
-   "J2.11",
-   "J2.12",
-   "J2.13",
-   "J2.6",
-   "J3.4",
-   "J4.2",
-   "J5.2",
-   "J5.3",
-   "J6.1",
-   "J6.2",
-   "J6.3",
-   "J6.4",
-   "J6.A1B12",
-   "J6.B1A12",
-   "J7.2",
-   "J8.2",
-   "J9.2",
-   "LED1.3",
-   "Q1.2",
-   "Q2.2",
-   "Q3.2",
-   "R_CC1.2",
-   "R_CC2.2",
-   "R_CTG.2",
-   "R_CTG2.2",
-   "R_EX4.2",
-   "R_QG.2",
-   "R_RS.2",
-   "SW1.4",
-   "SW2.4",
-   "TP_GND.1",
-   "U1.47",
-   "U1.61",
-   "U10.13",
-   "U11.2",
-   "U12.2",
-   "U13.2",
-   "U14.1",
-   "U2.2",
-   "U2.4",
-   "U2.6",
-   "U2.7",
-   "U3.11",
-   "U3.9",
-   "U4.1",
-   "U4.10",
-   "U4.12",
-   "U5.2",
-   "U5.3",
-   "U6.4",
-   "U7.2",
-   "U7.7",
-   "U7.8",
-   "U7.9",
-   "U8.2",
-   "U8.4",
-   "U8.7",
-   "U9.3",
-   "X1.2",
-   "X1.4"
-  ],
-  "GNSS_VCC_RF": [
-   "L_B1.1",
-   "U4.14"
-  ],
-  "VBAT": [
-   "J1.1",
-   "J1.2"
-  ],
-  "VBAT_COIN": [
-   "BT1.1",
-   "C_BCKP.1",
-   "C_RTC2.1",
-   "U10.14",
-   "U4.6"
   ]
  },
  "_source": {
   "sch": "C:\\Users\\VijayRaghavVarada\\Documents\\Github\\agent-easyEDA-assistant\\boards\\stratos2-avionics-kicad\\stratos2-avionics-kicad.kicad_sch",
-  "hash": "944541:46c2131",
-  "at": "2026-09-12T00:39:23",
-  "verified": false
+  "hash": "977378:5e6ec07",
+  "at": "2026-09-14T03:36:15",
+  "verified": true
  }
 }

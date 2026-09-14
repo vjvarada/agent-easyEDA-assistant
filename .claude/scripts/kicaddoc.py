@@ -333,6 +333,31 @@ def _set_hide(p: list, hide: bool) -> None:
         p.insert(i, S("hide", Sym("yes")))
 
 
+def is_hidden(p: list) -> bool:
+    """Is this property / text hidden? THE one reader -- do not re-derive it.
+
+    KiCad writes the flag two ways and a reader that knows only one is silently wrong in the
+    permissive direction. KiCad 9/10 put `(hide yes)` beside `(effects ..)`; KiCad 7 put a bare
+    `hide` atom INSIDE effects. An audit of Stratos 2 that checked only inside effects reported
+    488 metadata fields as drawn on the sheet when every one of them was hidden, and sent a
+    diagnosis off after a problem that did not exist. Both forms, or neither.
+    """
+    h = first(p, "hide")
+    if h is not None:
+        a = atoms(h)
+        return (str(a[0]) == "yes") if a else True
+    eff = first(p, "effects")
+    if eff is None:
+        return False
+    if any(str(v) == "hide" for v in atoms(eff)):
+        return True
+    h2 = first(eff, "hide")
+    if h2 is not None:
+        a = atoms(h2)
+        return (str(a[0]) == "yes") if a else True
+    return False
+
+
 def at(n: list) -> tuple[float, float, float]:
     a = first(n, "at")
     if a is None:

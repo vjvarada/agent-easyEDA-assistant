@@ -168,6 +168,20 @@ sitting between V_IL and V_IH sources **~120 µA** and self-holds near 2.2 V; th
 internal pull-down cannot overcome it, the pull-up can. That is both a logic
 risk and a power cost — material on a battery or balloon payload.
 
+**The actionable form: any EXTERNAL pull-down on a net reaching an RP2350 GPIO
+must be <= 8.2 kOhm.** Holding the pad under V_IL (0.3 x 3.3 = 0.99 V) against
+120 uA needs R <= 8.25 k, so the usual 10 k is already too weak and 100 k is
+twelve times too weak. Check it on every FET gate pull-down, every "reads 0 when
+the peripheral is unpowered" pull-down, and every enable held low by default.
+
+The worst case is not a wrong logic level, it is a LATCH. On Stratos 2 comms
+`RST_ASSERT` drove Q3 -> `SYS_RST_N` -> **RUN**, so asserting the stack reset
+reset the MCU, which released GP18 to an input, which self-held near 2.2 V
+through a 100 k pull-down, which kept Q3 on: the board would have sat in reset
+until someone cycled the power, which is precisely what a commanded reset exists
+to avoid. **Trace every pin that can reset, power down or otherwise disable its
+own driver**, and size its pull-down for the self-hold current, not for leakage.
+
 ---
 
 ## 3. Worked examples — stratos2 rev B, 2026-08-27

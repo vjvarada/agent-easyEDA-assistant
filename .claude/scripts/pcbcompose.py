@@ -63,6 +63,7 @@ AREA_W = 0.1          # mm of rat's nest one mm2 of spine bounding box is worth:
 POWER_MIN_W = 1.0     # class width that makes a net a POWER net (pcbplan_k uses the same)
 POWER_PAD_MM2 = 3.0   # a member with this much pad copper on a power net is a power part
 ROW_MAX_AREA = 20.0   # mm2 courtyard (SOT-23 = 15): blocks made only of parts this small become rows
+GROUP_GAP = 1.5       # mm between the solved clusters inside a fused group
 ROTS = (0, 90, 180, 270)
 
 
@@ -363,7 +364,86 @@ def hug_served(pose, serves, comps, cache, clearance):
                 break
 
 
-def build_tiles(plan, snap, cache, netclasses):
+def fuse_groups(tiles, comps, cache, clearance, report):
+    """Blocks carrying the same "group" become ONE rigid tile.
+
+    The members keep the poses their own block template solved; this only decides
+    where each solved cluster sits inside the group, by shelf-packing the clusters
+    biggest-first into a roughly square body. Square matters: the group is placed as
+    a unit afterwards, and a long thin body is what makes a composer push a cluster
+    into a corner it does not fit.
+
+    A locked member vetoes the fusion -- a lock is a human decision about one part's
+    position, and fusing would move it. Says so rather than silently ignoring one.
+    """
+    order, by = [], {}
+    for t in tiles:
+        g = getattr(t, "group", None)
+        if not g:
+            continue
+        if g not in by:
+            order.append(g)
+            by[g] = []
+        by[g].append(t)
+
+    fused, drop = [], set()
+    for g in order:
+        members = by[g]
+        if len(members) < 2:
+            continue
+        if any(m.locked for m in members):
+            report.append(f"WARNING: group '{g}' has a LOCKED member; left as {len(members)} "
+                          "separate tiles rather than moving a locked part")
+            continue
+        boxes = {m.name: m.size(0) for m in members}
+        total = sum(w * h for w, h in boxes.values())
+        target = (total ** 0.5) * 1.25          # shelf width for a ~square body
+        target = max(target, max(w for w, _ in boxes.values()))
+
+        # shelf-pack biggest-first, then centre nothing: the offsets are relative and
+        # the Tile constructor re-derives the box from the member poses anyway
+        placed, cx, cy, shelf_h = {}, 0.0, 0.0, 0.0
+        for m in sorted(members, key=lambda t: -boxes[t.name][0] * boxes[t.name][1]):
+            w, h = boxes[m.name]
+            if cx > 0 and cx + w > target:
+                cx, cy, shelf_h = 0.0, cy + shelf_h + GROUP_GAP, 0.0
+            placed[m.name] = (cx, cy)
+            cx += w + GROUP_GAP
+            shelf_h = max(shelf_h, h)
+
+        pose, keep = {}, None
+        for m in members:
+            ox, oy = placed[m.name]
+            b = m.box(0, 0, 0)                  # the cluster's own box at rot 0
+            for mem, (x, y, rot, layer) in m.pose.items():
+                # shift so the cluster's top-left corner lands on its shelf slot
+                pose[mem] = (x + ox - b[0], y + oy - b[1], rot, layer)
+            if keep is None or m.flow < keep.flow:
+                keep = m                        # earliest in the signal flow anchors the group
+        anchor = keep.anchor
+        members_all = [mem for m in members for mem in m.members]
+        t = Tile(g, anchor, members_all, pose, comps, cache)
+        t.template = "group"
+        t.group = g
+        t.sig, t.role = None, {}
+        t.edge = next((m.edge for m in members if m.edge), None)
+        t.attach = next((m.attach for m in members if m.attach), None)
+        t.flow = min(m.flow for m in members)
+        t.kind = ("edge" if t.edge else "attach" if t.attach
+                  else "power" if any(m.kind == "power" for m in members) else "signal")
+        w, h = t.size(0)
+        report.append(f"group '{g}': fused {len(members)} blocks "
+                      f"({', '.join(m.name for m in members)}) into one rigid tile, "
+                      f"{len(members_all)} parts, {w:.1f} x {h:.1f} mm")
+        fused.append(t)
+        drop.update(id(m) for m in members)
+
+    if not fused:
+        return tiles
+    return [t for t in tiles if id(t) not in drop] + fused
+
+
+def build_tiles(plan, snap, cache, netclasses, report=None):
     comps = {c["des"]: c for c in snap["components"]}
     nets = ps.collect_nets(snap)
     explicit = set(plan.get("plane_nets", [])) | set(((netclasses.get("plane") or {}).get("nets") or []))
@@ -411,10 +491,14 @@ def build_tiles(plan, snap, cache, netclasses):
         t.sig, t.role = sig, role
         t.edge = b.get("edge")
         t.attach = b.get("attach")   # "Q6.1": this block sits AGAINST that pad's part, not on the spine/shelf
+        t.group = b.get("group")     # blocks sharing this are fused into one rigid tile below
         t.flow = float(b.get("flow") or 0.0)
         t.kind = "edge" if t.edge else ("attach" if t.attach else ("power" if any(is_power_part(m) for m in members) else "signal"))
         tiles.append(t)
-        sigs.setdefault(sig, []).append(t)
+        if not t.group:
+            # a grouped block is about to be fused away; letting it seed a replication
+            # signature would stamp a twin of a tile that no longer exists
+            sigs.setdefault(sig, []).append(t)
     # strays: parts in no block become one-part tiles on the shelf
     assigned = {m for t in tiles for m in t.members}
     for des, c in comps.items():
@@ -444,6 +528,9 @@ def build_tiles(plan, snap, cache, netclasses):
             tw.template, tw.sig = f"twin of {tmpl.name}", sig
             tw.role, tw.edge, tw.flow, tw.kind = keep
             twins.append((tw.name, tmpl.name))
+    # LAST: fuse declared groups. After replication (a grouped block never seeds a
+    # signature) and after strays, so the fused tile is the final word on what moves.
+    tiles = fuse_groups(tiles, comps, cache, clearance, report if report is not None else [])
     return tiles, planes, power_k, twins
 
 
@@ -826,8 +913,10 @@ def main(argv):
     if worst > 0.02:
         sys.exit(f"pad transform disagrees with the snapshot by {worst:.3f} mm -- refusing to compose")
 
-    tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc)
+    pre_report = []
+    tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report)
     placed, units, width, report = compose(tiles, planes, power_k, a)
+    report = pre_report + report
     for w in report:
         print(w)
     # block map

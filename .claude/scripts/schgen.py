@@ -363,7 +363,14 @@ MERGE_COST = 100000    # endpoint-touch/collinear with another net = the wires
                        # MERGE (verified live): a real short, never acceptable
 CROSS_COST = 40        # safe perpendicular crossing: legal, but each one costs
                        # readability, so the router prefers crossing-free paths
-BOX_COST = 300         # crossing a symbol body: ugly, avoid if at all possible
+# Crossing a symbol body is a CONSTRAINT, not a cost. It was 300 -- a weight the
+# router could always out-vote with enough length saving, which is exactly why 9 wires
+# still crossed bodies on stratos2-comms after every other gate passed. A per-candidate
+# cost cannot express "never" (the same lesson as a-constraint-cannot-be-expressed-as-a-
+# cost). Set at the reject threshold so the router DROPS the edge and leaves it
+# label-connected instead of drawing a wire through a part -- which is the standing
+# directive: a wire needing contortions becomes net ports, readability outranks wiring.
+BOX_COST = MERGE_COST  # crossing a symbol body: forbidden, not merely expensive
 ESCAPE_COST = 400      # leaving the block's own frame: worse than ugly, the
                        # user reads a wire outside the box as a different module
 LEN_COST = 1.0         # per unit of wire -- L and Z elbows tie at the Manhattan
@@ -1255,6 +1262,25 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
 SPUR = 40   # length of the spur that carries an intra-block node's one name
 
 
+def _snap_in(a, b, t):
+    """The point t of the way from a to b, snapped to the drawing GRID and kept strictly inside.
+
+    A spur end is a CONNECTION POINT. Anything that later has to meet it -- another wire, or a
+    human dragging one in eeschema, which snaps -- can only land on it if it is on the grid.
+    Rounding to the nearest IR unit instead put one Stratos 2 comms spur at 0.6 of a grid unit:
+    one `endpoint_off_grid` ERC warning, and a junction no hand-drawn wire can actually hit.
+    Falls back to the old rounding when the segment is too short to hold an interior grid point,
+    which is the best available rather than a silent wrong answer.
+    """
+    if a == b:
+        return a
+    lo, hi = (a, b) if a < b else (b, a)
+    p = a + (b - a) * t
+    inside = [c for c in range(int(lo // GRID) * GRID, int(hi // GRID) * GRID + GRID + 1, GRID)
+              if lo < c < hi]
+    return min(inside, key=lambda c: abs(c - p)) if inside else round(p)
+
+
 def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
                    flag_kind=None):
     """Hang an intra-block node's ONE net name on a spur off its own wiring.
@@ -1299,8 +1325,8 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
             if not dirs:
                 continue
         for t in (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9):
-            px = round(sx0 + (sx1 - sx0) * t)
-            py = round(sy0 + (sy1 - sy0) * t)
+            px = _snap_in(sx0, sx1, t)
+            py = _snap_in(sy0, sy1, t)
             for dx, dy in dirs:
                 for ln in (SPUR, SPUR + 20, SPUR + 40):
                     line = [px, py, px + dx * ln, py + dy * ln]

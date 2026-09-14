@@ -143,117 +143,117 @@
 )
 
 (rule "width_net_BENCH_3V3"
-	(condition "A.NetName == '/BENCH_3V3'")
+	(condition "A.NetName == 'BENCH_3V3'")
 	(constraint track_width (min 0.2032mm) (opt 0.6096mm) (max 2.032mm))
 )
 
 (rule "width_net_BOOT_BTN"
-	(condition "A.NetName == '/BOOT_BTN'")
+	(condition "A.NetName == 'BOOT_BTN'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_CAM1_DRN"
-	(condition "A.NetName == '/CAM1_DRN'")
+	(condition "A.NetName == 'CAM1_DRN'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_CAM1_TRIG_N"
-	(condition "A.NetName == '/CAM1_TRIG_N'")
+	(condition "A.NetName == 'CAM1_TRIG_N'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_CAM2_DRN"
-	(condition "A.NetName == '/CAM2_DRN'")
+	(condition "A.NetName == 'CAM2_DRN'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_CAM2_TRIG_N"
-	(condition "A.NetName == '/CAM2_TRIG_N'")
+	(condition "A.NetName == 'CAM2_TRIG_N'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_CAN_RS"
-	(condition "A.NetName == '/CAN_RS'")
+	(condition "A.NetName == 'CAN_RS'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_JET_RX_UMB"
-	(condition "A.NetName == '/JET_RX_UMB'")
+	(condition "A.NetName == 'JET_RX_UMB'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_JET_TX_UMB"
-	(condition "A.NetName == '/JET_TX_UMB'")
+	(condition "A.NetName == 'JET_TX_UMB'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_PPS_STACK"
-	(condition "A.NetName == '/PPS_STACK'")
+	(condition "A.NetName == 'PPS_STACK'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_PPS_STK_BUF"
-	(condition "A.NetName == '/PPS_STK_BUF'")
+	(condition "A.NetName == 'PPS_STK_BUF'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_PPS_UMB"
-	(condition "A.NetName == '/PPS_UMB'")
+	(condition "A.NetName == 'PPS_UMB'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_PPS_UMB_BUF"
-	(condition "A.NetName == '/PPS_UMB_BUF'")
+	(condition "A.NetName == 'PPS_UMB_BUF'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_RST_BTN"
-	(condition "A.NetName == '/RST_BTN'")
+	(condition "A.NetName == 'RST_BTN'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_RTC_INT_N"
-	(condition "A.NetName == '/RTC_INT_N'")
+	(condition "A.NetName == 'RTC_INT_N'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_SD_DAT1"
-	(condition "A.NetName == '/SD_DAT1'")
+	(condition "A.NetName == 'SD_DAT1'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_SD_DAT2"
-	(condition "A.NetName == '/SD_DAT2'")
+	(condition "A.NetName == 'SD_DAT2'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_USB_CC1"
-	(condition "A.NetName == '/USB_CC1'")
+	(condition "A.NetName == 'USB_CC1'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_USB_CC2"
-	(condition "A.NetName == '/USB_CC2'")
+	(condition "A.NetName == 'USB_CC2'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_USB_DN_J"
-	(condition "A.NetName == '/USB_DN_J'")
+	(condition "A.NetName == 'USB_DN_J'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_USB_DN_R"
-	(condition "A.NetName == '/USB_DN_R'")
+	(condition "A.NetName == 'USB_DN_R'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_USB_DP_J"
-	(condition "A.NetName == '/USB_DP_J'")
+	(condition "A.NetName == 'USB_DP_J'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
 (rule "width_net_USB_DP_R"
-	(condition "A.NetName == '/USB_DP_R'")
+	(condition "A.NetName == 'USB_DP_R'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.762mm))
 )
 
@@ -268,32 +268,32 @@
 )
 
 (rule "width_net_VBUS_USB"
-	(condition "A.NetName == '/VBUS_USB'")
+	(condition "A.NetName == 'VBUS_USB'")
 	(constraint track_width (min 0.2032mm) (opt 0.6096mm) (max 2.032mm))
 )
 
 (rule "width_net_XIN"
-	(condition "A.NetName == '/XIN'")
+	(condition "A.NetName == 'XIN'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.3048mm))
 )
 
 (rule "width_net_XOUT"
-	(condition "A.NetName == '/XOUT'")
+	(condition "A.NetName == 'XOUT'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.3048mm))
 )
 
 (rule "width_net_XTAL_X2"
-	(condition "A.NetName == '/XTAL_X2'")
+	(condition "A.NetName == 'XTAL_X2'")
 	(constraint track_width (min 0.2032mm) (opt 0.2032mm) (max 0.3048mm))
 )
 
 (rule "width_net_GNSS_RF"
-	(condition "A.NetName == '/GNSS_RF'")
+	(condition "A.NetName == 'GNSS_RF'")
 	(constraint track_width (min 0.4064mm) (opt 0.4064mm) (max 0.4064mm))
 )
 
 (rule "width_net_GNSS_ANT"
-	(condition "A.NetName == '/GNSS_ANT'")
+	(condition "A.NetName == 'GNSS_ANT'")
 	(constraint track_width (min 0.4064mm) (opt 0.4064mm) (max 0.4064mm))
 )
 

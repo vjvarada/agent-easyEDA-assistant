@@ -29,7 +29,7 @@
   "footprint (land pattern). `enforced_by` names the gate or MANUAL, same",
   "convention as knowledge/rules-index.json."
  ],
- "generated": "2026-08-24",
+ "generated": "2026-09-13 (comms-board component review appended to the 2026-08 original)",
  "components": [
   {
    "match": {
@@ -397,13 +397,639 @@
      "enforced_by": "netrules.py width tiers"
     }
    ]
+  },
+  {
+   "match": {
+    "mpn": "MIC29302",
+    "footprint_like": "TO-252-5"
+   },
+   "datasheet": "MIC29302A DS20005897B (Microchip, 2018), cached datasheets/c627907.pdf",
+   "_why_here": "Adjustable 3A LDO making the SIM800C 4.0V rail. Two of its rules invert what a designer would assume from modern LDO practice.",
+   "rules": [
+    {
+     "id": "MIC29302-COUT-NEEDS-ESR",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "MANUAL -- BOM review",
+     "rule": "Output cap must have SOME ESR. Aluminium electrolytic or TANTALUM. Do NOT use an all-ceramic or polymer output bank: extremely low ESR can make this part OSCILLATE. Stable with 10uF at full load.",
+     "source": {
+      "section": "4.1 Capacitor Requirements",
+      "quote": "This capacitor need not be an expensive low-ESR type; aluminum electrolytics are adequate. In fact, extremely low-ESR capacitors may contribute to instability. Tantalum capacitors are recommended for systems where fast load transient response is important. || The MIC29302A is stable with a 10 uF capacitor at full load."
+     },
+     "_note": "Conveniently the SIM800C datasheet independently asks for a 100uF TANTALUM with ESR 0.7 ohm on the same node. Both are satisfied by one tantalum; neither is satisfied by ceramics alone."
+    },
+    {
+     "id": "MIC29302-MIN-LOAD-DIVIDER",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "MANUAL -- BOM review",
+     "rule": "The regulator needs 10 mA minimum load or the output RISES. Size the ADJ divider to carry it: R1+R2 <= Vout/10mA. For Vout=4.0V that is <= 400 ohm TOTAL -- roughly 100x lower than a normal feedback divider.",
+     "source": {
+      "section": "4.3 Minimum Load Current",
+      "quote": "A minimum load current of 10 mA is necessary for proper regulation and to swamp any expected leakage current across the operating temperature range. || For best performance the total resistance (R1+R2) should be small enough to pass the minimum regulator load current of 10 mA."
+     },
+     "_trap": "A 22.1k/10k divider (124 uA) looks textbook-correct and under-loads this part by 80x. The GSM module sleeps at ~1 mA, so the divider is the only guaranteed load."
+    },
+    {
+     "id": "MIC29302-ADJ-EQUATION",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "MANUAL",
+     "rule": "Vref = 1.240 V. R1 = R2 x (Vout/1.240 - 1). For 4.0 V with the 10 mA min-load constraint: R2 = 124R, R1 = 274R (both E96 1%) -> Vout = 3.98 V, divider current 10.0 mA.",
+     "source": {
+      "section": "4.4 Adjustable Regulator Design, Equation 4-1",
+      "quote": "R1 = R2 x (VOUT/1.240 - 1)"
+     }
+    },
+    {
+     "id": "MIC29302-CIN",
+     "kind": "value+proximity",
+     "severity": "warn",
+     "max_mm": 5.0,
+     "enforced_by": "dsrules.py",
+     "rule": "0.1 uF between IN and GND when the source has high AC impedance -- which a rail arriving through a stacking connector is.",
+     "source": {
+      "section": "4.1 Capacitor Requirements",
+      "quote": "When the regulator is powered from a source with high AC impedance, a 0.1 uF capacitor connected between input and GND is recommended."
+     }
+    },
+    {
+     "id": "MIC29302-EN",
+     "kind": "value",
+     "severity": "info",
+     "enforced_by": "MANUAL",
+     "rule": "EN has TTL/CMOS thresholds and may be tied to VIN. Enabling needs ~20 uA into EN -- so a pull-up feeding EN must be well under ~100k. Disabled quiescent draw is 32 uA max at 16 V.",
+     "source": {
+      "section": "4.5 Enable Input",
+      "quote": "MIC29302A features an enable (EN) input that allows ON/OFF control of the device. The EN input has TTL/CMOS-compatible thresholds for simple interfacing with logic, or may be directly tied to VIN. Enabling the regulator requires approximately 20 uA of current into the EN pin."
+     }
+    },
+    {
+     "id": "MIC29302-COPPER-AREA",
+     "kind": "copper",
+     "severity": "error",
+     "enforced_by": "MANUAL -- spreadergen + coppergen",
+     "rule": "TO-252 (D-Pak) TAB needs >= 100 mm2 of 2 oz copper for the datasheet theta_JA to hold. On a 1 oz JLCPCB outer layer, plan MORE area plus thermal vias to an inner plane.",
+     "source": {
+      "section": "4.6 Thermal Design",
+      "quote": "The maximum power allowed can be calculated using the thermal resistance (theta_JA) of the D-Pak (TO-252) adhering to the following criteria for the PCB design: 2 oz./ft.2, meaning 70 um thickness, copper and 100 mm2 copper area for the MIC29302A."
+     }
+    },
+    {
+     "id": "MIC29302-PD-EQUATION",
+     "kind": "value",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "PD = IOUT x (1.05 x VIN - VOUT). Ground current is up to 5% of IOUT, so the loss is NOT simply (VIN-VOUT)xI. At 2 A from 5 V to 4.0 V that is 2.5 W, not 2.0 W.",
+     "source": {
+      "section": "4.6 Thermal Design, Equation 4-2",
+      "quote": "PD = IOUT(1.05 VIN - VOUT) || Ground current is, in the worst case, 5% of IOUT."
+     }
+    },
+    {
+     "id": "MIC29302-DROPOUT",
+     "kind": "value",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "Typical dropout is 560 mV at FULL load, not the ~450 mV often quoted. Check headroom against the LOWEST the input rail reaches during the load burst, not its nominal.",
+     "source": {
+      "section": "4.0 Application Information",
+      "quote": "Its 560 mV typical dropout voltage at full load makes it especially valuable in battery-powered systems"
+     }
+    }
+   ],
+   "pin_map": {
+    "_source": "KiCad symbol jlc:MIC29302AWD-TR, cross-checked against the datasheet pin descriptions (section 3.0).",
+    "EN": [
+     1
+    ],
+    "IN": [
+     2
+    ],
+    "GND": [
+     3
+    ],
+    "OUT": [
+     4
+    ],
+    "ADJ": [
+     5
+    ],
+    "TAB": [
+     6
+    ]
+   }
+  },
+  {
+   "match": {
+    "mpn": "SIM800C",
+    "family": "SIMCom 2G GSM/GPRS module"
+   },
+   "datasheet": "SIM800C_Hardware_Design_V1.05 (SIMCom, 2017-10-16), cached datasheets/sim800c.pdf",
+   "_why_here": "A 2 A pulsed RF load on a shared rail. Every rule below is about that pulse or about the RF/SIM interfaces it disturbs.",
+   "rules": [
+    {
+     "id": "SIM800C-VBAT-FLOOR",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "MANUAL -- rail budget",
+     "rule": "VBAT must NEVER fall below 3.0 V, including during the 2 A transmit burst, or the module shuts down. Budget the rail against the burst, not the average.",
+     "source": {
+      "section": "4.1.1 Power Supply Pin",
+      "quote": "Ensure that the input voltage never drops below 3.0V even when current consumption rises to 2A in the transmit burst. If the power voltage drops below 3.0V, the module may be shut down automatically."
+     }
+    },
+    {
+     "id": "SIM800C-VBAT-TRACE-60MIL",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "routecheck.py / netclasses.json",
+     "rule": "VBAT traces >= 60 mil (1.52 mm). Total source impedance to the VBAT pins < 150 mOhm. Regulator and bypass caps as close to the module as the layout allows.",
+     "source": {
+      "section": "4.1 / 4.1.1",
+      "quote": "The PCB traces from the VBAT pins to the power supply must be wide enough (at least 60mil) to decrease voltage drops in the transmit burst. The power IC and the bypass capacitor should be placed to the module as close as possible. || the total impedance between battery and VBAT pins should be less than 150mOhm."
+     }
+    },
+    {
+     "id": "SIM800C-VBAT-BYPASS",
+     "kind": "value+proximity",
+     "severity": "error",
+     "max_mm": 5.0,
+     "enforced_by": "dsrules.py",
+     "rule": "CA = 100 uF TANTALUM with ESR 0.7 ohm, plus CB = 1-10 uF, at the VBAT pins. That pair is what holds the burst droop to 350 mV. Burst is 2 A for 577 us every 4.615 ms.",
+     "source": {
+      "section": "4.1, Figure 9",
+      "quote": "VBAT=4.0V, A VBAT bypass capacitor CA=100uF tantalum capacitor (ESR=0.7 ohm), Another VBAT bypass capacitor CB=1uF~10uF. || Burst:2A ... 577us / 4.615ms ... Max:350mV"
+     },
+     "_note": "The ESR figure is the specification, not the capacitance. A low-ESR ceramic bank of the same uF does not reproduce this result and also violates MIC29302-COUT-NEEDS-ESR."
+    },
+    {
+     "id": "SIM800C-PWRKEY",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "circuitcheck.py",
+     "rule": "PWRKEY is INTERNALLY pulled up to 3 V -- do NOT add an external pull-up. Power on by pulling it below 0.7 V for >= 1 s and releasing. An open-drain driver (N-FET or NPN) is the whole circuit.",
+     "source": {
+      "section": "4.2.1 Power on SIM800C",
+      "quote": "Customer can power on SIM800C by pulling down the PWRKEY pin for at least 1 second and release. This pin is already pulled up to 3V in the module internal, so external pull up is not necessary."
+     }
+    },
+    {
+     "id": "SIM800C-BOOT-TIMING",
+     "kind": "value",
+     "severity": "warn",
+     "enforced_by": "MANUAL -- firmware contract",
+     "rule": "Boot contract: VBAT stable T > 1.5 s BEFORE the PWRKEY pulse; PWRKEY low t > 1 s at VIL < 0.7 V; VDD_EXT comes up T > 55 ms later; STATUS asserts t > 3 s in; the serial port is UNDEFINED until then.",
+     "source": {
+      "section": "4.2.1, power-on timing figure",
+      "quote": "VBAT T>1.5s | PWRKEY(INPUT) t>1s, VIL<0.7V | VDD_EXT T>55ms | STATUS t>3s | Serial Port: Undefind -> Active"
+     },
+     "_note": "The level shifter OE must not be raised before VDD_EXT is up -- see TXS0108E-OE-PULLDOWN."
+    },
+    {
+     "id": "SIM800C-VDD-EXT-2V8",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "circuitcheck.py",
+     "rule": "Module logic is 2.8 V, sourced from its own VDD_EXT pin. Anything driving its UART from 3.3 V needs translation; VDD_EXT is the correct VCCA for that translator.",
+     "source": {
+      "section": "4.1.1 Power Supply Pin",
+      "quote": "VDD_EXT output 2.8V when module is in normal operation mode."
+     }
+    },
+    {
+     "id": "SIM800C-SIM-SUPPORT",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "circuitcheck.py",
+     "rule": "SIM interface support set, all of it: 51 ohm series in SIM_RST/SIM_CLK/SIM_DATA; 22 pF from each of those to GND; 100 nF on SIM_VDD near the holder; 4.7k from VDD_EXT to SIM_DET; an ESD array with parasitic C <= 50 pF.",
+     "source": {
+      "section": "4.8.2 SIM Card Design Guide",
+      "quote": "Recommended to place a 100nF capacitor on SIM_VDD line and keep close to the SIM card holder || Add some TVS which parasitic capacitance should not exceed 50pF || Add 51 ohm resistor to (SIM_RST/SIM_CLK/SIM_DATA) signal could enhance ESD protection || Add 22pF capacitor to (SIM_RST/SIM_CLK/SIM_DATA) signal to induce RF signal interference"
+     }
+    },
+    {
+     "id": "SIM800C-SIM-PLACEMENT",
+     "kind": "placement",
+     "severity": "error",
+     "enforced_by": "MANUAL -- placement review",
+     "rule": "SIM holder FAR from the GSM antenna; SIM traces away from RF lines, VBAT and high-speed signals; traces as short as possible; holder GND straight to main ground.",
+     "source": {
+      "section": "4.8.2 SIM Card Design Guide",
+      "quote": "SIM card holder should be far away from GSM antenna || SIM traces should keep away from RF lines, VBAT and high-speed signal lines || The traces should be as short as possible || Keep SIM card holder's GND connect to main ground directly || Shielding the SIM card signal by ground well"
+     }
+    },
+    {
+     "id": "SIM800C-ANT-MATCH",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "MANUAL -- RF review",
+     "rule": "GSM_ANT (pin 32) is ground-flanked by pins 31/33. Fit a pi footprint: series R101 (0 ohm default) with C101/C102 shunts UNPOPULATED, reserved for tuning after a VNA sweep. Add a bidirectional TVS at the antenna side. 50 ohm controlled impedance between every component. The test/antenna connector goes as close to pin 32 as possible.",
+     "source": {
+      "section": "4.9 Antenna Interface, Figures 37-38",
+      "quote": "R101, C101, C102 are the matching circuit, the value should be defined by the antenna design. Normally R101 is 0 ohm, C101 and C102 are not mounted. || The RF test connector ... should be placed as close as to the module's antenna pin. The traces impedance between components must be controlled in 50 ohm. The component D101 is a bidirectional TVS component, which is used for ESD protection"
+     }
+    },
+    {
+     "id": "SIM800C-KEEPOUT-AREA",
+     "kind": "copper",
+     "severity": "error",
+     "enforced_by": "MANUAL -- BLOCKS stage F until the geometry is resolved",
+     "needs_figure": "Figure 4, Recommended PCB footprint outline (p16)",
+     "rule": "There is a KEEP-OUT AREA on the PCB under the module: a hatched rectangle dimensioned 1.05 x 4.95 mm, in the upper-right quadrant beside the right-hand pad column (i.e. next to GSM_ANT, pin 32) -- so it is the module's internal RF feed. No board copper there. The fetched JLC footprint declares no keep-out at all, so a ground pour floods it and nothing warns you.",
+     "source": {
+      "section": "3.3 Package Information, Figure 4",
+      "quote": "Keep out of Area || 1.05 | 4.95 | 2.15 [dimensions of and to the hatched rectangle in Figure 4]"
+     },
+     "_position_unresolved": "2026-09-13: the 1.05 / 4.95 / 2.15 / 1.37 / 2.75 numbers are read off Figure 4, but the rectangle's ORIGIN could not be pinned unambiguously at 300 dpi -- the 2.15 dimension's extension lines and the 1.05 leader could not be resolved to a single reading, and a pixel measurement of the hatched rectangle came out ~2.2 mm wide against a printed 1.05. NOT encoded as a footprint keepout zone, because a guessed keep-out is worse than a recorded one. RESOLVE BEFORE STAGE F (copper): ask SIMCom for the DXF, or measure a sample module. Until then, treat the area beside the right-hand pad column near pin 32 as no-pour and confirm by eye after every repour."
+    },
+    {
+     "id": "SIM800C-LAND-PATTERN",
+     "kind": "footprint",
+     "severity": "error",
+     "enforced_by": "fpvalidate_k.py",
+     "rule": "Recommended land: 42 pads, pitch 1.10, pad 0.80 x 1.60, OVERALL pad extent 18.70 x 20.60 mm around a 15.70 x 17.60 mm module area -- i.e. the pads sit almost entirely OUTSIDE the module body, giving ~1.5 mm of external solder fillet.",
+     "source": {
+      "section": "3.3 Package Information, Figure 4 (Recommended PCB footprint outline) + Figure 5 (stencil)",
+      "quote": "18.70 | 20.60 | 15.70 | 17.60 | 1.10 PITCH | 0.80 | 1.60 | Module Area"
+     },
+     "_note": "Measured 2026-09-13: the JLC library footprint GSM-SMD_42P-L17.6-W15.7-P1.10-TL uses 0.616 x 1.933 pads with an overall extent of 16.199 x 18.099 -- 0.59 mm inboard of the recommendation, so only ~0.83 mm of external fillet instead of ~1.5 mm, and 63% overlap with the recommended pad. It will solder; it is not the vendor's land.",
+     "_verified": "2026-09-13: the fetched JLC footprint deviated (0.616 x 1.933 pads, 16.199 x 18.099 extent). CORRECTED to the vendor land: pads 0.80 x 1.60, overall extent 18.700 x 20.600 exactly, pitch 1.10 preserved, pin numbering and along-edge positions untouched, courtyard grown to 19.20 x 21.10. Four independent checks pass: extent exact, pitch 1.10 both axes, along-edge gap 0.30 mm (the vendor's own value at 1.10 pitch), and the pad inner edge lands +0.100 mm inside the module outline on BOTH axes -- which is the cross-check that forced the 0.80-along / 1.60-perpendicular assignment. Original kept as GSM-SMD_42P-L17.6-W15.7-P1.10-TL.kicad_mod.jlc-original."
+    }
+   ],
+   "pin_map": {
+    "_source": "Table 15 (SIM pin definition, p30) + section 4.1.1, cross-checked against KiCad symbol jlc:SIM800C_C2981431.",
+    "VBAT": [
+     34,
+     35
+    ],
+    "GND_PWR": [
+     36,
+     37
+    ],
+    "VDD_EXT": [
+     40
+    ],
+    "PWRKEY": [
+     39
+    ],
+    "STATUS": [
+     42
+    ],
+    "NETLIGHT": [
+     41
+    ],
+    "UART1_TXD": [
+     1
+    ],
+    "UART1_RXD": [
+     2
+    ],
+    "GSM_ANT": [
+     32
+    ],
+    "GSM_ANT_GND": [
+     31,
+     33
+    ],
+    "SIM_VDD": [
+     18
+    ],
+    "SIM_DATA": [
+     15
+    ],
+    "SIM_CLK": [
+     16
+    ],
+    "SIM_RST": [
+     17
+    ],
+    "SIM_DET": [
+     14
+    ],
+    "VRTC": [
+     28
+    ]
+   }
+  },
+  {
+   "match": {
+    "mpn": "Ra-01SH",
+    "family": "Ai-Thinker SX1262 LoRa module"
+   },
+   "datasheet": "Ra-01SH guige shu V1.1 (Ai-Thinker, 2020-08-19), cached datasheets/ra-01sh.pdf",
+   "_why_here": "Two catalogue-level facts about this module are wrong or incomplete, and both change the schematic.",
+   "rules": [
+    {
+     "id": "RA01SH-DIO2-DRIVES-RFSWITCH",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "MANUAL -- schematic review",
+     "needs_figure": "p11, internal schematic",
+     "rule": "TXEN (5) and RXEN (11) need NO host GPIO. Inside the module DIO2 drives TX_EN through a 0 ohm (R8) and Q1 inverts it to the complementary RF-switch control. Leave both pads no-connect and call SX1262 SetDIO2AsRfSwitchCtrl in firmware.",
+     "source": {
+      "section": "Section 5 schematic (p11), note beside the RF_Switch",
+      "quote": "DIO2 = 1, CTRL = 0, RFC to RF1 Tx Mode / DIO2 = 0, CTRL = 1, RFC to RF2 Rx Mode"
+     },
+     "_trap": "The pin table (p10) calls both an 'RF control port', which reads as 'host must drive these'. Two GPIO were budgeted for them before the internal schematic was looked at."
+    },
+    {
+     "id": "RA01SH-ANT-DUAL-PORT",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "MANUAL -- RF review",
+     "needs_figure": "p9 photo + dimension drawing",
+     "rule": "The module has BOTH an on-module IPEX/u.FL connector (top-left corner, 1.0 x 1.5 mm in from the edges) AND a castellated ANT pad on pin 1. They are the SAME RF node. Use exactly one: feeding pin 1 leaves the unmated IPEX as a stub on that node.",
+     "source": {
+      "section": "Section 3 dimensions (p9) + Section 6.3 antenna installation (p12)",
+      "quote": "Ra-01SH needs a soldered antenna; the module provides both half-hole (castellated) and round-hole pads. [translated from the Chinese original]"
+     },
+     "_note": "The LCSC/JLC spec field says only 'Antenna Type: IPEX interface'. If pin 1 is used instead, the manufacturer application circuit (p12) puts a pi network (C2 - L1 - C1) and an ESD part on it."
+    },
+    {
+     "id": "RA01SH-ANT-KEEP-FROM-METAL",
+     "kind": "placement",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "Mount the antenna away from metal parts.",
+     "source": {
+      "section": "Section 6.3 antenna installation (p12)",
+      "quote": "For the antenna to reach optimum performance, mount it away from metal parts. [translated from the Chinese original]"
+     }
+    },
+    {
+     "id": "RA01SH-FOOTPRINT-NO-INSET",
+     "kind": "footprint",
+     "severity": "error",
+     "enforced_by": "fpvalidate_k.py",
+     "rule": "PCB pads must NOT be inset relative to the module pads. Extending them outward is fine. Reference outline 16.0625 x 17.0000 mm; pads 2.2620 x 1.0000 mm; pitch 2.0000 mm; row spacing 13.8284 mm.",
+     "source": {
+      "section": "Section 6.2 recommended module footprint (p12)",
+      "quote": "When designing the pads note that the PCB pads must not be inset relative to the module's corresponding pads; extending the PCB pads outward does not affect use of the module. [translated from the Chinese original]"
+     },
+     "_verified": "2026-09-13: the fetched JLC footprint WIRELM-SMD_RA-01SH violated this -- pads 2.4x1.2 at |x|=8.0 covered only the outer 55% of the module pad and left its inner 1.02 mm with no copper. Corrected to 3.4x1.2 at |x|=7.5 (outer edge unchanged at |x|=9.2, inner edge now 5.80 vs the vendor's 5.7832) -> 99% coverage. Original preserved as WIRELM-SMD_RA-01SH.kicad_mod.jlc-original."
+    },
+    {
+     "id": "RA01SH-SUPPLY-DECAP",
+     "kind": "value+proximity",
+     "severity": "error",
+     "max_mm": 3.0,
+     "enforced_by": "dsrules.py",
+     "rule": "10 uF + 100 nF on the 3V3 pad (pin 3). Peak Tx current 140 mA at 22 dBm.",
+     "source": {
+      "section": "Section 5 schematic (p11, application block C21/C22 on 3V3) + Section 1 features (p5)",
+      "quote": "C21 10uF | C22 100nF on 3V3 || Operating voltage 3.3 V, max output +22 dBm, max operating current 140 mA [translated from the Chinese original]"
+     }
+    }
+   ],
+   "pin_map": {
+    "_source": "Section 4 pin definition table (p10), cross-checked against KiCad symbol jlc:RA-01SH.",
+    "ANT": [
+     1
+    ],
+    "GND": [
+     2,
+     9,
+     16
+    ],
+    "3V3": [
+     3
+    ],
+    "RESET": [
+     4
+    ],
+    "TXEN": [
+     5
+    ],
+    "DIO1": [
+     6
+    ],
+    "DIO2": [
+     7
+    ],
+    "DIO3": [
+     8
+    ],
+    "BUSY": [
+     10
+    ],
+    "RXEN": [
+     11
+    ],
+    "SCK": [
+     12
+    ],
+    "MISO": [
+     13
+    ],
+    "MOSI": [
+     14
+    ],
+    "NSS": [
+     15
+    ],
+    "_note": "DIO1 is the usable IRQ. DIO3 is free -- the module uses a plain crystal (Y1, p11), not a TCXO, so DIO3 is NOT a TCXO supply here."
+   }
+  },
+  {
+   "match": {
+    "mpn": "TXS0108E",
+    "footprint_like": "TSSOP-20"
+   },
+   "datasheet": "TXS0108E SCES642 / ZHCSE13L (TI, rev Nov 2024), cached datasheets/c17206.pdf",
+   "_why_here": "Auto-direction shifters fail quietly. The OE sequencing and the 4k pull-up are the two that bite.",
+   "rules": [
+    {
+     "id": "TXS0108E-OE-PULLDOWN",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "circuitcheck.py",
+     "rule": "OE needs a PULL-DOWN to GND, and must not be raised until BOTH VCCA and VCCB are ramped and stable. The OE input circuit is referenced to VCCA, so with the A-side rail off the part must be held disabled.",
+     "source": {
+      "section": "8.3 Power Supply Recommendations",
+      "quote": "To place the outputs in Hi-Z during power-up or power-down, tie the OE pin to GND through a pull-down resistor, and do not enable the OE input until VCCA and VCCB are fully ramped and stable. [translated from the Chinese-language edition ZHCSE13L]"
+     },
+     "_note": "An MCU GPIO alone is not enough: it is high-Z until firmware configures it, so OE floats through reset without the pull-down."
+    },
+    {
+     "id": "TXS0108E-VCCA-LE-VCCB",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "circuitcheck.py",
+     "rule": "VCCA <= VCCB at all times. Either rail may ramp first without damage.",
+     "source": {
+      "section": "8.3 Power Supply Recommendations",
+      "quote": "During operation ensure VCCA is always less than or equal to VCCB. During power-up the sequencing of either supply will not damage the device, so either supply may ramp first. [translated from ZHCSE13L]"
+     }
+    },
+    {
+     "id": "TXS0108E-NO-EXTERNAL-PULLS",
+     "kind": "value",
+     "severity": "error",
+     "enforced_by": "MANUAL -- schematic review",
+     "rule": "Do NOT add external pull-ups/pull-downs on the A or B I/O lines. The internal smart pull-up is 40k driving low and 4k driving HIGH; an external pull-down forms a divider against that 4k: VOH = VCCx x RPD/(RPD + 4k).",
+     "source": {
+      "section": "7.3.5 Pullup or Pulldown Resistors on I/O Lines + 8.2.2 Equation 1",
+      "quote": "When the output drives low RPUA/RPUB are 40k; when driving high they are 4k; when OE is low they are disabled. || VOH = VCCx x RPD / (RPD + 4k) [translated from ZHCSE13L]"
+     }
+    },
+    {
+     "id": "TXS0108E-SHORT-TRACES",
+     "kind": "placement",
+     "severity": "error",
+     "enforced_by": "MANUAL -- placement review",
+     "rule": "Keep the shifted traces SHORT: the round-trip reflection delay must be less than the ~30 ns one-shot, or the one-shot retriggers and you get bus contention and ringing. Bypass caps as close as possible to VCCA, VCCB and GND.",
+     "source": {
+      "section": "7.3.3 Output Load Considerations + 8.4.1 Layout Guidelines",
+      "quote": "PCB signal trace length must be short enough that the round-trip delay of any reflection is less than the one-shot duration, approximately 30 ns. || Bypass capacitors should be used on the supplies, placed as close as possible to the VCCA, VCCB and GND pins. [translated from ZHCSE13L]"
+     }
+    },
+    {
+     "id": "TXS0108E-DRIVER-Z",
+     "kind": "value",
+     "severity": "info",
+     "enforced_by": "MANUAL",
+     "rule": "Timing and max data rate assume the EXTERNAL driver output impedance is under 50 ohm. The shifter own DC source capability is only a few hundred uA -- it cannot drive a DC load.",
+     "source": {
+      "section": "7.3.2 Input Driver Requirements",
+      "quote": "The values of tfA, tfB, tPHL and the maximum data rate in the datasheet assume the external driver's output impedance is less than 50 ohm. [translated from ZHCSE13L]"
+     }
+    }
+   ],
+   "pin_map": {
+    "_source": "KiCad symbol jlc:TXS0108EPWR.",
+    "A": [
+     1,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "VCCA": [
+     2
+    ],
+    "OE": [
+     10
+    ],
+    "GND": [
+     11
+    ],
+    "B": [
+     20,
+     18,
+     17,
+     16,
+     15,
+     14,
+     13,
+     12
+    ],
+    "VCCB": [
+     19
+    ]
+   }
+  },
+  {
+   "match": {
+    "mpn": "SN65HVD230",
+    "family": "TI 3.3 V CAN transceiver"
+   },
+   "datasheet": "SN65HVD230 ZHCSDL3O (TI, rev April 2018), cached datasheets/c12084.pdf",
+   "_why_here": "Closes the SN65HVD230 entry previously recorded in _gaps as 'No layout prose extracted'. All quotes below are from section 13.1.",
+   "rules": [
+    {
+     "id": "HVD230-PROTECTION-AT-CONNECTOR",
+     "kind": "placement",
+     "severity": "error",
+     "enforced_by": "MANUAL -- placement review",
+     "rule": "Bus transient protection and filtering go as close to the BUS CONNECTOR as possible, so transients never reach the rest of the board.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "The bus transient protection and filtering components should be placed as close to the bus connector, J1, as possible. This prevents transients, ESD and noise from penetrating onto the board and disturbing other devices."
+     }
+    },
+    {
+     "id": "HVD230-PROTECTION-IN-SIGNAL-PATH",
+     "kind": "placement",
+     "severity": "error",
+     "enforced_by": "MANUAL -- placement review",
+     "rule": "Order the protection components ALONG the signal path. Do not hang the TVS off a stub the transient has to detour into.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "Design the bus protection components in the direction of the signal path. Do not force the transient current to divert from the signal path to reach the protection device."
+     }
+    },
+    {
+     "id": "HVD230-TWO-VIAS",
+     "kind": "via",
+     "severity": "error",
+     "enforced_by": "MANUAL -- stitchvias / routecheck",
+     "rule": "At least TWO vias for the VCC and GND connections of every bypass cap and protection device. Bypass and bulk as close as possible to the supply pins.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "Bypass and bulk capacitors should be placed as close as possible to the supply pins of transceiver, examples C2, C3 (VCC). Use at least two vias for VCC and ground connections of bypass capacitors and protection devices to minimize trace and via inductance."
+     }
+    },
+    {
+     "id": "HVD230-SPLIT-TERM",
+     "kind": "route",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "Split termination (two resistors with the centre tap to GND through a capacitor) provides common-mode filtering. If termination lives on the board rather than on the bus, that node must never be removed from the bus or both ends stop being terminated.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "Split termination ... is where the termination is split into two resistors, R7 and R8, with the center or split tap of the termination connected to ground via capacitor C7. Split termination provides common mode filtering for the bus. When termination is placed on the board instead of directly on the bus, care must be taken to ensure the terminating node is not removed from the bus as this will cause signal integrity issues of the bus is not properly terminated on both ends."
+     }
+    },
+    {
+     "id": "HVD230-VREF-PIN5",
+     "kind": "route",
+     "severity": "info",
+     "enforced_by": "MANUAL -- schematic review",
+     "rule": "Pin 5 (Vref) may be tied to the common-mode point of the split termination, or left floating if unused.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "Pin 5 in is shown for the SN65HVD230 and SN65HVD231 devices which have a Vref output voltage reference. If used, this pin should be tied to the common mode point of the split termination. If this feature is not used, the pin can be left floating."
+     },
+     "_note": "On a multi-node bus with TWO terminated ends this is a per-board decision, not a default: two boards each driving their own split tap from their own Vref puts two VCC/2 sources on the same common-mode node."
+    },
+    {
+     "id": "HVD230-RS-PIN8",
+     "kind": "route",
+     "severity": "info",
+     "enforced_by": "MANUAL",
+     "rule": "Pin 8 (RS): for normal or slope-control mode only, no mode-select resistor is needed -- a pull-down to GND is the whole circuit. Floating control pins are only weakly biased internally, so any control pin left to itself wants a 1k-10k resistor to bias it against transients.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "Pin 8: is shown assuming the mode pin, RS, will be used. If the device will only be used in normal mode or slope control mode, R3 is not needed and the pads of C4 could be used for the pull down resistor to GND. || Since the internal pull up and pull down biasing of the device is weak for floating pins, an external 1k to 10k ohm pull-up or down resistor should be used to bias the state of the pin more strongly against noise during transient events."
+     }
+    },
+    {
+     "id": "HVD230-D-PIN-OPEN-DRAIN",
+     "kind": "route",
+     "severity": "info",
+     "enforced_by": "MANUAL",
+     "rule": "If an open-drain host drives D (pin 1), add a 1k-10k pull-up so the recessive state is driven.",
+     "source": {
+      "section": "13.1 Layout Guidelines",
+      "quote": "Pin 1: If an open drain host processor is used to drive the D pin of the device an external pull-up resistor between 1k and 10k ohms should be used to drive the recessive input state of the device (R1)."
+     }
+    }
+   ]
   }
  ],
  "_gaps": {
   "ADS1115": "The markdown carries the schematic's 100nF on VDD but no prose layout section; the RC-at-the-ADC-pin rule this board follows comes from knowledge/pcb-placement-pipeline.md 1.7, not from TI's text. Fetch the ADS1115 layout app note before claiming datasheet authority.",
-  "SN65HVD230": "No layout prose extracted. CAN split termination / ESD ordering currently rests on knowledge/sop-placement-routing.md and circuit-support-rules.md.",
   "TMP117": "Has an EXAMPLE BOARD LAYOUT figure only -- needs_figure, must be rendered and looked at.",
   "MMC5983MA": "Defers to an unfetched MEMSIC app note.",
-  "_note": "A gap recorded is worth more than a rule invented. Everything above is quoted; anything not quoted is listed here instead."
+  "_note": "A gap recorded is worth more than a rule invented. Everything above is quoted; anything not quoted is listed here instead.",
+  "SN65HVD230_closed": "CLOSED 2026-09-13: section 13.1 Layout Guidelines fetched and quoted (datasheets/c12084.pdf). Seven rules added.",
+  "Ra-01SH": "The module's own RF matching and shield internals are shown only as a schematic image (p11); component values inside the can are not published. Board-side rules are limited to the supply, footprint, antenna port and the DIO2 fact.",
+  "SIM800C_thermal": "No theta_JA or thermal-pad guidance in SIM800C_Hardware_Design_V1.05; the 2 A burst is pulsed and low duty, but no steady-state dissipation figure was published. Do not claim a thermal number for the module itself.",
+  "_translated_quotes": "Ra-01SH and TXS0108E were read in their Chinese-language editions; those quotes are marked '[translated...]'. Re-verify against the English SCES642 / an English Ra-01SH revision before quoting them in a customer-facing document.",
+  "_fetched_footprints_are_not_vendor_land_patterns": "2026-09-13, measured on two modules in one sitting: JLC/EasyEDA library land patterns for castellated and LCC MODULES do not reproduce the manufacturer's recommended footprint. Ra-01SH was 55% pad coverage; SIM800C is 63% with half the specified external fillet. Both solder, neither is the vendor's drawing, and nothing in the toolchain compares them. MEASURE every module footprint against its datasheet land-pattern figure before placement -- the deviation is invisible once the part is on the board."
  }
 }

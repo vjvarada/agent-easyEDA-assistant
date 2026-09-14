@@ -57,7 +57,21 @@ def load(board: str) -> tuple[dict, Path]:
     p = kicadlib.board_dir(board) / "netclasses.json"
     if not p.exists():
         sys.exit(f"no netclasses.json for board '{board}' at {p}")
-    return json.loads(p.read_text(encoding="utf-8")), p
+    cfg = json.loads(p.read_text(encoding="utf-8"))
+    # ONE quantity, stated twice: `clearance.track_track_mil` is read by viaspace, and
+    # `drc_matrix_mm.track_track` by escapecheck/pcbopt (and hard-coded a third time as
+    # plancheck.R_TT). On stratos2-avionics those two drifted apart for two days after only one
+    # was raised, and every gate judged the board at 0.102 mm while it enforced 0.152 -- calling
+    # channels two-trace-capable that are not. Refuse to write rules from a file that disagrees
+    # with itself, rather than letting the disagreement reach the board.
+    mil = (cfg.get("clearance") or {}).get("track_track_mil")
+    mm = (cfg.get("drc_matrix_mm") or {}).get("track_track")
+    if mil is not None and mm is not None and abs(float(mil) * MIL - float(mm)) > 1e-4:
+        sys.exit(f"{p.name}: clearance.track_track_mil ({mil} mil = {float(mil) * MIL:.4f} mm) "
+                 f"disagrees with drc_matrix_mm.track_track ({mm} mm). One quantity, two values: "
+                 f"fix the file -- the gates read different keys and would judge the board "
+                 f"differently from how it is enforced.")
+    return cfg, p
 
 
 from kicadboard import net_names as board_net_names, match_nets  # noqa: E402
