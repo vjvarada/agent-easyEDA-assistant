@@ -385,3 +385,30 @@ read by eye). Recorded in `plan.json` `nc_pins` with `_nc_audit`, not silenced.
 Result: sheet netlist **84 nets MATCH, ERC 0 errors**; block **22.33 x 24.67 = 551 mm2** (from 640,
 and 696 before any of this); escape **30 of 51** U1 pins, UP from 29, and the flash now fans out
 too (7 of 7 pins with a via); 8 datasheet rules pass; crystal 0 blocked; overlapfix 0 moves.
+
+### Taking the arrangement further from the Pico 2 (2026-09-15) — what worked and what did not
+
+**Read off the Pico 2's own component drawing** (datasheet Fig 12, zoomed):
+
+1. Its decaps sit **radially** — long axis pointing at the package — on every side. **We already do
+   this: 13 of 13 ring satellites audited radial.** Nothing to change.
+2. It uses **45-degree placement** (C10, C14) where a decap has to squeeze past escape lanes at a
+   corner. We have never used it. It was offered to the optimiser below and **never chosen** — at
+   0402 nothing needed the diagonal.
+3. It stacks two-part columns tight (C19/C20, C12/C7, R10/R1, R12/R13), which the ring already does.
+
+**The full ring re-tighten was tried and REJECTED on its numbers.** Pulling all 12 satellites to
+their datasheet targets (DVDD-FAR 2.46 -> 1.70, DVDD-NEAR 1.81 -> 1.71, USB_OTP 1.80 -> 1.65)
+cost **3 dog-bone via sites (30 -> 27 of 51) and 18 mm2 (551 -> 569)**. Every rule already passed
+at the looser distances, so that is margin we do not need bought with routing we do. Reverted.
+
+**What was kept**: the two satellites that serve the FLASH, not the RP2350, and therefore cannot
+spend U1's escape ring -- **C16 2.42 -> 1.51 mm** from U8.8 and **R11 6.16 -> 1.67 mm** from U8.1.
+
+**A measurement bug worth recording**: the first run of the tightener read C50 at 6.36 mm where
+`dsrules` measures 1.81. It selected the host pad by NET, and U1 has six +3V3 pins -- so it
+measured to an arbitrary one. The host pad must be chosen by PIN NUMBER and then transformed by
+the host's pose. Same family as the `serves` bug in dsrules earlier today.
+
+Final: **551 mm2, escape 30 of 51 (flash 6 of 7, USB-C 6 of 8), 8 datasheet rules pass, crystal
+0 blocked, overlapfix 0 moves.**
