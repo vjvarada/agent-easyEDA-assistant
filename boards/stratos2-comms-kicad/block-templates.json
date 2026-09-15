@@ -3292,6 +3292,15 @@
    ],
    "rot": 0,
    "src": "SN65HVD230 Fig.44: split termination on the bus side; the row's anchor R27 is mid-row, so 13 mm clears the transceiver's E lane"
+  },
+  "bench_pwr_bulk_5v": {
+   "rel": "bench_pwr",
+   "at": [
+    15.5,
+    0.0
+   ],
+   "rot": 0,
+   "src": "the +5V bulk beside the bench regulator: U3.3 is its E pad and the two SMA diodes lane E to +13.6"
   }
  },
  "rules": {

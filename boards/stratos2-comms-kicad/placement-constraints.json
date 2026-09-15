@@ -1,5 +1,5 @@
 {
- "_doc": "INHERITED mechanical constraints for stratos2-comms. These are NOT design choices made on this board -- they are copied from the flight Avionics board so the 3-board stack physically mates (stack_bus_icd.md v1.5 SS2.1: identical footprint, identical origin, identical rotation, identical pin-1 corner on all three boards). Measured 2026-09-13 from boards/stratos2-avionics-kicad/stratos2-avionics-kicad-easyeda-replica.kicad_pcb, the 1:1 import of the live EasyEDA flight board, and cross-checked against the avionics placement-constraints.json. A solver may never move J1 or the mounting holes; a mirrored or offset J1 makes the stack un-mateable. 2026-09-14: J4 (USB-C) added on the user's instruction to inherit the avionics USB position so the comms board stacks on top with both ports on one face. 2026-09-15: SW1, SW2, D6 (indicator) and U3 (bench regulator) added on the user's instruction to inherit the avionics positions, so both boards in the stack put boot, reset, the status LED and the bench-power input on the same face in the same places.",
+ "_doc": "INHERITED mechanical constraints for stratos2-comms. These are NOT design choices made on this board -- they are copied from the flight Avionics board so the 3-board stack physically mates (stack_bus_icd.md v1.5 SS2.1: identical footprint, identical origin, identical rotation, identical pin-1 corner on all three boards). Measured 2026-09-13 from boards/stratos2-avionics-kicad/stratos2-avionics-kicad-easyeda-replica.kicad_pcb, the 1:1 import of the live EasyEDA flight board, and cross-checked against the avionics placement-constraints.json. A solver may never move J1 or the mounting holes; a mirrored or offset J1 makes the stack un-mateable. 2026-09-14: J4 (USB-C) added on the user's instruction to inherit the avionics USB position so the comms board stacks on top with both ports on one face. 2026-09-15: SW1, SW2, D6 (indicator) and U3 (bench regulator) added on the user's instruction to inherit the avionics positions, so both boards in the stack put boot, reset, the status LED and the bench-power input on the same face in the same places. 2026-09-15 (later): U3 (bench regulator) REMOVED from the inherited set on the user's instruction -- it is composed with the other blocks in the gallery and placed with them.",
  "inherited_from": "stratos2-avionics (EasyEDA flight board, via the KiCad replica import)",
  "measured_at": "2026-09-13",
  "frame": "board center = (0,0), y UP (KiCad is y DOWN -- negate); outline 75x75, corner radius 5.08; NPTH 3.2mm at (+-32.5,+-32.5)",
@@ -106,18 +106,6 @@
    "part": "WS2812B-B/T addressable indicator (plan id LED1)",
    "locked": true,
    "note": "INHERITED from avionics LED1, KiCad-relative (-8.33, -33.63) rot -90. On the USB-C edge beside the connector, so the status light is visible from the same face the cable and buttons are on. Rotation is carried verbatim: plan_from_constraints flips y and passes rotation through, which is the contract J4 was verified against."
-  },
-  {
-   "designator": "U3",
-   "at": [
-    -21.15,
-    29.49
-   ],
-   "rotation": 0,
-   "layer": "TOP",
-   "part": "AMS1117-3.3 bench regulator (plan id U14)",
-   "locked": true,
-   "note": "INHERITED from avionics U14, KiCad-relative (-21.15, -29.49). Its satellites (D2, D5, C5, C24, C25, C52) are NOT pinned: the SOT-223 has 3 pads so it gets no refplace_k template, and the composer's lane packing arranges them around the pinned regulator instead. Bench power is a ground-test path, so keeping it in the same corner on both boards means one bench harness reaches both."
   }
  ],
  "upstream_findings": {

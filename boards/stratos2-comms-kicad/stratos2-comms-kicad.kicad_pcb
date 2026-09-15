@@ -37647,7 +37647,6 @@
 	)
 	(footprint "jlc:SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR"
 		(layer "F.Cu")
-		(locked yes)
 		(uuid "7bdfef71-eec3-4eda-ab91-99ff767ec5f4")
 		(at 116.35 108.01 0)
 		(attr smd)
