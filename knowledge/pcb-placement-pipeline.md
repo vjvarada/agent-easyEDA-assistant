@@ -1375,6 +1375,68 @@ with pad copper on a power net (>= 3 mm2), not one that touches power nets: the 
 senses three phase nets on 0.27 mm2 pads, and the auto plane heuristic calls a 32-pin bus a
 plane; both put the wrong blocks on the spine until the definitions were fixed.
 
+### 8.6 Reference-first placement: GATHER, then STAGE, then place [user's method, 2026-09-15, KiCad comms]
+
+Two floorplan loops (`placeloop_k`, 16 iterations) each scored better than the last and each
+looked wrong on sight: the MCU off centre, the flash 20 mm from its QSPI corner, satellites
+overlapping. A block composed from a cost is right by accident; a block composed from its
+datasheet figure and a fabricated board is right by construction. So the user set the order, and
+it separates the two questions the loop had been answering at once: **is the block right** (a
+property of the group, judged off the board) and **where does it go** (a property of the board).
+Vision and measurement together, every step: the numbers said PASS while the picture was wrong.
+
+**Step 1 -- gather references per block** (deliverable: `boards/<b>/block-references.md` +
+`block-templates.json`)
+
+1. For every block in `pcbplan.json` find three kinds of source: the vendor's own layout figure
+   (datasheet page number recorded), a real board using the same part (Raspberry Pi's
+   RPI-RP2350A-MINIMAL R4 for the RP2350, MIT, in `.tmp/ref/`), and the board this company
+   already fabricated with the same LCSC parts (`stratos2-avionics-kicad`, `matched` slots).
+2. **Read the figure by eye.** Render the PDF page with PyMuPDF (`fitz`, 100 dpi) to PNG and
+   Read the PNG; the Read tool cannot open a PDF here (no pdftoppm). Render the reference
+   board with `boardview_k` and crop to the block. Never reconstruct a figure from its text.
+3. **Measure the same thing.** `kicadsnap` the reference board; tabulate every satellite as an
+   offset from the anchor (chip at the origin, chip at rot 0, KiCad y-down) -- the RP2350 table
+   in block-references.md is the shape: part, role, dx, dy, note. Record the rule the figure
+   states next to the offsets that realise it.
+4. Encode: `matched` (slot per satellite, measured off the fabricated board), `neighbours`
+   (a whole block's anchor relative to another block's anchor: flash at (-6.95, -12.72), crystal
+   at (0, 12.4), inductor at (2, -11), SIM socket at (0, 20) r90 ...), `rules` (the prose).
+5. Traps: `kicadsnap --cache` REPLACES the shared footprint cache, so after snapshotting the
+   reference board refresh the target board's cache before composing. A neighbour offset copied
+   from a reference collides with OUR footprints when our ring is wider (FINE_CORRIDOR 2.8 mm
+   puts the comms ring at 7.7 mm against the Pi's 6.5); measure after staging and adjust
+   (vreg -10 -> -11, bulk (9.5, -13.5) -> (14, -11), can_term 9 -> 13, bench bank 9 -> 15.5).
+
+**Step 2 -- stage every block OUTSIDE the board** (deliverable: the gallery render in
+`outputs/<b>/<date>-block-gallery/`, judged by the user before any board placement)
+
+1. `stageblocks_k.py --board <b>`: lab copy, rip-up, `pcblayout`, then
+   `pcbcompose --stage --templates` lays every block as a rigid tile in rows E of the outline
+   (from board E + 10 mm; bases sorted by dependants then size; `neighbours` placed at their
+   offsets round their base), `pcbplace_k --apply`, **the overlap pass** (`overlapfix_k
+   --apply`, the standing step after any placement write), render `--fit near --blocks`.
+2. Judge each group two ways. By eye on the hub (`--blocks` frames and names every plan block
+   so the picture says WHICH group a cluster is) and by measurement (`part_box` on a FRESH
+   snapshot: `pcbplace_k` writes the board, not the snapshot, so run `kicadrun kicadboard.py`
+   first or every number describes the previous pass). Overlap is judged on F.CrtYd only.
+3. Read the overlap pass's output as the verdict: `moved` lines are fixed, `FLAG` lines are the
+   only overlaps to report, each with its reason. Comms on 2026-09-15: 17 blocks, 0 tile
+   overlaps, 5 satellites moved, 2 flags -- both locked x locked inside the user's N band
+   (D6 x J4 by 0.21 mm, SW1 x SW2 by 0.14 mm), the user's to decide.
+4. Engine defects this step exposed (each was invisible to the scorecard and obvious in the
+   gallery): the shelf placed attached banks twice; the pipeline read the PREVIOUS run's
+   composition when pcbcompose refused a plan; the composer skipped locked x locked tile pairs
+   in silence; the block-frame renderer split a 51 mm header as two clusters. All fixed; the
+   general lesson is §8.5's, a placement is judged on the WRITTEN board, by looking.
+
+**Step 3 -- place** (the user's call, not yet taken on comms). The staged groups go on the
+board as rigid tiles, by the floorplan loop or by hand; every write is followed by the overlap
+pass; the gallery stays as the reference each placed block is compared against.
+
+Every step notes what it is doing to the live hub (`livehub.note`) so the user follows on the
+panel as it happens; the PNGs under `outputs/` are the record, not the feedback.
+
 ### The rules that generalise off this board
 
 - **A gap should be either tight or useful** (§1.3), and a narrow gap is only a
