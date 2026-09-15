@@ -688,6 +688,7 @@ def main() -> int:
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
+    ap.add_argument("--window", help="x0,y0,x1,y1 in mm: frame exactly this box (a block in the gallery)")
     ap.add_argument("--blocks", action="store_true",
                     help="frame and name every functional block of boards/<b>/pcbplan.json round its members")
     ap.add_argument("--fit", choices=("all", "outline", "near"), default="all",
@@ -702,7 +703,10 @@ def main() -> int:
     copper = kb.copper_layers(pcb)
     pads = board_pads(pcb, copper)
     items = board_items(pcb, copper)
-    view = View(board_bbox(pcb, a.fit, pads, items), a.size, a.size)
+    if a.window:
+        view = View(tuple(float(v) for v in a.window.split(",")), a.size, a.size)
+    else:
+        view = View(board_bbox(pcb, a.fit, pads, items), a.size, a.size)
     note = outside_report(pcb, pads, items)
     if note:
         print(note if a.fit == "all" else note + f"  -- CROPPED by --fit {a.fit}")

@@ -96,6 +96,8 @@ def main() -> int:
     ap.add_argument("--neighbours", action="store_true", help="move `neighbours` blocks of the placed bases rigidly to their offsets")
     ap.add_argument("--apply", action="store_true", help="work on the board itself, not the lab copy")
     ap.add_argument("--no-overlapfix", action="store_true")
+    ap.add_argument("--master", help="schematic group name: this run's blocks are ONE master block; the fan-out "
+                                     "corridor and the exit channels are reserved round its fine-pitch anchor")
     a = ap.parse_args()
     src = a.board
     board = src if a.apply else f"_lab-{src}"
@@ -151,8 +153,11 @@ def main() -> int:
         an = blocks[n]["anchor"]
         if an not in comps:
             sys.exit(f"block {n}: anchor {an} not on the board")
-        if not comps[an].get("lock") and n not in pinned:
-            sys.exit(f"block {n}: anchor {an} is not locked; pin it with --at {n}=x,y,rot")
+        if not comps[an].get("lock") and n not in pinned and not matched.get(n, {}).get("anchor_slot"):
+            sys.exit(f"block {n}: anchor {an} is not locked; pin it with --at {n}=x,y,rot (or give it an anchor_slot)")
+    # a block that composes INSIDE another (anchor_slot) comes after the block it is relative to
+    targets.sort(key=lambda n: 1 if (matched.get(n, {}).get("anchor_slot") and n not in pinned
+                                     and not comps[blocks[n]["anchor"]].get("lock")) else 0)
     livehub.note(board, f"anchored placement: {', '.join(targets)} composed round their fixed anchors", stage="anchor", refresh=False)
 
     moved = {}          # des -> (x, y, rot)
@@ -188,15 +193,15 @@ def main() -> int:
     for n in targets:
         placed_boxes[blocks[n]["anchor"]] = box(blocks[n]["anchor"])
 
-    def legal(d, bx, ignore=()):
-        if not (bx[0] >= ob[0] and bx[1] >= ob[1] and bx[2] <= ob[2] and bx[3] <= ob[3]):
+    def legal(d, bx, ignore=(), need_inside=True):
+        if need_inside and not (bx[0] >= ob[0] and bx[1] >= ob[1] and bx[2] <= ob[2] and bx[3] <= ob[3]):
             return False
         for hx, hy, r in holes:
             cx = min(max(hx, bx[0]), bx[2]); cy = min(max(hy, bx[1]), bx[3])
             if (cx - hx) ** 2 + (cy - hy) ** 2 < r * r:
                 return False
         for o, obx in fixed_boxes.items():
-            if o != d and overlap(bx, obx, GAP):
+            if o != d and o not in ignore and overlap(bx, obx, GAP):
                 return False
         for o, obx in placed_boxes.items():
             if o != d and o not in ignore and overlap(bx, obx, GAP):
@@ -230,9 +235,18 @@ def main() -> int:
             return 0.5
         return max(max(x for x, _ in pw) - min(x for x, _ in pw), max(y for _, y in pw) - min(y for _, y in pw)) / 2
 
-    def in_margin(bx, anchor_des=None):
+    def side_normal(base_des, x, y):
+        """Which side of `base_des` the point is on, by the dominant normalised axis."""
+        abx = box(base_des)
+        acx, acy = (abx[0] + abx[2]) / 2, (abx[1] + abx[3]) / 2
+        hw, hh = (abx[2] - abx[0]) / 2 or 1e-6, (abx[3] - abx[1]) / 2 or 1e-6
+        if abs((x - acx) / hw) >= abs((y - acy) / hh):
+            return (1.0 if x >= acx else -1.0, 0.0)
+        return (0.0, 1.0 if y >= acy else -1.0)
+
+    def in_margin(bx, anchor_des=None, need_inside=True):
         """Inside the outline margin, off the holes, and off the anchor's own courtyard."""
-        if not (bx[0] >= ob[0] and bx[1] >= ob[1] and bx[2] <= ob[2] and bx[3] <= ob[3]):
+        if need_inside and not (bx[0] >= ob[0] and bx[1] >= ob[1] and bx[2] <= ob[2] and bx[3] <= ob[3]):
             return False
         for hx, hy, r in holes:
             cx = min(max(hx, bx[0]), bx[2]); cy = min(max(hy, bx[1]), bx[3])
@@ -242,7 +256,7 @@ def main() -> int:
             return False
         return True
 
-    def standoff_pose(anchor_des, pin, d):
+    def standoff_pose(anchor_des, pin, d, standoff=None):
         """Outward on the pad's own edge at the human standoff; when the outline margin is in the
         way the standoff SHRINKS toward the pad (never under 1.2 mm), then the part turns its
         long axis along the edge -- the header's south row keeps its parts on the south side, as
@@ -252,17 +266,19 @@ def main() -> int:
             return None
         (nx, ny), _t, (px, py) = e
         half = long_half(d)
+        ni = inside(box(anchor_des))
+        so = STANDOFF if standoff is None else standoff
         for rot, h in ((0.0 if nx else 90.0, half), (90.0 if nx else 0.0, 0.5)):
-            dist = STANDOFF + h
+            dist = so + h
             while dist >= 1.2 + h:
                 x, y = px + nx * dist, py + ny * dist
-                if in_margin(box(d, (x, y), rot), anchor_des):
+                if in_margin(box(d, (x, y), rot), anchor_des, ni):
                     return x, y, rot, (nx, ny)
                 dist -= STEP
-        dist = STANDOFF + half
+        dist = so + half
         return px + nx * dist, py + ny * dist, (0.0 if nx else 90.0), (nx, ny)
 
-    def legalise(d, x, y, r, nrm, ignore=()):
+    def legalise(d, x, y, r, nrm, ignore=(), need_inside=True):
         """Nearest legal pose to (x, y): along the edge first, then outward, then the other side."""
         tx, ty = (-nrm[1], nrm[0]) if nrm else (1.0, 0.0)
         nx, ny = nrm if nrm else (0.0, 1.0)
@@ -275,89 +291,345 @@ def main() -> int:
                     if best is not None and cost >= best[0]:
                         continue
                     cx, cy = x + tx * al + nx * out, y + ty * al + ny * out
-                    if legal(d, box(d, (cx, cy), r), ignore):
+                    if legal(d, box(d, (cx, cy), r), ignore, need_inside):
                         best = (cost, cx, cy, r)
         if best is not None:
             return best[1], best[2], best[3], "slid" if best[0] > 1e-9 else ""
         return None
 
+    # ---- master block: the fine-pitch anchor's fan-out corridor and its exit channels
+    fine_an, corridor, chan, chan_pins, stub = None, None, {}, {}, 0.0
+    tip, pre_push = {}, {}
+    EXCESS = 0.25            # F.CrtYd beyond the copper (IPC-7351B nominal)
+
+    def side_gap(bx_):
+        """(side, copper gap from the fine anchor's pad tip) of a box, in the anchor's frame."""
+        ax_, ay_, ar_ = pos[fine_an]
+        lb = pc.rot_box([bx_[0] - ax_, bx_[1] - ay_, bx_[2] - ax_, bx_[3] - ay_], -ar_)
+        lcx, lcy = (lb[0] + lb[2]) / 2, (lb[1] + lb[3]) / 2
+        if abs(lcx) >= abs(lcy):
+            sd_ = "E" if lcx > 0 else "W"
+            return sd_, (lb[0] + EXCESS - tip.get("E", 0)) if sd_ == "E" else (-(lb[2] - EXCESS) - tip.get("W", 0))
+        sd_ = "S" if lcy > 0 else "N"
+        return sd_, (lb[1] + EXCESS - tip.get("S", 0)) if sd_ == "S" else (-(lb[3] - EXCESS) - tip.get("N", 0))
+
+    stack_shift = {}         # des -> extra outward mm: a column re-pitched for our footprint sizes
+
+    def out_vec(sd_):
+        nl = {"E": (1.0, 0.0), "W": (-1.0, 0.0), "S": (0.0, 1.0), "N": (0.0, -1.0)}[sd_]
+        return pc.rot_pt(nl[0], nl[1], pos[fine_an][2])
+
+    def shifted(base_, sl_, d_):
+        """slot_world, plus the side's pre-push and the column re-stack when the slot is round
+        the fine anchor."""
+        x_, y_, r_ = slot_world(base_, sl_)
+        if base_ == fine_an and pre_push:
+            sd_, _g = side_gap(box(d_, (x_, y_), r_))
+            dl = pre_push.get(sd_, (0.0,))[0] + stack_shift.get(d_, 0.0)
+            if dl > 0:
+                nwx, nwy = out_vec(sd_)
+                x_, y_ = x_ + nwx * dl, y_ + nwy * dl
+        return x_, y_, r_
+
+    def restack(slot_list):
+        """slot_list: (des, world box after the pre-push, side). Parts on one side whose extents
+        along the edge overlap are a COLUMN; walking outward from the chip, each one's inner edge
+        is at least the previous one's outer edge (+GAP) -- the reference's order at our pitch."""
+        ax_, ay_, ar_ = pos[fine_an]
+        per = {}
+        for d_, bx_, sd_ in slot_list:
+            lb = pc.rot_box([bx_[0] - ax_, bx_[1] - ay_, bx_[2] - ax_, bx_[3] - ay_], -ar_)
+            if sd_ in ("E", "W"):
+                inner, outer = (lb[0], lb[2]) if sd_ == "E" else (-lb[2], -lb[0])
+                t0, t1 = lb[1], lb[3]
+            else:
+                inner, outer = (lb[1], lb[3]) if sd_ == "S" else (-lb[3], -lb[1])
+                t0, t1 = lb[0], lb[2]
+            per.setdefault(sd_, []).append([d_, inner, outer, t0, t1])
+        for sd_, L_ in per.items():
+            L_.sort(key=lambda e: e[1])
+            placed_ = []
+            for e in L_:
+                # a column member overlaps the one below by more than a sliver: a part 0.06 mm into
+                # a neighbour's lane slides along the edge instead of stacking above it
+                need = max((q[2] + GAP for q in placed_ if min(q[4], e[4]) - max(q[3], e[3]) > 0.3), default=None)
+                if need is not None and e[1] < need:
+                    dl = need - e[1]
+                    stack_shift[e[0]] = round(stack_shift.get(e[0], 0.0) + dl, 3)
+                    e[1] += dl; e[2] += dl
+                placed_.append(e)
+    if a.master:
+        for n in targets:
+            if pc.is_fine(cache[comps[blocks[n]["anchor"]]["footprint"]]):
+                fine_an = blocks[n]["anchor"]
+                break
+        if fine_an is None:
+            log.append(f"  master {a.master}: no fine-pitch anchor among {', '.join(targets)}; no corridor or channels")
+    if fine_an:
+        try:
+            import fanout_k
+            stub = float(fanout_k.TURN_LEN_ALT) + float(fanout_k.TIP_EXTRA)
+        except Exception:
+            stub = 2.35
+        nc_p = kicadlib.board_dir(src) / "netclasses.json"
+        nc = json.loads(nc_p.read_text(encoding="utf-8")) if nc_p.exists() else {}
+        via_d = float(str((nc.get("vias") or {}).get("default", "0.6/0.3mm")).split("/")[0].replace("mm", "") or 0.6)
+        clr = float((nc.get("clearance") or {}).get("track_track_mil", 6.0)) * 0.0254
+        trace = float(nc.get("min_trace_mil", 8)) * 0.0254
+        corridor = stub + via_d / 2 + clr
+        pitch_tr = trace + clr
+        planes = set((nc.get("plane") or {}).get("nets") or []) | {"GND"}
+        grp = [bb for bb in blocks.values() if a.master and bb.get("group") == a.master]
+        local = {fine_an}
+        for bb in grp + [blocks[n] for n in targets]:
+            local |= {bb["anchor"]} | {q["id"] for q in bb["parts"]}
+        for _bn, mt in matched.items():
+            for d_, sl_ in (mt.get("placed") or {}).items():
+                if sl_.get("rel") == fine_an:
+                    local.add(d_)
+        netparts = {}
+        for d_, c_ in comps.items():
+            for p_ in c_["pads"]:
+                netparts.setdefault(p_["net"], set()).add(d_)
+        pw = {str(nn): (x_, y_) for nn, x_, y_ in pads(fine_an)}
+        xs_ = [p_[0] for p_ in pw.values()]; ys_ = [p_[1] for p_ in pw.values()]
+        fcx, fcy = (min(xs_) + max(xs_)) / 2, (min(ys_) + max(ys_)) / 2
+        fhw, fhh = (max(xs_) - min(xs_)) / 2 or 1e-6, (max(ys_) - min(ys_)) / 2 or 1e-6
+        exits = {}
+        for p_ in comps[fine_an]["pads"]:
+            nn, net = str(p_["n"]), p_["net"]
+            if nn not in pw or net.startswith("unconnected") or net in planes or net.startswith("+"):
+                continue
+            others = netparts.get(net, set()) - {fine_an}
+            if not others or others <= local:
+                continue
+            px_, py_ = pw[nn]
+            if abs((px_ - fcx) / fhw) >= abs((py_ - fcy) / fhh):
+                sd, along = ("E" if px_ >= fcx else "W"), py_
+            else:
+                sd, along = ("S" if py_ >= fcy else "N"), px_
+            exits.setdefault(sd, []).append((nn, net, along))
+        abox = box(fine_an)
+        reach = 40.0
+        for sd, L in exits.items():
+            lo, hi = min(t[2] for t in L), max(t[2] for t in L)
+            w_ = max(hi - lo + 1.0, len(L) * pitch_tr)
+            mid = (lo + hi) / 2
+            if sd == "W":
+                cb = [abox[0] - reach, mid - w_ / 2, abox[0], mid + w_ / 2]
+            elif sd == "E":
+                cb = [abox[2], mid - w_ / 2, abox[2] + reach, mid + w_ / 2]
+            elif sd == "N":
+                cb = [mid - w_ / 2, abox[1] - reach, mid + w_ / 2, abox[1]]
+            else:
+                cb = [mid - w_ / 2, abox[3], mid + w_ / 2, abox[3] + reach]
+            chan[sd] = {"n": len(L), "width_mm": round(w_, 2), "span": [round(lo, 2), round(hi, 2)],
+                        "box": [round(v, 2) for v in cb], "pins": [t[0] for t in L], "nets": [t[1] for t in L]}
+            chan_pins[sd] = {t[1] for t in L}
+            fixed_boxes[f"chan:{sd}"] = cb
+        # the pad tips per side (local frame), and the PRE-PUSH: every reference slot round the fine
+        # anchor, measured at its slot pose for copper gap; each side's slots shift outward rigidly
+        # by what that side's innermost slot lacks -- the reference's arrangement survives, the ring
+        # radius grows to what the fan-out needs, BEFORE legalisation has to fight it
+        for p_ in cache[comps[fine_an]["footprint"]]["pads"]:
+            if p_.get("kind", "smd") != "smd" or float(p_.get("w_mm", 1)) * float(p_.get("h_mm", 1)) >= 1.0:
+                continue
+            lx_, ly_ = p_["at_mm"]
+            ex_ = (float(p_.get("w_mm", 0.5)) if float(p_.get("rot_deg", 0)) % 180 == 0 else float(p_.get("h_mm", 0.5))) / 2
+            ey_ = (float(p_.get("h_mm", 0.5)) if float(p_.get("rot_deg", 0)) % 180 == 0 else float(p_.get("w_mm", 0.5))) / 2
+            if abs(lx_) >= abs(ly_):
+                sd_ = "E" if lx_ > 0 else "W"; tip[sd_] = max(tip.get(sd_, 0.0), abs(lx_) + ex_)
+            else:
+                sd_ = "S" if ly_ > 0 else "N"; tip[sd_] = max(tip.get(sd_, 0.0), abs(ly_) + ey_)
+        gaps_ = {}
+        for bn_, mt in matched.items():
+            cand = list((mt.get("placed") or {}).items())
+            if mt.get("anchor_slot"):
+                cand.append((mt.get("anchor"), mt["anchor_slot"]))
+            for d_, sl_ in cand:
+                if d_ not in comps or str(sl_.get("from_ref", "")).startswith("rule@"):
+                    continue
+                if (sl_.get("rel") or mt.get("anchor")) != fine_an:
+                    continue
+                x_, y_, r_ = slot_world(fine_an, sl_)
+                sd_, g_ = side_gap(box(d_, (x_, y_), r_))
+                gaps_.setdefault(sd_, []).append((g_, d_))
+        for sd_, L_ in gaps_.items():
+            g_, inner = min(L_)
+            pre_push[sd_] = (round(max(0.0, corridor - g_), 2), inner, round(g_, 2), len(L_))
+        # the column re-stack, measured on the pre-pushed slot poses
+        col = []
+        for bn_, mt in matched.items():
+            cand = list((mt.get("placed") or {}).items())
+            if mt.get("anchor_slot"):
+                cand.append((mt.get("anchor"), mt["anchor_slot"]))
+            for d_, sl_ in cand:
+                if d_ not in comps or str(sl_.get("from_ref", "")).startswith("rule@"):
+                    continue
+                if (sl_.get("rel") or mt.get("anchor")) != fine_an:
+                    continue
+                x_, y_, r_ = shifted(fine_an, sl_, d_)
+                bx_ = box(d_, (x_, y_), r_)
+                col.append((d_, bx_, side_gap(bx_)[0]))
+        restack(col)
+        log.append(f"  master {a.master}: fine anchor {fine_an}; fan-out corridor {corridor:.2f} mm from the pad tip "
+                   f"(stub {stub:.2f} + via {via_d / 2:.2f} + clearance {clr:.3f}); exits: "
+                   + (", ".join(f"{sd} {c_['n']} pins -> {c_['width_mm']:.1f} mm channel" for sd, c_ in chan.items()) or "none"))
+        if pre_push:
+            log.append("  reference slots pre-pushed per side: " + ", ".join(
+                f"{sd} +{v[0]:.2f} mm ({v[3]} slots; {v[1]} was {v[2]:.2f} from the pad tip)" for sd, v in sorted(pre_push.items())))
+        if stack_shift:
+            log.append("  columns re-pitched for our footprints: " + ", ".join(
+                f"{d_} +{v:.2f}" for d_, v in sorted(stack_shift.items(), key=lambda kv: -kv[1])))
+    exempt_report = {}
+
+    def block_ignores(n):
+        """Channel bands this block may sit in: it holds a net of a fine-anchor pin on that side."""
+        if not chan:
+            return set()
+        def sig(net):
+            return not (net == "GND" or net.startswith("+") or net.startswith("unconnected"))
+        nets_ = set()
+        for m in [blocks[n]["anchor"]] + [q["id"] for q in blocks[n]["parts"]]:
+            if m in comps:
+                nets_ |= {p_["net"] for p_ in comps[m]["pads"] if sig(p_["net"])}
+        ign = set()
+        fine_nets = {p_["net"] for p_ in comps[fine_an]["pads"] if sig(p_["net"])} if fine_an else set()
+        for sd in chan:
+            # every part serving the fine anchor sits at its own pin (the ring); a block whose nets
+            # belong to that side's pins (the crystal on XIN/XOUT) is exempt and REPORTED
+            if blocks[n]["anchor"] == fine_an or (nets_ & fine_nets and not (nets_ & chan_pins[sd]) and
+                                                  any(pp_["net"] in nets_ for pp_ in comps[fine_an]["pads"]
+                                                      if str(pp_["n"]) in pw and _side_of(pw[str(pp_["n"])]) == sd)):
+                ign.add(f"chan:{sd}")
+                if blocks[n]["anchor"] != fine_an and n not in exempt_report.get(sd, []):
+                    exempt_report.setdefault(sd, []).append(n)
+        return ign
+
+    def _side_of(pt):
+        if abs((pt[0] - fcx) / fhw) >= abs((pt[1] - fcy) / fhh):
+            return "E" if pt[0] >= fcx else "W"
+        return "S" if pt[1] >= fcy else "N"
+
     # ---- the blocks
-    for n in targets:
-        b = blocks[n]
-        an = b["anchor"]
-        tpl = matched.get(n, {}).get("placed", {})
-        lane_last = {}
-        for q in b["parts"]:
-            d = q["id"]
-            if d not in comps:
-                continue
-            if comps[d].get("lock"):
-                placed_boxes[d] = box(d)
-                log.append(f"  {n}: {d} locked, stays")
-                continue
-            how, nrm = "", None
-            sl = tpl.get(d)
-            x = y = r = None
-            if sl and not str(sl.get("from_ref", "")).startswith("rule@"):
-                base = sl.get("rel") or an
-                if base in pos and sl.get("rel") and not inside(box(base)):
-                    # the part belongs at an anchor that is still OUT in the gallery: it goes
-                    # with that anchor, off the board, and is not legalised against the outline
-                    x, y, r = slot_world(base, sl)
+    # TWO PASSES: every part with a reference slot first (any block), then the rule-placed ones --
+    # a slot is measured evidence and takes its spot; a standoff is a rule and fills round it.
+    for pass_no in (1, 2):
+        for n in targets:
+            b = blocks[n]
+            an = b["anchor"]
+            tpl = matched.get(n, {}).get("placed", {})
+            ign = block_ignores(n)
+            asl = matched.get(n, {}).get("anchor_slot")
+            if asl and not comps[an].get("lock") and n not in pinned and pass_no == 1:
+                base = asl.get("rel")
+                if base not in pos:
+                    log.append(f"  {n}: anchor_slot rel {base}: not on the board; block left where it is")
+                    continue
+                x, y, r = shifted(base, asl, an)
+                got = legalise(an, x, y, r, side_normal(base, x, y), ign, need_inside=inside(box(base)))
+                if got is None:
+                    set_pose(an, x, y, r)
+                    note = "NO LEGAL SPOT"
+                else:
+                    x, y, r, note = got
+                    set_pose(an, x, y, r)
+                placed_boxes[an] = box(an)
+                log.append(f"  {n}: anchor {an:<4} slot {str(asl.get('from_ref')):<12} rel {base:<4} -> ({x:7.2f}, {y:7.2f}) r{r:<3.0f}  {note}")
+            need_inside = inside(box(an))
+            lane_last = {}
+            for q in b["parts"]:
+                d = q["id"]
+                if d not in comps:
+                    continue
+                if comps[d].get("lock"):
+                    placed_boxes[d] = box(d)
+                    log.append(f"  {n}: {d} locked, stays")
+                    continue
+                how, nrm = "", None
+                sl = tpl.get(d)
+                has_slot = bool(sl and not str(sl.get("from_ref", "")).startswith("rule@"))
+                if (pass_no == 1) != has_slot:
+                    continue
+                x = y = r = None
+                if sl and not str(sl.get("from_ref", "")).startswith("rule@"):
+                    base = sl.get("rel") or an
+                    if base in pos:
+                        x, y, r = shifted(base, sl, d)
+                        how = f"slot {sl.get('from_ref')}" + (f" rel {base}" if sl.get("rel") else "")
+                        nrm = side_normal(base, x, y)
+                        if sl.get("rel"):
+                            need_inside = inside(box(base))     # with its own anchor, on or off the board
+                if x is None:
+                    srv = (q.get("serves") or "").split(".", 1)
+                    if len(srv) == 2 and srv[0] == an:
+                        so = (corridor + 0.7) if (an == fine_an and corridor) else STANDOFF   # tip -> copper, plus two pad halves
+                        got = standoff_pose(an, srv[1], d, so)
+                        if got:
+                            x, y, r, nrm = got
+                            how = f"standoff {so:.1f} mm at {an}.{srv[1]}"
+                            lane_last[tuple(nrm)] = (x, y)
+                if x is None:
+                    # no slot and no serves: beside the last sibling on a lane, else N of the anchor
+                    if lane_last:
+                        nrm_, (lx, ly) = next(iter(lane_last.items()))
+                        nrm = nrm_
+                        tx, ty = -nrm[1], nrm[0]
+                        w = (box(d)[2] - box(d)[0]) if nrm[0] == 0 else (box(d)[3] - box(d)[1])
+                        x, y, r = lx + tx * (w + GAP + 0.5), ly + ty * (w + GAP + 0.5), (0.0 if nrm[0] else 90.0)
+                        how = "beside its sibling on the lane"
+                    else:
+                        x, y, r = pos[an][0], pos[an][1] - 6.0, 90.0
+                        nrm = (0.0, -1.0)
+                        how = "no slot, no serves: N of the anchor"
+                got = legalise(d, x, y, r, nrm, ign, need_inside=need_inside)
+                if got is None and nrm:
+                    # the other side of the anchor: mirror the target through the anchor's centre
+                    ax, ay = pos[an][:2]
+                    mx, my = x - 2 * nrm[0] * (x - ax), y - 2 * nrm[1] * (y - ay)
+                    got = legalise(d, mx, my, r, (-nrm[0], -nrm[1]), ign, need_inside=need_inside)
+                    if got:
+                        got = (got[0], got[1], got[2], "flipped to the other edge")
+                if got is None:
                     set_pose(d, x, y, r)
                     placed_boxes[d] = box(d)
-                    log.append(f"  {n}: {d:<4} human slot {sl.get('from_ref')} rel {base:<4} -> ({x:7.2f}, {y:7.2f}) r{r:<3.0f}  with {base}, still in the gallery")
+                    log.append(f"  {n}: {d} {how} -> ({x:.2f}, {y:.2f}) r{r:.0f}  NO LEGAL SPOT (left for the overlap pass)")
                     continue
-                if base in pos:
-                    x, y, r = slot_world(base, sl)
-                    how = f"human slot {sl.get('from_ref')}" + (f" rel {base}" if sl.get("rel") else "")
-                    abx = box(base)
-                    acx, acy = (abx[0] + abx[2]) / 2, (abx[1] + abx[3]) / 2
-                    hw, hh = (abx[2] - abx[0]) / 2 or 1e-6, (abx[3] - abx[1]) / 2 or 1e-6
-                    if abs((x - acx) / hw) >= abs((y - acy) / hh):
-                        nrm = (1.0 if x >= acx else -1.0, 0.0)
-                    else:
-                        nrm = (0.0, 1.0 if y >= acy else -1.0)
-            if x is None:
-                srv = (q.get("serves") or "").split(".", 1)
-                if len(srv) == 2 and srv[0] == an:
-                    got = standoff_pose(an, srv[1], d)
-                    if got:
-                        x, y, r, nrm = got
-                        how = f"standoff {STANDOFF} mm at {an}.{srv[1]}"
-                        lane_last[tuple(nrm)] = (x, y)
-            if x is None:
-                # no slot and no serves: beside the last sibling on a lane, else N of the anchor
-                if lane_last:
-                    nrm_, (lx, ly) = next(iter(lane_last.items()))
-                    nrm = nrm_
-                    tx, ty = -nrm[1], nrm[0]
-                    w = (box(d)[2] - box(d)[0]) if nrm[0] == 0 else (box(d)[3] - box(d)[1])
-                    x, y, r = lx + tx * (w + GAP + 0.5), ly + ty * (w + GAP + 0.5), (0.0 if nrm[0] else 90.0)
-                    how = "beside its sibling on the lane"
-                else:
-                    x, y, r = pos[an][0], pos[an][1] - 6.0, 90.0
-                    nrm = (0.0, -1.0)
-                    how = "no slot, no serves: N of the anchor"
-            got = legalise(d, x, y, r, nrm)
-            if got is None and nrm:
-                # the other side of the anchor: mirror the target through the anchor's centre
-                ax, ay = pos[an][:2]
-                mx, my = x - 2 * nrm[0] * (x - ax), y - 2 * nrm[1] * (y - ay)
-                got = legalise(d, mx, my, r, (-nrm[0], -nrm[1]))
-                if got:
-                    got = (got[0], got[1], got[2], "flipped to the other edge")
-            if got is None:
-                set_pose(d, x, y, r)
+                fx, fy, fr, note = got
+                set_pose(d, fx, fy, fr)
                 placed_boxes[d] = box(d)
-                log.append(f"  {n}: {d} {how} -> ({x:.2f}, {y:.2f}) r{r:.0f}  NO LEGAL SPOT (left for the overlap pass)")
+                dm = math.hypot(fx - x, fy - y)
+                log.append(f"  {n}: {d:<4} {how:<44} -> ({fx:7.2f}, {fy:7.2f}) r{fr:<3.0f}"
+                           + (f"  {note} {dm:.2f} mm" if note else ""))
+
+    # ---- the fan-out corridor: each side's satellite field moves outward, rigidly, by what its
+    # innermost copper lacks -- the reference's arrangement survives, the ring radius grows
+    push = {}
+    if fine_an and corridor:
+        ax_, ay_, ar_ = pos[fine_an]
+        field = {}
+        for d_ in list(moved):
+            if d_ == fine_an or comps[d_].get("lock"):
                 continue
-            fx, fy, fr, note = got
-            set_pose(d, fx, fy, fr)
-            placed_boxes[d] = box(d)
-            dm = math.hypot(fx - x, fy - y)
-            log.append(f"  {n}: {d:<4} {how:<44} -> ({fx:7.2f}, {fy:7.2f}) r{fr:<3.0f}"
-                       + (f"  {note} {dm:.2f} mm" if note else ""))
+            sd, gap = side_gap(box(d_))
+            field.setdefault(sd, []).append((gap, d_))
+        for sd, L in field.items():
+            g, inner = min(L)
+            delta = max(0.0, corridor - g)
+            push[sd] = {"mm": round(delta, 2), "innermost": inner, "gap_was": round(g, 2), "parts": len(L)}
+            if delta <= 0.0:
+                continue
+            nl = {"E": (1.0, 0.0), "W": (-1.0, 0.0), "S": (0.0, 1.0), "N": (0.0, -1.0)}[sd]
+            nwx, nwy = pc.rot_pt(nl[0], nl[1], ar_)
+            for _g, d_ in L:
+                set_pose(d_, pos[d_][0] + nwx * delta, pos[d_][1] + nwy * delta, pos[d_][2])
+                placed_boxes[d_] = box(d_)
+        log.append("  corridor push per side: " + ", ".join(
+            f"{sd} +{v['mm']:.2f} mm ({v['parts']} parts; {v['innermost']} was {v['gap_was']:.2f} from the pad tip)"
+            for sd, v in sorted(push.items())))
+        for sd, blks in exempt_report.items():
+            log.append(f"  channel {sd}: {', '.join(blks)} sit(s) in it -- their nets ARE that side's pins; the "
+                       f"{chan[sd]['n']} exits route round them (or the pins move; stage C)")
 
     # ---- neighbour super-blocks: rigid translation so the anchor lands at the measured offset
     for n, q in rel_blocks.items():
@@ -425,12 +697,59 @@ def main() -> int:
                 continue
             x0 = min(b[0] for b in bxs) - 4; y0 = min(b[1] for b in bxs) - 4
             x1 = max(b[2] for b in bxs) + 4; y1 = max(b[3] for b in bxs) + 4
+            if x1 <= outline[0] or x0 >= outline[2] or y1 <= outline[1] or y0 >= outline[3]:
+                continue
             px = lambda x: int((x - outline[0]) / ow * W); py = lambda y: int((y - outline[1]) / oh * H)
             crop = im.crop((max(0, px(x0)), max(0, py(y0)), min(W, px(x1)), min(H, py(y1))))
             crop.save(odir / f"{board}-{n}.png")
         print(f"  renders: {png} + one crop per block in {odir}")
     except Exception as e:  # a missing PIL must not fail the placement
         print(f"  (crops skipped: {e})")
+    if fine_an:
+        refresh(board)
+        snap3 = json.loads((kicadlib.board_dir(board) / f"{board}.snapshot.json").read_text(encoding="utf-8"))
+        at3 = {c["des"]: c for c in snap3["components"]}
+        fx3, fy3 = at3[fine_an]["at_mm"]
+        # the master's own parts frame the crop: a re-run block on the board (the USB connector's
+        # satellites, whose series pair lives here) must not stretch it back to the outline
+        mem = [d_ for d_ in moved if d_ in at3 and math.hypot(at3[d_]["at_mm"][0] - fx3, at3[d_]["at_mm"][1] - fy3) <= 35.0] + [fine_an]
+        bxs = [pc.part_box(cache[at3[m]["footprint"]], at3[m]["at_mm"], at3[m]["rot"], at3[m]["layer"])
+               for m in mem if m in at3 and at3[m]["footprint"] in cache]
+        win = (min(b_[0] for b_ in bxs) - 5, min(b_[1] for b_ in bxs) - 5, max(b_[2] for b_ in bxs) + 5, max(b_[3] for b_ in bxs) + 5)
+        odir = ROOT / ".tmp" / "anchor"
+        odir.mkdir(parents=True, exist_ok=True)
+        crop = odir / f"{board}-master-{a.master}.png"
+        sh([HERE / "boardview_k.py", "--board", board, "--window", ",".join(f"{v:.2f}" for v in win), "--blocks",
+            "--ratsnest", "--size", "2000", "-o", crop])
+        try:
+            from PIL import Image, ImageDraw
+            import boardview_k as bv
+            im = Image.open(crop).convert("RGBA")
+            view = bv.View(win, im.size[0], im.size[1])
+            ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
+            dr = ImageDraw.Draw(ov)
+            for sd, c_ in chan.items():
+                b_ = c_["box"]
+                (x0, y0), (x1, y1) = view.px(b_[0], b_[1]), view.px(b_[2], b_[3])
+                x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+                dr.rectangle([x0, y0, x1, y1], fill=(255, 80, 80, 45), outline=(255, 80, 80, 200), width=2)
+                dr.text((min(x0, x1) + 4, min(y0, y1) + 4), f"exit {sd}: {c_['n']} nets, {c_['width_mm']:.1f} mm", fill=(255, 120, 120, 255))
+            ax3, ay3 = at3[fine_an]["at_mm"]
+            for sd, t_ in tip.items():
+                pass
+            ring = max(tip.values()) + corridor
+            (x0, y0), (x1, y1) = view.px(ax3 - ring, ay3 - ring), view.px(ax3 + ring, ay3 + ring)
+            x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+            dr.rectangle([x0, y0, x1, y1], outline=(120, 255, 160, 220), width=2)
+            dr.text((x0 + 4, y0 - 16), f"fan-out corridor {corridor:.2f} mm", fill=(120, 255, 160, 255))
+            Image.alpha_composite(im, ov).convert("RGB").save(crop)
+        except Exception as e_:
+            print(f"  (overlay skipped: {e_})")
+        rep = {"master": a.master, "fine_anchor": fine_an, "corridor_mm": round(corridor, 3), "stub_mm": stub,
+               "push": push, "exits": chan, "exempt_in_channel": exempt_report, "window": [round(v, 2) for v in win],
+               "crop": str(crop), "blocks": targets}
+        (ROOT / ".tmp" / f"{board}-anchor.report.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+        print(f"  master crop: {crop}")
     rc, o = sh([HERE / "kicadrun.py", "--board", board, "--no-refresh", "placereview.py", "--board", board])
     for l in o.splitlines():
         if l.startswith(("REVIEW", "  block", "placereview")) or "far" in l[:40]:

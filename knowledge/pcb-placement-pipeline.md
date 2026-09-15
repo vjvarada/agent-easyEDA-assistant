@@ -1438,9 +1438,18 @@ the human standoff on the served pad's own edge -- legalised by the cheapest mov
 (`tidyrows_k`: nearly-aligned two-terminal parts onto one line, a nearly-even run onto one
 pitch -- the user saw one resistor 0.3 mm off the header's row at a glance, and the rule is
 now standing: what is placed is neat), then the overlap pass, a crop per block for the user. NOTHING ELSE moves onto the board in 3a: the MCU
-was placed once without being asked and taken back out ("only do what I say"). 3b: the remaining
-staged groups go on as rigid tiles, one block at a time as the user names it, by the floorplan
-loop or by hand; the gallery stays as the reference each placed block is compared against.
+was placed once without being asked and taken back out ("only do what I say"). 3b-i (comms 2026-09-15,
+`masterblock_k --group mcu`): a MASTER block is composed outside the board, two-level as the
+schematic's group is -- the core's ring, then each sub-block's anchor and satellites at slots
+measured off the reference board by net function, interleaving as the reference does. The
+fan-out corridor comes from `fanout_k`'s own constants (2.8 mm from pad tip to satellite copper
+on comms) and is applied BEFORE legalisation: each side's slots pre-pushed rigidly, columns
+re-pitched for our footprint sizes; exit channels come from the netlist (per side, the pins whose
+nets leave the master; W 11, E 8, S 6 on comms) and are reserved as bands no sub-block may sit in,
+with the crystal on XIN/XOUT reported as the one exception. The user judges the crop -- ring
+radius vs the references, the crystal in the S channel -- before the master moves in. 3b-ii: the
+remaining groups likewise, one at a time as the user names them; the gallery stays as the
+reference each placed block is compared against.
 
 Every step notes what it is doing to the live hub (`livehub.note`) so the user follows on the
 panel as it happens; the PNGs under `outputs/` are the record, not the feedback.

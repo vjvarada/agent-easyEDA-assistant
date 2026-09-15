@@ -2962,33 +2962,34 @@
   },
   "mcu_flash": {
    "anchor": "U8",
-   "template_from": "U6",
+   "template_from": "Pi U3",
    "anchor_footprint": "SOP-8_L4.9-W3.9-P1.27-LS6.0-BL",
-   "placed": {
-    "C16": {
-     "at_mm": [
-      -2.387,
-      -4.419
-     ],
-     "rot": 180.0,
-     "from_ref": "C_FLS",
-     "role": "decap:GND",
-     "pad_gap_mm": 1.738,
-     "how": "human slot for the same pin"
-    },
-    "R11": {
-     "at_mm": [
-      -3.505,
-      2.439
-     ],
-     "rot": 90.0,
-     "from_ref": "R_BOOT",
-     "role": "signal",
-     "pad_gap_mm": 1.611,
-     "how": "human slot for the same pin"
-    }
+   "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
+   "anchor_slot": {
+    "at_mm": [
+     -6.95,
+     -12.72
+    ],
+    "rot": 0,
+    "from_ref": "U3",
+    "role": "flash",
+    "pad_gap_mm": null,
+    "how": "Pi U3: QSPI flash at the N-W corner (QSPI pins 53-60)",
+    "rel": "U1"
    },
-   "unmatched": []
+   "placed": {},
+   "unmatched": [
+    [
+     "C16",
+     "C0402",
+     "no Pi equivalent within reach: standoff at U8.8"
+    ],
+    [
+     "R11",
+     "R0402",
+     "standoff at U8.1"
+    ]
+   ]
   },
   "stack_if": {
    "anchor": "J1",
@@ -3287,6 +3288,165 @@
     }
    },
    "unmatched": []
+  },
+  "mcu_vreg": {
+   "anchor": "L1",
+   "template_from": "Pi L1",
+   "anchor_footprint": "IND-SMD_L2.0-W1.6_AOTA-B201610",
+   "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
+   "anchor_slot": {
+    "at_mm": [
+     2.0,
+     -7.2
+    ],
+    "rot": 0,
+    "from_ref": "L1",
+    "role": "vreg",
+    "pad_gap_mm": null,
+    "how": "Pi L1 on VREG_LX, N of the chip (the fan-out corridor pushes the whole N field outward)",
+    "rel": "U1"
+   },
+   "placed": {
+    "C1": {
+     "at_mm": [
+      2.0,
+      -5.55
+     ],
+     "rot": 0,
+     "from_ref": "C7",
+     "role": "decap:+1V1",
+     "pad_gap_mm": null,
+     "how": "Pi C7: the 1V1 output cap BETWEEN the chip and the inductor",
+     "rel": "U1"
+    },
+    "C50": {
+     "at_mm": [
+      2.0,
+      -4.61
+     ],
+     "rot": 0,
+     "from_ref": "C6",
+     "role": "decap:+3V3",
+     "pad_gap_mm": null,
+     "how": "Pi C6: 3V3 cap under the 1V1 cap, same column",
+     "rel": "U1"
+    },
+    "C11": {
+     "at_mm": [
+      4.2,
+      -5.05
+     ],
+     "rot": 270,
+     "from_ref": "C9",
+     "role": "decap:VREG_AVDD",
+     "pad_gap_mm": null,
+     "how": "Pi C9: AVDD cap beside the column",
+     "rel": "U1"
+    },
+    "R7": {
+     "at_mm": [
+      4.2,
+      -6.9
+     ],
+     "rot": 270,
+     "from_ref": "R3",
+     "role": "series:+3V3",
+     "pad_gap_mm": null,
+     "how": "Pi R3: AVDD series R above its cap",
+     "rel": "U1"
+    }
+   },
+   "unmatched": []
+  },
+  "mcu_xtal": {
+   "anchor": "Y1",
+   "template_from": "Pi X1",
+   "anchor_footprint": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+   "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
+   "anchor_slot": {
+    "at_mm": [
+     0.0,
+     12.4
+    ],
+    "rot": 0,
+    "from_ref": "X1",
+    "role": "xtal",
+    "pad_gap_mm": null,
+    "how": "Pi X1: crystal S of the chip, centred on XIN/XOUT",
+    "rel": "U1"
+   },
+   "placed": {
+    "C53": {
+     "at_mm": [
+      -1.4,
+      9.0
+     ],
+     "rot": 180,
+     "from_ref": "C3",
+     "role": "cap:XIN",
+     "pad_gap_mm": null,
+     "how": "Pi C3: XIN load cap BETWEEN the ring and the crystal",
+     "rel": "U1"
+    },
+    "C54": {
+     "at_mm": [
+      1.58,
+      9.0
+     ],
+     "rot": 0,
+     "from_ref": "C4",
+     "role": "cap:XTAL_X2",
+     "pad_gap_mm": null,
+     "how": "Pi C4: X2 load cap beside it",
+     "rel": "U1"
+    },
+    "R32": {
+     "at_mm": [
+      -0.4,
+      6.9
+     ],
+     "rot": 270,
+     "from_ref": "R2",
+     "role": "series:XOUT",
+     "pad_gap_mm": null,
+     "how": "Pi R2: XOUT series R on the ring line (pushed out with the S field)",
+     "rel": "U1"
+    }
+   },
+   "unmatched": []
+  },
+  "mcu_core_bulk_3v3": {
+   "anchor": "C4",
+   "template_from": "Pi C5",
+   "anchor_footprint": "C0603",
+   "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
+   "anchor_slot": {
+    "at_mm": [
+     9.03,
+     -11.0
+    ],
+    "rot": 0,
+    "from_ref": "C5",
+    "role": "bulk:+3V3",
+    "pad_gap_mm": null,
+    "how": "Pi C5: 3V3 bulk at the N-E, above the AVDD column",
+    "rel": "U1"
+   },
+   "placed": {
+    "C3": {
+     "at_mm": [
+      11.5,
+      -11.0
+     ],
+     "rot": 0,
+     "from_ref": "(beside C4)",
+     "role": "decap:+3V3",
+     "pad_gap_mm": null,
+     "how": "no reference: beside the bulk, same row",
+     "rel": "U1"
+    }
+   },
+   "unmatched": []
   }
  },
  "neighbours": {
@@ -3382,5 +3542,6 @@
   "lvl_shift": "one cap at VCCA, one at VCCB, OE pull-down at pin 8; between the two domains",
   "lora": "IPEX corner outboard on a board edge, no metal under the antenna corner; 3V3 caps at the 3V3 pin"
  },
- "_doc_matched_rel": "A `matched` slot with `rel` is in THAT anchor's frame, not the block anchor's: the USB series pair belongs at the MCU's USB pins (avionics R_USBP/R_USBN), and moves with the MCU. anchorplace_k honours it."
+ "_doc_matched_rel": "A `matched` slot with `rel` is in THAT anchor's frame, not the block anchor's: the USB series pair belongs at the MCU's USB pins (avionics R_USBP/R_USBN), and moves with the MCU. anchorplace_k honours it.",
+ "_doc_anchor_slot": "`anchor_slot` places a block's ANCHOR from another anchor's frame (rel), so a sub-block composes inside a master block; its own satellites then take `placed` slots or the standoff rule. anchorplace_k honours it."
 }

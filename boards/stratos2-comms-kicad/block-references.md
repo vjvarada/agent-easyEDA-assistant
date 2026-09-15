@@ -131,3 +131,31 @@ the CC pull-downs never cross the connector; the LED's caps sit in one column on
 a button's pull-up sits on the side away from its neighbour. `block-templates.json` `matched`
 carries these as slots (a slot with `rel` is in another anchor's frame); `anchorplace_k.py`
 applies them.
+
+## The MCU master block, composed in the gallery (step 3b-i, 2026-09-15)
+
+The schematic plan's group `mcu` is one circuit (USER DIRECTIVE 2026-09-13); the PCB composes it
+as one master block whose sub-blocks interleave as the Pi board does. Sub-block satellites,
+measured off **RPI-RP2350A-MINIMAL R4** (chip at the origin, rot 0, y-down) and mapped by NET:
+
+| Pi part | function | dx | dy | rot | comms part | sub-block |
+|---|---|---|---|---|---|---|
+| L1 | VREG inductor on LX | +2.00 | -7.20 | 0 | L1 | mcu_vreg |
+| C7 | 1V1 output cap, between chip and inductor | +2.00 | -5.55 | 0 | C1 | mcu_vreg |
+| C6 | 3V3 cap under it, same column | +2.00 | -4.61 | 0 | C50 | mcu_vreg |
+| C9 | VREG_AVDD cap | +4.20 | -5.05 | -90 | C11 | mcu_vreg |
+| R3 | 3V3 -> VREG_AVDD series R | +4.20 | -6.90 | -90 | R7 | mcu_vreg |
+| X1 | crystal, centred on XIN/XOUT | 0.00 | +12.40 | 0 | Y1 | mcu_xtal |
+| C3 | XIN load cap, between ring and crystal | -1.40 | +9.00 | 180 | C53 | mcu_xtal |
+| C4 | X2 load cap | +1.58 | +9.00 | 0 | C54 | mcu_xtal |
+| R2 | XOUT series R | -0.40 | +6.90 | -90 | R32 | mcu_xtal |
+| U3 | QSPI flash at the N-W corner | -6.95 | -12.72 | 0 | U8 | mcu_flash |
+| C5 | 3V3 bulk, N-E | +9.03 | -11.00 | 0 | C4 | mcu_core_bulk_3v3 |
+
+The Pi's ring sits at 6.5-7.1 mm from the chip centre. Our fan-out (`fanout_k`: 2.0 mm alternate
+stub + 0.35 tip + 0.3 via radius + 0.152 clearance) needs **2.8 mm from the pad tip to the nearest
+satellite copper**, so every side's satellite field is pushed outward rigidly by what its innermost
+part lacks; the number is printed per side. Exit channels come from the netlist: pins whose net
+leaves the master, per side (W 11, E 8, S 6, N 0 on comms), each channel `n x (trace + clearance)`
+wide along the pins' span, kept free of sub-block parts; a part that serves a pin inside the span
+(the crystal on S) is exempt and reported.
