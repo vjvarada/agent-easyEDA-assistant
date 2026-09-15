@@ -790,3 +790,62 @@ rail voltage with GND last -- TP4 +5V, TP3 +4V0, TP2 +3V3, TP6 VDD_EXT, TP1 +1V1
 With the right cache: **rows 63 % | orientation 64 % | twins 0.0 mm | fill 49 % | isolated 0**.
 
 Gates after: 8 datasheet rules pass / 0 fail, tidyrows 0 nudged, overlapfix 0 moved.
+
+## 2026-09-16 -- optimisation pass over the parts already inside the outline
+
+User: *"whatever is already placed within the outline of the board, that is what I want to
+check."*  Snapshot first:
+`outputs/stratos2-comms-kicad/2026-09-16-placement-optimisation/SNAPSHOT-2026-09-16-all-blocks-placed.*`
+(board, measured snapshot, and a pcbplace plan that replays it).
+
+**The finding is that the placed set is essentially at its floor.** 82 parts audited three ways --
+satellite distance against the pad `pcbplan` ASSIGNS them, package against duty, and block bbox
+against the courtyard inside it. Of 18 satellites over 3 mm, only ONE had real slack.
+
+**Every other "violation" is a floor, and each was measured rather than argued:**
+
+| | flagged | floor | why |
+|---|---|---|---|
+| Q1 -> BZ1.2 | 9.33 mm | **7.25 mm** | BZ1.2 sits at the CENTRE of a 12 mm round through-hole body; the nearest legal spot outside that courtyard is 6 mm away, and taking it grows the block **260 -> 333 mm2** |
+| D3 -> BZ1.2 | 7.86 mm | **7.75 mm** | same body; gain 0.11 mm |
+| U2 -> J4.A4B9 | 5.07 | 3.81 | J4 locked |
+| C43 -> J4.B4A9 | 3.86 | 2.39 | J4 locked |
+| R33 -> J1.27 | 6.18 | 5.21 | J1 locked |
+| R20, SW1 | 7.6 | - | both bounded by the user-locked buttons |
+| D1 9.44, Q5 8.00, R26 3.78 | | | **by design** -- spine length and row width, already exempted |
+
+**The one real gain: C31 7.92 -> 5.34 mm** to D6.1 (+5V on the WS2812). Still not under 3 mm
+because D6 is locked and J4 blocks the east side, but 2.58 mm for nothing.
+
+### The C2 detour, and what it taught
+
+C2 measured 5.07 mm from its assigned U1.54 with a floor of 2.55, so it looked like the second
+real gain. Taking it **cost U1 one dog-bone via: 30 -> 29 of 51** at 0.40 mm pitch, where about
+half the pins is the arithmetic ceiling. Reverted, and the via came back.
+
+The move bought nothing, and the reason is a **defect in the plan data, not the placement**:
+`pcbplan` assigned **two** caps to U1.54 -- C35 and C2 -- while every other +3V3 pin has exactly
+one. C35 is the **100 nF** and sits 1.66 mm away; **C2 is 10 uF, the rail bulk**. A bulk cap has
+no business being assigned to an individual pin: it made `placereview` flag a correctly placed
+part for ever, and acting on the flag cost an escape. `serves` dropped from C2 on both boards,
+replaced with `_role: bulk` and the reason.
+
+All ten +3V3 pins are served by their own 100 nF at 1.66-2.41 mm; the ring was already right.
+
+### Package against duty
+
+Only one placed part is oversized for its job: **D3 is an SS54 in SMA (DO-214AC, 24.89 mm2), a
+5 A diode used as the flyback for a 30 mA buzzer** -- 160x oversized. `1N5819W` in SOD-123
+(C963381, 1M in stock, $0.006) would save **20.4 mm2**. Left as a BOM decision for the user.
+
+The passives above 0402 all have reasons: C32/C34/C4 are 10 uF (0603 is already small for that),
+C50 is 0603 for DC-bias headroom by the user's own decision, and C42 (4.7 nF) / R26 / R27 (60.4R)
+sit on the CAN common-mode node, which sees bus transients -- the bigger body is the point.
+
+### Block density is escape corridor, not slack
+
+`mcu_core` reads 45 % dense, `can_xcvr` 37 %, `mcu_vreg` 38 %. That space is the fan-out corridor
+and the bus spine's length. Compacting it is what cost the via above, in miniature.
+
+Gates after: **8 datasheet rules pass / 0 fail, escape back to 30 of 51 (U8 7/6, J4 8/6)**,
+tidyrows 0 nudged, overlapfix 0 moved.

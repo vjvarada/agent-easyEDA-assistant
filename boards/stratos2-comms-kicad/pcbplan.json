@@ -46,7 +46,8 @@
     },
     {
      "id": "C2",
-     "serves": "U1.54"
+     "_role": "bulk",
+     "_note": "C2 is 10 uF, the RAIL bulk -- not a pin decap. U1.54 is decoupled by C35 (100 nF) at 1.66 mm, and every other +3V3 pin has exactly one 100 nF of its own. Assigning a bulk cap to a single pin made placereview flag a correctly placed part for ever, and acting on it cost U1 one dog-bone via (30 -> 29 of 51) for nothing."
     },
     {
      "id": "C13",
