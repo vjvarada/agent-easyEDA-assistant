@@ -3218,5 +3218,89 @@
     ]
    ]
   }
+ },
+ "neighbours": {
+  "_doc": "Where a block's ANCHOR sits relative to another block's anchor (that anchor at the origin, rot 0, KiCad y-down), measured off RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json) on 2026-09-15. Used by pcbcompose --stage to compose the RP2350 super-block; block-references.md says why.",
+  "mcu_flash": {
+   "rel": "mcu_core",
+   "at": [
+    -6.95,
+    -12.72
+   ],
+   "rot": 0,
+   "src": "Pi U3 (W25Q SOIC-8) at the QSPI corner"
+  },
+  "mcu_xtal": {
+   "rel": "mcu_core",
+   "at": [
+    0.0,
+    12.4
+   ],
+   "rot": 0,
+   "src": "Pi X1 (3225) centred on XIN/XOUT, S"
+  },
+  "mcu_vreg": {
+   "rel": "mcu_core",
+   "at": [
+    2.0,
+    -11.0
+   ],
+   "rot": 0,
+   "src": "Pi L1 on VREG_LX at (2,-7.2); our vreg is a ROW of L1 + 4 passives along the N side, so it sits one lane above the ring's N caps (-7.7)"
+  },
+  "mcu_core_bulk_3v3": {
+   "rel": "mcu_core",
+   "at": [
+    14.0,
+    -11.0
+   ],
+   "rot": 0,
+   "src": "Pi C5 bulk N-E, moved above the inductor row"
+  },
+  "gsm_rf": {
+   "rel": "gsm_mod",
+   "at": [
+    13.5,
+    6.0
+   ],
+   "rot": 0,
+   "src": "SIM800C HD V1.05 Fig.37: RF connector as close as possible to the ANT pin (pin 32, module's E side lower half)"
+  },
+  "gsm_sim": {
+   "rel": "gsm_mod",
+   "at": [
+    0.0,
+    20.0
+   ],
+   "rot": 90,
+   "src": "SIM800C HD V1.05 5.2.3: holder as near the module as possible, away from the antenna corner"
+  },
+  "gsm_pwr_bulk_4v0": {
+   "rel": "gsm_mod",
+   "at": [
+    -13.5,
+    -6.0
+   ],
+   "rot": 90,
+   "src": "SIM800C HD V1.05 Fig.6: VBAT bulk as close as possible to the VBAT pins (W side)"
+  },
+  "can_term": {
+   "rel": "can_xcvr",
+   "at": [
+    13.0,
+    0.0
+   ],
+   "rot": 0,
+   "src": "SN65HVD230 Fig.44: split termination on the bus side; the row's anchor R27 is mid-row, so 13 mm clears the transceiver's E lane"
+  }
+ },
+ "rules": {
+  "_doc": "Datasheet placement rules per block, distilled in block-references.md (sources and pages there).",
+  "mcu_core": "decoupling on the side of its own pin, 2.2-3.0 mm pad-to-pad; USB series R on the N side in a straight corridor to the connector",
+  "gsm_mod": "VBAT caps + zener at the VBAT pins; RF connector at the ANT pin; SIM holder adjacent, away from the antenna; RF trace short, never across the board",
+  "gsm_pwr": "input cap at IN, output cap at OUT/tab, FB divider at pin 5, all on the lead side; tab side is copper",
+  "can_xcvr": "bypass at Vcc/GND on the logic side; series R on TXD/RXD logic side; termination + filter + TVS on the bus side toward the connector",
+  "lvl_shift": "one cap at VCCA, one at VCCB, OE pull-down at pin 8; between the two domains",
+  "lora": "IPEX corner outboard on a board edge, no metal under the antenna corner; 3V3 caps at the 3V3 pin"
  }
 }

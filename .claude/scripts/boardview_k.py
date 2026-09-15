@@ -572,6 +572,9 @@ def content_bbox(pcb: kd.Pcb, pads=None, items=None):
     return (min(xs), min(ys), max(xs), max(ys))
 
 
+NEAR_MM = 120.0   # --fit near: how far beside the outline the staging area reaches
+
+
 def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
     """What the picture should FRAME.
 
@@ -587,6 +590,17 @@ def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
         if ob:
             return ob
         fit = "all"
+    if fit == "near" and ob:
+        # the outline plus every footprint whose centre is within NEAR mm of it -- the staging
+        # area where blocks are composed beside the board -- and nothing farther: one part
+        # left a metre away must not turn the board into a dot
+        xs, ys = [ob[0], ob[2]], [ob[1], ob[3]]
+        for fp in pcb.footprints():
+            x, y = kd.at(fp)[0], kd.at(fp)[1]
+            if ob[0] - NEAR_MM <= x <= ob[2] + NEAR_MM and ob[1] - NEAR_MM <= y <= ob[3] + NEAR_MM:
+                xs.append(x); ys.append(y)
+        m = 4.0
+        return (min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m)
     cb = content_bbox(pcb, pads, items)
     if ob and cb:
         return (min(ob[0], cb[0]), min(ob[1], cb[1]), max(ob[2], cb[2]), max(ob[3], cb[3]))
@@ -619,9 +633,11 @@ def main() -> int:
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
-    ap.add_argument("--fit", choices=("all", "outline"), default="all",
+    ap.add_argument("--fit", choices=("all", "outline", "near"), default="all",
                     help="all (default): frame the outline AND anything drawn outside it; "
-                         "outline: frame the board only, cropping strays")
+                         "outline: frame the board only, cropping strays; "
+                         f"near: the outline plus parts within {NEAR_MM:.0f} mm of it (the staging "
+                         "area), farther strays reported in words only")
     a = ap.parse_args()
     p = kb.paths(a.board)
     src = Path(a.source) if a.source else p["pcb"]
@@ -632,7 +648,7 @@ def main() -> int:
     view = View(board_bbox(pcb, a.fit, pads, items), a.size, a.size)
     note = outside_report(pcb, pads, items)
     if note:
-        print(note if a.fit == "all" else note + "  -- CROPPED by --fit outline")
+        print(note if a.fit == "all" else note + f"  -- CROPPED by --fit {a.fit}")
     rats = None
     if a.ratsnest:
         conn = Connectivity(pads, items)

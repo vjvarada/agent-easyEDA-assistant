@@ -311,8 +311,11 @@ def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
     pcb = sources(board)["pcb"]
     if not pcb.exists():
         return False, "no .kicad_pcb yet -- board starts at stage B"
+    # `--fit near` and 2000 px: the board and the staging area beside it, sharp enough to read
+    # a 0402's designator when zoomed. `--fit all` at 960 px drew a 75 mm board as a 90 px dot
+    # whenever one part was left far away, and the picture was unreadable at any zoom.
     r = subprocess.run([sys.executable, str(HERE / "boardview_k.py"), "--board", board,
-                        "--ratsnest", "-o", str(dest / "pcb.png")],
+                        "--ratsnest", "--fit", "near", "--size", "2000", "-o", str(dest / "pcb.png")],
                        capture_output=True, text=True, cwd=str(ROOT))
     if r.returncode != 0:
         return False, (r.stderr or r.stdout or "boardview_k failed").strip()[-300:]

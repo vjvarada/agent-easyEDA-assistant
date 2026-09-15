@@ -1,0 +1,103 @@
+# Block reference layouts — stratos2-comms-kicad
+
+What each placement block is laid out FROM, read on 2026-09-15 from the reference boards and the
+vendor datasheets, by eye (rendered pages and board crops in `.tmp/ref/`) and by measurement
+(`.tmp/ref/rpi.snap.json`, `refplace_k learn`). The machine-readable half is
+`block-templates.json`: `matched` = satellite slots measured off the fabricated avionics board,
+`neighbours` = where a block's anchor sits relative to the RP2350, measured off Raspberry Pi's
+own RP2350 minimal design, `rules` = what the datasheet says about each block's satellites.
+
+Overlap is judged on each footprint's **F.CrtYd courtyard** (the composer's `part_box`, and
+`placescore`), never on a bounding box or the silkscreen.
+
+## RP2350 core — `mcu_core`, `mcu_flash`, `mcu_xtal`, `mcu_vreg`, `mcu_core_bulk_3v3`
+
+Sources: **RPI-RP2350A-MINIMAL R4** (Raspberry Pi, MIT; `.tmp/ref/rpi-mcu-crop.png`) and the
+fabricated **stratos2-avionics** board (same LCSC parts; `block-templates.json` `matched.mcu_core`).
+
+Measured on the Pi board, RP2350 at the origin, KiCad y-down, chip at rot 0:
+
+| part | what | dx | dy | notes |
+|---|---|---|---|---|
+| C8, C13, C15 | 0402 decoupling, W ring | −6.5 | −3.4 … +1.4 | 2.2–3.0 mm pad-to-pad from the QFN |
+| C11, C14, C17 | 0402 decoupling, E ring | +6.5 … +7.1 | −3.0 … +0.4 | |
+| C6, C7 | 1V1 caps, N | +2.0 | −4.6 / −5.6 | stacked under the inductor |
+| L1 | VREG inductor | +2.0 | −7.2 | directly on VREG_LX, N-E |
+| C12, R7, R8 | USB series R + cap, N | −2.1 … −0.1 | −7.4 | the USB corridor goes straight N |
+| C18, C10, R2 | S ring | −1.8 … +0.8 | +6.1 … +6.9 | |
+| C3, C4 | crystal load caps | −1.4 / +1.6 | +9.0 | between the ring and the crystal |
+| X1 | crystal 3225 | 0.0 | +12.4 | S of the chip, centred on XIN/XOUT |
+| U3 | QSPI flash SOIC-8 | −6.95 | −12.7 | N-W, at the QSPI corner (pins 53–60 are the N-W corner at rot 0) |
+| C5 | bulk 0805 | +9.0 | −11.0 | N-E |
+
+Avionics (`refplace_k show --anchor U1`): ring 5.8–6.2 mm from centre (pad gap 1.7–2.5 mm),
+X1 at (−3.25, +6.5), L_VREG at (+3.25, −6.4), C_1V1 at (+1.6, −6.6). Same picture, tighter.
+
+Rules applied: every decoupling cap on the side of its own pin at 2.2–3.0 mm pad-to-pad; the
+flash on the QSPI corner; the crystal on XIN/XOUT with its load caps between; the inductor on
+VREG_LX with the 1V1 caps under it; the USB series resistors on the N side in a straight corridor
+to the connector.
+
+## SIM800C — `gsm_mod`, `gsm_rf`, `gsm_sim`, `gsm_pwr`, `gsm_pwr_bulk_*`
+
+Source: **SIM800C Hardware Design V1.05** (`datasheets/pdf/sim800c.pdf`).
+
+- **VBAT** (§4.1, Fig. 6, p17): 100 µF low-ESR + 1–10 µF ceramic + 33 pF + 10 pF + a 5.1 V zener
+  "as close as possible to the VBAT pins"; 2 A bursts. Fig. 7: the reference +5 V supply IS a
+  MIC29302 with 330 µF + 100 nF on its output. So `gsm_pwr_bulk_4v0` belongs at the module's
+  VBAT pins, and `gsm_pwr` (the MIC29302) between the +5 V entry and the module.
+- **Antenna** (§4.13.1, Fig. 37, p36; §5.2.1, p39): RF test connector "as close as to the
+  module's antenna pin"; matching R101/C101/C102 between them on a 50 Ω trace; RF trace as short
+  as possible, never across the board, far from the SIM card and power ICs. So `gsm_rf` (J2 +
+  C8, R3, C9, R4) sits at the module's ANT corner, on the board edge.
+- **SIM card** (§4.8.2, p31; §5.2.3, p39): holder "near the module, as near as possible", far
+  from the antenna; 100 nF on SIM_VDD close to the holder; 51 Ω series + 22 pF on RST/CLK/DATA;
+  ESD (D4) at the holder. So `gsm_sim` is adjacent to the module on the side AWAY from the
+  antenna corner, its nine satellites on its own pin side.
+- **Layout** (§5.2.2): VBAT trace short and wide; GND pins 36/37 shortest to the source ground.
+
+## MIC29302 — `gsm_pwr`
+
+Source: **MIC29302A** (`mic29302awd-tr.pdf`, §4.1, p12): 10 µF output capacitor for stability
+(electrolytic is fine), 0.1 µF input when fed from a high-impedance source; TO-263-5, tab = OUT.
+Rules applied: input cap at IN (pin 2), output cap at OUT (pin 4 / tab), FB divider at pin 5,
+all on the lead side; the tab wants copper (thermal), so nothing sits on the tab side but copper.
+
+## SN65HVD230 — `can_xcvr`, `can_term`
+
+Source: **SN65HVD230** (`sn65hvd230dr.pdf`, §13.1–13.2, Fig. 44, p33–34):
+
+```
+ TXD ─ R2 ─┐            ┌─ R7 ─┬─ C7 ─ GND      C8, C9 filter caps and the
+        C1 │            │      │                TVS D1 AT THE CONNECTOR
+ Vcc ─ C2 ─┤    U1      ├─ R8 ─┘
+        C3 │ (logic W)  │ (bus E)  ──► J1
+ RXD ─ R3 ─┘   Rs: R4/C4 top-right
+```
+
+Rules applied: bypass caps at the Vcc/GND pins on the logic side; series resistors on TXD/RXD
+on the logic side; the split termination (`can_term`: R26, R27, C42, JP1, JP2) on the bus side
+between the transceiver and the stack header; the TVS (D1) at the connector end.
+
+## TXS0108E — `lvl_shift`
+
+Source: `txs0108epwr.pdf` (land pattern p36; no layout example). Rules applied: one cap at
+VCCA (pin 1 side) and one at VCCB (pin 20 side), the bulk cap beside either, the OE pull-down
+at pin 8; the part sits between the two domains it joins (RP2350 UART ↔ SIM800C).
+
+## Ra-01SH LoRa module — `lora`
+
+Source: **Ra-01SH V1.1** (`ra-01sh.pdf`, p9 dimensions, p12–13 design guide): 16 × 17 mm
+castellated module, IPEX antenna socket at one corner; "the antenna position must be far from
+metal"; 3V3 supply via LDO, ESD on the 3.3 V input recommended, series 10–100 Ω on IO lines.
+Rules applied: module on a board edge with the IPEX corner outboard, nothing under the antenna
+corner; its decoupling (C33, C34) at the 3V3 pin, the reset pull-up (R14) at RST.
+
+## Connectors and the rest
+
+- **u.FL** (`u.fl-r-smt-1-80.pdf`): the vendor land pattern is the footprint; sits at the edge.
+- **USB-C** (`usb_if`, locked by the user): ESD (U2) and the CC/series resistors at the
+  connector, between it and the RP2350's USB pins (Pi board: R7/R8 on the chip's N side).
+- **Buzzer** (`tmb12a05.pdf`): 12 mm can; driver Q1 + R16 + flyback D3 beside its pins.
+- **Stack header, boot/reset, LED, bench regulator**: user-locked; their satellites lane on the
+  pin side per the avionics templates (`matched.stack_if`, `matched.usb_if`).

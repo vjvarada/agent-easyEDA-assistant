@@ -1515,6 +1515,86 @@ def pack_free(shelf_tiles, placed, env_w, env_h, obstacles, planes, nest, grid, 
 
 
 # ---------------------------------------------------------------- the composition
+def stage(tiles, args, neighbours, pre_report=None):
+    """Lay the tiles OUTSIDE the board: a gallery of blocks, each composed as a rigid group, in
+    rows E of the outline. Locked tiles (a human-placed anchor and its satellites) stay where
+    they are on the board. A tile with a `neighbours` entry sits at its measured offset from
+    the tile it is relative to -- the RP2350 super-block stages as the reference boards show it.
+
+    Nothing here decides where a block goes ON the board; that is the next step, and it is the
+    user's to judge from this gallery first.
+    """
+    report = list(pre_report or [])
+    env = getattr(args, "env_box", None) or (0.0, 0.0, 100.0, 100.0)
+    x0 = env[2] + 10.0                    # the gallery starts 10 mm E of the outline
+    y0 = env[1]
+    gap = 4.0
+    row_w = max(90.0, (env[2] - env[0]) * 1.3)
+    byname = {t.name: t for t in tiles}
+    free = [t for t in tiles if not t.locked]
+    placed = [t for t in tiles if t.locked]
+    # 1. super-blocks: a relative tile follows its base; bases first, in plan order
+    rel = {n: q for n, q in (neighbours or {}).items() if not n.startswith("_") and n in byname
+           and q.get("rel") in byname and not byname[n].locked}
+    bases = []
+    for t in free:
+        if t.name in rel:
+            continue
+        bases.append(t)
+    # order: the tile with the most dependants first (the MCU), then by size
+    dep = {}
+    for n, q in rel.items():
+        dep[q["rel"]] = dep.get(q["rel"], 0) + 1
+    bases.sort(key=lambda t: (-dep.get(t.name, 0), -(t.size()[0] * t.size()[1])))
+
+    def group_box(t):
+        """The base tile's box together with its dependants at their offsets (world frame)."""
+        boxes = [t.box()]
+        for n, q in rel.items():
+            if q["rel"] == t.name:
+                boxes.append(byname[n].box())
+        return [min(b[0] for b in boxes), min(b[1] for b in boxes),
+                max(b[2] for b in boxes), max(b[3] for b in boxes)]
+
+    def put_relatives(t):
+        ax, ay, _r, _l = t.pose[t.anchor]
+        awx, awy = t.x + rot_pt(ax, ay, t.d)[0], t.y + rot_pt(ax, ay, t.d)[1]
+        for n, q in rel.items():
+            if q["rel"] != t.name:
+                continue
+            u = byname[n]
+            u.d = int(q.get("rot", 0)) % 360
+            tx, ty = awx + float(q["at"][0]), awy + float(q["at"][1])
+            ux, uy, _ur, _ul = u.pose[u.anchor]
+            px, py = rot_pt(ux, uy, u.d)
+            u.x, u.y = round((tx - px) / GRID) * GRID, round((ty - py) / GRID) * GRID
+            report.append(f"  {n} staged at ({q['at'][0]:+.1f}, {q['at'][1]:+.1f}) from {t.name}'s anchor "
+                          f"({q.get('src', 'measured')})")
+
+    cx, cy, row_h = x0, y0, 0.0
+    for t in bases:
+        t.d = 0
+        # place the base so that its GROUP box's top-left lands at the cursor
+        t.x, t.y = 0.0, 0.0
+        put_relatives(t)
+        gb = group_box(t)
+        w, h = gb[2] - gb[0], gb[3] - gb[1]
+        if cx > x0 and cx + w > x0 + row_w:
+            cx, cy, row_h = x0, cy + row_h + gap, 0.0
+        shift_x, shift_y = cx - gb[0], cy - gb[1]
+        t.x = round((t.x + shift_x) / GRID) * GRID
+        t.y = round((t.y + shift_y) / GRID) * GRID
+        put_relatives(t)
+        placed.append(t)
+        for n, q in rel.items():
+            if q["rel"] == t.name:
+                placed.append(byname[n])
+        cx += w + gap
+        row_h = max(row_h, h)
+    report.append(f"  staged {len(placed)} tile(s) in a gallery from x = {x0:.1f} mm, rows {row_w:.0f} mm wide")
+    return placed, report
+
+
 def compose(tiles, planes, power_k, args, pre_report=None):
     pre_report = pre_report if pre_report is not None else []
     # AN EDGE HINT AGAINST A FULL EDGE IS RE-HINTED. Written from the netlist before anything
@@ -2137,6 +2217,10 @@ def main(argv):
                         "one; rows: always the row/skyline shelf; free: always free rectangles")
     p.add_argument("--floorplan", help="boards/<b>/floorplan.json: block anchors pinned for this "
                                       "run (default: that file next to the plan, if present)")
+    p.add_argument("--stage", action="store_true",
+                   help="compose every block as a rigid tile and lay them OUTSIDE the outline (a "
+                        "gallery E of the board) instead of placing them on it; super-blocks per "
+                        "block-templates.json `neighbours`")
     p.add_argument("--templates", action="store_true",
                    help="start blocks from boards/<b>/block-templates.json -- the placement a "
                         "HUMAN gave the same part on a fabricated board (refplace_k). "
@@ -2269,8 +2353,15 @@ def main(argv):
     tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report,
                                                (a.env_w, a.env_h) if a.env_w > 0 else None,
                                                getattr(a, "env_box", None), tpl)
-    placed, units, width, report = compose(tiles, planes, power_k, a, pre_report)
-    report = pre_report + report
+    if a.stage:
+        nb = {}
+        if tpl_p.exists():
+            nb = (json.loads(tpl_p.read_text(encoding="utf-8")) or {}).get("neighbours") or {}
+        placed, report = stage(tiles, a, nb, pre_report)
+        units, width = [[t] for t in placed], 0.0
+    else:
+        placed, units, width, report = compose(tiles, planes, power_k, a, pre_report)
+        report = pre_report + report
     for w in report:
         print(w)
     # block map
@@ -2303,7 +2394,9 @@ def main(argv):
     ext = [min(b[0] for b in all_b), min(b[1] for b in all_b), max(b[2] for b in all_b), max(b[3] for b in all_b)]
     print(f"  extent {ext[2]-ext[0]:.1f} x {ext[3]-ext[1]:.1f} mm, tile overlaps {bad}")
     over = [0.0, 0.0]
-    if a.env_w > 0:
+    if a.stage:
+        print("  --stage: blocks laid outside the outline on purpose; the fit test does not apply")
+    if a.env_w > 0 and not a.stage:
         # Measure what THIS RUN PLACED. A locked connector sits at the board edge by the human's
         # decision -- outside the margin reserved for our own tiles -- so including it in the fit
         # test reports an overflow that is neither ours nor a defect.
