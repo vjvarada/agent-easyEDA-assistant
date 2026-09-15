@@ -38,12 +38,27 @@ STAGES_KICAD = [
     },
     {
         "id": "B", "name": "Placement (KiCad)", "owner": "both",
-        "summary": "Draft pcbplan, solve blocks, floorplan rigid bodies, WRITE BACK through pcbplace_k, "
-                   "score -- then hand to the user and read their pass back as RULES.",
+        "summary": "REFERENCE-FIRST (user's method, 2026-09-15; pcb-placement-pipeline.md 8.6): GATHER each "
+                   "block's references, STAGE every block as a rigid group OUTSIDE the board and have the user "
+                   "judge the gallery, only THEN place; an overlap pass after every write; hand to the user and "
+                   "read their pass back as RULES.",
         "chain": "pcbgen_k -> outlinegen_k -> pcbplan_k --write -> USER places + LOCKS the fixed parts -> "
-                 "autolayout_k --place-only --apply (ripup -> pcblayout -> pcbfloor -> pcbopt --rotate w/ net "
-                 "separation + routing feedback -> placescore/routability) -> USER -> learnplace",
+                 "1 GATHER: boards/<b>/block-references.md + block-templates.json (vendor figure read by eye, "
+                 "a real board measured) -> 2 STAGE: stageblocks_k (pcbcompose --stage --templates on a lab copy, "
+                 "overlapfix_k, render --blocks; USER judges the gallery) -> 3 PLACE: floorplan.json + "
+                 "placeloop_k (bounded, scorecard per iteration) or by hand; autolayout_k --place-only --apply "
+                 "(ripup -> pcblayout -> pcbcompose -> pcbplace_k -> overlapfix_k -> placescore/routability/"
+                 "placereview) -> USER -> learnplace",
         "traps": [
+            "GATHER before STAGE before PLACE. Two floorplan loops scored better each time and looked wrong; "
+            "a block composed from its datasheet figure and a fabricated board is right by construction. "
+            "Judge each staged group by EYE (the hub, --blocks frames) AND by measurement (part_box on a "
+            "FRESH snapshot: pcbplace_k writes the board, not the snapshot).",
+            "After EVERY write that moves parts run overlapfix_k: it moves what can move and FLAGS only what "
+            "cannot (locked x locked, no legal spot). Never report a scorecard without it; the composer "
+            "skipped locked x locked tile pairs in silence for a day.",
+            "kicadsnap --cache REPLACES the shared footprint cache: after snapshotting a REFERENCE board, "
+            "refresh the target board's cache before composing (else '0 tiles').",
             "Decide net-class WIDTHS BEFORE placing (netrules_k), then gate with routability.",
             "pcbplace_k REBUILDS a moved footprint from its library file -- hand-moved reference text "
             "returns to the library default; silkname_k re-places it anyway.",
@@ -64,6 +79,11 @@ STAGES_KICAD = [
              "doc": None, "blocking": False},
             {"label": "satellites at the pin they serve",
              "cmd": ["python", "{S}/kicadrun.py", "--board", "{board}", "--no-refresh", "servescheck.py", "--board", "{board}"],
+             "doc": None, "blocking": False},
+            {"label": "courtyard overlaps: none left that could have moved (overlapfix_k report; exit = flags)",
+             "cmd": ["python", "{S}/overlapfix_k.py", "--board", "{board}"], "doc": None, "blocking": False},
+            {"label": "placement follows the DESIGN (satellite distance, cohesion, edge hints, adjacency)",
+             "cmd": ["python", "{S}/kicadrun.py", "--board", "{board}", "--no-refresh", "placereview.py", "--board", "{board}"],
              "doc": None, "blocking": False},
             {"label": "KiCad DRC: courtyards, edge clearance (unconnected expected)",
              "cmd": ["python", "{S}/kicadcli.py", "drc", "{boarddir}/{board}.kicad_pcb"], "doc": None, "blocking": False},

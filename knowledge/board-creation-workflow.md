@@ -50,6 +50,9 @@ the metric becomes a constraint for the next stage.
 ```
   A. SCHEMATIC v1        plan.json -> schlayout -> schplan -> schgen -> schlint
   B. PLACEMENT           pcblayout -> pcbfloor -> pcbplace --apply -> placescore
+       |                 KiCad (2026-09-15, pcb-placement-pipeline.md 8.6): REFERENCE-FIRST --
+       |                 1 GATHER block-references.md  2 STAGE stageblocks_k (USER judges the
+       |                 gallery)  3 PLACE placeloop_k; overlapfix_k after EVERY write
        |                 USER fine-tunes by hand
        +--> learnplace: read the hand pass back as measurable RULES
   C. FEEDBACK  <<<<<<<<  THE STAGE MOST BOARDS SKIP, AND THE ONE THAT PAYS
