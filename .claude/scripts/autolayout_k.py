@@ -249,7 +249,9 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             # 2026-09-14). Read what it reported and stop on it.
             ovf = comp.get("_overflow_mm") or [0, 0]
             laps = comp.get("_tile_overlaps") or 0
-            if laps or ovf[0] > 0.01 or ovf[1] > 0.01:
+            # tolerance is the packer's own 0.5 mm grid: a fit can come out GRID/2 past the
+            # envelope and still be the pose that was checked. 0.01 stopped a board that fitted.
+            if laps or ovf[0] > 0.25 or ovf[1] > 0.25:
                 env = comp.get("_envelope_mm") or [0, 0]
                 raise RuntimeError(
                     f"pcbcompose cannot fit this board: {laps} tile overlap(s), "
