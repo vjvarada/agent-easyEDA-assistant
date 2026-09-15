@@ -610,6 +610,61 @@ def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
     return (min(xs) - 5, min(ys) - 5, max(xs) + 5, max(ys) + 5)
 
 
+BLOCK_COLOURS = [(255, 200, 60), (90, 200, 255), (120, 255, 150), (255, 120, 200), (255, 150, 90),
+                 (180, 160, 255), (110, 230, 230), (230, 230, 110)]
+
+
+def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0.6):
+    """A rectangle and a name round each block's members (anchor + parts, by designator),
+    from their pads' extent -- so the picture says WHICH block a group is, not only where."""
+    from PIL import ImageDraw, ImageFont
+    ext: dict[str, list[float]] = {}
+    for p in pads:
+        if p["geom"].is_empty:
+            continue
+        x0, y0, x1, y1 = p["geom"].bounds
+        e = ext.get(p["ref"])
+        ext[p["ref"]] = [x0, y0, x1, y1] if e is None else [min(e[0], x0), min(e[1], y0), max(e[2], x1), max(e[3], y1)]
+    s = view.s
+    try:
+        font = ImageFont.truetype("arial.ttf", max(10, int(1.6 * s)))
+    except Exception:
+        font = ImageFont.load_default()
+    ov = img.copy()
+    d = ImageDraw.Draw(ov, "RGBA")
+    for i, b in enumerate(plan.get("blocks") or []):
+        members = [b["anchor"]] + [q["id"] for q in b.get("parts") or []]
+        bx = [ext[m] for m in members if m in ext]
+        if not bx:
+            continue
+        # a block torn across the board (a locked anchor on it, satellites staged off it) gets
+        # one frame per cluster: members farther than 25 mm from the anchor are framed apart
+        ax, ay = ((ext[b["anchor"]][0] + ext[b["anchor"]][2]) / 2, (ext[b["anchor"]][1] + ext[b["anchor"]][3]) / 2) \
+            if b["anchor"] in ext else ((bx[0][0] + bx[0][2]) / 2, (bx[0][1] + bx[0][3]) / 2)
+        # distance to the anchor's BOX, not its centre: a 51 mm header's own resistors are
+        # 25 mm from its centre and still on it
+        ab = ext.get(b["anchor"], [ax, ay, ax, ay])
+        near = [e for e in bx if max(ab[0] - (e[0] + e[2]) / 2, (e[0] + e[2]) / 2 - ab[2], 0) < 20
+                and max(ab[1] - (e[1] + e[3]) / 2, (e[1] + e[3]) / 2 - ab[3], 0) < 20]
+        far = [e for e in bx if e not in near]
+        col = BLOCK_COLOURS[i % len(BLOCK_COLOURS)]
+        for cluster, tag in ((near, b["name"]), (far, b["name"] + " (rest)")):
+            if not cluster:
+                continue
+            x0 = min(e[0] for e in cluster) - pad_mm; y0 = min(e[1] for e in cluster) - pad_mm
+            x1 = max(e[2] for e in cluster) + pad_mm; y1 = max(e[3] for e in cluster) + pad_mm
+            (px0, py0), (px1, py1) = view.px(x0, y0), view.px(x1, y1)
+            d.rectangle([px0, py0, px1, py1], outline=col + (230,), width=max(2, int(0.25 * s)))
+            tw = d.textlength(tag, font=font)
+            th = font.size * 1.3
+            tx, ty = px0, py0 - th - 1
+            if ty < 0:
+                ty = py1 + 1
+            d.rectangle([tx, ty, tx + tw + 6, ty + th], fill=col + (200,))
+            d.text((tx + 3, ty + 1), tag, fill=(10, 12, 16, 255), font=font)
+    return ov
+
+
 def outside_report(pcb: kd.Pcb, pads=None, items=None) -> str:
     """Say what is outside the outline, because a render cannot say it for itself."""
     ob = outline_bbox(pcb)
@@ -633,6 +688,8 @@ def main() -> int:
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
+    ap.add_argument("--blocks", action="store_true",
+                    help="frame and name every functional block of boards/<b>/pcbplan.json round its members")
     ap.add_argument("--fit", choices=("all", "outline", "near"), default="all",
                     help="all (default): frame the outline AND anything drawn outside it; "
                          "outline: frame the board only, cropping strays; "
@@ -657,6 +714,13 @@ def main() -> int:
         rats = full_ratsnest(pads, conn)
         print(f"rat's nest: {len(rats)} line(s) left")
     img = draw(pcb, view, pads=pads, items=items, rats=rats)
+    if a.blocks:
+        plan_p = p["dir"] / "pcbplan.json"
+        if plan_p.exists():
+            import json as _json
+            img = draw_blocks(img, view, pads, _json.loads(plan_p.read_text(encoding="utf-8")))
+        else:
+            print("--blocks: no pcbplan.json for this board; frames skipped")
     out = Path(a.out) if a.out else Path(".tmp") / f"{a.board}-view.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)
