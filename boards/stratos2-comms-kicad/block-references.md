@@ -709,3 +709,37 @@ far west, the shifter is the one part here worth moving between the two.
 
 Gates after: **8 datasheet rules pass / 0 fail**, tidyrows 0 nudged, overlapfix **0 moved** (the
 two pre-existing locked flags only), 15/15 at the planned pose.
+
+### 2026-09-16 -- correction to the entry above: the level shifter is GSM, and C7 is not power
+
+User: *"why did you put the level shifter there? I thought that was part of the GSM module. I
+only asked you to put everything other than the GSM module and the power circuit."*  *"And the
+capacitor C7 seems to be kept stray. Where should that be?"*
+
+Both corrections stand, and the plan already said so -- I classified by BLOCK NAME and never read
+the schematic GROUP the block belongs to.
+
+**`lvl_shift` is in group `gsm`.** `plan.json` puts it there, and the circuit agrees: U7's VCCA is
+**VDD_EXT, which is U5 pin 40** -- the GSM module's own regulated output. The shifter cannot power
+up without the GSM, so it has no meaning apart from it. U7/C47/C48/C49/R15 returned to the exact
+gallery poses journal entry 316 recorded them leaving, to be placed WITH the GSM. The 38.6-42.8 mm
+haul to the MCU that I flagged as "worth revisiting" was the symptom; the cause was placing a part
+away from the only block it belongs to.
+
+**`stack_bulk` (C7) is in group `stack`, not power** -- and `plan.json` says what it is for in as
+many words: *"the local 5 V bulk that keeps the GSM burst off the stack contacts."* It belongs at
+the connector entry, so it is now at **(122.25, 165.50) rot 180**, directly above J1's +5V pins
+(J1.5-8 at x 118.45 / 120.99): **+5V pad 2.62 mm** to the nearest J1 +5V pin, **GND pad 2.63 mm**
+to the nearest J1 GND pin, its courtyard 0.41 mm clear of the header body. That is the physical
+minimum here -- the header's two through-hole rows and its courtyard set the floor, not the search.
+
+**The lesson for the harness:** a block's `group` is the authority on what a block IS, and
+`pcbplan.json` carries it on every block (`"group": "gsm"` / `"group": "stack"`). Filtering a
+"place everything except X" instruction on block NAMES silently mis-files exactly the two cases
+where the name and the function disagree.
+
+Now staged: **50 parts, 36 in group `gsm`** (gsm_mod, gsm_pwr, gsm_rf, gsm_sim, lvl_shift) and 14
+in the ungrouped power/bulk blocks (bench_pwr, bench_pwr_bulk_5v, gsm_pwr_bulk_4v0/5v/5v_b).
+Nothing outside those two categories is left.
+
+Gates after: 8 datasheet rules pass / 0 fail, tidyrows 0 nudged, overlapfix 0 moved.
