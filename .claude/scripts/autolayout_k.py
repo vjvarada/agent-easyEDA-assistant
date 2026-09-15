@@ -287,6 +287,13 @@ def run_pipeline(board: str, a, seed: int) -> dict:
                     f"{env[0]:.1f} x {env[1]:.1f} mm. Grow the outline, move parts to the other "
                     f"side, or re-block the design -- do not place over it.")
             sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-compose.place.json", "--apply"], "re-read OK", quiet=True)
+            # THE STANDARD STEP AFTER ANY PLACEMENT WRITE (user, 2026-09-15): check every
+            # courtyard, move the movable part of each overlapping pair, flag what cannot move.
+            say(board, "4a overlap pass (courtyards; move what can move, flag what cannot)")
+            ov = sh([f"{S}/overlapfix_k.py", "--board", board, "--apply"], ok=tuple(range(0, 50)), quiet=True)
+            for l in ov.splitlines():
+                if l.startswith("overlapfix") or l.strip().startswith("FLAG"):
+                    print("     " + l.strip()[:150])
             ext = comp["_extent_mm"]
         if a.fit_outline and not any(c.get("lock") for c in json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))["components"]):
             # nothing is pinned by a human, so the outline is the seed's guess: fit it round the

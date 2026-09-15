@@ -2382,6 +2382,12 @@ def main(argv):
             # interleave without a single part touching, and neither can be moved anyway. Only a
             # tile this run actually placed can be a placement defect.
             if t.locked and u.locked:
+                # not a defect of this run, but not invisible either: J4's satellites sat on
+                # the locked LED for a whole day because this pair was skipped in silence
+                if any(b[0] < c[2] and b[2] > c[0] and b[1] < c[3] and b[3] > c[1]
+                       for b in t.occupancy() for c in u.occupancy()):
+                    print(f"  WARNING: locked tiles {t.name} x {u.name} overlap (the user's positions); "
+                          f"the overlap pass will move what it can", file=sys.stderr)
                 continue
             # Tile BOXES may interleave: the packer places into a tile's void on purpose, so
             # the question is whether any two COURTYARDS touch. Boxes were reporting a defect
