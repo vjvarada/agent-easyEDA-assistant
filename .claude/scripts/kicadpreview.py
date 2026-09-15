@@ -519,6 +519,17 @@ aside .row{display:flex;gap:4px;padding:4px 6px 2px}
 aside .row button{flex:1 1 0;font:inherit;padding:3px 0;border-radius:6px;cursor:pointer;
   background:#20242c;color:var(--fg);border:1px solid var(--line)}
 aside .blk.off{opacity:.42}
+aside .sec{border-top:1px solid var(--line)}
+aside .sec:first-of-type{border-top:0}
+aside .sech{display:flex;align-items:stretch}
+aside .sech .tw{flex:0 0 18px;padding:0;border:0;background:none;color:var(--dim);cursor:pointer;
+  font:inherit;line-height:1}
+aside .sech .blk{flex:1 1 auto;font-weight:600}
+aside .sech .cnt{flex:0 0 auto;padding:4px 6px;color:var(--dim);cursor:pointer;font-size:11px}
+aside .sech .cnt:hover{color:var(--fg)}
+aside .secbody{padding-left:12px;border-left:2px solid var(--line);margin-left:8px}
+aside .sec.shut .secbody{display:none}
+aside .none{padding:6px;color:var(--dim)}
 aside .blk .sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;
   vertical-align:middle}
 aside h4 .hint{float:right;font-weight:400;color:var(--dim)}
@@ -946,15 +957,21 @@ const ui = {
   minimapOn: true,
   boxesOn: true,
   boxOff: new Set(),
+  secShut: new Set(),          // master sections folded closed
   saveBoxes() {
     try {
-      sessionStorage.setItem('kboxes', JSON.stringify({ on: this.boxesOn, off: [...this.boxOff] }));
+      sessionStorage.setItem('kboxes', JSON.stringify(
+        { on: this.boxesOn, off: [...this.boxOff], shut: [...this.secShut] }));
     } catch (e) {}
   },
   loadBoxes() {
     try {
       const v = JSON.parse(sessionStorage.getItem('kboxes') || 'null');
-      if (v) { this.boxesOn = v.on !== false; this.boxOff = new Set(v.off || []); }
+      if (v) {
+        this.boxesOn = v.on !== false;
+        this.boxOff = new Set(v.off || []);
+        this.secShut = new Set(v.shut || []);
+      }
     } catch (e) {}
   },
   redrawBoxes() {
@@ -1022,26 +1039,73 @@ function esc(s) {
 }
 
 // The board's boxes are switchable one by one, the way the schematic's block list is a list of
-// places to go: same sidebar, different verb.
+// places to go: same sidebar, different verb. Laid out as an ACCORDION -- a section per MASTER
+// block with its sub-blocks folded inside it -- because a flat list of 33 names does not say
+// which of them is a master and which belongs to it.
 function renderBoardBlocks(side) {
   const fr = views.pcb.frames;
   if (!fr) {
-    side.innerHTML = '<h4>Boxes</h4><div style="padding:6px;color:#9aa3ad">no block plan for this board</div>';
+    side.innerHTML = '<h4>Boxes</h4><div class="none">no block plan for this board</div>';
     return;
   }
   const rows = fr.frames;
-  const on = rows.filter(f => !ui.boxOff.has(f.n)).length;
-  let h = '<h4>Boxes <span class="hint">' + (ui.boxesOn ? on + '/' + rows.length : 'off') + '</span></h4>' +
+  const shownCount = rows.filter(f => !ui.boxOff.has(f.n)).length;
+  const on = f => ui.boxesOn && !ui.boxOff.has(f.n);
+
+  // group by the schematic group: its master frames (a torn master has several pieces) and the
+  // sub-blocks that belong to it; everything with no group falls to the end.
+  const secs = new Map();
+  rows.forEach((f, i) => {
+    const key = f.grp || (f.lvl === 'master' ? f.n : '');
+    if (!key) return;
+    const g = secs.get(key) || { key, masters: [], kids: [] };
+    (f.lvl === 'master' ? g.masters : g.kids).push(i);
+    secs.set(key, g);
+  });
+  const loose = rows.map((f, i) => i).filter(i => !rows[i].grp && rows[i].lvl !== 'master');
+
+  const chip = f => '<span class="sw" style="background:rgb(' + f.c.join(',') + ')"></span>';
+  const row = i => {
+    const f = rows[i];
+    return '<button class="blk' + (on(f) ? '' : ' off') + '" data-i="' + i + '" title="sub-block">' +
+           chip(f) + esc(f.n) + '</button>';
+  };
+
+  let h = '<h4>Boxes <span class="hint">' + (ui.boxesOn ? shownCount + '/' + rows.length : 'off') + '</span></h4>' +
           '<div class="row"><button data-all="1">All</button><button data-all="0">None</button>' +
           '<button data-all="m">Masters</button></div>';
-  rows.forEach((f, i) => {
-    const off = !ui.boxesOn || ui.boxOff.has(f.n);
-    h += '<button class="blk' + (off ? ' off' : '') + '" data-i="' + i + '" title="' +
-         (f.lvl === 'master' ? 'master block' : 'sub-block') + '">' +
-         '<span class="sw" style="background:rgb(' + f.c.join(',') + ')"></span>' +
-         (f.lvl === 'master' ? '<b>' + esc(f.n) + '</b>' : esc(f.n)) + '</button>';
+  [...secs.values()].forEach(g => {
+    const m = rows[g.masters[0]] || rows[g.kids[0]];
+    const title = g.masters.length ? rows[g.masters[0]].n.replace(/ \(part\)$/, '') : g.key;
+    const shut = ui.secShut.has(g.key);
+    const lit = g.masters.some(i => on(rows[i])) || (!g.masters.length && g.kids.some(i => on(rows[i])));
+    const kidsOn = g.kids.filter(i => on(rows[i])).length;
+    h += '<div class="sec' + (shut ? ' shut' : '') + '" data-sec="' + esc(g.key) + '">' +
+           '<div class="sech">' +
+             '<button class="tw" data-tw="' + esc(g.key) + '">' + (shut ? '\u25b8' : '\u25be') + '</button>' +
+             '<button class="blk' + (lit ? '' : ' off') + '" data-m="' + esc(g.key) + '" title="master block">' +
+               chip(m) + esc(title) + '</button>' +
+             '<span class="cnt" data-sall="' + esc(g.key) + '" title="all the boxes in this master">' +
+               kidsOn + '/' + g.kids.length + '</span>' +
+           '</div>' +
+           '<div class="secbody">' + (g.kids.map(row).join('') || '<div class="none">no sub-blocks</div>') + '</div>' +
+         '</div>';
   });
+  if (loose.length) {
+    const shut = ui.secShut.has('\u0000loose');
+    h += '<div class="sec' + (shut ? ' shut' : '') + '">' +
+           '<div class="sech"><button class="tw" data-tw="\u0000loose">' + (shut ? '\u25b8' : '\u25be') + '</button>' +
+           '<button class="blk" data-noop="1" style="cursor:default" title="blocks in no master">' +
+           'no master</button><span class="cnt">' + loose.filter(i => on(rows[i])).length + '/' + loose.length + '</span></div>' +
+           '<div class="secbody">' + loose.map(row).join('') + '</div></div>';
+  }
   side.innerHTML = h;
+
+  const flip = (idxs, want) => {
+    ui.boxesOn = true;
+    idxs.forEach(i => { if (want) ui.boxOff.delete(rows[i].n); else ui.boxOff.add(rows[i].n); });
+    ui.redrawBoxes();
+  };
   side.querySelectorAll('[data-all]').forEach(b => {
     b.onclick = () => {
       const m = b.dataset.all;
@@ -1052,7 +1116,27 @@ function renderBoardBlocks(side) {
       ui.redrawBoxes();
     };
   });
-  side.querySelectorAll('.blk').forEach(b => {
+  side.querySelectorAll('[data-tw]').forEach(b => {
+    b.onclick = () => {
+      const k = b.dataset.tw;
+      if (ui.secShut.has(k)) ui.secShut.delete(k); else ui.secShut.add(k);
+      ui.saveBoxes(); renderBlocks();
+    };
+  });
+  side.querySelectorAll('[data-m]').forEach(b => {
+    b.onclick = () => {
+      const g = secs.get(b.dataset.m);
+      flip(g.masters, !g.masters.some(i => on(rows[i])));
+    };
+  });
+  side.querySelectorAll('[data-sall]').forEach(b => {
+    b.onclick = () => {
+      const g = secs.get(b.dataset.sall);
+      const all = g.masters.concat(g.kids);
+      flip(all, !all.every(i => on(rows[i])));
+    };
+  });
+  side.querySelectorAll('.secbody .blk').forEach(b => {
     b.onclick = () => {
       const f = rows[+b.dataset.i];
       if (!ui.boxesOn) { ui.boxesOn = true; rows.forEach(q => ui.boxOff.add(q.n)); }
