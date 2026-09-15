@@ -337,3 +337,28 @@ so the pins that serve it should face it -- was available without any measuremen
 the same session I had reached for it, tested it against an aggregate, and deferred to the
 aggregate when the two disagreed. A domain rule beats a placement metric, and that is most true
 exactly when the metric cannot see the thing the rule is about.
+
+### Compacting the block: 696 -> 640 mm2, and what stops it there (2026-09-15)
+
+Asked to shrink the MCU block's footprint while keeping escape room. The bounding box is set by
+exactly four parts -- C54 (south), U8 (north), C16 (west), C3 (east) -- and none of them is held
+by a datasheet distance, so the ring itself was never the thing to attack.
+
+An area-minimising pass with each part's own rule as its constraint reached **580 mm2** and **broke
+the oscillator**: `xtalcheck` went from 0 blocked to 1, XIN with no single-layer path to Y1. The
+area objective was checking the fan-out escape (still 29/51) and knew nothing about the crystal's
+own route. Routability is a constraint, not a term, so the crystal went back.
+
+Every inward move of the crystal group was then handed to `xtalcheck` before being allowed to
+count: **all five candidates that would have shrunk the block blocked XIN**. The crystal is
+already at its tightest routable position, and it sets the block's height.
+
+Final: **24.16 x 26.48 = 640 mm2, down from 26.28 x 26.48 = 696 (-8 %)**, the whole gain from C16
+(the flash decap) coming in off the west edge to sit beside U8. Escape unchanged at 29 of 51,
+8 datasheet rules pass, crystal 0 blocked, overlapfix 0 moves. With the crystal frozen a second
+compaction pass found nothing further: 640 mm2 is the floor for this arrangement.
+
+To go below it something structural has to change, not a nudge: the flash to the back side (the
+QSPI bus then needs vias, and RP2350-QSPI-HF-CURRENT wants that loop short), a smaller crystal
+package than 3.2 x 2.5, or accepting XIN on two layers so the crystal may come in -- which is the
+one thing the datasheet's own layout section argues hardest against.
