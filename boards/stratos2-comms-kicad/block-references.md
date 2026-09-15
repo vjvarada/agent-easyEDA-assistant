@@ -437,3 +437,44 @@ All gates unchanged by the move: 8 datasheet rules pass, escape 30 of 51, overla
 
 Still free if either needs re-siting: **x 110..134, y 133..172** (~24 x 39 mm, bottom-left) and
 **x 102..145, y 110..132** (~43 x 22 mm, left).
+
+## Buzzer into the wedge, LoRa to the bottom, u.FL added, USB pair placed (2026-09-15)
+
+**A second u.FL on the Ra-01SH ANT pad** -- `J_LORAANT` = **C88374**, the same U.FL-R-SMT-1 the GSM
+antenna already uses, so it is one BOM line. Pin 1 was a no-connect; it is now net `LORA_ANT` and
+U2.1 came out of `nc_pins`. Sheet: 132 parts, **85 nets MATCH, ERC 0**. Board designator **J5**.
+The cost, from our own RA01SH-ANT-DUAL-PORT: pin 1 and the module's IPEX are the SAME RF node, so
+with both present one is an unmated stub -- the module's internal one is a few mm against a ~45 mm
+quarter-wave in FR4, which is why taking the port we control is the right way round. NOT added:
+the pi network (C-L-C) + ESD land the manufacturer's p12 application circuit shows for feeding
+pin 1; the board already runs exactly that pattern on the GSM antenna and it is the obvious
+follow-up.
+
+**The 3 mm left shift was offered, tried and dropped.** It was only ever for buzzer room, and the
+buzzer does not need it: the block's right edge steps BACK with height (C3 169.4 / C21 160.0 /
+R32 158.9 / Y1 157.1), leaving a **14-17 mm wedge** east of R32 and C21 that the 12 mm buzzer fits
+into as it stands. Shifting left narrows the U2-to-MCU corridor from 6 mm to 3 mm -- and that
+corridor is where the USB series pair has to live, which is why R28/R29 had no legal pose until
+the shift was removed.
+
+| | where | note |
+|---|---|---|
+| BZ1 | x 162.0..174.0, y 120.0..132.0 | the wedge east of R32/C21, MCU unmoved |
+| Q1 / D3 / R16 | round BZ1 | Q1 above, D3 below, R16 against the MCU side |
+| LoRa U4 | x 102.0..123.0, y 146.3..166.2 | bottom of the board, hard against the WEST edge |
+| J5 u.FL | x 101.2..107.1, y 141.7..145.9 | **4.34 mm** from the ANT pad, on the west edge |
+| R28 / R29 | (139.20,114.25) / (140.85,114.25) | side by side, runs 19.63 / 19.69 mm, **0.06 mm mismatch** |
+
+The LoRa landing bottom-LEFT rather than under the buzzer is what "as low as it legally goes"
+produced, and it happens to solve the antenna problem flagged the day before: the module and its
+u.FL are now on the west edge, which is exactly the `edge: W` the pcbplan note asked for.
+
+**The buzzer was already the right part** and the choice is on record from 2026-09-13: TMB12A05
+(C96093), chosen as the RECOVERY device. >= 95 dB at 10 cm against the MLT-8530's 80 dB -- and that
+80 dB is quoted at 5 Vo-p, above the 8530's own 4.5 V maximum. **-40 to +85 C** where every other
+LCSC candidate stopped at -20 C, and recovery is the cold case. ACTIVE (built-in drive), so DC on
+= tone and firmware just holds the GPIO. **30 mA at 5 V** against the 8530's 206 mA DC. Driven
+from +5V at its rated voltage through Q1 (AO3400A) with D3 (SS54) as the flyback the magnetic
+element needs, and a 4.7k gate pulldown so it is off during MCU reset.
+
+Gates after: 8 datasheet rules pass, escape 30 of 51, overlapfix 0 moves.

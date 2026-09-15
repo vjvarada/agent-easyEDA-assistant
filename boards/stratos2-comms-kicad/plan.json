@@ -551,6 +551,11 @@
      "search_query": "4.7k 0402",
      "side": "right",
      "_note": "4.7k, not 10k (owner decision 2026-09-14). The Ra-01SH digital-port table (datasheets/pdf/ra-01sh.pdf p7) prints VIL 0.2 / VIH 0.8 / VOL 0.1 / VOH 0.9 with unit 'V' -- but a 0.1 V absolute V_OL max is not a real spec, and those four numbers are the SX126x table's 0.2/0.8/0.1/0.9 x VDD with the multiplier lost. Read that way V_IH = 2.64 V and 10k's worst corner (2.58 V) FAILS. 4.7k gives 3.3 x 36/(36+4.7) = 2.92 V and closes the ambiguity either way. Same 0402 land, already on this BOM (R_Q3G), no new feeder."
+    },
+    {
+     "id": "J_LORAANT",
+     "lcsc": "C88374",
+     "_note": "u.FL on the Ra-01SH castellated ANT pad (pin 1). Some modules ship without the on-module IPEX; this makes the antenna port deterministic. Same RF node as the module IPEX (RA01SH-ANT-DUAL-PORT) -- mate exactly one."
     }
    ]
   },
@@ -1219,7 +1224,9 @@
     "C_VRTC.2",
     "C_LDOI3.2",
     "C_LDOI4.2",
-    "C_LDOI5.2"
+    "C_LDOI5.2",
+    "J_LORAANT.2",
+    "J_LORAANT.3"
    ]
   },
   {
@@ -1822,6 +1829,13 @@
     "U3.28",
     "C_VRTC.1"
    ]
+  },
+  {
+   "name": "LORA_ANT",
+   "pins": [
+    "U2.1",
+    "J_LORAANT.1"
+   ]
   }
  ],
  "nc_pins": [
@@ -1850,7 +1864,6 @@
   "U1.36",
   "U1.37",
   "U1.43",
-  "U2.1",
   "U2.11",
   "U2.5",
   "U2.7",
@@ -1893,7 +1906,8 @@
  "designators": "numbered",
  "_designators_note": "numbered (R1/C1) rather than the stack-semantic ids. This board is NOT fabricated, so the choice is free here; the avionics board stays semantic because its silkscreen already reads C_IO1/R_PPS_PU and renumbering would put the model out of step with hardware in hand. The plan id survives as the `Plan ID` field on every symbol and footprint, and annotation.json is the permanent id->designator map, so a cross-board reference still resolves.",
  "_bom_audit": {
-  "pico2_parts_2026_09_15": "2026-09-15 Pico 2 parts pass: flash to the USON-8 2x3 the Pico 2 uses (land ~7 mm2 vs the SOIC-8 ~31), 4.7uF/10uF to 0402. C_VIN deliberately LEFT at 0603 16V -- it is CIN at VREG_VIN and a 0402 6.3V 4.7uF derates to ~2-2.5 uF at 3.3 V, under RP2350-VREGVIN-CIN."
+  "pico2_parts_2026_09_15": "2026-09-15 Pico 2 parts pass: flash to the USON-8 2x3 the Pico 2 uses (land ~7 mm2 vs the SOIC-8 ~31), 4.7uF/10uF to 0402. C_VIN deliberately LEFT at 0603 16V -- it is CIN at VREG_VIN and a 0402 6.3V 4.7uF derates to ~2-2.5 uF at 3.3 V, under RP2350-VREGVIN-CIN.",
+  "lora_ufl_2026_09_15": "A second u.FL on the Ra-01SH's castellated ANT pad (user, 2026-09-15).\n\nWhy: some Ra-01SH modules ship WITHOUT the on-module IPEX fitted, and pin 1 was a no-connect, so\nsuch a module would have had no antenna port at all. Our own connector makes the port\ndeterministic regardless of what the module arrives with.\n\nWhat it costs, recorded rather than buried (RA01SH-ANT-DUAL-PORT): pin 1 and the module's IPEX are\nthe SAME RF node, so with both present one of them is an unmated stub. At 868/915 MHz the module's\ninternal IPEX stub is a few mm against a ~45 mm quarter-wave in FR4, which is why this is the\nright way round: take the port we control, leave theirs unmated. The trace from ANT to our u.FL\nmust still be a short 50 ohm line -- that is the placement's job, not the schematic's.\n\nNOT added: the pi network (C-L-C) and ESD land the manufacturer's p12 application circuit shows\nfor feeding pin 1. The board already uses exactly that pattern on the GSM antenna (R_ANT 0R series\n+ two DNP shunt lands + a DNP ESD land) and mirroring it here is the obvious follow-up, but it was\nnot asked for."
  },
  "_nc_audit": {
   "U6.9": "W25Q32RVXHJQ exposed pad. The Winbond datasheet pin table (XSON 2x3, p6) defines pins 1-8 only -- the pad has NO function -- and the Raspberry Pi Pico 2 leaves its PAD lead unconnected (schematic Fig 11, verified by eye 2026-09-15). Dispositioned open, not silenced."
