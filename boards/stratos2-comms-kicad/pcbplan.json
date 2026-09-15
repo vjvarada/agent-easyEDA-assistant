@@ -241,8 +241,7 @@
    ],
    "group": "stack",
    "flow": 3,
-   "edge": "W",
-   "_edge_note": "termination row beside the transceiver on the W-S (floorplan 11)"
+   "_edge_note": "NO edge. Measured off stratos2-avionics-kicad 2026-09-16: the termination sits ON the bus spine between the connector and the transceiver, not on a board edge. The old \"W\" made placereview ask for something the human board does not do."
   },
   {
    "name": "gsm_pwr",

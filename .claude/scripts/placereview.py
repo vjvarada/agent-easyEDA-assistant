@@ -81,8 +81,34 @@ def outline_box(snap):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
+def spine_parts(board: str) -> dict[str, str]:
+    """Parts the block templates mark as members of a BUS SPINE, and the role they hold.
+
+    A spine member is not a satellite that drifted: the ESD belongs at the bus CONNECTOR and the
+    termination belongs between the connector and the transceiver, so both are far from the
+    anchor BY DESIGN. Measured off the fabricated avionics board, the ESD sits 13.1 mm from the
+    transceiver -- judged as a satellite that reads as the worst stray on the board, and the
+    human placement would fail the same way.
+    """
+    f = kicadlib.board_dir(board) / "block-templates.json"
+    if not f.exists():
+        return {}
+    try:
+        t = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for blk in (t.get("matched") or {}).values():
+        for ref, slot in (blk.get("placed") or {}).items():
+            role = str(slot.get("role") or "")
+            if role.startswith("spine:"):
+                out[ref] = role
+    return out
+
+
 def review(board: str) -> dict:
     snap, plan, nc = load(board)
+    spine = spine_parts(board)
     comps = {c["des"]: c for c in snap["components"]}
     planes = set((nc.get("plane") or {}).get("nets") or []) | {"GND"}
     ob = outline_box(snap)
@@ -105,9 +131,11 @@ def review(board: str) -> dict:
             d = min(math.hypot(p["at_mm"][0] - tp["at_mm"][0], p["at_mm"][1] - tp["at_mm"][1])
                     for p in c["pads"])
             fine = is_fine_pitch(t)
+            role = spine.get(q["id"])
             out["satellites"].append({"part": q["id"], "serves": spec, "block": b["name"],
-                                      "mm": round(d, 2), "far": d > (FAR_FINE_MM if fine else FAR_MM),
-                                      "fine": fine})
+                                      "mm": round(d, 2),
+                                      "far": (not role) and d > (FAR_FINE_MM if fine else FAR_MM),
+                                      "fine": fine, "spine": role})
 
     # 2. cohesion --------------------------------------------------------------------------------
     for b in plan["blocks"]:
@@ -120,11 +148,13 @@ def review(board: str) -> dict:
         xs = [p["at_mm"][0] for m in members for p in comps[m]["pads"]]
         ys = [p["at_mm"][1] for m in members for p in comps[m]["pads"]]
         bw, bh = max(xs) - min(xs), max(ys) - min(ys)
-        strays = sorted((round(d, 1), m) for m, d in dist.items() if d > COHESION_MM)
+        strays = sorted((round(d, 1), m) for m, d in dist.items()
+                        if d > COHESION_MM and m not in spine)
         out["blocks"].append({"block": b["name"], "anchor": b["anchor"], "n": len(members),
                               "bbox_mm": [round(bw, 1), round(bh, 1)],
                               "worst_mm": round(max(dist.values()), 1),
-                              "strays": strays})
+                              "strays": strays,
+                              "spine": sorted(m for m in members if m in spine)})
 
     # 3. edges -----------------------------------------------------------------------------------
     for b in plan["blocks"]:
@@ -255,10 +285,20 @@ def main() -> int:
         print(f"     ring {k:<14} {n_:2d} satellites, median {med:.1f} mm, spread {spread:.1f} mm")
     for s in sorted(far, key=lambda s: -s["mm"])[:12]:
         print(f"     {s['part']:<6} -> {s['serves']:<10} {s['mm']:6.1f} mm   {s['block']}")
+    onspine = [s for s in sat if s.get("spine")]
+    if onspine:
+        print(f"   {len(onspine)} on a BUS SPINE, not counted above -- these belong at the "
+              f"connector end, not at the anchor:")
+        for s in sorted(onspine, key=lambda s: -s["mm"]):
+            print(f"     {s['part']:<6} -> {s['serves']:<10} {s['mm']:6.1f} mm   "
+                  f"{s['block']}  [{s['spine']}]")
 
     print(f"\n2. BLOCK COHESION: members further than {COHESION_MM} mm from their anchor")
     bad = [b for b in r["blocks"] if b["strays"]]
     for b in sorted(bad, key=lambda b: -len(b["strays"])):
+        if b.get("spine"):
+            print(f"     {b['block']:<14} anchor {b['anchor']:<5} spine members excluded: "
+                  f"{', '.join(b['spine'])}")
         print(f"     {b['block']:<14} anchor {b['anchor']:<5} {len(b['strays'])}/{b['n']-1} strayed, "
               f"worst {b['worst_mm']} mm, bbox {b['bbox_mm'][0]} x {b['bbox_mm'][1]}: "
               + ", ".join(f"{m} {d}" for d, m in b["strays"][:6]))

@@ -3130,25 +3130,27 @@
    "placed": {
     "C12": {
      "at_mm": [
-      0.741,
-      12.038
+      4.018,
+      3.91
      ],
-     "rot": 90.0,
-     "from_ref": "C_X1",
-     "role": "signal",
-     "pad_gap_mm": 9.019,
+     "rot": 0.0,
+     "from_ref": "C_CAN",
+     "role": "decoupling",
+     "pad_gap_mm": 3.24,
      "how": "human slot for the same pin"
     },
     "D1": {
      "at_mm": [
-      -0.635,
-      -6.129
+      0.517,
+      -13.102
      ],
-     "rot": 90.0,
-     "from_ref": "rule@U9.7",
-     "role": "series:GND",
-     "pad_gap_mm": 2.529,
-     "how": "human standoff, this part's own pin"
+     "rot": 0.0,
+     "from_ref": "D1",
+     "role": "spine:bus-entry",
+     "pad_gap_mm": 7.578,
+     "how": "human slot -- ON THE SPINE, measured to the CONNECTOR not the anchor",
+     "_note": "the ESD belongs at the bus connector (HVD230-PROTECTION-AT-CONNECTOR), 13.1 mm from the transceiver -- beyond _reach_mm 14.0 only just, and the earlier build fell back to rule@U9.7 and lost the human position",
+     "_measured": "CANH 7.578 mm / CANL 4.653 mm to the NEAREST J1 pad of that net; J1 carries the bus on two pin pairs (17/18 and 21/22)"
     },
     "R19": {
      "at_mm": [
@@ -3449,6 +3451,70 @@
     }
    },
    "unmatched": []
+  },
+  "can_term": {
+   "anchor": "U9",
+   "template_from": "U11",
+   "anchor_footprint": "jlc:SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
+   "_note": "can_term has no anchor of its own on the spine: its five parts are slots in the TRANSCEIVER's frame, because what makes a split termination work is where it sits between the connector and the transceiver, not where R27 lands.",
+   "placed": {
+    "JP1": {
+     "at_mm": [
+      -0.668,
+      -8.735
+     ],
+     "rot": 90.0,
+     "from_ref": "JP_T1",
+     "role": "spine:termination",
+     "how": "human slot, in the TRANSCEIVER's frame",
+     "_note": "the CANH jumper; the pair of jumpers straddles the spine at one y"
+    },
+    "JP2": {
+     "at_mm": [
+      1.626,
+      -8.735
+     ],
+     "rot": 90.0,
+     "from_ref": "JP_T2",
+     "role": "spine:termination",
+     "how": "human slot, in the TRANSCEIVER's frame",
+     "_note": "the CANL jumper"
+    },
+    "R26": {
+     "at_mm": [
+      -1.341,
+      -5.895
+     ],
+     "rot": 270.0,
+     "from_ref": "R_T1",
+     "role": "spine:termination",
+     "how": "human slot, in the TRANSCEIVER's frame",
+     "_note": "termination on the CANH side"
+    },
+    "R27": {
+     "at_mm": [
+      1.88,
+      -5.92
+     ],
+     "rot": 270.0,
+     "from_ref": "R_T2",
+     "role": "spine:termination",
+     "how": "human slot, in the TRANSCEIVER's frame",
+     "_note": "termination on the CANL side"
+    },
+    "C42": {
+     "at_mm": [
+      0.107,
+      -5.934
+     ],
+     "rot": 90.0,
+     "from_ref": "C_T",
+     "role": "spine:termination",
+     "how": "human slot, in the TRANSCEIVER's frame",
+     "_note": "the split tap, BETWEEN the two resistors and on their row"
+    }
+   },
+   "unmatched": []
   }
  },
  "neighbours": {
@@ -3519,11 +3585,11 @@
   "can_term": {
    "rel": "can_xcvr",
    "at": [
-    13.0,
-    0.0
+    0.1,
+    -5.9
    ],
    "rot": 0,
-   "src": "SN65HVD230 Fig.44: split termination on the bus side; the row's anchor R27 is mid-row, so 13 mm clears the transceiver's E lane"
+   "src": "MEASURED off stratos2-avionics-kicad (human, fabricated) 2026-09-16: the termination sits ON the bus spine 5.9 mm toward the connector, not 13 mm east of the transceiver. The old value came from SN65HVD230 Fig.44, which is a schematic, not a placement -- and it scattered the row so the pair could not run straight."
   },
   "bench_pwr_bulk_5v": {
    "rel": "bench_pwr",
@@ -3603,5 +3669,6 @@
   }
  },
  "_doc_matched_rel": "A `matched` slot with `rel` is in THAT anchor's frame, not the block anchor's: the USB series pair belongs at the MCU's USB pins (avionics R_USBP/R_USBN), and moves with the MCU. anchorplace_k honours it.",
- "_doc_anchor_slot": "`anchor_slot` places a block's ANCHOR from another anchor's frame (rel), so a sub-block composes inside a master block; its own satellites then take `placed` slots or the standoff rule. anchorplace_k honours it."
+ "_doc_anchor_slot": "`anchor_slot` places a block's ANCHOR from another anchor's frame (rel), so a sub-block composes inside a master block; its own satellites then take `placed` slots or the standoff rule. anchorplace_k honours it.",
+ "_doc_spine": "A bus block is a SPINE, not a cluster: the differential pair leaves the connector in a straight lane and every tap straddles it symmetrically at one y -- ESD, then jumpers, then the termination pair with the split cap between them, then the transceiver. Slots carrying role \"spine:*\" are ordered along that lane and must not be re-solved as free satellites."
 }

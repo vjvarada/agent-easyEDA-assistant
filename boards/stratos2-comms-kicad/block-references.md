@@ -585,3 +585,82 @@ chosen.  Same defect class as the C50 mis-read on 2026-09-15.
 
 Gates after: 8 datasheet rules pass / 0 fail, tidyrows 1 nudged (C42 0.25 mm onto the R26 row),
 overlapfix 0 moved (the two pre-existing locked flags only).
+
+## 2026-09-16 -- the CAN block taken from the avionics board, not composed
+
+User: *"see the previous avionics board that I designed and take inspiration from there, how I
+have placed the components for the CANBUS."*
+
+It turned out not to need inspiration -- it needed a **translation**.  `J1` is the same
+`HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2` on both boards, its CAN pins sit at the same 5.080 mm pair
+pitch and 2.540 mm row gap, the board interior is north of the header on both, and **all eight
+parts use the same footprint**.  So the whole group moves by one vector, **(-12.500, +27.499) mm**,
+and lands in exactly the relationship to the connector that the fabricated board has.
+
+### The pattern: a bus block is a SPINE, not a cluster
+
+The differential pair leaves the connector in a straight lane and every tap straddles it
+symmetrically at one y.  Nothing sits in the pair's path, so the pair never detours -- which is
+what HVD230-PROTECTION-IN-SIGNAL-PATH asks for, and what makes the pair trivially routable.
+
+```
+   J1 CAN pins           x 133.69 / 138.77
+     |  3.6 mm
+   D1                    ESD, centred on the pair
+     |  4.37 mm
+   JP2 . JP1             jumpers, 2.294 mm apart across the pair, one y
+     |  2.83 mm
+   R27  C42  R26         termination 3.221 mm apart, split cap BETWEEN them on the SAME row
+     |  3.30 mm
+   U9                    bus row south, logic row north      R19 (Rs) off to the side
+     |
+   U1 CAN_TX / CAN_RX
+```
+
+Measured on the comms board after the transfer: **every bus tap sits within x 139.21..141.50 --
+a 2.29 mm lane**.  C12 2.05 mm to U9.3, R19 2.04 mm to U9.8.
+
+| part | at | rot | drift from the human slot |
+|---|---|---|---|
+| D1 | (140.315,164.306) | 180 | 0.06 mm |
+| JP2 / JP1 | (139.206,159.999) / (141.500,159.999) | 270 | 0.00 mm |
+| R27 / C42 / R26 | (138.672,157.184) / (140.563,157.198) / (142.453,157.159) | 90 / 270 / 90 | 0.28 / 0.16 / 0.28 mm |
+| U9 | (140.832,151.264) | 180 | 0.00 mm |
+| R19 | (145.203,153.999) | 0 | 0.66 mm |
+| C12 | (140.118,146.199) | 270 | 3.50 mm, and 2.05 mm to the pin vs the human's 3.24 |
+
+### Make ROOM for the pattern; do not evict the part that defines it
+
+The verbatim transfer lands three courtyard overlaps and **they are the human's own packing**: on
+the fabricated board `R_T1` x `C_T` overlap by 0.24 mm, `R_RS` x `U11` by 0.46 mm, `C_CAN` x `U11`
+by 0.12 mm.  A hand placement lets small-passive courtyards touch; our gate does not.
+`overlapfix_k` resolved it by moving the part that *can* move -- and sent **C42 3.76 mm away**,
+destroying the one feature that makes a split termination a split termination.  The fix was to
+widen the row by 0.28 mm each way and leave the cap on the midpoint: `C42` centre x 140.563 vs row
+midpoint 140.563, all three on y 157.16..157.20.
+
+`D1` also grazes: the human's own board leaves **0.194 mm** to J1's courtyard where the gate wants
+0.200 -- a 0.006 mm graze, a defect in neither. It took a 0.06 mm nudge.
+
+### What the harness had wrong, and now has right
+
+* `neighbours.can_term` put the termination **13 mm EAST of the transceiver**, sourced from
+  *SN65HVD230 Fig.44* -- which is a schematic, not a placement.  That is what scattered the row in
+  the first attempt.  Replaced with the measured relation: **on the spine, 5.9 mm toward the
+  connector**.
+* `matched.can_term` did not exist.  Added, with all five slots in the **transceiver's** frame,
+  because what makes the termination work is where it sits between connector and transceiver, not
+  where R27 lands.
+* `matched.can_xcvr.placed.C12` had matched **C_X1 at 9.019 mm** -- a different cap entirely.  The
+  real decap is **C_CAN at 3.240 mm**.
+* `matched.can_xcvr.placed.D1` had fallen back to `rule@U9.7` because the human slot is 13.1 mm
+  out and `_reach_mm` is 14.0 -- it only just qualified, and the human position was lost.  Now
+  recorded with `role: spine:bus-entry` and measured to the **nearest** J1 pad of each net
+  (CANH 7.578 / CANL 4.653 mm; J1 carries the bus on two pin pairs).
+* `pcbplan.json` `can_term.edge` was `W`.  Removed: the termination is not on an edge.
+* `placereview.py` now reads those `role: spine:*` marks and exempts them from the satellite and
+  cohesion counts, printing them on their own line.  Without it the **fabricated board fails its
+  own pattern** -- D1 at 13.1 mm read as the worst stray on the board.
+
+Gates after: **8 datasheet rules pass / 0 fail**, tidyrows 0 nudged, overlapfix **0 moved**
+(the two pre-existing locked flags only), all 9 parts at the planned pose to 0.000 mm.
