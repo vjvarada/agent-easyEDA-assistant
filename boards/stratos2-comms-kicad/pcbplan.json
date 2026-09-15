@@ -476,8 +476,8 @@
     }
    ],
    "flow": 3,
-   "edge": "W",
-   "_edge_note": "Ra-01SH carries its own u.FL; layout_rules put antenna u.FLs on the board edge. W: S is the locked stack header, N the locked USB/buttons/LED, E the SIM/GSM u.FL/CAN term."
+   "edge": "E",
+   "_edge_note": "E: the user's call, 2026-09-15. The Ra-01SH's ANT pad is the top of the column OPPOSITE its SPI column, so antenna-east and signals-west are ONE decision -- and U1's six LoRa pins leave the RP2350 on its WEST edge (x=152.10), so rot 180 under the MCU serves both. J_LORAANT (J5) carries the feed to the E rim because a module can arrive with its own IPEX unfitted. Costs SPI 168 -> 185 mm against the mid-board optimum; the brief wins."
   },
   {
    "name": "arm_kill",

@@ -478,3 +478,67 @@ from +5V at its rated voltage through Q1 (AO3400A) with D3 (SS54) as the flyback
 element needs, and a 4.7k gate pulldown so it is off during MCU reset.
 
 Gates after: 8 datasheet rules pass, escape 30 of 51, overlapfix 0 moves.
+
+## 2026-09-15 -- LoRa to the RIGHT, u.FL on the east rim, satellites brought to their pins
+
+User: *"keep the LORA module to the right with the UFL connector towards the edge of the board so
+that I can easily connect the antenna. Orient the LORA module appropriately so that it can be
+properly connected to the MCU. Try to place it as close to the MCU as possible."*
+
+**Orientation is one decision, not two.** The Ra-01SH's ANT pad is the top of the column OPPOSITE
+its SPI column, so "antenna east" and "signals west" are the same choice -- and U1's six LoRa pins
+leave the RP2350 on **its own west edge** (x=152.10, y 117.5..120; BUSY at 153.68,121.50). So the
+turn the brief forces is the turn the netlist wants. All four were measured, best pose each:
+
+| rot | ANT faces | signals face | SPI over 7 nets | RF run ANT->u.FL |
+|---|---|---|---|---|
+| 0 | NW | E | 166.1 mm | 27.19 mm |
+| 90 | NE | S | 188.2 mm | 8.96 mm |
+| **180** | **SE** | **W** | **168.8 mm** | **9.56 mm** |
+| 270 | SW | N | 136.4 mm | 28.56 mm |
+
+rot 270 has the shortest SPI and is unusable: its ANT corner points away from every edge, so the
+antenna feed becomes a 28 mm unshielded run.
+
+**"To the right" is a constraint, not a term.** Ranked against wirelength it loses every time --
+the unconstrained search parks the module on the MCU's *west* flank (SPI 106 mm) and even the
+first "east" run drifted back to an east margin of 11.9 mm. Gated instead (module east of the
+midline, east margin <= 7 mm, u.FL courtyard <= 2.5 mm from the rim), the frontier shows the
+choice is not linear:
+
+| east margin | SPI | gap to MCU | RF |
+|---|---|---|---|
+| 11.9 mm | 168.2 mm | 0.00 | 8.06 mm |
+| **6.9 mm** | **185.2 mm** | **0.71 mm** | **4.61 mm** |
+| 3.9 mm | 188.5 mm | 0.71 | 4.40 mm |
+| 1.9 mm | 208.3 mm | 3.21 | 4.40 mm |
+
+Past ~6.4 mm the buzzer and D3 (x 164..172, y 132.2..135.3) push the module 2.5 mm lower and SPI
+jumps 189 -> 207 mm, so the pick is the last pose that still tucks under the MCU.
+
+| | where | note |
+|---|---|---|
+| LoRa U4 | x 147.1..168.1, y 133.2..153.1, rot 180 | directly under the MCU block (147.09..169.41), **0.71 mm** below it |
+| ANT pad | (166.00, 151.25) | SE corner of the module |
+| J5 u.FL | x 168.5..172.8, y 148.3..154.1, rot 90 | **4.61 mm** RF run, **2.25 mm** from the east rim |
+| C33 100nF | (169.00,146.75) rot 90 | **3.00 mm** to U4.3 (+3V3) |
+| C34 10uF | (169.25,143.75) rot 270 | 4.29 mm to U4.3 |
+| R14 | (170.50,146.75) rot 90 | 4.62 mm to U4.4 (LORA_NRESET) |
+
+The 6.9 mm east margin is not slack: it is the strip that holds the u.FL and the supply decaps,
+which is why `placereview` reads `NOT lora U4 wants E, 9.0 mm from it` -- the block reaches the
+rim through J5, not through the module body.
+
+**The satellites had never been composed.** placereview found C33 **19.2 mm** from U4.3 and R14
+**18.3 mm** from U4.4, and the rotation did not cause it: at the block's original pose the pair
+sat on the module's east face while pins 3 and 4 were on its west column, so they were 19 mm away
+there too. Moving the block is only what made it visible. RA01SH-SUPPLY-DECAP asks for 10 uF +
+100 nF on the 3V3 pad (peak Tx 140 mA at 22 dBm); C33 now takes the near slot at 3.00 mm.
+`placereview`'s remaining `lora 1/3 strayed, worst 12.3 mm` is R14 measured from the *anchor
+centre* of a 19 mm-wide module -- its pad-to-pad distance to the pin it serves is 4.62 mm.
+
+`pcbplan.json` `lora.edge` W -> **E** on both boards. Note the consequence: `gsm_sim` (the SIM
+socket mouth) also wants the E edge, and the LoRa's u.FL now holds y 148..154 of it.
+
+Gates after: **8 datasheet rules pass / 0 fail**, escape unchanged (U1 41 fanned / 30 vias,
+U8 7/6, J4 8/6), tidyrows 0 nudged, overlapfix 0 moved (the two pre-existing locked flags only).
