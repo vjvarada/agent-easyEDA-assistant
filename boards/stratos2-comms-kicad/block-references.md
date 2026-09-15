@@ -743,3 +743,50 @@ in the ungrouped power/bulk blocks (bench_pwr, bench_pwr_bulk_5v, gsm_pwr_bulk_4
 Nothing outside those two categories is left.
 
 Gates after: 8 datasheet rules pass / 0 fail, tidyrows 0 nudged, overlapfix 0 moved.
+
+### 2026-09-16 -- arm_kill arranged as a row, not four cost minima
+
+User: *"can you arrange those components properly on the lower right?"*
+
+Fair. What was there: Q4 rot 0, Q5 rot 270, Q6 rot 0, R6 rot 180, on four different y values. Each
+was individually the cheapest pose for its own nets, and together they read as scatter -- the
+"randomly placed, no philosophy" failure the board-creation skill names. **Tidiness is a
+constraint, not a cost term**: the search now only ranks arrangements that already share one
+rotation, one y and one pitch.
+
+The circuit is an inverter driving two followers off one shared node:
+
+    ARM_MCU (U1.34, R33.2) -> Q4 -> ARM_N_INV -+-> Q5 -> LORA_NRESET (U4.4, R14.2)
+                                     R6 biases +-> Q6 -> LDO_EN (U6, still staged)
+
+| | x | y | rot | |
+|---|---|---|---|---|
+| Q6 | 150.400 | 155.600 | 0 | LDO_EN leaves WEST, toward the GSM |
+| Q4 | 154.400 | 155.600 | 0 | the input stage, in the middle |
+| Q5 | 158.400 | 155.600 | 0 | LORA_NRESET leaves EAST, 12.3 mm to U4.4 |
+| R6 | 153.650 | 158.600 | 0 | +3.00 mm under Q4, on the shared node |
+
+**Pitch exactly 4.000 mm, one y (155.600), one rotation (0).** The west-to-east order was not
+imposed -- the search chose `Q6 Q4 Q5` from all six permutations, and it happens to be signal
+order: the output that goes west sits west, the output that goes east sits east, the input in the
+middle. The shared ARM_N_INV node spans 7.90 mm, the row's own width.
+
+The row sits at the TOP of the pocket, 0.68 mm under the LoRa. That is deliberate twice over: Q5's
+net wants to be near U4.4 to the north-east, and it leaves y 158..166 above J1 clear, which is
+where forty header pins have to escape.
+
+Test points unchanged and already exact: **one x (172.600), pitch exactly 1.900 mm**, descending
+rail voltage with GND last -- TP4 +5V, TP3 +4V0, TP2 +3V3, TP6 VDD_EXT, TP1 +1V1, TP5 GND.
+
+**Two defects found in `tidyscore.py` while measuring this:**
+* It **crashed** (`ZeroDivisionError`) on any board where a spine block names parts that have no
+  measurable box. Guarded: a station with no centroid is not a station.
+* Run without the KiCad cache it reported `fill 0 mm2 of 5625 mm2 (0 %)` and `rows 0/0 (100 %)`
+  for a board with 132 components -- a clean-looking score that is entirely false, and nothing in
+  the output said the cache was wrong. It now refuses and names the cache it looked in. This is
+  [[a-gate-must-print-what-it-cannot-see]] again: the failure mode of a measurement tool is to
+  measure nothing and report it as a number.
+
+With the right cache: **rows 63 % | orientation 64 % | twins 0.0 mm | fill 49 % | isolated 0**.
+
+Gates after: 8 datasheet rules pass / 0 fail, tidyrows 0 nudged, overlapfix 0 moved.

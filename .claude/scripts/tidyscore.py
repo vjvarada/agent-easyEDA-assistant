@@ -67,6 +67,13 @@ def score(snap, cache, plan, netclasses):
     comps = {c["des"]: c for c in snap["components"]}
     boxes = {d: box_of(c, cache) for d, c in comps.items()}
     boxes = {d: b for d, b in boxes.items() if b}
+    # A board with parts but no measurable box means the footprint cache is the wrong one (run
+    # through kicadrun, or set AGENT_CACHE_DIR) -- not a board that scores zero. Say which:
+    # reporting "fill 0 mm2 of 5625 (0 %)" for 135 placed parts is a lie a reader cannot catch.
+    if comps and not boxes:
+        raise SystemExit(f"tidyscore: {len(comps)} component(s) but none in the footprint cache "
+                         f"{CACHE} -- wrong cache. Run: kicadrun.py --board <b> tidyscore.py, "
+                         f"or set AGENT_CACHE_DIR.")
     area = {d: (b[2] - b[0]) * (b[3] - b[1]) for d, b in boxes.items()}
     out = {}
 
@@ -155,6 +162,10 @@ def score(snap, cache, plan, netclasses):
         if not ids or not any(is_power(i) for i in ids) and not b.get("edge") in ("W", "E"):
             continue
         bx = [boxes[i] for i in ids if i in boxes]
+        if not bx:
+            continue          # ids present but none measurable: a block can name a part whose
+                              # footprint is not in the cache, and a station with no centroid is
+                              # not a station -- dividing by it crashed the whole score
         cx = sum((q[0] + q[2]) / 2 for q in bx) / len(bx)
         cy = sum((q[1] + q[3]) / 2 for q in bx) / len(bx)
         key = (float(b.get("flow") or 0), tuple(sorted(comps[i].get("footprint") or "" for i in ids)))
