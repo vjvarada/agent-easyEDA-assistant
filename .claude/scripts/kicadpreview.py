@@ -573,6 +573,7 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
   <button id="fit" title="Fit whole sheet  ( 0 )">Fit</button>
   <button id="fitw" title="Fit width  ( w )">Fit&nbsp;W</button>
   <button id="invert" title="Invert colours  ( i )">&#9686;</button>
+  <button id="boxbtn" class="on" title="Show/hide the block boxes on the board  ( x )">Boxes</button>
   <button id="sidebtn" class="on" title="Block list  ( b )">Blocks</button>
   <button id="refresh" title="Rebuild now  ( r )">&#8635;</button>
   <button id="helpbtn" title="Shortcuts  ( ? )">?</button>
@@ -958,6 +959,8 @@ const ui = {
   },
   redrawBoxes() {
     this.saveBoxes();
+    const b = $('#boxbtn');
+    if (b) { b.classList.toggle('on', this.boxesOn); b.textContent = this.boxesOn ? 'Boxes' : 'Boxes off'; }
     Object.values(views).forEach(v => v.drawBoxes && v.drawBoxes());
     renderBlocks();
   },
@@ -1065,6 +1068,7 @@ function renderBoardBlocks(side) {
 // writes, not the board that sorts first -- so a placement run is watched as it happens.
 try { state.act.follow = sessionStorage.getItem('kfollow') !== '0'; } catch (e) {}
 ui.loadBoxes();
+{ const b = $('#boxbtn'); if (b) { b.classList.toggle('on', ui.boxesOn); b.textContent = ui.boxesOn ? 'Boxes' : 'Boxes off'; } }
 function setFollow(on) {
   state.act.follow = on; $('#follow').classList.toggle('on', on);
   try { sessionStorage.setItem('kfollow', on ? '1' : '0'); } catch (e) {}
@@ -1261,6 +1265,7 @@ $('#fit').onclick = () => focused().fit();
 $('#fitw').onclick = () => focused().fitWidth();
 $('#invert').onclick = () => focused().el.classList.toggle('invert');
 $('#sidebtn').onclick = toggleSide;
+$('#boxbtn').onclick = () => { ui.boxesOn = !ui.boxesOn; ui.redrawBoxes(); };
 $('#refresh').onclick = () => pull(true);
 function showHelp(on) {
   $('#help').hidden = !on;
