@@ -849,3 +849,47 @@ and the bus spine's length. Compacting it is what cost the via above, in miniatu
 
 Gates after: **8 datasheet rules pass / 0 fail, escape back to 30 of 51 (U8 7/6, J4 8/6)**,
 tidyrows 0 nudged, overlapfix 0 moved.
+
+## 2026-09-16 -- CAN block turned 90 deg CW and moved under the LoRa
+
+User: *"turn it 90 deg to the right and put it underneath the LORA... keep the relative
+arrangement of the IC, the capacitors and the jumpers the same if possible."*  Snapshot first:
+`outputs/.../2026-09-16-placement-optimisation/SNAPSHOT-before-can-rotate.*` -- revert with
+`pcbplace_k.py SNAPSHOT-before-can-rotate.place.json --board _lab-stratos2-comms-kicad --apply`.
+
+**Done as a RIGID body rotation about the group's own centroid.** Verified: over all 36 pairwise
+centre distances inside the block the **worst change is 0.000000 mm**, and every member took
+exactly +90.0 deg. The split cap is still on the R27..R26 axis, 0.001 mm off their midpoint, with
+the same 0.014 mm cross-axis offset it had before. The bus lane is still **2.29 mm** wide.
+
+Turning +90 (clockwise, y-down) sends the spine direction from NORTH to EAST, so the bus enters at
+the block's WEST end -- the end nearest J1. Turning the other way would have put the bus entry
+35 mm from the connector.
+
+### The measurement that decided it, and the one that nearly hid the answer
+
+Total free area barely moves: west of x=147, **2753 -> 2835 mm2, +82 mm2**, and west of x=137 it is
+**unchanged at 2263 mm2** -- because the block was never west of 137 to begin with. On that number
+the move looks pointless.
+
+The number that matters for a big rigid part is the largest CONTIGUOUS empty rectangle:
+
+| | west of x=137 | west of x=147 |
+|---|---|---|
+| before | 1836 mm2 (36.0 x 51.0) | **1862 mm2 (36.5 x 51.0)** |
+| after | 1836 mm2 (36.0 x 51.0) | **2110 mm2 (43.5 x 48.5)** |
+
+**U5 (21.10 wide) and J3 (14.42 wide) side by side need ~37 mm of width.** At 36.5 mm they do not
+fit; at **43.5 mm** they do, with 8 mm to spare. That is the whole value of the move, and it is
+invisible in the free-area total.
+
+### What it costs
+
+The pair's run from J1 to D1 goes **7.58 / 4.65 mm -> 14.59 / 14.19 mm**, and the pair now leaves
+the header diagonally instead of straight up. Acceptable: at CAN's 500 kbps-1 Mbps, 15 mm of pair
+is electrically nothing, and the part of the avionics pattern that carries the weight -- a straight
+lane with symmetric taps -- is **unchanged**, because the lane is still 2.29 mm and the taps moved
+rigidly with it. What changed is only the approach from the connector.
+
+Gates after: **8 datasheet rules pass / 0 fail, escape 30 of 51 unchanged** (U8 7/6, J4 8/6),
+tidyrows 0 nudged, overlapfix 0 moved.
