@@ -1,0 +1,25 @@
+{
+ "_doc": "Iteration 8 (last in this loop) of the AI-in-the-loop floorplan (placeloop_k). Block ANCHOR positions in KiCad mm (board 100..175, usable 101..174), rotation in degrees. Lesson from iteration 7 that fixes five of its ten block pairs at once: a ROW-template block (banks, arm_kill, mcu_vreg, can_term) is anchored at its W END and extends +x -- so every row I had centred on its anchor overhung by half its length. Rows now placed by their W end. Also: the buzzer moves down so the regulator's S-side caps clear it; the +4V0 bank moves 1 E of the buzzer's satellites; the level shifter drops 1.5 so J4's S satellites clear its N caps, and the regulator drops with it; the TP row fits the 9.4 mm between SW2 and the E margin only at x 164.9. heartbeat_led x usb_if, bench_pwr x heartbeat_led and C25/D5 inside bench_pwr are between or beside LOCKED parts (the user's positions) and are not floorplan items.",
+ "_iteration": 8,
+ "blocks": {
+  "lora":              {"at": [114.0, 123.5], "rot": 0,   "_why": "W edge: x 102.4..126.3, y 116.5..130.5; N caps ~114, S caps ~132"},
+  "arm_kill":          {"at": [104.0, 134.5], "rot": 0,   "_why": "ROW, anchored at its W end: x 104..116, y 133.5..135.5"},
+  "mcu_core_bulk_3v3": {"at": [117.5, 134.5], "rot": 0,   "_why": "ROW from its W end: x 117.5..119.5, y 133.8..135.2; arm_kill ends 116, flash starts 120.9"},
+  "mcu_core":          {"at": [111.0, 148.0], "rot": 0,   "_why": "x 102.2..120.3, y 138.7..156.5 (measured)"},
+  "mcu_xtal":          {"at": [108.0, 159.5], "rot": 0,   "_why": "ROW from its W end: x 108..116, y 158.4..160.6"},
+  "mcu_flash":         {"at": [124.5, 139.0], "rot": 0,   "_why": "flash 7.3x5.4: x 120.9..128.2, y 136.3..141.7"},
+  "mcu_vreg":          {"at": [121.6, 146.5], "rot": 90,  "_why": "ROW from its W end (8.8 x 2 at rot 90): x 121.6..130.4, y 145.5..147.5"},
+  "can_term":          {"at": [121.6, 150.5], "rot": 0,   "_why": "ROW from its W end: x 121.6..130.3, y 148.2..152.8"},
+  "can_xcvr":          {"at": [126.0, 157.5], "rot": 90,  "_why": "SN65HVD230 (pcblayout template, centred): x 121..131, y 153..162"},
+  "lvl_shift":         {"at": [136.0, 123.0], "rot": 0,   "_why": "17.5x16.5: x 127.3..144.8, y 114.7..131.3; J4's S satellites end ~y 113"},
+  "gsm_pwr_bulk_5v":   {"at": [145.5, 115.5], "rot": 90,  "_why": "ROW from its W end, 6.4 wide x 14.2 tall: x 145.5..151.9, y 115.5..129.7; lvl_shift 144.8, gsm_mod 152.5"},
+  "gsm_pwr":           {"at": [137.5, 139.0], "rot": 0,   "_why": "MIC29302 centre: y ~132..146, S caps to ~149; W lane ~131.2, E lanes to ~150.9"},
+  "gsm_pwr_bulk_4v0":  {"at": [151.0, 147.0], "rot": 0,   "_why": "ROW from its W end: x 151..154.2, y 144.4..149.6; J3's lanes from 155, buzzer satellites end ~149"},
+  "buzzer":            {"at": [139.0, 156.0], "rot": 0,   "_why": "BZ1 12 mm body: x 133..145, y 150..162; regulator's S caps end ~149, J1 band 163.1, E satellites to ~149"},
+  "test_points":       {"at": [164.9, 109.0], "rot": 0,   "_why": "ROW from its W end, 8.6 wide with pads: x 164.9..173.5; SW2 ends 164.1, margin 174, keep-out ends y 108, gsm_mod starts 111.3"},
+  "gsm_mod":           {"at": [165.2, 125.6], "rot": 0,   "_why": "21.4x23.8: x 152.5..173.9, y 111.3..135.1"},
+  "gsm_rf":            {"at": [169.5, 142.0], "rot": 0,   "_why": "u.FL at the E edge: y 139.4..144.7"},
+  "gsm_sim":           {"at": [164.8, 152.5], "rot": 90,  "_why": "nano-SIM at the E edge, mouth E: x 155.7..173.9, y 143.7..161.7"},
+  "bench_pwr_bulk_5v": {"at": [101.5, 111.5], "rot": 0,   "_why": "ROW from its W end: x 101.5..107.5, y 110.5..112.5; keep-out ends y 108, lora's N caps ~114, U3 from 113.4"}
+ }
+}

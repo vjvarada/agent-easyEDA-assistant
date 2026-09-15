@@ -1,6 +1,6 @@
 {
- "_doc": "DRAFT pcbplan for stratos2-comms-kicad, derived by pcbplan_k.py from ir.json: one block per schematic block, anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set _edited: true so the generator never overwrites it.",
- "_edited": false,
+ "_doc": "DRAFT pcbplan for stratos2-comms-kicad, derived by pcbplan_k.py from ir.json: one block per schematic block, anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set _edited: true so the generator never overwrites it. 2026-09-15: HAND-REFINED -- lora edge W. Re-apply after any --force.",
+ "_edited": true,
  "board": "stratos2-comms-kicad",
  "clearance_mm": 0.5,
  "blocks": [
@@ -59,14 +59,6 @@
     {
      "id": "C15",
      "serves": "U1.39"
-    },
-    {
-     "id": "C4",
-     "serves": "U1.1"
-    },
-    {
-     "id": "C3",
-     "serves": "U1.1"
     }
    ],
    "group": "mcu",
@@ -74,21 +66,20 @@
   },
   {
    "name": "mcu_vreg",
-   "anchor": "R7",
+   "anchor": "L1",
    "parts": [
     {
-     "id": "L1"
+     "id": "C50"
     },
     {
-     "id": "C50",
-     "serves": "R7.1"
+     "id": "C1",
+     "serves": "L1.2"
     },
     {
-     "id": "C1"
+     "id": "R7"
     },
     {
-     "id": "C11",
-     "serves": "R7.2"
+     "id": "C11"
     }
    ],
    "group": "mcu",
@@ -199,6 +190,13 @@
    "edge": "W"
   },
   {
+   "name": "stack_bulk",
+   "anchor": "C7",
+   "parts": [],
+   "group": "stack",
+   "flow": 1.0
+  },
+  {
    "name": "can_xcvr",
    "anchor": "U9",
    "parts": [
@@ -251,28 +249,12 @@
      "serves": "U6.2"
     },
     {
-     "id": "C27",
-     "serves": "U6.2"
-    },
-    {
      "id": "R13",
      "serves": "U6.1"
     },
     {
      "id": "R12",
      "serves": "U6.1"
-    },
-    {
-     "id": "C28",
-     "serves": "U6.2"
-    },
-    {
-     "id": "C29",
-     "serves": "U6.2"
-    },
-    {
-     "id": "C30",
-     "serves": "U6.2"
     },
     {
      "id": "R1",
@@ -287,16 +269,7 @@
      "serves": "U6.4"
     },
     {
-     "id": "C45",
-     "serves": "U6.4"
-    },
-    {
-     "id": "C46",
-     "serves": "U6.4"
-    },
-    {
-     "id": "R30",
-     "serves": "U6.4"
+     "id": "R30"
     },
     {
      "id": "R31",
@@ -305,14 +278,6 @@
     {
      "id": "C55",
      "serves": "U6.6"
-    },
-    {
-     "id": "C6",
-     "serves": "U6.2"
-    },
-    {
-     "id": "C7",
-     "serves": "U6.2"
     }
    ],
    "group": "gsm",
@@ -425,8 +390,7 @@
      "serves": "U7.2"
     },
     {
-     "id": "C48",
-     "serves": "U7.2"
+     "id": "C48"
     },
     {
      "id": "C49",
@@ -483,18 +447,6 @@
      "serves": "U3.2"
     },
     {
-     "id": "C52",
-     "serves": "U3.3"
-    },
-    {
-     "id": "C5",
-     "serves": "U3.3"
-    },
-    {
-     "id": "C24",
-     "serves": "U3.3"
-    },
-    {
      "id": "C25",
      "serves": "U3.4"
     }
@@ -510,15 +462,16 @@
      "serves": "U4.3"
     },
     {
-     "id": "C34",
-     "serves": "U4.3"
+     "id": "C34"
     },
     {
      "id": "R14",
      "serves": "U4.4"
     }
    ],
-   "flow": 3
+   "flow": 3,
+   "edge": "W",
+   "_edge_note": "Ra-01SH carries its own u.FL; layout_rules put antenna u.FLs on the board edge. W: S is the locked stack header, N the locked USB/buttons/LED, E the SIM/GSM u.FL/CAN term."
   },
   {
    "name": "arm_kill",
@@ -541,19 +494,18 @@
   },
   {
    "name": "buzzer",
-   "anchor": "Q1",
+   "anchor": "BZ1",
    "parts": [
     {
-     "id": "BZ1",
-     "serves": "Q1.3"
+     "id": "Q1",
+     "serves": "BZ1.2"
     },
     {
-     "id": "R16",
-     "serves": "Q1.1"
+     "id": "R16"
     },
     {
      "id": "D3",
-     "serves": "Q1.3"
+     "serves": "BZ1.2"
     }
    ],
    "flow": 1.0
@@ -567,8 +519,7 @@
      "serves": "D6.1"
     },
     {
-     "id": "C32",
-     "serves": "D6.1"
+     "id": "C32"
     }
    ],
    "flow": 1.0
@@ -594,6 +545,65 @@
     }
    ],
    "flow": 1.0
+  },
+  {
+   "name": "mcu_core_bulk_3v3",
+   "anchor": "C4",
+   "parts": [
+    {
+     "id": "C3"
+    }
+   ],
+   "attach": "U1.49",
+   "flow": 3,
+   "group": "mcu"
+  },
+  {
+   "name": "gsm_pwr_bulk_5v",
+   "anchor": "C30",
+   "parts": [
+    {
+     "id": "C27"
+    },
+    {
+     "id": "C28"
+    },
+    {
+     "id": "C29"
+    },
+    {
+     "id": "C6"
+    }
+   ],
+   "attach": "U6.2",
+   "flow": 1.0,
+   "group": "gsm"
+  },
+  {
+   "name": "gsm_pwr_bulk_4v0",
+   "anchor": "C46",
+   "parts": [
+    {
+     "id": "C45"
+    }
+   ],
+   "attach": "U6.4",
+   "flow": 1.0,
+   "group": "gsm"
+  },
+  {
+   "name": "bench_pwr_bulk_5v",
+   "anchor": "C52",
+   "parts": [
+    {
+     "id": "C5"
+    },
+    {
+     "id": "C24"
+    }
+   ],
+   "attach": "U3.3",
+   "flow": 1.0
   }
  ],
  "_serves_audit": [
@@ -610,28 +620,29 @@
   "mcu_core: C_DV1 serves the anchor's rail pin U1.6 (shares only ['+1V1', 'GND'])",
   "mcu_core: C_DV2 serves the anchor's rail pin U1.23 (shares only ['+1V1', 'GND'])",
   "mcu_core: C_DV3 serves the anchor's rail pin U1.39 (shares only ['+1V1', 'GND'])",
-  "mcu_vreg: L_VREG is a bus member (shares no net with R_AVDD)",
-  "mcu_vreg: C_VIN serves the anchor's rail pin R_AVDD.1 (shares only ['+3V3'])",
-  "mcu_vreg: C_1V1 is a bus member (shares no net with R_AVDD)",
+  "mcu_vreg: C_VIN is a bus member (shares no net with L_VREG)",
+  "mcu_vreg: C_1V1 serves the anchor's rail pin L_VREG.2 (shares only ['+1V1'])",
+  "mcu_vreg: R_AVDD is a bus member (shares no net with L_VREG)",
+  "mcu_vreg: C_AVDD is a bus member (shares no net with L_VREG)",
   "mcu_flash: C_FLS serves the anchor's rail pin U6.8 (shares only ['+3V3', 'GND'])",
   "mcu_boot: SW1 serves the anchor's rail pin SW2.4 (shares only ['GND'])",
   "mcu_boot: R_BOOT is a bus member (shares no net with SW2)",
   "stack_if: R_Q3G serves the anchor's rail pin J1.3 (shares only ['GND'])",
   "stack_if: C_RSTP serves the anchor's rail pin J1.4 (shares only ['GND'])",
-  "stack_bulk: C_5VB serves the anchor's rail pin C_5VD.1 (shares only ['+5V', 'GND'])",
-  "stack_bulk: C_3V3L serves the anchor's rail pin C_5VD.2 (shares only ['GND'])",
-  "stack_bulk: C_3V3D serves the anchor's rail pin C_5VD.2 (shares only ['GND'])",
+  "stack_bulk: C_5VD serves the anchor's rail pin C_5VB.1 (shares only ['+5V', 'GND'])",
+  "stack_bulk: C_3V3L serves the anchor's rail pin C_5VB.2 (shares only ['GND'])",
+  "stack_bulk: C_3V3D is BULK on GND -- every GND pin of C_5VB already has its decoupler; bus member",
   "can_xcvr: C_CAN serves the anchor's rail pin U7.3 (shares only ['+3V3', 'GND'])",
   "can_term: JP_T1 is a bus member (shares no net with R_T2)",
   "gsm_pwr: C_LDOI serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
-  "gsm_pwr: C_LDOI2 serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
-  "gsm_pwr: C_LDOI3 serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
-  "gsm_pwr: C_LDOI4 serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
-  "gsm_pwr: C_LDOI5 serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
+  "gsm_pwr: C_LDOI2 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_LDOI3 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_LDOI4 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_LDOI5 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
   "gsm_pwr: C_VB_A1 serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
-  "gsm_pwr: C_VB_A2 serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
-  "gsm_pwr: C_VB_B serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
-  "gsm_pwr: R_VS1 serves the anchor's rail pin U4.4 (shares only ['+4V0'])",
+  "gsm_pwr: C_VB_A2 is BULK on +4V0 -- every +4V0 pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_VB_B is BULK on +4V0 -- every +4V0 pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: R_VS1 is BULK on +4V0 -- every +4V0 pin of U4 already has its decoupler; bus member",
   "gsm_pwr: R_VS2 serves the anchor's rail pin U4.3 (shares only ['GND'])",
   "gsm_pwr: C_VS serves the anchor's rail pin U4.6 (shares only ['GND'])",
   "gsm_mod: C_GSM serves the anchor's rail pin U3.34 (shares only ['+4V0', 'GND'])",
@@ -641,25 +652,32 @@
   "gsm_sim: C_SIM_D serves the anchor's rail pin J5.10 (shares only ['GND'])",
   "gsm_rf: C_ANT1 serves the anchor's rail pin J3.2 (shares only ['GND'])",
   "lvl_shift: C_VCCA serves the anchor's rail pin U5.2 (shares only ['VDD_EXT', 'GND'])",
-  "lvl_shift: C_VCCA2 serves the anchor's rail pin U5.2 (shares only ['VDD_EXT', 'GND'])",
+  "lvl_shift: C_VCCA2 is BULK on VDD_EXT -- every VDD_EXT pin of U5 already has its decoupler; bus member",
   "lvl_shift: C_VCCB serves the anchor's rail pin U5.19 (shares only ['+3V3', 'GND'])",
   "usb_if: R_USBP is a bus member (shares no net with J6)",
   "usb_if: R_USBN is a bus member (shares no net with J6)",
   "bench_pwr: D_VBUS serves the anchor's rail pin U14.3 (shares only ['+5V'])",
-  "bench_pwr: C_VSYS serves the anchor's rail pin U14.3 (shares only ['+5V', 'GND'])",
-  "bench_pwr: C_5V serves the anchor's rail pin U14.3 (shares only ['+5V', 'GND'])",
-  "bench_pwr: C_LDI serves the anchor's rail pin U14.3 (shares only ['+5V', 'GND'])",
+  "bench_pwr: C_VSYS is BULK on +5V -- every +5V pin of U14 already has its decoupler; bus member",
+  "bench_pwr: C_5V is BULK on +5V -- every +5V pin of U14 already has its decoupler; bus member",
+  "bench_pwr: C_LDI is BULK on +5V -- every +5V pin of U14 already has its decoupler; bus member",
   "lora: C_LORA1 serves the anchor's rail pin U2.3 (shares only ['+3V3', 'GND'])",
-  "lora: C_LORA2 serves the anchor's rail pin U2.3 (shares only ['+3V3', 'GND'])",
+  "lora: C_LORA2 is BULK on +3V3 -- every +3V3 pin of U2 already has its decoupler; bus member",
+  "buzzer: R_Q1G is a bus member (shares no net with BZ1)",
   "heartbeat_led: C_LED serves the anchor's rail pin LED1.1 (shares only ['+5V', 'GND'])",
-  "heartbeat_led: C_LEDB serves the anchor's rail pin LED1.1 (shares only ['+5V', 'GND'])",
+  "heartbeat_led: C_LEDB is BULK on +5V -- every +5V pin of LED1 already has its decoupler; bus member",
   "test_points: TP_5V is a bus member (shares no net with TP_VDDEXT)",
   "test_points: TP_3V3 is a bus member (shares no net with TP_VDDEXT)",
   "test_points: TP_4V0 is a bus member (shares no net with TP_VDDEXT)",
   "test_points: TP_GND is a bus member (shares no net with TP_VDDEXT)",
   "test_points: TP_1V1 is a bus member (shares no net with TP_VDDEXT)",
   "flow: stack_if (W) -> ... -> usb_if (E); ranks stack_if=0.0, stack_bulk=1.0, gsm_pwr=1.0, bench_pwr=1.0, buzzer=1.0, heartbeat_led=1.0, test_points=1.0, gsm_mod=2.0, mcu_core=3, mcu_vreg=3, mcu_xtal=3, mcu_flash=3, mcu_boot=3, can_xcvr=3, can_term=3, gsm_sim=3, gsm_rf=3, lvl_shift=3, usb_if=3, lora=3, arm_kill=3",
-  "stack_bulk: 4 decoupling cap(s) distributed to their loads"
+  "stack_bulk: 1 bulk cap(s) on +5V kept as a bank (C_5VD) -- the only load has one +5V pin",
+  "stack_bulk: 3 decoupling cap(s) distributed to their loads",
+  "mcu_core: 2 bulk cap(s) on +3V3 split into mcu_core_bulk_3v3, attached to U1.49",
+  "gsm_pwr: 5 bulk cap(s) on +5V split into gsm_pwr_bulk_5v, attached to U4.2",
+  "gsm_pwr: 2 bulk cap(s) on +4V0 split into gsm_pwr_bulk_4v0, attached to U4.4",
+  "bench_pwr: 3 bulk cap(s) on +5V split into bench_pwr_bulk_5v, attached to U14.3",
+  "stack_bulk: anchor C_5VB is owned by gsm_pwr_bulk_5v; re-anchored on C_5VD"
  ],
  "_ids": "designators (annotation.json), not plan ids"
 }

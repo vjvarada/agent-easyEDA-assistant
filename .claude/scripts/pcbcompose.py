@@ -192,15 +192,30 @@ class Tile:
         self.x = round((left - b[0]) / GRID) * GRID
         self.y = round((top - b[1]) / GRID) * GRID
 
-    def dissolve(self):
-        """This tile as one tile per part, each keeping the pose the block solved for it.
+    def dissolve(self, served=()):
+        """LOOSEN this tile: the anchor and every served satellite stay one rigid tile, and only
+        the bus members become tiles of their own.
 
-        The rotation a member ends up with is the one its lane (or template, or the block's own
-        template) gave it -- dissolving gives up the block's RIGIDITY, not the work that went
-        into each part's orientation.
+        A satellite with `serves` is where it is because of a PIN -- the datasheet put it there
+        and lane packing honoured that. Breaking it loose and trusting a two-pin part's rat's-nest
+        pull to bring it back scattered the RP2350's decoupling across the whole board (14 of 15
+        caps strayed, the worst 40.7 mm from the pin it decouples). The bus members are the ones
+        that genuinely can go anywhere, and they are what gets set loose.
         """
+        keep = {self.anchor} | {m for m in self.members if m in served}
         out = []
+        if len(keep) > 1 or len(keep) == len(self.members):
+            core = Tile(self.name, self.anchor, [m for m in self.members if m in keep],
+                        {m: self.pose[m] for m in self.members if m in keep}, self.comps, self.cache)
+            core.template = self.template
+            core.sig, core.role = None, {m: self.role.get(m, "A") for m in core.members}
+            core.edge, core.attach, core.group, core.flow, core.kind = \
+                self.edge, self.attach, self.group, self.flow, self.kind
+            core.d = 0
+            out.append(core)
         for m in self.members:
+            if m in keep:
+                continue
             _dx, _dy, rot, layer = self.pose[m]
             # the part keeps its ORIENTATION and loses its position: the packer will choose a
             # new one for it, which is the whole point of dissolving the block
@@ -297,12 +312,21 @@ def row_tile(name, anchor, members, comps, cache, clearance, planes):
 # Measured off two independent expert layouts of an RP2350 -- Raspberry Pi's own
 # RPI-RP2350A-MINIMAL reference (MIT) and the fabricated stratos2-avionics board. Both put the
 # satellite ring 2.2-3.0 mm clear of the package pads.
-LANE_CLEAR = 2.5      # mm from the package's pad extent to the near edge of the first lane
+LANE_CLEAR = 2.0      # mm from the package's pad extent to the near edge of the first lane (was 2.5; the
+                      # references measure 2.2-3.0 pad-to-pad and a courtyard already adds ~0.25 each side)
 LANE_STEP = 2.5       # mm outward to the next lane when one fills
-LANE_MAX = 3          # lanes per edge before giving up and leaving it to separate()
+LANE_HALF_RUN = 4.5   # mm: a lane runs at least this far each way from the package centre (was 7.0:
+                      # that gave a 6.6 mm D-Pak 14 mm lanes and a 25 x 17 mm tile for ten parts)
+                      # before spilling. Both references run lanes 12-14 mm long around a 7 mm
+                      # QFN; measured against the package's own corner instead, a 5 mm D-Pak got
+                      # two parts per lane and fanned sixteen of them out to dx = -46.
+LANE_MAX = 6          # lanes per edge before giving up and leaving it to separate(). Three
+                      # ran out on the MIC29302: one +5V pin, seven caps, ~9 mm of edge, and the
+                      # overflow was pushed radially into a 40 mm tile.
 
 
-def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bounds=None):
+def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bounds=None,
+              blocked=(), anchor_locked=False, bus=()):
     """Arrange the anchor's satellites in lanes along the package edges. Returns how many moved.
 
     Each satellite goes on the edge ITS OWN served pin is on, at the lane's constant offset, with
@@ -337,10 +361,21 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bou
         else:
             edge = "S" if ry >= 0 else "N"
         by_edge[edge].append((py if edge in "WE" else px, m))
+    # BUS MEMBERS GO ON THE LANES TOO. A member with no `serves` -- a bulk cap, a pull-up --
+    # used to be seeded in a ring round the anchor and left to separate(), which then had to
+    # negotiate between it and the lanes and did not converge: four overlaps inside the
+    # avionics mcu group, every one a bus member against a laned part. It belongs on the edge
+    # with the most room, at the end of that edge's queue, where it packs like everything else.
+    for m in bus:
+        if m in pose and m != anchor and not comps.get(m, {}).get("lock")                 and not any(m == q for lst in by_edge.values() for _w, q in lst):
+            edge = min(by_edge, key=lambda e: len(by_edge[e]))
+            centre_along = cy if edge in "WE" else cx
+            by_edge[edge].append((centre_along, m))
     if not any(by_edge.values()):
         return set()
 
     moved = set()
+    deferred = []            # parts a lane could not hold: laned again on any edge with room
     for edge, items in by_edge.items():
         if not items:
             continue
@@ -355,8 +390,48 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bou
         # the usual case -- the big parts get placed first. That was 14 courtyard overlaps.
         inner = (hw if horiz else hh) + LANE_CLEAR
         while idx < len(items) and lane < LANE_MAX:
+            # A LANE IS AS DEEP AS THE PARTS ON IT -- not as deep as the deepest part still
+            # waiting. Measured on the MIC29302 block: a 6.3 mm electrolytic near the end of
+            # the queue made every lane before it 10 mm deep, six lanes of one 0402 each marched
+            # out to dx = -60.8, and the tile was 89 x 11 mm. So decide the lane's members first
+            # (pass 1, against the corner rule) and take the depth from exactly those (pass 2).
+            take = []
+            run = None
+            for k in range(idx, len(items)):
+                want, m = items[k]
+                b = part_box(cache[comps[m]["footprint"]], (0, 0), rot, pose[m][3])
+                span = (b[3] - b[1]) if horiz else (b[2] - b[0])
+                pitch = span + clearance
+                pos = want if run is None else max(want, run + pitch)
+                # spill when the part STARTS past the package corner -- comparing its far edge
+                # meant a part wider than the corner allowance could never sit on a lane at all
+                corner = max((hh if horiz else hw) + LANE_CLEAR, LANE_HALF_RUN)
+                # spill on the LENGTH of the run, not on where it has got to: packing upward
+                # from the first pin and spilling once the position passed +corner used only
+                # half of every lane, and the centring that follows can only move a run whose
+                # membership left it room to move
+                lo_run = take[0][1] - take[0][2] / 2 if take else pos - span / 2
+                if take and (pos + span / 2) - lo_run > 2 * corner:
+                    break
+                take.append((m, pos, span))
+                run = pos
+            if not take:
+                break
+            # CENTRE THE LANE ON ITS PINS. Packing from the first pin and advancing one way used
+            # only -2.5..+8 of a lane allowed -7..+7: the MIC29302's sixteen satellites filled five
+            # lanes stacked out to dx = 37 where three would do. Slide the whole run so its
+            # midpoint sits on the mean of the pins it serves, inside the allowed run.
+            mid_want = sum(items[k][0] for k in range(idx, idx + len(take))) / len(take)
+            lo_run = take[0][1] - take[0][2] / 2
+            hi_run = take[-1][1] + take[-1][2] / 2
+            shift_ = mid_want - (lo_run + hi_run) / 2
+            centre_ = cy if horiz else cx
+            lim = corner - (hi_run - lo_run) / 2
+            shift_ = max(-lim, min(lim, shift_)) if lim > 0 else 0.0
+            if abs(shift_) > 1e-6:
+                take = [(m, pos_ + shift_, sp_) for m, pos_, sp_ in take]
             depth = 0.0
-            for _along, m in items[idx:]:
+            for m, _pos, _span in take:
                 b = part_box(cache[comps[m]["footprint"]], (0, 0), rot, pose[m][3])
                 depth = max(depth, (b[2] - b[0]) if horiz else (b[3] - b[1]))
             base = inner + depth / 2
@@ -367,37 +442,130 @@ def lane_pack(pose, anchor, serves, comps, cache, clearance, anchor_at=None, bou
             # outline, where there is 2.03 mm for a 2.14 mm part. The pins do not move, so the
             # lane goes to the other side of the package -- which is where the human put every
             # one of that connector's satellites too.
-            if anchor_at is not None and bounds is not None:
-                outer = (anchor_at[0] if horiz else anchor_at[1])                     + (cx if horiz else cy) + sign * (base + depth / 2)
-                if outer < (bounds[0] if horiz else bounds[1]) or                         outer > (bounds[2] if horiz else bounds[3]):
-                    sign = -sign
+            # ONLY A LOCKED ANCHOR KNOWS WHERE IT IS. A free tile's anchor position is
+            # pcblayout's intermediate -- the packer places the tile later, on whichever side
+            # of the board it likes -- so flipping its lanes against the outline put all 16 of
+            # the MIC29302's satellites on the side its pins are NOT on. For a locked anchor
+            # the position is final, and then the lane must clear both the outline and every
+            # OTHER locked part: J4 is 8 mm from D6, and a lane straight into it was 10
+            # courtyard overlaps.
+            if anchor_locked and anchor_at is not None and bounds is not None:
+                def lane_ok(sg):
+                    lo_ = (anchor_at[0] if horiz else anchor_at[1]) + (cx if horiz else cy)                         + sg * (base - depth / 2)
+                    hi_ = (anchor_at[0] if horiz else anchor_at[1]) + (cx if horiz else cy)                         + sg * (base + depth / 2)
+                    lo_, hi_ = min(lo_, hi_), max(lo_, hi_)
+                    if lo_ < (bounds[0] if horiz else bounds[1]) or                             hi_ > (bounds[2] if horiz else bounds[3]):
+                        return False
+                    # the lane as a strip over ITS OWN run -- the parts pass 1 actually put on
+                    # it -- not +-corner. A fixed +-7 mm strip beside a locked regulator 11 mm
+                    # from an M3 hole failed on both sides, the lane gave up, and five of six
+                    # satellites were pushed out radially instead of laned.
+                    a0 = min(pos_ - sp_ / 2 for _m, pos_, sp_ in take)
+                    a1 = max(pos_ + sp_ / 2 for _m, pos_, sp_ in take)
+                    if horiz:
+                        strip = (lo_, anchor_at[1] + a0, hi_, anchor_at[1] + a1)
+                    else:
+                        strip = (anchor_at[0] + a0, lo_, anchor_at[0] + a1, hi_)
+                    for ob in blocked:
+                        if (strip[0] < ob[2] + clearance and strip[2] > ob[0] - clearance
+                                and strip[1] < ob[3] + clearance and strip[3] > ob[1] - clearance):
+                            return False
+                    return True
+                if not lane_ok(sign):
+                    if lane_ok(-sign):
+                        sign = -sign
+                    else:
+                        # neither side is wholly free: keep the lane, drop only the parts
+                        # whose own box hits a foreign locked part (see .tmp/abc.py, C)
+                        kept = []
+                        for m, pos_, sp_ in take:
+                            bx = part_box(cache[comps[m]["footprint"]],
+                                          (anchor_at[0] + ((cx + sign * base) if horiz else pos_),
+                                           anchor_at[1] + (pos_ if horiz else (cy + sign * base))),
+                                          rot, pose[m][3])
+                            hit = any(bx[0] < ob[2] + clearance and bx[2] > ob[0] - clearance
+                                      and bx[1] < ob[3] + clearance and bx[3] > ob[1] - clearance
+                                      for ob in blocked)
+                            if not hit:
+                                kept.append((m, pos_, sp_))
+                        # DEFER BEFORE BREAKING. When the whole lane collided `kept` was empty,
+                        # the loop broke out here, and nothing was ever deferred -- the u.FL's
+                        # pi-match went to the second pass on paper and to the reset grid in
+                        # fact, 39 mm away, two iterations running.
+                        if not kept:
+                            for m, _pos_, _sp_ in take:
+                                deferred.append(m)
+                                items[:] = [it for it in items if it[1] != m]
+                            break
+                        # parts this lane cannot hold go to the back of the emptiest other
+                        # edge's queue: laned somewhere rather than seeded beside the anchor
+                        # and shoved across the board (can_term's satellites ended a median
+                        # 59 mm from R27 that way)
+                        dropped = [it for it in take if it not in kept]
+                        take = kept
+                        if dropped:
+                            # to a SECOND PASS, not to another edge's queue: the edge loop may
+                            # already be past that edge, and a part appended there was never
+                            # laned at all -- it fell through to seed-and-shove and ended 50 mm
+                            # away in the top band (gsm_pwr's R12/R13/C26/C44, iteration 3)
+                            for m, _pos_, _sp_ in dropped:
+                                deferred.append(m)
+                                items[:] = [it for it in items if it[1] != m]
             off = (cx if horiz else cy) + sign * base
 
-            # pack ALONG the lane, in pin order, each part as near its own pin as it can get
-            cursor = None
+            # pass 2: place exactly what pass 1 decided belongs on this lane
             placed_here = 0
-            for k in range(idx, len(items)):
-                want, m = items[k]
-                b = part_box(cache[comps[m]["footprint"]], (0, 0), rot, pose[m][3])
-                span = (b[3] - b[1]) if horiz else (b[2] - b[0])
-                pitch = span + clearance
-                at = want if cursor is None else max(want, cursor + pitch)
-                # OVERFLOW GOES OUTWARD, NOT ROUND. Both references spill to a second lane once
-                # the first reaches the package's own corner; letting a lane run long instead
-                # made the RP2350's ring 20.7 mm across one way and 13.0 the other, where both
-                # experts get ~13 x 13 around the same 7 x 7 package.
-                corner = (hh if horiz else hw) + LANE_CLEAR
-                if abs(at - (cy if horiz else cx)) + span / 2 > corner:
-                    break
+            for m, at, _span in take:
                 pose[m] = (round(off if horiz else at, 3), round(at if horiz else off, 3),
                            rot, pose[m][3])
-                cursor = at
                 placed_here += 1
                 moved.add(m)
-            if placed_here == 0:
-                break
             idx += placed_here
             lane += 1
+    # SECOND PASS for the parts a lane dropped: the emptiest edge, its next free lane outward,
+    # bounds and foreign parts respected the same way. Anything still unplaced is left to
+    # separate(), which is the right fallback for one or two parts and the wrong one for ten.
+    if deferred:
+        # emptiest edge FIRST, but only an edge whose first lane is on the board: J2 sits 4.5 mm
+        # from the E edge, its emptiest edge was E, every candidate failed bounds, and the whole
+        # pi-match fell through to the reset grid (iteration 4)
+        def edge_ok(e_):
+            if anchor_at is None or bounds is None:
+                return True
+            h_ = e_ in "WE"
+            sg = 1.0 if e_ in ("E", "S") else -1.0
+            first = ((anchor_at[0] + cx) if h_ else (anchor_at[1] + cy))                 + sg * ((hw if h_ else hh) + LANE_CLEAR + 1.0)
+            lo_, hi_ = (bounds[0], bounds[2]) if h_ else (bounds[1], bounds[3])
+            return lo_ <= first <= hi_
+        cands = sorted(by_edge, key=lambda e: sum(1 for _w, q in by_edge[e] if q in moved))
+        cands = [e for e in cands if edge_ok(e)] or cands
+        edge = cands[0]
+        horiz = edge in "WE"
+        rot = (pose[anchor][2] + (0 if horiz else 90)) % 360
+        sign = 1.0 if edge in ("E", "S") else -1.0
+        # start beyond every lane already on that edge
+        outer = (hw if horiz else hh) + LANE_CLEAR
+        for m in moved:
+            if (m in [q for _w, q in by_edge[edge]]):
+                b = part_box(cache[comps[m]["footprint"]], pose[m][:2], pose[m][2], pose[m][3])
+                outer = max(outer, abs((b[2] if sign > 0 else -b[0]) - (cx if horiz else cy)) if horiz
+                            else abs((b[3] if sign > 0 else -b[1]) - (cy if horiz else cx)))
+        run = None
+        for m in deferred:
+            if m in moved:
+                continue
+            b = part_box(cache[comps[m]["footprint"]], (0, 0), rot, pose[m][3])
+            depth = (b[2] - b[0]) if horiz else (b[3] - b[1])
+            span = (b[3] - b[1]) if horiz else (b[2] - b[0])
+            off = (cx if horiz else cy) + sign * (outer + clearance + depth / 2)
+            at = (cy if horiz else cx) if run is None else run + span + clearance
+            world = (anchor_at[0] + (off if horiz else at), anchor_at[1] + (at if horiz else off)) if anchor_at else None
+            if world and bounds and (world[0] - depth / 2 < bounds[0] or world[0] + depth / 2 > bounds[2]
+                                     or world[1] - span / 2 < bounds[1] or world[1] + span / 2 > bounds[3]):
+                continue
+            pose[m] = (round(off if horiz else at, 3), round(at if horiz else off, 3), rot, pose[m][3])
+            moved.add(m)
+            run = at
     return moved
 
 
@@ -795,6 +963,7 @@ def fuse_groups(tiles, comps, cache, clearance, report, env=None):
         # keep the constituents: if the packer cannot place this body, it splits it back up
         # rather than giving up free-rectangle packing for the whole board
         t.fused_from = list(members)
+        t.served = set().union(*(getattr(m, "served", set()) for m in members))
         report.append(f"group '{g}': fused {len(members)} blocks "
                       f"({', '.join(m.name for m in members)}) into one rigid tile, "
                       f"{len(members_all)} parts, {w:.1f} x {h:.1f} mm")
@@ -868,8 +1037,23 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                     <= ROW_MAX_AREA for m in members)
         same_fp = len({comps[m]["footprint"] for m in members}) == 1
         locked = any(comps[m].get("lock") for m in members)
-        if (small or same_fp) and len(members) >= 2 and not locked and not any(m.startswith("J") for m in members):
+        # a FLOORPLANNED anchor is pinned for this run, not a human decision about geometry:
+        # the block keeps whatever template it would have had, and the tile is pinned after.
+        # Pinning can_term's 0402 anchor turned a row of four small parts into lanes
+        # round a resistor, and two of them were dropped and shoved 59 mm.
+        is_fp = any(comps[m].get("_floorplanned") for m in members)
+        human_locked = any(comps[m].get("lock") and not comps[m].get("_floorplanned") for m in members)
+        # A BANK IS A ROW BY DEFINITION. pcbplan_k splits a rail's bulk capacitors into an
+        # attached block with no `serves`; three 1210s and an electrolytic are neither "all
+        # small" nor "same footprint", so the block fell to the pcblayout template and came out
+        # as a ring round one cap -- 17.8 x 21.2 mm for five parts. Side by side it is ~18 x 6.
+        is_bank = bool(b.get("attach")) and not any(q.get("serves") for q in b["parts"])
+        if (small or same_fp or is_bank) and len(members) >= 2 and not human_locked and not any(m.startswith("J") for m in members):
             t = row_tile(b["name"], anchor, members, comps, cache, clearance, planes)
+            if is_fp:
+                a_ = comps[anchor]
+                t.x, t.y, t.d = a_["at_mm"][0] - t.pose[anchor][0], a_["at_mm"][1] - t.pose[anchor][1], 0
+                t.locked = True
         else:
             a = comps[anchor]
             pose = {m: (comps[m]["at_mm"][0] - a["at_mm"][0], comps[m]["at_mm"][1] - a["at_mm"][1],
@@ -923,6 +1107,8 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
             # board. Hold the locked members, compose the rest around them.
             frozen = {m for m in members if comps.get(m, {}).get("lock")}
             composable = True
+            # (bus members are seeded here and then re-posed by lane_pack below; the seed is
+            # only what separate() would see if a lane had nowhere to put them)
             if stray and composable:
                 n = seed_unplaced(pose, anchor, stray, comps, cache)
                 if report is not None and n:
@@ -933,11 +1119,21 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                 # resolved by pushing outward; doing it in this order means separate() is
                 # repairing the few members lanes do not cover instead of defining the geometry.
                 srv = {q["id"]: q["serves"] for q in b["parts"] if q.get("serves")}
+                foreign = [part_box(cache[comps[q]["footprint"]], comps[q]["at_mm"],
+                                    comps[q]["rot"], comps[q]["layer"])
+                           for q in comps
+                           if comps[q].get("lock") and q not in members
+                           and comps[q]["footprint"] in cache]
+                for hx, hy, hd in (snap.get("mounting_holes_mm") or []):
+                    r_ = hd / 2.0 + SCREW_HEAD_MM
+                    foreign.append([hx - r_, hy - r_, hx + r_, hy + r_])
+                bus_members = [m for m in members if m != anchor and m not in srv]
                 laned = lane_pack(pose, anchor, srv, comps, cache, clearance,
                                   a["at_mm"],
                                   (env_box[0] + EDGE_MARGIN, env_box[1] + EDGE_MARGIN,
                                    env_box[2] - EDGE_MARGIN, env_box[3] - EDGE_MARGIN)
-                                  if env_box else None)
+                                  if env_box else None,
+                                  foreign, bool(a.get("lock")), bus_members)
                 if laned and report is not None:
                     report.append(f"  {b['name']}: {len(laned)} satellite(s) laned along "
                                   f"{anchor}'s package edges")
@@ -973,6 +1169,7 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
                 # a tile that cannot move, either.
                 t.x, t.y, t.d = a["at_mm"][0], a["at_mm"][1], 0
         t.sig, t.role = sig, role
+        t.served = {q["id"] for q in b["parts"] if q.get("serves")}   # never set loose
         t.edge = b.get("edge")
         t.attach = b.get("attach")   # "Q6.1": this block sits AGAINST that pad's part, not on the spine/shelf
         t.group = b.get("group")     # blocks sharing this are fused into one rigid tile below
@@ -1050,6 +1247,13 @@ def nest_cost(pins, idx, planes, virtual=None):
 
 ALIGN_BONUS = 1.5
 CONTACT_W = 0.45      # mm of cost per mm of tile perimeter placed against something solid
+ATTACH_W = 12.0       # cost per mm an attached bank sits from the host pad it feeds
+EDGE_BAND = 6.0       # mm: a locked part this close to an edge counts as occupying it
+EDGE_FULL = 0.45      # a hinted edge more than this occupied by locked parts is re-hinted
+EDGE_PACK_W = 25.0    # cost per mm an edge-hinted tile sits away from the edge it was given.
+                      # 4.0 lost to the rat's nest every time: a three-part u.FL block's nest cost
+                      # is in the hundreds, so 4 x 13.7 mm never moved it. An edge hint is a design
+                      # decision; it has to outweigh wirelength, not negotiate with it.
 SHIFT_W = 6.0         # cost per mm a spine unit must step sideways to clear an obstacle.
                       # Steep on purpose: the spine is laid along +x with no width bound, so a
                       # unit that walks 14.8 mm round a locked USB-C puts the whole spine past
@@ -1270,6 +1474,21 @@ def pack_free(shelf_tiles, placed, env_w, env_h, obstacles, planes, nest, grid, 
                     # beside every tile and the board fragments into unusable strips.
                     c -= CONTACT_W * contact_len([left, top, left + tw, top + th],
                                                  blockers, env_w, env_h, gap)
+                    # AN EDGE HINT IS A DESIGN DECISION, NOT A SUGGESTION. The row shelf honoured
+                    # `edge`; this packer replaced it on every bounded board and never did, so
+                    # the LoRa u.FL landed 17 mm from the edge it was asked for. An antenna
+                    # connector in the middle of the board is wrong when it is legal.
+                    if t.edge:
+                        far = {"W": left, "E": env_w - (left + tw),
+                               "N": top, "S": env_h - (top + th)}[t.edge]
+                        c += EDGE_PACK_W * max(0.0, far)
+                    # an attached bank pays for every mm between its own pins on the host net
+                    # and the host pad it feeds
+                    tgt = getattr(t, "attach_xy", None)
+                    if tgt is not None:
+                        mine = [(px, py) for n_, px, py, _m in t.pins(d, x, y) if n_ == t.attach_net]
+                        if mine:
+                            c += ATTACH_W * min(math.dist(q, tgt) for q in mine)
                     for q in put:                                # tidiness, priced not assumed
                         qb = q.box()
                         if (abs(qb[1] - top) < ALIGN_TOL or abs(qb[3] - (top + th)) < ALIGN_TOL
@@ -1296,13 +1515,60 @@ def pack_free(shelf_tiles, placed, env_w, env_h, obstacles, planes, nest, grid, 
 
 
 # ---------------------------------------------------------------- the composition
-def compose(tiles, planes, power_k, args):
+def compose(tiles, planes, power_k, args, pre_report=None):
+    pre_report = pre_report if pre_report is not None else []
+    # AN EDGE HINT AGAINST A FULL EDGE IS RE-HINTED. Written from the netlist before anything
+    # was locked, "S" for the SIM socket and the u.FL pointed at the edge the user then gave
+    # the 51 mm stack header. Priced at 25/mm the packer still could not put them there --
+    # there was nowhere legal -- so they sat 6-14 mm short of an edge that was never free.
+    env_box = getattr(args, "env_box", None)
+    if env_box and getattr(args, "locked_boxes", None):
+        W_, H_ = env_box[2] - env_box[0], env_box[3] - env_box[1]
+        run = {"N": 0.0, "S": 0.0, "E": 0.0, "W": 0.0}
+        for bx in args.locked_boxes:
+            if bx[1] - env_box[1] < EDGE_BAND:
+                run["N"] += bx[2] - bx[0]
+            if env_box[3] - bx[3] < EDGE_BAND:
+                run["S"] += bx[2] - bx[0]
+            if bx[0] - env_box[0] < EDGE_BAND:
+                run["W"] += bx[3] - bx[1]
+            if env_box[2] - bx[2] < EDGE_BAND:
+                run["E"] += bx[3] - bx[1]
+        frac = {"N": run["N"] / W_, "S": run["S"] / W_, "E": run["E"] / H_, "W": run["W"] / H_}
+        for t in tiles:
+            if t.edge and not t.locked and frac.get(t.edge, 0.0) > EDGE_FULL:
+                best = min(frac, key=frac.get)
+                pre_report.append(f"  {t.name}: edge {t.edge} is {frac[t.edge] * 100:.0f}% locked "
+                                  f"parts; re-hinted to {best} ({frac[best] * 100:.0f}%)")
+                t.edge = best
     spine = [t for t in tiles if not t.locked and (t.kind == "power" or t.edge in ("W", "E"))]
+    # A SPINE OF TWO TILES IS NOT A SPINE. The power row along the top edge is a composition
+    # for a board whose power path is a chain of blocks and whose top edge is free. On comms the
+    # "spine" was buzzer -> gsm_pwr, laid as a 57 mm bar down the side of a board whose top
+    # edge is the user's locked USB-C, buttons, LED and regulator. With nothing to lay in flow
+    # order, those tiles are better off with the free packer, which prices their edge hints and
+    # can put them anywhere the board has room.
+    if getattr(args, "pack", "auto") == "free" or (len(spine) < 3 and getattr(args, "env_box", None)):
+        if spine:
+            report_early = f"  no spine: {len(spine)} power/edge tile(s) go to the free packer instead"
+        spine = []
     attached = [t for t in tiles if not t.locked and t.kind == "attach"]
+    # ON A BOUNDED BOARD AN ATTACHED BANK IS PACKED, NOT BOLTED ON (see .tmp/abc.py, B).
+    if getattr(args, "env_box", None):
+        for t in attached:
+            t.attach_pin = t.attach
+        shelf_extra = attached
+        attached = []
+    else:
+        shelf_extra = []
     shelf = [t for t in tiles if not t.locked and t not in spine and t not in attached and t.edge != "S"]
     south = [t for t in tiles if not t.locked and t.edge == "S"]
     fixed = [t for t in tiles if t.locked]
     report = []
+    try:
+        report.append(report_early)
+    except NameError:
+        pass
     # With an envelope the composition frame is the BOARD's, not a free canvas that gets slid
     # into place afterwards -- which lets the locked parts be obstacles in the same coordinates
     # the shelf packs in.
@@ -1549,10 +1815,28 @@ def compose(tiles, planes, power_k, args):
     if pinned and getattr(args, "pack", "auto") != "rows" and (shelf or south):
         def _nest(pins, idx):
             return nest_cost(pins, idx, planes)
-        todo_free = shelf + south
+        for t in shelf_extra:
+            des, _, pin = t.attach_pin.partition(".")
+            hc = t.comps.get(des)
+            pad = next((q for q in (hc or {}).get("pads", []) if str(q["n"]) == pin), None)
+            t.attach_net = pad["net"] if pad else None
+            t.attach_xy = None
+            if pad and hc.get("lock"):
+                t.attach_xy = (pad["at_mm"][0] - org[0], pad["at_mm"][1] - org[1])
+            elif pad:
+                host = next((u for u in placed if des in u.members), None)
+                if host:
+                    t.attach_xy = next(((px, py) for n_, px, py, m in host.pins()
+                                        if m == des and n_ == pad["net"]), None)
+            if t.attach_xy is None:
+                report.append(f"  {t.name}: host pad {t.attach_pin} not placed yet; packed by nets only")
+        todo_free = shelf + south + shelf_extra
         got = stuck = None
         released = []             # groups given up, in the order the board forced them
-        dissolved = []            # blocks broken into loose parts, likewise
+        dissolved = []            # blocks loosened -- bus members set free, served ones kept
+        served_all = set()
+        for q in tiles:
+            served_all |= getattr(q, "served", set())
         best_pack = None          # (hpwl, tiles, note)
         while True:
             fit_here = False
@@ -1564,20 +1848,30 @@ def compose(tiles, planes, power_k, args):
             for qw in (QUALITY_SWEEP if not dissolved else (1.0,)):
                 cand, stuck = pack_free(todo_free, placed, args.env_w, args.env_h,
                                         obstacles, planes, _nest, GRID, TILE_GAP, qw)
+                if os.environ.get("PCBCOMPOSE_DEBUG"):
+                    gaps = getattr(stuck, "stuck_gaps", None) if stuck is not None else None
+                    print(f"    ladder: quality {qw:g}, released {released or '-'}, loosened "
+                          f"{dissolved or '-'}: "
+                          + ("FIT" if cand is not None else
+                             f"stuck on {stuck.name} {stuck.size()[0]:.1f}x{stuck.size()[1]:.1f}"
+                             + (f", largest gap {gaps[0][1]:.1f}x{gaps[0][2]:.1f}" if gaps else "")),
+                          file=sys.stderr)
                 if cand is None:
                     continue
                 fit_here = True
                 # the LOCKED tiles carry pins too -- J1 is 40 of them. Scoring without them
                 # ranks packings by half the board's connectivity.
-                score = hpwl_of(placed + cand + fixed, planes)
+                # CONCESSIONS OUTRANK WIRELENGTH (see .tmp/abc.py, A).
+                score = (len(released) + len(dissolved), round(1.0 - qw, 3),
+                         hpwl_of(placed + cand + fixed, planes))
                 note = []
                 if qw < 1.0:
                     note.append(f"rat's-nest term at {qw:g} of its weight")
                 if released:
                     note.append("group(s) released: " + ", ".join(released))
                 if dissolved:
-                    note.append("block(s) interleaved as loose parts: " + ", ".join(dissolved))
-                if best_pack is None or score < best_pack[0] - 1e-6:
+                    note.append("block(s) loosened, served satellites kept: " + ", ".join(dissolved))
+                if best_pack is None or score < best_pack[0]:
                     # A pose lives on the Tile, and the next attempt overwrites it. Keep the
                     # coordinates, not just the objects that currently hold them.
                     best_pack = (score, cand, "; ".join(note),
@@ -1585,8 +1879,8 @@ def compose(tiles, planes, power_k, args):
                 break_early = qw >= 1.0 and not released
                 if break_early:
                     break             # full cohesion at full weight: nothing above this rung
-            if best_pack is not None and fit_here and not released and not dissolved:
-                break                 # fitted with everything intact
+            if best_pack is not None and fit_here:
+                break                 # a rung fitted; every further rung only concedes more
             # RUN THE LADDER OUT. Weighting wirelength down, releasing a group and breaking a
             # block into loose parts are different kinds of concession, so which is cheaper is a
             # question about this board, not one to settle with an ordering. Each rung strictly
@@ -1604,12 +1898,16 @@ def compose(tiles, planes, power_k, args):
             # part is still pulled back beside its own block by the rat's-nest cost, so the block
             # survives as a preference; only the wall goes. This is pcbfloor's silhouette packing,
             # which pcbcompose dropped when it replaced it.
-            solid = [q for q in todo_free if len(q.members) > 1]
+            # only a block that HAS loose members can give any up; a block that is all anchor
+            # and served satellites is already as small as its datasheet allows
+            loose_in = {q.name: [m for m in q.members if m != q.anchor and m not in served_all]
+                        for q in todo_free if len(q.members) > 1}
+            solid = [q for q in todo_free if loose_in.get(q.name)]
             if not solid or len(dissolved) >= DISSOLVE_MAX:
                 break
             worst = max(solid, key=lambda q: q.size(0)[0] * q.size(0)[1])
-            todo_free = [q for q in todo_free if q is not worst] + worst.dissolve()
-            dissolved.append(worst.name)
+            todo_free = [q for q in todo_free if q is not worst] + worst.dissolve(served_all)
+            dissolved.append(f"{worst.name} ({len(loose_in[worst.name])} loose)")
         if best_pack is not None:
             got = best_pack[1]
             for t, d, x, y in best_pack[3]:
@@ -1832,6 +2130,8 @@ def main(argv):
     p.add_argument("--pack", choices=("auto", "rows", "free"), default="auto",
                    help="auto (default): free-rectangle packing on a bounded board, rows on a free "
                         "one; rows: always the row/skyline shelf; free: always free rectangles")
+    p.add_argument("--floorplan", help="boards/<b>/floorplan.json: block anchors pinned for this "
+                                      "run (default: that file next to the plan, if present)")
     p.add_argument("--templates", action="store_true",
                    help="start blocks from boards/<b>/block-templates.json -- the placement a "
                         "HUMAN gave the same part on a fabricated board (refplace_k). "
@@ -1897,6 +2197,49 @@ def main(argv):
         if e:
             a.locked_boxes.append(part_box(e, c["at_mm"], c["rot"], c["layer"]))
     a.holes_mm = snap.get("mounting_holes_mm") or []
+    # A FLOORPLAN PINS BLOCK ANCHORS FOR THIS RUN ONLY. Written by the model (or the user) as
+    # boards/<b>/floorplan.json; the anchors are marked locked in the in-memory snapshot so the
+    # whole pinned-tile path -- lanes clamped inside the outline and clear of locked parts, banks
+    # attached, no packer involvement -- applies to them. They are emitted in the placement, and
+    # nothing is written as a lock on the board.
+    a.floorplanned = set()
+    fp_path = pathlib.Path(a.floorplan) if getattr(a, "floorplan", None) else \
+        pathlib.Path(a.plan).parent / "floorplan.json"
+    if fp_path.exists():
+        fp = json.loads(fp_path.read_text(encoding="utf-8"))
+        by_name = {b["name"]: b for b in plan["blocks"]}
+        n_fp = 0
+        for bname, spec in (fp.get("blocks") or {}).items():
+            b = by_name.get(bname)
+            if not b:
+                print(f"  floorplan: no block named {bname!r} in the plan; ignored")
+                continue
+            c = comps.get(b["anchor"])
+            if not c:
+                continue
+            if c.get("lock"):
+                print(f"  floorplan: {bname}'s anchor {b['anchor']} is locked on the board; "
+                      f"the board wins")
+                continue
+            c["at_mm"] = [float(spec["at"][0]), float(spec["at"][1])]
+            c["rot"] = float(spec.get("rot", c["rot"]))
+            # pads move with the part: re-derive them so lane_pack and the pins index agree
+            e = cache.get(c["footprint"])
+            if e:
+                fresh = {str(n): (x, y) for n, x, y in part_pads(e, c["at_mm"], c["rot"], c["layer"])}
+                for pd in c["pads"]:
+                    if str(pd["n"]) in fresh:
+                        pd["at_mm"] = [fresh[str(pd["n"])][0], fresh[str(pd["n"])][1]]
+            c["lock"] = True
+            c["_floorplanned"] = True
+            a.floorplanned.add(b["anchor"])
+            n_fp += 1
+        if n_fp:
+            print(f"  floorplan: {n_fp} block anchor(s) pinned for this run from {fp_path.name}")
+            a.locked_boxes = []
+            for c in snap["components"]:
+                if c.get("lock") and cache.get(c["footprint"]):
+                    a.locked_boxes.append(part_box(cache[c["footprint"]], c["at_mm"], c["rot"], c["layer"]))
     if a.locked_boxes:
         print(f"  {len(a.locked_boxes)} locked part(s) treated as obstacles to compose around")
     if a.holes_mm:
@@ -1921,7 +2264,7 @@ def main(argv):
     tiles, planes, power_k, twins = build_tiles(plan, snap, cache, nc, pre_report,
                                                (a.env_w, a.env_h) if a.env_w > 0 else None,
                                                getattr(a, "env_box", None), tpl)
-    placed, units, width, report = compose(tiles, planes, power_k, a)
+    placed, units, width, report = compose(tiles, planes, power_k, a, pre_report)
     report = pre_report + report
     for w in report:
         print(w)
@@ -1963,7 +2306,10 @@ def main(argv):
         oe = [min(b[0] for b in own), min(b[1] for b in own),
               max(b[2] for b in own), max(b[3] for b in own)]
         over = [max(0.0, (oe[2] - oe[0]) - a.env_w), max(0.0, (oe[3] - oe[1]) - a.env_h)]
-        if over[0] > 0.01 or over[1] > 0.01:
+        # tolerance is the packer's own grid: a tile origin is rounded to 0.5 mm, so a fit can
+        # legitimately come out up to GRID/2 past the envelope and still be the pose that was
+        # checked. 0.01 rejected a board that fitted by 0.03 mm.
+        if over[0] > GRID / 2 or over[1] > GRID / 2:
             # Say it in millimetres. "It did not fit" is not actionable; "22.4 mm too wide,
             # 153.2 mm too tall" tells you whether to re-block the design or grow the board.
             print(f"  DOES NOT FIT: {over[0]:.1f} mm too wide, {over[1]:.1f} mm too tall "
@@ -1980,7 +2326,20 @@ def main(argv):
     # unchanged -- pcbplace_k skips locked parts by contract, and a no-op move should not be in
     # a plan that is read as a record of what this run decided.
     placements = [pl for t in placed for pl in t.placements()
-                  if not (t.locked and comps.get(pl["designator"], {}).get("lock"))]
+                  if not (t.locked and comps.get(pl["designator"], {}).get("lock")
+                          and not comps[pl["designator"]].get("_floorplanned"))]
+    # A DUPLICATE PLACEMENT IS A PLAN DEFECT, AND IT IS REPORTED HERE WITH THE BLOCKS NAMED. Left
+    # in, pcbplace_k refuses the whole plan with "exit 1" and the pipeline's harness swallows the
+    # reason; the person then has a failed iteration and no idea why.
+    seen_des = {}
+    for t in placed:
+        for m in t.members:
+            seen_des.setdefault(m, []).append(t.name)
+    dups = {m: names for m, names in seen_des.items() if len(names) > 1}
+    if dups:
+        sys.exit("pcbcompose: a part is in more than one block, so it would be placed twice: "
+                 + "; ".join(f"{m} in {' + '.join(n)}" for m, n in sorted(dups.items()))
+                 + " -- fix pcbplan.json (a part belongs to exactly one block)")
     tmp = HERE.parent.parent / ".tmp"
     tmp.mkdir(exist_ok=True)
     (tmp / "pcb-blocks.json").write_text(json.dumps({

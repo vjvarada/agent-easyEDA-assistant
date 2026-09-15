@@ -55,9 +55,14 @@ def pin_dealer(part):
         by_net[net].sort(key=key)
     turn = defaultdict(int)
 
-    def deal(net):
+    def deal(net, wrap=True):
+        """One pin per call. With wrap=False the deck runs out: a rail with N pins yields N
+        decouplers and then None, so the caps beyond that are BULK -- bus members, not a queue
+        of satellites for one pad. Seven caps dealt to one pin of a D-Pak became a 46 mm lane."""
         pins = by_net.get(net)
         if not pins:
+            return None
+        if not wrap and turn[net] >= len(pins):
             return None
         pin = pins[turn[net] % len(pins)]
         turn[net] += 1
@@ -77,14 +82,55 @@ def draft(board: str) -> dict:
     clearance = max(0.5, float((nc.get("drc_matrix_mm") or {}).get("copper_zone", 0.0)))
 
     _DEALERS.clear()
+    # footprint sizes for the anchor rule: snapshot (designator -> footprint) via annotation
+    # (plan id -> designator), then the footprint-metrics cache
+    _fp_of, _cache = {}, {}
+    try:
+        _snap_p = bd / f"{board}.snapshot.json"
+        _ann_p = bd / "annotation.json"
+        if _snap_p.exists():
+            _snap = json.loads(_snap_p.read_text(encoding="utf-8"))
+            _des2fp = {c["des"]: c["footprint"] for c in _snap["components"]}
+            _id2des = {}
+            if _ann_p.exists():
+                _id2des = {k: v["ref"] for k, v in (json.loads(_ann_p.read_text(encoding="utf-8")).get("parts") or {}).items() if v.get("ref")}
+            for p_ in ir["parts"]:
+                _fp_of[p_["id"]] = _des2fp.get(_id2des.get(p_["id"], p_["id"]))
+            import os as _os
+            _cd = Path(_os.environ.get("AGENT_CACHE_DIR") or (Path(__file__).resolve().parent / "cache-kicad"))
+            _cp = _cd / "footprint-metrics.json"
+            if _cp.exists():
+                _cache = json.loads(_cp.read_text(encoding="utf-8")).get("footprints") or {}
+    except Exception:
+        pass
     by_block: dict[str, list[dict]] = defaultdict(list)
     for p in ir["parts"]:
         by_block[p.get("block") or "misc"].append(p)
     blocks = []
     audit = []
     for name, parts in by_block.items():
-        anchor = max(parts, key=lambda p: (len(p.get("nets") or {}), p["id"]))
-        deal = pin_dealer(anchor)
+        # THE ANCHOR IS THE PART THE OTHERS ARE ARRANGED AROUND, so it has to be the part with
+        # the room: most netted pins, but a member that is physically much bigger wins when it
+        # is netted at all. "Most pins" made a SOT-23 the anchor of the buzzer block and its
+        # 12 mm buzzer a satellite that no lane could hold; the buzzer was pushed off the board.
+        def bulk(q):
+            """Courtyard area from the footprint cache via the board snapshot: ir.json carries
+            only an LCSC code, and a footprint NAME is not a size (two 7.6 mm-apart pins are a
+            12 mm buzzer). Falls back to a package-table guess when the board has no snapshot."""
+            fp = _fp_of.get(q["id"])
+            e = _cache.get(fp) if fp else None
+            if e and e.get("courtyard_mm"):
+                b = e["courtyard_mm"]
+                return max(0.0, (b[2] - b[0]) * (b[3] - b[1]))
+            if e and e.get("pad_extent_mm"):
+                b = e["pad_extent_mm"]
+                return max(0.0, (b[2] - b[0] + 1.0) * (b[3] - b[1] + 1.0))
+            return 4.0
+        def anchor_key(q):
+            pins = len(q.get("nets") or {})
+            return (pins >= 2 and bulk(q) >= 60.0, pins, bulk(q), q["id"])
+        anchor = max(parts, key=anchor_key)
+        deal = _dealer_for(None, anchor)
         a_pins_by_net: dict[str, str] = {}
         for pin, net in (anchor.get("nets") or {}).items():
             a_pins_by_net.setdefault(net, pin)
@@ -106,8 +152,14 @@ def draft(board: str) -> dict:
                 # place it kept whatever the seed had, once stacked on the choke (98 mm2 overlap)
                 shared = [n for n in (p.get("nets") or {}).values() if n in a_pins_by_net]
                 if shared:
-                    served = f"{anchor['id']}.{deal(shared[0])}"
-                    audit.append(f"{name}: {p['id']} serves the anchor's rail pin {served} (shares only {shared})")
+                    pin = deal(shared[0], wrap=False)
+                    if pin is None:
+                        audit.append(f"{name}: {p['id']} is BULK on {shared[0]} -- every {shared[0]} "
+                                     f"pin of {anchor['id']} already has its decoupler; bus member")
+                        served = None
+                    else:
+                        served = f"{anchor['id']}.{pin}"
+                        audit.append(f"{name}: {p['id']} serves the anchor's rail pin {served} (shares only {shared})")
                 else:
                     audit.append(f"{name}: {p['id']} is a bus member (shares no net with {anchor['id']})")
             if served:
@@ -124,6 +176,39 @@ def draft(board: str) -> dict:
         blocks.append(entry_b)
     flow_and_edges(blocks, by_block, nc, rails, audit)
     distribute_decoupling(blocks, by_block, rails, plane, audit)
+    split_bulk_banks(blocks, by_block, plane, audit)
+    # A PART BELONGS TO EXACTLY ONE BLOCK. Three passes above each move parts between blocks,
+    # and C6 ended up listed in both gsm_pwr and gsm_pwr_bulk_5v: the composer emitted two
+    # placements for it and pcbplace_k refused the whole plan. A bank keeps a part it names
+    # (that is what the bank is for); otherwise the first block keeps it.
+    seen = {}
+    order = sorted(blocks, key=lambda x: 0 if "_bulk_" in x["name"] else 1)
+    for b in order:
+        # the anchor first: a block whose anchor is already owned (C4 anchored the split-off
+        # mcu_core_bulk_3v3 AND sat in the schematic's stack_bulk frame) must re-anchor on one of
+        # its own unowned members, or it has nothing left and goes
+        if seen.get(b["anchor"], b["name"]) != b["name"]:
+            free = [e["id"] for e in b["parts"] if e["id"] not in seen]
+            audit.append(f"{b['name']}: anchor {b['anchor']} is owned by {seen[b['anchor']]}; "
+                         + (f"re-anchored on {free[0]}" if free else "no member left, block dropped"))
+            if not free:
+                b["parts"] = []
+                b["_drop"] = True
+                continue
+            b["anchor"] = free[0]
+        seen[b["anchor"]] = b["name"]
+        kept = []
+        for e in b["parts"]:
+            if e["id"] == b["anchor"]:
+                continue
+            owner = seen.get(e["id"])
+            if owner is None or owner == b["name"]:
+                seen[e["id"]] = b["name"]
+                kept.append(e)
+            else:
+                audit.append(f"{b['name']}: {e['id']} also listed in {owner}; kept there, dropped here")
+        b["parts"] = kept
+    blocks[:] = [b for b in blocks if not b.get("_drop")]
     return to_designators({
         "_doc": f"DRAFT pcbplan for {board}, derived by pcbplan_k.py from ir.json: one block per schematic block, "
                 f"anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net "
@@ -174,6 +259,57 @@ def to_designators(d: dict, bd) -> dict:
                 b[key] = pinned(b[key])
     d["_ids"] = "designators (annotation.json), not plan ids"
     return d
+
+
+def split_bulk_banks(blocks: list, by_block: dict, plane: set, audit: list) -> None:
+    """The bulk capacitors of a rail become their OWN block, attached to the pin they feed.
+
+    Every rail pin gets one decoupler; the caps beyond that are bulk -- three 1210s, a 6.3 mm
+    electrolytic and two 6 mm caps on the MIC29302's one +5V pin. Left as bus members of the
+    regulator's block they were laned round a 6.6 mm package and made it 31 x 32 mm; seeded in a
+    ring they collided with the lanes. What a designer does is a BANK beside the regulator, and
+    pcbcompose has the mechanism: a block with `attach: "U6.2"` is set against that pad's part.
+    The old comms plan had exactly this block (`stack_bulk`); the distributor dissolved it.
+    """
+    new = []
+    for b in list(blocks):
+        parts = by_block[b["name"]]
+        anchor = next((q for q in parts if q["id"] == b["anchor"]), None)
+        if not anchor:
+            continue
+        # bus caps on a plane net whose other net is a rail the anchor draws on some pin
+        a_pins = {net: pin for pin, net in (anchor.get("nets") or {}).items()}
+        bulk = {}
+        for e in b["parts"]:
+            if e.get("serves"):
+                continue
+            q = next((x for x in parts if x["id"] == e["id"]), None)
+            if not q or not q["id"].upper().startswith("C"):
+                continue
+            nets = list((q.get("nets") or {}).values())
+            if len(nets) != 2 or not any(n in plane for n in nets):
+                continue
+            rail = next(n for n in nets if n not in plane)
+            if rail in a_pins:
+                bulk.setdefault(rail, []).append(e)
+        for rail, caps in bulk.items():
+            if len(caps) < 2:
+                continue
+            ids = {e["id"] for e in caps}
+            b["parts"] = [e for e in b["parts"] if e["id"] not in ids]
+            name = f"{b['name']}_bulk_{rail.strip('+').lower()}"
+            big = max(caps, key=lambda e: e["id"])
+            nb = {"name": name, "anchor": big["id"],
+                  "parts": [{"id": e["id"]} for e in caps if e is not big],
+                  "attach": f"{anchor['id']}.{a_pins[rail]}", "flow": b.get("flow", 1)}
+            if b.get("group"):
+                nb["group"] = b["group"]
+            new.append(nb)
+            by_block[name] = [x for x in parts if x["id"] in ids]
+            by_block[b["name"]] = [x for x in parts if x["id"] not in ids]
+            audit.append(f"{b['name']}: {len(caps)} bulk cap(s) on {rail} split into {name}, "
+                         f"attached to {anchor['id']}.{a_pins[rail]}")
+    blocks.extend(new)
 
 
 def flow_and_edges(blocks: list, by_block: dict, nc: dict, rails: set, audit: list) -> None:
@@ -231,8 +367,10 @@ _DEALERS: dict = {}
 
 
 def _dealer_for(owner, anchor):
-    """One dealer per owning block, so every cap the block adopts advances the same round robin."""
-    key = id(owner)
+    """ONE deck per ANCHOR PART, shared by draft() and distribute_decoupling(). Keyed by the
+    owning block it was two decks -- draft() dealt U6.2 to C26, the distributor dealt it again to
+    C6, and U1.1 got C18, C4 and C3 -- the same bug the dealer exists to remove."""
+    key = anchor["id"]
     if key not in _DEALERS:
         _DEALERS[key] = pin_dealer(anchor)
     return _DEALERS[key]
@@ -267,7 +405,7 @@ def distribute_decoupling(blocks: list, by_block: dict, rails: set, plane: set, 
             anchor = next(q for q in by_block[owner["name"]] if q["id"] == owner["anchor"])
             deal = _dealer_for(owner, anchor)
             for p, rail in caps:
-                pin = deal(rail)
+                pin = deal(rail, wrap=False)
                 owner["parts"].append({"id": p["id"], **({"serves": f"{anchor['id']}.{pin}"} if pin else {})})
                 by_block[owner["name"]].append(p)
                 moved += 1
@@ -298,13 +436,29 @@ def distribute_decoupling(blocks: list, by_block: dict, rails: set, plane: set, 
             # a single-pin consumer (a pull-up, a connector pin) only when nothing else exists
             top = [h for h in hosts if h[0] >= 2] or hosts[:1]
             top = top[:max(1, min(len(cps), len(top)))]
-            for i, p in enumerate(cps):
+            # A SINGLE-PIN HOST TAKES ONE DECOUPLER, NOT THE WHOLE BANK. With one host on the
+            # rail `i % 1` is always 0, and every +5V capacitor on stratos2-comms -- three 1210s,
+            # a 6.3 mm electrolytic, two 6 mm caps and a 0402 -- was handed to pin 2 of the
+            # MIC29302. Seven parts cannot be at one pad; lane-packed they became a 46 mm strip
+            # that no packer could fit beside anything. The bulk bank is what the block was for:
+            # one cap goes to the pin as the decoupler, the rest stay here as a ROW, which
+            # pcbcompose lays as a compact bank rather than a ring round a part with no room.
+            single_pin = all(h[0] < 2 for h in top)
+            give = cps if not single_pin else cps[:len(top)]
+            for i, p in enumerate(give):
                 _n, _f, host, member, pin = top[i % len(top)]
-                host["parts"].append({"id": p["id"], "serves": f"{member}.{pin}"})
+                mem = next(q for q in by_block[host["name"]] if q["id"] == member)
+                pin2 = _dealer_for(None, mem)(rail, wrap=False)
+                host["parts"].append({"id": p["id"], **({"serves": f"{member}.{pin2}"} if pin2 else {})})
                 by_block[host["name"]].append(p)
                 moved += 1
+            if single_pin and len(cps) > len(give):
+                kept = [p["id"] for p in cps[len(give):]]
+                audit.append(f"{b['name']}: {len(kept)} bulk cap(s) on {rail} kept as a bank "
+                             f"({', '.join(kept)}) -- the only load has one {rail} pin")
         if moved:
-            b["parts"] = [e for e in b["parts"] if not any(e["id"] == p["id"] for p, _r in caps)]
+            given = {e["id"] for b2 in blocks if b2 is not b for e in b2["parts"]}
+            b["parts"] = [e for e in b["parts"] if e["id"] not in given]
             audit.append(f"{b['name']}: {moved} decoupling cap(s) distributed to their loads")
             if not b["parts"] and all(p["id"] == b["anchor"] or any(p["id"] == q["id"] for q, _r in caps) for p in parts):
                 blocks.remove(b)

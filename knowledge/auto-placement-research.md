@@ -250,3 +250,51 @@ density there is no pressure for. `--pack rows|free|auto` selects.
   inactive and everything fell to the shelf. Unexamined.
 * One board, one comparison. `placebench.py` makes more of them cheap; none have been run.
 
+## Reviewed with fresh eyes, 2026-09-15: the workflow, not the numbers
+
+The user rejected the placement -- "components that should be close to the RP2350 are not", "u.FL and
+SIM should be on an edge", "follow the block diagram and the datasheet". `placereview.py` was written to
+measure exactly those four things (satellite distance, block cohesion, edge hints, block adjacency) and
+run against the engine's board and the human's:
+
+| | engine (comms) | human (avionics) |
+|---|---|---|
+| satellites > 3 mm from their pad | 91 / 100 | 23 / 82 |
+| RP2350 block members strayed > 12 mm | 14 / 15, worst 40.7 mm | 1 / 26 |
+| edge hints honoured | 0 / 5 | -- |
+
+Root causes, in the order they were found -- each one passed every existing gate:
+
+1. **The concession ladder dissolved the block whose geometry is datasheet law.** Loosening now keeps
+   the anchor and every served satellite rigid; only bus members go loose.
+2. **The free packer had no edge term** and, once it ran (always, on a bounded board), `edge:` was dead
+   text. It is priced at 25/mm now, and a hint against an edge > 45 % occupied by locked parts is
+   re-hinted to the emptiest edge (S was 64 % J1; E and W were empty).
+3. **A rail dealt its first pin to every capacitor.** Ten +3V3 pins, twelve caps, all on pin 1. Each pin
+   is dealt once; the rest are bulk. **Bulk caps become their own attached bank block** (a ROW), because
+   laned round a 6.6 mm D-Pak they made a 46 mm strip and seeded they collided with the lanes.
+4. **The anchor rule was "most netted pins"**, which made a SOT-23 the anchor of the buzzer block and its
+   12 mm buzzer a satellite nothing could hold. A large netted member anchors; size comes from the
+   footprint cache via the snapshot, since ir.json carries only an LCSC code.
+5. **Lane packing** (from two expert boards: the fabricated avionics and Raspberry Pi's MIT
+   RPI-RP2350A-MINIMAL, which agree at 2.2-3.0 mm pad-to-pad) had six bugs found by measurement: lane
+   depth from the deepest *remaining* part; spill on far edge; lanes centred at the first pin not on
+   the pins; flip-inboard using an unplaced anchor's position; lanes rejected whole when any part hit
+   a locked neighbour (clamp instead); dropped parts appended to an edge already processed (second pass).
+6. **`kicadsnap --cache` REPLACES the shared footprint cache per board.** Snapshotting the Pi board
+   emptied comms out of it and build_tiles filtered every member ("0 tiles"). Two boards must not run
+   in parallel, and a cross-board measurement by hand refreshes the cache for the board it is about
+   to compose.
+
+Two things measured and NOT kept: a global greedy legalizer (ping-pongs against the outline, 4 030
+shoves, made the rows worse) and pushing/stepping satellites past foreign locked parts (unbounded, tile
+grows off the board). The recorded LEGALIZE stage is still open.
+
+**Hybrid loop (user's call, right).** The greedy packer could not decide which block goes where -- with
+correct rings the tiles are ~90-95 % of the board in boxes and it flipped between fitting and not on
+every change. Which block goes where is a dozen design decisions; `floorplan.json` pins block anchors
+for a run (in memory, never a board lock), `placeloop_k.py` scores each iteration with placescore +
+placereview + a render and enforces MAX_ITER / MAX_MINUTES / stall detection. Eight iterations on comms:
+hard 63 -> 38, HPWL 3375 -> 2978, review 1248 -> 658; two more code bugs were found from the scorecards
+(rows anchor at their W end and extend +x; a fully-collided lane broke before deferring). Nine of the
+final 27 overlaps are inside the N band between the user's five locked parts and their satellites.
