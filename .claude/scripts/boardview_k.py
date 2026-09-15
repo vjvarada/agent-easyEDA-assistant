@@ -625,11 +625,22 @@ def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
 
 BLOCK_COLOURS = [(255, 200, 60), (90, 200, 255), (120, 255, 150), (255, 120, 200), (255, 150, 90),
                  (180, 160, 255), (110, 230, 230), (230, 230, 110)]
+# a MASTER block (a schematic group) is drawn round its sub-blocks: paler, wider, further out
+GROUP_COLOURS = [(245, 245, 245), (255, 190, 120), (140, 235, 255), (200, 255, 180), (255, 170, 220)]
+GROUP_PAD_MM = 3.0     # how far a master frame stands off its sub-block frames
+GROUP_GAP_MM = 30.0    # sub-blocks farther apart than this are separate clusters of the same master
 
 
-def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0.6):
-    """A rectangle and a name round each block's members (anchor + parts, by designator),
-    from their pads' extent -- so the picture says WHICH block a group is, not only where."""
+def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0.6, groups=None):
+    """A rectangle and a name round each block's members (anchor + parts, by designator), and
+    round each schematic GROUP the frame of the MASTER block its sub-blocks belong to -- so the
+    picture says WHICH block a cluster is, and which larger circuit it is part of.
+
+    `groups` is plan.json's `groups` list (name, title, blocks); without it only sub-blocks are
+    framed. A master whose sub-blocks are far apart (the boot buttons locked on the board while
+    the rest of the MCU is staged in the gallery) gets one frame per cluster, not one box round
+    the whole board.
+    """
     from PIL import ImageDraw, ImageFont
     ext: dict[str, list[float]] = {}
     for p in pads:
@@ -643,8 +654,16 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
         font = ImageFont.truetype("arial.ttf", max(10, int(1.6 * s)))
     except Exception:
         font = ImageFont.load_default()
+    try:
+        gfont = ImageFont.truetype("arialbd.ttf", max(12, int(2.3 * s)))
+    except Exception:
+        try:
+            gfont = ImageFont.truetype("arial.ttf", max(12, int(2.3 * s)))
+        except Exception:
+            gfont = font
     ov = img.copy()
     d = ImageDraw.Draw(ov, "RGBA")
+    sub_rects: dict[str, list[list[float]]] = {}      # block name -> its drawn rectangles (mm)
     for i, b in enumerate(plan.get("blocks") or []):
         members = [b["anchor"]] + [q["id"] for q in b.get("parts") or []]
         bx = [ext[m] for m in members if m in ext]
@@ -666,6 +685,7 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
                 continue
             x0 = min(e[0] for e in cluster) - pad_mm; y0 = min(e[1] for e in cluster) - pad_mm
             x1 = max(e[2] for e in cluster) + pad_mm; y1 = max(e[3] for e in cluster) + pad_mm
+            sub_rects.setdefault(b["name"], []).append([x0, y0, x1, y1])
             (px0, py0), (px1, py1) = view.px(x0, y0), view.px(x1, y1)
             d.rectangle([px0, py0, px1, py1], outline=col + (230,), width=max(2, int(0.25 * s)))
             tw = d.textlength(tag, font=font)
@@ -675,6 +695,47 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
                 ty = py1 + 1
             d.rectangle([tx, ty, tx + tw + 6, ty + th], fill=col + (200,))
             d.text((tx + 3, ty + 1), tag, fill=(10, 12, 16, 255), font=font)
+
+    # ---- master frames: one per GROUP, one box per cluster of that group's sub-blocks
+    for gi, g in enumerate(groups or []):
+        rects = [r for bn in (g.get("blocks") or []) for r in sub_rects.get(bn, [])]
+        # a group is also whatever pcbplan blocks carry `group: <name>` (the bulk blocks the
+        # schematic group does not list by name but the board treats as part of the circuit)
+        for b in plan.get("blocks") or []:
+            if b.get("group") == g.get("name"):
+                rects += [r for r in sub_rects.get(b["name"], []) if r not in rects]
+        if not rects:
+            continue
+        # single-linkage clusters: a master torn across the board is framed once per piece
+        clusters: list[list[list[float]]] = []
+        for r in rects:
+            hit = [c for c in clusters
+                   if any(math.hypot(max(q[0] - r[2], r[0] - q[2], 0.0),
+                                     max(q[1] - r[3], r[1] - q[3], 0.0)) <= GROUP_GAP_MM for q in c)]
+            if not hit:
+                clusters.append([r])
+                continue
+            merged = [r] + [q for c in hit for q in c]
+            for c in hit:
+                clusters.remove(c)
+            clusters.append(merged)
+        col = GROUP_COLOURS[gi % len(GROUP_COLOURS)]
+        title = g.get("title") or g.get("name") or "?"
+        big = max(clusters, key=lambda c: len(c))
+        for c in clusters:
+            x0 = min(r[0] for r in c) - GROUP_PAD_MM; y0 = min(r[1] for r in c) - GROUP_PAD_MM
+            x1 = max(r[2] for r in c) + GROUP_PAD_MM; y1 = max(r[3] for r in c) + GROUP_PAD_MM
+            (px0, py0), (px1, py1) = view.px(x0, y0), view.px(x1, y1)
+            d.rectangle([px0, py0, px1, py1], outline=col + (235,), width=max(3, int(0.45 * s)))
+            tag = title if c is big else f"{title} (part)"
+            tw = d.textlength(tag, font=gfont)
+            th = gfont.size * 1.35
+            tx = (px0 + px1) / 2 - tw / 2 - 5           # centred on the top edge: the sub-block
+            ty = py0 - th - 2                           # labels are left-aligned, so they clear it
+            if ty < 0:
+                ty = py1 + 2
+            d.rectangle([tx, ty, tx + tw + 10, ty + th], fill=col + (235,))
+            d.text((tx + 5, ty + 2), tag, fill=(10, 12, 16, 255), font=gfont)
     return ov
 
 
@@ -762,7 +823,9 @@ def main() -> int:
         plan_p = p["dir"] / "pcbplan.json"
         if plan_p.exists():
             import json as _json
-            img = draw_blocks(img, view, pads, _json.loads(plan_p.read_text(encoding="utf-8")))
+            gp = p["dir"] / "plan.json"
+            groups = (_json.loads(gp.read_text(encoding="utf-8")).get("groups") or []) if gp.exists() else []
+            img = draw_blocks(img, view, pads, _json.loads(plan_p.read_text(encoding="utf-8")), groups=groups)
         else:
             print("--blocks: no pcbplan.json for this board; frames skipped")
     out = Path(a.out) if a.out else Path(".tmp") / f"{a.board}-view.png"
