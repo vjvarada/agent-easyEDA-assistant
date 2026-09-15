@@ -159,3 +159,48 @@ part lacks; the number is printed per side. Exit channels come from the netlist:
 leaves the master, per side (W 11, E 8, S 6, N 0 on comms), each channel `n x (trace + clearance)`
 wide along the pins' span, kept free of sub-block parts; a part that serves a pin inside the span
 (the crystal on S) is exempt and reported.
+
+## The MCU master block, designed to the datasheet (step 3b-ii, 2026-09-15)
+
+Every distance below is measured PAD CENTRE TO PAD CENTRE between the satellite's pad and the MCU
+pin's pad **on the net they share** -- what `dsrules.py` compares against
+`knowledge/component-layout-rules.json`. The ring rules live in `block-templates.json`
+`rules.ring`, keyed by the pin's FUNCTION (the schematic symbol's pin name, not its net).
+
+| rule | pins | part | measured | max |
+|---|---|---|---|---|
+| RP2350-DVDD-NEAR | 6, 39 (the two DVDD nearest VREG_LX: 6.23, 3.54 mm) | C13, C14 100nF | 1.82, 1.81 | 2.0 |
+| RP2350-DVDD-FAR + VOUT-SECOND-BULK | 23 (furthest, 7.42 mm, bottom edge) | C15 4.7uF | 2.21 | 3.0 |
+| RP2350-VREGVIN-CIN | 49 | C50 4.7uF | 1.81 | 2.0 |
+| RP2350-ADCAVDD-DECAP | 44 | C23 100nF | 1.82 | 2.0 |
+| RP2350-USBOTP-DECAP | 53 | C10 100nF | 1.81 | 2.0 |
+| RP2350-QSPI-HF-CURRENT | 54 | C35 100nF (+ C2 10uF outboard) | 1.81 | 2.2 |
+| IOVDD decoupling | 1, 11, 20, 30, 38, 45 | C18, C19, C20, C21, C22, C36 | 2.01-2.41 | 2.5 |
+
+**Three defects this pass found and fixed**, all inside the same two nets, so no connectivity changed:
+
+1. **The DVDD caps were the wrong way round.** The 4.7 uF sat on pin 39, the DVDD pin NEAREST the
+   regulator, and a 100 nF on pin 23, the furthest -- the exact inverse of RP2350-DVDD-FAR and
+   -DVDD-NEAR. Swapped.
+2. **CIN was a 100 nF.** RP2350-VREGVIN-CIN wants >= 4.7 uF at VREG_VIN; the 4.7 uF (C50) was an
+   unplaced part of `mcu_vreg`. It now serves pin 49 and the 100 nF moved to QSPI_IOVDD.
+3. **The crystal could not be routed at all.** `xtalcheck` found no single-layer path from the XIN
+   pin to the crystal. The 4-pad crystal's signal pads are DIAGONAL and its own pad-to-pad gap is
+   0.500 mm against the 0.507 mm a 0.203 mm track with 0.152 clearance needs -- so no leg may pass
+   BETWEEN its pads, and at rot 0 a GND pad stood between the chip and the XIN pad. At **rot 270**
+   the XIN pad is the NW corner, straight down from pin 21. The load caps and the series resistor
+   also had to be TURNED so the pad carrying the signal faces the crystal: routed from the wrong
+   pad, each trace crossed its own part's GND pad. All four legs now route on the top layer
+   (6.08 + 2.15 + 1.88 + 2.67 mm, 0 blocked).
+
+**Second row**, pulled in to our ring (the reference boards assume a 6.5 mm ring; ours is 6.9-7.4):
+flash directly N of the QSPI pins (bus 3.3 mm, its 100 nF at pin 8 and the CS pull-up in the empty
+NW diagonal), inductor N on VREG_LX (4.35 mm) with COUT against its output pad (2.10 mm), the AVDD
+33R + CFILT east of them in the same row, the 3V3 bulk outboard on the NE diagonal.
+
+**The tension to know about.** The north edge carries the whole regulator (pins 46-50), both USB
+pins, USB_OTP, QSPI_IOVDD and the entire QSPI bus. The parts those pins want -- CIN 0603, COUT
+0603, an 0806 inductor, the AVDD R+C, two 100 nF, the USB series pair, the flash and its two
+parts -- do not all fit within one 7 mm edge at their ideal distances. The order of yielding used
+here: datasheet decoupling first, then the switching node (VREG_LX has datasheet rules and the
+AVDD filter has none, so the filter moved out of the ring), then bulk, which went outboard.

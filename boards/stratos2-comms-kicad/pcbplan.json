@@ -38,7 +38,7 @@
     },
     {
      "id": "C35",
-     "serves": "U1.49"
+     "serves": "U1.54"
     },
     {
      "id": "C10",
@@ -54,11 +54,11 @@
     },
     {
      "id": "C14",
-     "serves": "U1.23"
+     "serves": "U1.39"
     },
     {
      "id": "C15",
-     "serves": "U1.39"
+     "serves": "U1.23"
     }
    ],
    "group": "mcu",
@@ -69,17 +69,20 @@
    "anchor": "L1",
    "parts": [
     {
-     "id": "C50"
+     "id": "C50",
+     "serves": "U1.49"
     },
     {
      "id": "C1",
      "serves": "L1.2"
     },
     {
-     "id": "R7"
+     "id": "R7",
+     "serves": null
     },
     {
-     "id": "C11"
+     "id": "C11",
+     "serves": null
     }
    ],
    "group": "mcu",
@@ -688,7 +691,8 @@
   "gsm_pwr: 5 bulk cap(s) on +5V split into gsm_pwr_bulk_5v, attached to U4.2",
   "gsm_pwr: 2 bulk cap(s) on +4V0 split into gsm_pwr_bulk_4v0, attached to U4.4",
   "bench_pwr: 3 bulk cap(s) on +5V split into bench_pwr_bulk_5v, attached to U14.3",
-  "stack_bulk: anchor C_5VB is owned by gsm_pwr_bulk_5v; re-anchored on C_5VD"
+  "stack_bulk: anchor C_5VB is owned by gsm_pwr_bulk_5v; re-anchored on C_5VD",
+  "2026-09-15 datasheet pass on the MCU master (knowledge/component-layout-rules.json): every cap below sits on the same two nets as before, so this changes WHICH physical part serves a pin and nothing electrical. C15 (4.7uF) moves to the DVDD pin FURTHEST from the regulator (pin 23, bottom edge) per RP2350-DVDD-FAR / VOUT-SECOND-BULK and C14 (100nF) takes pin 39 per RP2350-DVDD-NEAR -- they were the wrong way round. C50 (4.7uF) becomes CIN at VREG_VIN per RP2350-VREGVIN-CIN, which a 100nF cannot satisfy; C35 (100nF) moves to QSPI_IOVDD. R7+C11 are pinned to VREG_AVDD per RP2350-VREG-AVDD-RC."
  ],
  "_ids": "designators (annotation.json), not plan ids"
 }

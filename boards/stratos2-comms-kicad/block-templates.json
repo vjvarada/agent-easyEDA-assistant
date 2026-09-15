@@ -2967,29 +2967,43 @@
    "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
    "anchor_slot": {
     "at_mm": [
-     -6.95,
-     -12.72
+     -3.2,
+     -8.8
     ],
-    "rot": 0,
-    "from_ref": "U3",
+    "rot": 90,
+    "from_ref": "U3 (Pi topology, our radius)",
     "role": "flash",
     "pad_gap_mm": null,
-    "how": "Pi U3: QSPI flash at the N-W corner (QSPI pins 53-60)",
+    "how": "the QSPI bus is 6 nets at 60+ MHz: the flash sits directly N of pins 55-60 with its pin row facing them (2.3 mm), not out at the NW corner -- the NW quadrant is empty because the N ring is all at x >= -0.4; second row pulled in to OUR ring (the reference boards' offsets assume a 6.5 mm ring; ours is 6.9-7.4 mm on W/E/S and the NW/NE diagonals are empty), 2026-09-15",
     "rel": "U1"
    },
-   "placed": {},
-   "unmatched": [
-    [
-     "C16",
-     "C0402",
-     "no Pi equivalent within reach: standoff at U8.8"
-    ],
-    [
-     "R11",
-     "R0402",
-     "standoff at U8.1"
-    ]
-   ]
+   "placed": {
+    "R11": {
+     "at_mm": [
+      -2.2,
+      -8.2
+     ],
+     "rot": 0,
+     "from_ref": "(designed)",
+     "role": "pullup:QSPI_SS",
+     "pad_gap_mm": null,
+     "how": "the 10k sits between the flash's SS pad and the chip's QSPI corner (1.7 mm), in the N band's empty x < -1 stretch -- the flash itself centres at x -5.9 once the N ring is in, so anything west of -3.9 is inside its body",
+     "rel": "U1"
+    },
+    "C16": {
+     "at_mm": [
+      -10.8,
+      -6.9
+     ],
+     "rot": 0,
+     "from_ref": "(designed)",
+     "role": "decap:+3V3",
+     "pad_gap_mm": null,
+     "how": "the flash's own 100nF at its +3V3 pin (pin 8, the far column), 2.2 mm",
+     "rel": "U1"
+    }
+   },
+   "unmatched": []
   },
   "stack_if": {
    "anchor": "J1",
@@ -3296,63 +3310,51 @@
    "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
    "anchor_slot": {
     "at_mm": [
-     2.0,
+     2.9,
      -7.2
     ],
     "rot": 0,
     "from_ref": "L1",
     "role": "vreg",
     "pad_gap_mm": null,
-    "how": "Pi L1 on VREG_LX, N of the chip (the fan-out corridor pushes the whole N field outward)",
+    "how": "inductor on VREG_LX (pin 48, x +2.0): its pad 1 is 3.6 mm straight N of the pin, as on the Pi board; RP2350-LX-ORIENTATION keeps rot 0",
     "rel": "U1"
    },
    "placed": {
     "C1": {
      "at_mm": [
-      2.0,
-      -5.55
+      5.4,
+      -7.2
      ],
      "rot": 0,
-     "from_ref": "C7",
+     "from_ref": "C7 (Pi role, our geometry)",
      "role": "decap:+1V1",
      "pad_gap_mm": null,
-     "how": "Pi C7: the 1V1 output cap BETWEEN the chip and the inductor",
-     "rel": "U1"
-    },
-    "C50": {
-     "at_mm": [
-      2.0,
-      -4.61
-     ],
-     "rot": 0,
-     "from_ref": "C6",
-     "role": "decap:+3V3",
-     "pad_gap_mm": null,
-     "how": "Pi C6: 3V3 cap under the 1V1 cap, same column",
-     "rel": "U1"
-    },
-    "C11": {
-     "at_mm": [
-      4.2,
-      -5.05
-     ],
-     "rot": 270,
-     "from_ref": "C9",
-     "role": "decap:VREG_AVDD",
-     "pad_gap_mm": null,
-     "how": "Pi C9: AVDD cap beside the column",
+     "how": "COUT against the inductor's +1V1 pad, second in the north row",
      "rel": "U1"
     },
     "R7": {
      "at_mm": [
-      4.2,
-      -6.9
+      7.7,
+      -7.2
      ],
-     "rot": 270,
-     "from_ref": "R3",
-     "role": "series:+3V3",
+     "rot": 0,
+     "from_ref": "R3 (Pi role, our geometry)",
+     "role": "series:VREG_AVDD",
      "pad_gap_mm": null,
-     "how": "Pi R3: AVDD series R above its cap",
+     "how": "the AVDD 33R is THIRD in the north row, east of the inductor and COUT. It is not a ring part: VREG_AVDD (pin 46) sits one pitch from VREG_LX (pin 48), so a filter resistor placed at its own pin takes the switching node's lane -- and LX is the loop with datasheet rules, so it wins",
+     "rel": "U1"
+    },
+    "C11": {
+     "at_mm": [
+      9.8,
+      -7.2
+     ],
+     "rot": 0,
+     "from_ref": "C9 (Pi role, our geometry)",
+     "role": "decap:VREG_AVDD",
+     "pad_gap_mm": null,
+     "how": "CFILT last in the row, its own GND path away from the CIN/COUT high-current ground (RP2350-CFILT-SEPARATE-GND)",
      "rel": "U1"
     }
    },
@@ -3365,51 +3367,51 @@
    "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
    "anchor_slot": {
     "at_mm": [
-     0.0,
-     12.4
+     -0.6,
+     9.8
     ],
-    "rot": 0,
-    "from_ref": "X1",
+    "rot": 270,
+    "from_ref": "X1 (Pi topology, our radius and rotation)",
     "role": "xtal",
     "pad_gap_mm": null,
-    "how": "Pi X1: crystal S of the chip, centred on XIN/XOUT",
+    "how": "ROTATION IS ELECTRICAL HERE. The 4-pad crystal's two signal pads are DIAGONAL and its own pad gap is 0.500 mm against the 0.507 mm a track needs, so a leg can never pass BETWEEN pads. At rot 0 a GND pad stands between the chip and the XIN pad and xtalcheck found no single-layer path at all; at rot 270 the XIN pad is the NW corner, straight down from pin 21, and X2 is the SE corner reached down the east flank.",
     "rel": "U1"
    },
    "placed": {
+    "R32": {
+     "at_mm": [
+      2.6,
+      9.5
+     ],
+     "rot": 270,
+     "from_ref": "R2 (Pi role, our geometry)",
+     "role": "series:XOUT",
+     "pad_gap_mm": null,
+     "how": "east flank, between the XOUT pin and the crystal's SE X2 pad (turned 270 so its X2 pad faces the crystal and its XOUT pad the chip)",
+     "rel": "U1"
+    },
     "C53": {
      "at_mm": [
-      -1.4,
-      9.0
+      -4.0,
+      8.7
      ],
      "rot": 180,
-     "from_ref": "C3",
+     "from_ref": "(designed)",
      "role": "cap:XIN",
      "pad_gap_mm": null,
-     "how": "Pi C3: XIN load cap BETWEEN the ring and the crystal",
+     "how": "west of the XIN pad, out of the leg's own lane (turned 180 so its XIN pad, not its GND pad, faces the crystal)",
      "rel": "U1"
     },
     "C54": {
      "at_mm": [
-      1.58,
-      9.0
-     ],
-     "rot": 0,
-     "from_ref": "C4",
-     "role": "cap:XTAL_X2",
-     "pad_gap_mm": null,
-     "how": "Pi C4: X2 load cap beside it",
-     "rel": "U1"
-    },
-    "R32": {
-     "at_mm": [
-      -0.4,
-      6.9
+      0.25,
+      13.4
      ],
      "rot": 270,
-     "from_ref": "R2",
-     "role": "series:XOUT",
+     "from_ref": "(designed)",
+     "role": "cap:XTAL_X2",
      "pad_gap_mm": null,
-     "how": "Pi R2: XOUT series R on the ring line (pushed out with the S field)",
+     "how": "south of the X2 pad, out of R32's lane (turned 270 so its X2 pad faces the crystal)",
      "rel": "U1"
     }
    },
@@ -3422,27 +3424,27 @@
    "_src": "RPI-RP2350A-MINIMAL R4 (.tmp/ref/rpi.snap.json), RP2350 at the origin rot 0, KiCad y-down; mapped by NET function 2026-09-15 (block-references.md)",
    "anchor_slot": {
     "at_mm": [
-     9.03,
-     -11.0
+     10.6,
+     -6.2
     ],
     "rot": 0,
-    "from_ref": "C5",
+    "from_ref": "C5 (Pi topology, our radius)",
     "role": "bulk:+3V3",
     "pad_gap_mm": null,
-    "how": "Pi C5: 3V3 bulk at the N-E, above the AVDD column",
+    "how": "3V3 bulk on the NE diagonal, OUTBOARD of both the E ring and the inductor row: at 7.6 it landed on the ADC_AVDD cap and the overlap pass then pushed that cap past its 2.0 mm rule",
     "rel": "U1"
    },
    "placed": {
     "C3": {
      "at_mm": [
-      11.5,
-      -11.0
+      12.7,
+      -6.2
      ],
      "rot": 0,
      "from_ref": "(beside C4)",
      "role": "decap:+3V3",
      "pad_gap_mm": null,
-     "how": "no reference: beside the bulk, same row",
+     "how": "second bulk, same row",
      "rel": "U1"
     }
    },
@@ -3540,7 +3542,65 @@
   "gsm_pwr": "input cap at IN, output cap at OUT/tab, FB divider at pin 5, all on the lead side; tab side is copper",
   "can_xcvr": "bypass at Vcc/GND on the logic side; series R on TXD/RXD logic side; termination + filter + TVS on the bus side toward the connector",
   "lvl_shift": "one cap at VCCA, one at VCCB, OE pull-down at pin 8; between the two domains",
-  "lora": "IPEX corner outboard on a board edge, no metal under the antenna corner; 3V3 caps at the 3V3 pin"
+  "lora": "IPEX corner outboard on a board edge, no metal under the antenna corner; 3V3 caps at the 3V3 pin",
+  "ring": {
+   "_doc": "Pad-centre to pad-centre distance a satellite of the fine-pitch anchor may sit at, by the pin's FUNCTION (the schematic symbol's pin name). Every number is the max_mm of a rule in knowledge/component-layout-rules.json, which is what dsrules.py measures; `target` is what the design aims for. `_far`/`_near` pick between the pins of one function by distance from `far_from`.",
+   "far_from": "VREG_LX",
+   "default": {
+    "target": 2.0,
+    "max": 2.5,
+    "rule": "decoupling: as close to its own pin as the escape allows"
+   },
+   "by_function": {
+    "IOVDD": {
+     "target": 2.0,
+     "max": 2.5,
+     "rule": "IOVDD 100n at the pin"
+    },
+    "DVDD_near": {
+     "target": 1.8,
+     "max": 2.0,
+     "rule": "RP2350-DVDD-NEAR"
+    },
+    "DVDD_far": {
+     "target": 2.2,
+     "max": 3.0,
+     "rule": "RP2350-DVDD-FAR (4.7uF, bottom edge, not near LX/COUT)"
+    },
+    "VREG_VIN": {
+     "target": 1.8,
+     "max": 2.0,
+     "rule": "RP2350-VREGVIN-CIN (4.7uF, own GND via)"
+    },
+    "ADC_AVDD": {
+     "target": 1.8,
+     "max": 2.0,
+     "rule": "RP2350-ADCAVDD-DECAP"
+    },
+    "USB_OTP_VDD": {
+     "target": 1.8,
+     "max": 2.0,
+     "rule": "RP2350-USBOTP-DECAP"
+    },
+    "QSPI_IOVDD": {
+     "target": 1.8,
+     "max": 2.2,
+     "rule": "RP2350-QSPI-HF-CURRENT (HF current on this pin)"
+    }
+   },
+   "by_designator": {
+    "C2": {
+     "target": 5.5,
+     "max": 9.0,
+     "rule": "local 3V3 bulk: it is not a pin decap, and at 4 mm it stood in the USB series pair's lane (the overlap pass shoved R29 7.8 mm every run). Bulk goes outboard."
+    },
+    "C50": {
+     "target": 1.8,
+     "max": 2.0,
+     "rule": "RP2350-VREGVIN-CIN (4.7uF 0603 at VREG_VIN)"
+    }
+   }
+  }
  },
  "_doc_matched_rel": "A `matched` slot with `rel` is in THAT anchor's frame, not the block anchor's: the USB series pair belongs at the MCU's USB pins (avionics R_USBP/R_USBN), and moves with the MCU. anchorplace_k honours it.",
  "_doc_anchor_slot": "`anchor_slot` places a block's ANCHOR from another anchor's frame (rel), so a sub-block composes inside a master block; its own satellites then take `placed` slots or the standoff rule. anchorplace_k honours it."

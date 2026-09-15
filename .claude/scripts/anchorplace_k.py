@@ -42,6 +42,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 os.environ.setdefault("AGENT_CACHE_DIR", str(HERE / "cache-kicad"))
 import pcbcompose as pc  # noqa: E402  -- part_box / part_pads on the footprint cache
+import ringdesign_k as rg  # noqa: E402  -- datasheet ring distances for a fine-pitch anchor
 import refplace_k as rp  # noqa: E402  -- the template learner's own frame map
 import kicadlib  # noqa: E402
 import livehub  # noqa: E402
@@ -58,6 +59,47 @@ STEP = 0.1           # mm: the human's USB slot is legal 0.1 mm from where it wa
 ALONG = 6.0          # mm slid along the edge before trying outward
 OUT = 3.0            # mm outward before flipping to the other edge
 GRID = 0.01          # mm: a header's pins sit on 0.01 (146.39); a 0.05 snap took a pin-aligned part 0.01 off its pin and the row's pitch off 2.54
+
+
+def pin_functions(board: str, des: str) -> dict:
+    """{pin number: pin NAME} for one part, read from the sheet's own symbol definition.
+
+    The datasheet rules are written about FUNCTIONS (DVDD, VREG_VIN, ADC_AVDD) and a net name
+    says nothing about the function of the pin it lands on -- `a-pin-role-is-not-its-net`.
+    """
+    import kicaddoc as kd
+    src = board[5:] if board.startswith("_lab-") else board
+    sch = kicadlib.board_dir(board) / f"{board}.kicad_sch"
+    if not sch.exists():
+        sch = kicadlib.board_dir(src) / f"{src}.kicad_sch"
+    if not sch.exists():
+        return {}
+    doc = kd.load(sch)
+    lib = kd.first(doc, "lib_symbols")
+    if lib is None:
+        return {}
+    want = None
+    for n in doc:
+        if isinstance(n, list) and n and n[0] == "symbol" and kd.prop(n, "Reference") == des:
+            li = kd.first(n, "lib_id")
+            want = str(li[1]).split(":")[-1] if li is not None else None
+            break
+    out: dict[str, str] = {}
+
+    def walk(n, cur=None):
+        if not isinstance(n, list) or not n:
+            return
+        if n[0] == "symbol" and len(n) > 1 and isinstance(n[1], str):
+            cur = n[1]
+        if n[0] == "pin":
+            nm, nu = kd.first(n, "name"), kd.first(n, "number")
+            if nm is not None and nu is not None and cur and (want is None or cur.startswith(want)):
+                out.setdefault(str(nu[1]), str(nm[1]))
+        for c in n:
+            if isinstance(c, list):
+                walk(c, cur)
+    walk(lib)
+    return out
 
 
 def overlap(a, b, gap=0.0):
@@ -109,6 +151,9 @@ def main() -> int:
     matched = templates.get("matched") or {}
     neighbours = {k: v for k, v in (templates.get("neighbours") or {}).items() if not k.startswith("_")}
 
+    nc_p0 = kicadlib.board_dir(src) / "netclasses.json"
+    _nc0 = json.loads(nc_p0.read_text(encoding="utf-8")) if nc_p0.exists() else {}
+    clr_pad = float((_nc0.get("clearance") or {}).get("track_track_mil", 6.0)) * 0.0254
     segs = snap.get("outline_segments_mm") or []
     xs = [v for s in segs for v in (s[0], s[2])]; ys = [v for s in segs for v in (s[1], s[3])]
     outline = (min(xs), min(ys), max(xs), max(ys))
@@ -191,7 +236,13 @@ def main() -> int:
             fixed_boxes[d] = bx
     placed_boxes = {}
     for n in targets:
-        placed_boxes[blocks[n]["anchor"]] = box(blocks[n]["anchor"])
+        an_ = blocks[n]["anchor"]
+        # AN UNPLACED ANCHOR'S CURRENT POSE IS NOT A DECISION. Seeding every target anchor at
+        # wherever the last run left it made those stale boxes obstacles: the regulator's input cap
+        # could not reach VREG_VIN because the inductor's PREVIOUS position sat in the way, and the
+        # inductor then moved anyway. Only a locked or pinned anchor is real at this point.
+        if comps[an_].get("lock") or n in pinned:
+            placed_boxes[an_] = box(an_)
 
     def legal(d, bx, ignore=(), need_inside=True):
         if need_inside and not (bx[0] >= ob[0] and bx[1] >= ob[1] and bx[2] <= ob[2] and bx[3] <= ob[3]):
@@ -300,6 +351,9 @@ def main() -> int:
     # ---- master block: the fine-pitch anchor's fan-out corridor and its exit channels
     fine_an, corridor, chan, chan_pins, stub = None, None, {}, {}, 0.0
     tip, pre_push = {}, {}
+    ring_rules = (templates.get("rules") or {}).get("ring") or {}
+    use_ring = bool(ring_rules.get("by_function"))
+    ring_poses, ring_shadow, pin_fn = {}, {}, {}
     EXCESS = 0.25            # F.CrtYd beyond the copper (IPC-7351B nominal)
 
     def side_gap(bx_):
@@ -456,7 +510,8 @@ def main() -> int:
                 gaps_.setdefault(sd_, []).append((g_, d_))
         for sd_, L_ in gaps_.items():
             g_, inner = min(L_)
-            pre_push[sd_] = (round(max(0.0, corridor - g_), 2), inner, round(g_, 2), len(L_))
+            if not use_ring:       # the ring model places by datasheet distance instead
+                pre_push[sd_] = (round(max(0.0, corridor - g_), 2), inner, round(g_, 2), len(L_))
         # the column re-stack, measured on the pre-pushed slot poses
         col = []
         for bn_, mt in matched.items():
@@ -471,11 +526,98 @@ def main() -> int:
                 x_, y_, r_ = shifted(fine_an, sl_, d_)
                 bx_ = box(d_, (x_, y_), r_)
                 col.append((d_, bx_, side_gap(bx_)[0]))
-        restack(col)
+        if not use_ring:
+            # the column re-pitch belongs to the corridor model: it walks a whole side's slots
+            # outward so a stack of reference offsets clears OUR footprint sizes. Under the ring
+            # model each satellite is posed against its own pin and legalised there, so re-pitching
+            # only drags the second row away from the parts it serves (R11 +4.4 mm off the flash)
+            restack(col)
         log.append(f"  master {a.master}: fine anchor {fine_an}; fan-out corridor {corridor:.2f} mm from the pad tip "
                    f"(stub {stub:.2f} + via {via_d / 2:.2f} + clearance {clr:.3f}); exits: "
                    + (", ".join(f"{sd} {c_['n']} pins -> {c_['width_mm']:.1f} mm channel" for sd, c_ in chan.items()) or "none"))
-        if pre_push:
+        if use_ring:
+            # THE RING IS A DATASHEET DISTANCE, NOT A CORRIDOR. Each satellite that serves a pin of
+            # the fine anchor is posed at the distance its own rule allows, laterally where it
+            # shadows the fewest escaping pins; what it does shadow is reported, not hidden.
+            pin_fn = pin_functions(board, fine_an)
+            srv_fine = {}
+            for n_ in targets:
+                for q_ in blocks[n_]["parts"]:
+                    sv = (q_.get("serves") or "").split(".", 1)
+                    if len(sv) == 2 and sv[0] == fine_an and q_["id"] in comps and not comps[q_["id"]].get("lock"):
+                        srv_fine[q_["id"]] = sv[1]
+            # which pin of a repeated function is the FAR one (RP2350-DVDD-FAR is about the DVDD
+            # pin furthest from the regulator, and that is a geometric question, not a name)
+            far_of = {}
+            ref_fn = (ring_rules.get("far_from") or "")
+            ref_pin = next((k for k, v in pin_fn.items() if v == ref_fn), None)
+            if ref_pin:
+                lp_ref = rg.pad_local(cache[comps[fine_an]["footprint"]], ref_pin)
+                by_fn = {}
+                for d_, pin_ in srv_fine.items():
+                    by_fn.setdefault(pin_fn.get(str(pin_), ""), []).append((d_, pin_))
+                for fn_, lst in by_fn.items():
+                    if len(lst) < 2 or lp_ref is None:
+                        continue
+                    def _dist(item):
+                        lp = rg.pad_local(cache[comps[fine_an]["footprint"]], item[1])
+                        return math.dist(lp["at_mm"], lp_ref["at_mm"]) if lp else 0.0
+                    lst.sort(key=_dist)
+                    for d_, _pin in lst[:-1]:
+                        far_of[d_] = "_near"
+                    far_of[lst[-1][0]] = "_far"
+            tgts = rg.targets_for(ring_rules, pin_fn, srv_fine, far_of)
+            for d_, spec in (ring_rules.get("by_designator") or {}).items():
+                if d_ in tgts:
+                    tgts[d_] = (float(spec.get("target", 2.5)), float(spec.get("max", 4.0)),
+                                str(spec.get("rule", "by designator")))
+            ent = cache[comps[fine_an]["footprint"]]
+            pads_world = {str(nn): (x_, y_) for nn, x_, y_ in pads(fine_an)}
+            # only the pads on the PIN'S OWN NET: measuring to whichever pad happens to be nearest
+            # flatters every datasheet distance and lets a two-pad part sit back to front
+            pin_net = {str(p_["n"]): p_.get("net") for p_ in comps[fine_an]["pads"]}
+            sat_pads = {}
+            for d_ in srv_fine:
+                want = pin_net.get(str(srv_fine[d_]))
+                own = {str(q_["n"]) for q_ in comps[d_]["pads"] if q_.get("net") == want}
+                pts = [tuple(q_["at_mm"]) for q_ in cache[comps[d_]["footprint"]]["pads"] if str(q_["n"]) in own]
+                sat_pads[d_] = pts or [tuple(q_["at_mm"]) for q_ in cache[comps[d_]["footprint"]]["pads"]]
+            # EVERY SIGNAL PIN NEEDS A CLEAR RUN, not only the ones leaving the master. XIN and
+            # XOUT go to the crystal INSIDE the block, so they were absent from the exit channels
+            # and the S ring closed over their lane: xtalcheck found no single-layer path from the
+            # XIN pin to the crystal at all (2026-09-15). A pin's escape does not care where its
+            # net ends up.
+            exits_all = set()
+            for c_ in chan.values():
+                exits_all |= set(c_["pins"])
+            planes_ = set((_nc0.get("plane") or {}).get("nets") or []) | {"GND"}
+            for p_ in comps[fine_an]["pads"]:
+                net_ = p_.get("net") or ""
+                if net_ and not net_.startswith("unconnected") and net_ not in planes_ and not net_.startswith("+"):
+                    exits_all.add(str(p_["n"]))
+            chan_keys = tuple(f"chan:{sd_}" for sd_ in chan)   # a decap's own pin is INSIDE its
+            # side's exit channel by construction; the band is a keep-out for blocks, not for the
+            # ring, whose shadowing is priced and reported instead
+            # pins whose lane no satellite may close: the oscillator's, by default
+            crit_fns = set(ring_rules.get("critical_pin_functions") or ["XIN", "XOUT"])
+            crit_pins = {n_ for n_, f_ in pin_fn.items() if f_ in crit_fns}
+            rlog = []
+            ring_poses, ring_shadow = rg.design_ring(
+                anchor=fine_an, anchor_at=pos[fine_an][:2], anchor_rot=pos[fine_an][2], entry=ent,
+                pads_world=pads_world, sat_pads=sat_pads,
+                box_of=lambda d_, at_, r_: box(d_, at_, r_),
+                legal=lambda d_, bx_: legal(d_, bx_, ignore=chan_keys, need_inside=False),
+                serves=srv_fine, targets=tgts, exits=exits_all, clearance=clr_pad, rot_pt=pc.rot_pt,
+                report=rlog, critical=crit_pins,
+                commit=lambda d_, at_, r_: (set_pose(d_, at_[0], at_[1], r_),
+                                            placed_boxes.__setitem__(d_, box(d_))))
+            log.append(f"  ring: {len(ring_poses)}/{len(srv_fine)} satellite(s) at their datasheet distance from {fine_an}")
+            log += rlog
+            if ring_shadow:
+                log.append("  escapes shadowed by the ring: " + ", ".join(
+                    f"{sd} {len(set(v))} pin(s)" for sd, v in sorted(ring_shadow.items()))
+                    + "  -- fanout_k turns those stubs (up to 45 deg) or pushes their via further out")
+        if pre_push and not use_ring:
             log.append("  reference slots pre-pushed per side: " + ", ".join(
                 f"{sd} +{v[0]:.2f} mm ({v[3]} slots; {v[1]} was {v[2]:.2f} from the pad tip)" for sd, v in sorted(pre_push.items())))
         if stack_shift:
@@ -542,6 +684,8 @@ def main() -> int:
                 d = q["id"]
                 if d not in comps:
                     continue
+                if d in ring_poses:
+                    continue                    # posed by the ring design, at its datasheet distance
                 if comps[d].get("lock"):
                     placed_boxes[d] = box(d)
                     log.append(f"  {n}: {d} locked, stays")
@@ -605,7 +749,7 @@ def main() -> int:
     # ---- the fan-out corridor: each side's satellite field moves outward, rigidly, by what its
     # innermost copper lacks -- the reference's arrangement survives, the ring radius grows
     push = {}
-    if fine_an and corridor:
+    if fine_an and corridor and not use_ring:
         ax_, ay_, ar_ = pos[fine_an]
         field = {}
         for d_ in list(moved):
@@ -746,6 +890,8 @@ def main() -> int:
         except Exception as e_:
             print(f"  (overlay skipped: {e_})")
         rep = {"master": a.master, "fine_anchor": fine_an, "corridor_mm": round(corridor, 3), "stub_mm": stub,
+               "ring": {d_: {"at": [round(v[0], 3), round(v[1], 3)], "rot": v[2]} for d_, v in ring_poses.items()},
+               "ring_shadow": {k_: sorted(set(v_), key=int) for k_, v_ in ring_shadow.items()},
                "push": push, "exits": chan, "exempt_in_channel": exempt_report, "window": [round(v, 2) for v in win],
                "crop": str(crop), "blocks": targets}
         (ROOT / ".tmp" / f"{board}-anchor.report.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
