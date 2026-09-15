@@ -204,3 +204,40 @@ pins, USB_OTP, QSPI_IOVDD and the entire QSPI bus. The parts those pins want -- 
 parts -- do not all fit within one 7 mm edge at their ideal distances. The order of yielding used
 here: datasheet decoupling first, then the switching node (VREG_LX has datasheet rules and the
 AVDD filter has none, so the filter moved out of the ring), then bulk, which went outboard.
+
+## MCU master block -- escape review, 2026-09-15
+
+The question the user asked: does the block follow the datasheet *and* leave enough room round
+the MCU for wires to reach another layer? Two separate answers, and the second needed a control
+before it meant anything.
+
+**Datasheet: 8 rules checked, 0 failing.** DVDD-NEAR 1.81/1.82 mm (100 nF, max 2.0), DVDD-FAR
+2.21 (4.7 uF, max 3.0), VREGVIN-CIN 1.81 (max 2.0), COUT 2.10 (max 2.5), USBOTP 1.81, ADCAVDD
+1.82, no backside buck part. Three of those read **FAIL** before this pass and the board was not
+the reason: `dsrules` resolved part values out of `plan.json`, which keys parts by PLAN ID
+(`C_DV1`), while the board carries DESIGNATORS (`C13`) -- so every value check on a KiCad board
+had been printing `?` and failing. It now reads `annotation.json` first.
+
+**Escape: 29 of U1's 51 netted pins can reach another layer; a BARE U1 on an empty board gets 34.**
+So the entire satellite ring costs 5 layer changes and the other 17 are the package. That control
+is the only reason the number means anything -- 29/51 read as alarming until the bare chip was
+measured. The ceiling is arithmetic: two 0.6/0.3 mm vias need 0.752 mm of lateral room and the
+pins are 0.40 mm apart, so a two-row stagger at 0.80 mm is all the room there is, and about half
+the pins is the most any placement can buy.
+
+Of the 22 pins with no layer change, **11 do not need one** -- a rail pin reaching its own decap,
+the QSPI bus reaching a flash 3 mm away, XIN reaching its crystal (already proved routable on the
+top layer). Of the rest, only **one travelling net is blocked by a satellite**: pin 5
+(STACK_SCL_M) behind C13, the DVDD 100 nF. Every other blocked escape is the fan-out's own stubs
+and vias competing with each other at 0.40 mm pitch. The ring is not in the way.
+
+The top-layer alternative is sized and clear: W 11 nets need 3.9 mm of a 5.8 mm channel, S 6 need
+2.1 of 5.4, E 8 need 2.8 of 5.4.
+
+**One move was tried and rejected.** Sliding C35 (QSPI_IOVDD 100 nF) 0.8 mm east buys two dog-bone
+sites (29 -> 31, and 18 -> 20 on travelling nets) and *shortens* its own datasheet distance to
+1.76 mm. But the overlap pass then has to shove C10 out of its way, which puts the USB_OTP decap
+**2.46 mm from the pin it serves against a 2.0 mm maximum**. A domain rule beats a placement
+metric, so it was reverted. Reproduce the measurement with:
+
+    python .claude/scripts/fanout_k.py --board _lab-<b> --via --staged --detail U1

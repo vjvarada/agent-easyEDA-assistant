@@ -185,6 +185,56 @@ class CopperIndex:
         return True
 
 
+    # ---- diagnostics: not "is it clear" but "what refuses it".
+    # A bare refusal count cannot be acted on -- fanout_k reported "10 refused" on the RP2350 and
+    # the only way to learn WHICH neighbour was in the way was to re-derive the clearances in a
+    # second script, which promptly disagreed with the first (2026-09-15). These share the fast
+    # path's rules and are called only when something has already been refused.
+    def seg_blocker(self, a, b, width: float, net: str, layer: str):
+        """(gap_mm, label, needed_mm) of the nearest foreign copper that refuses this segment."""
+        g = LineString([a, b]).buffer(width / 2.0, 8)
+        if self.board is not None and not self.board.buffer(-self.edge).contains(g):
+            return (0.0, "<board edge>", self.edge)
+        best = None
+        for og, n, kind, lab in self._near(layer, g, max(self.c_pad, self.c_trk, self.c_hole)):
+            if n == net:
+                continue
+            need = self.c_pad if kind == "pad" else (self.c_zone if kind == "zone" else self.c_trk)
+            d = og.distance(g)
+            if d < need - EPS and (best is None or d < best[0]):
+                best = (d, lab or f"<{kind} {n or 'no net'}>", need)
+        for hx, hy, hr, hn in self.holes:
+            if hn != net:
+                d = g.distance(Point(hx, hy)) - hr
+                if d < self.c_hole - EPS and (best is None or d < best[0]):
+                    best = (d, f"<hole {hn or 'no net'}>", self.c_hole)
+        return best
+
+    def via_blocker(self, x: float, y: float, size: float, drill: float, net: str, layers=None):
+        """(gap_mm, label, needed_mm) of the nearest foreign copper that refuses this via."""
+        p = Point(x, y)
+        ring = p.buffer(size / 2.0, 16)
+        if self.board is not None and not self.board.buffer(-(self.edge + size / 2.0)).contains(p):
+            return (0.0, "<board edge>", self.edge)
+        best = None
+        for l in (layers or self.copper):
+            for g, n, kind, lab in self._near(l, ring, max(self.c_pad, self.c_trk, self.c_hole) + drill / 2.0):
+                if n == net:
+                    continue
+                need = self.c_pad if kind == "pad" else (self.c_zone if kind == "zone" else self.c_trk)
+                d = g.distance(ring)
+                if d < need - EPS and (best is None or d < best[0]):
+                    best = (d, lab or f"<{kind} {n or 'no net'}>", need)
+                d2 = g.distance(p) - drill / 2.0
+                if d2 < self.c_hole - EPS and (best is None or d2 < best[0]):
+                    best = (d2, (lab or f"<{kind}>") + " (hole)", self.c_hole)
+        for hx, hy, hr, hn in self.holes:
+            dd = math.hypot(hx - x, hy - y) - hr - drill / 2.0
+            if dd < self.c_hole - EPS and (best is None or dd < best[0]):
+                best = (dd, f"<hole {hn or 'no net'}>", self.c_hole)
+        return best
+
+
 def _main() -> int:
     import argparse
     import json

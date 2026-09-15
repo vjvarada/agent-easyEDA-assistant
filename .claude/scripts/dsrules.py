@@ -42,15 +42,30 @@ DB = ROOT / "knowledge" / "component-layout-rules.json"
 
 
 def load_bom(board):
-    """{designator: {value, lcsc}} from the board plan."""
+    """{designator: {value, lcsc}} for the designators the BOARD actually carries.
+
+    The plan keys parts by PLAN ID (`C_DV1`), the board by DESIGNATOR (`C13`), and on a KiCad
+    `semantic` board the two never look alike. Reading only the plan therefore resolved no value
+    at all and every `value+proximity` rule printed `?` and FAILED -- on 2026-09-15 that reported
+    three correct RP2350 decouplers (100nF/100nF/4.7uF, all inside their distance) as datasheet
+    violations, and would have reported a genuinely wrong cap identically. `annotation.json` is the
+    stable id->designator record, so it is read FIRST and the plan fills in behind it.
+    """
+    out = {}
+    ann = ROOT / "boards" / board / "annotation.json"
+    if ann.exists():
+        for pid, rec in (json.loads(ann.read_text(encoding="utf-8")).get("parts") or {}).items():
+            des = rec.get("ref") or rec.get("designator")
+            if des:
+                out[des] = {"lcsc": rec.get("lcsc"), "q": rec.get("description") or "",
+                            "value": rec.get("value")}
     p = ROOT / "boards" / board / "plan.json"
     if not p.exists():
-        return {}
-    out = {}
+        return out
 
     def walk(o):
         if isinstance(o, dict):
-            if "id" in o and ("lcsc" in o or "search_query" in o):
+            if "id" in o and ("lcsc" in o or "search_query" in o) and o["id"] not in out:
                 out[o["id"]] = {
                     "lcsc": o.get("lcsc"),
                     "q": o.get("search_query") or "",
@@ -84,6 +99,33 @@ def main():
 
     db = json.loads(DB.read_text(encoding="utf-8"))
     bom = load_bom(a.board)
+    # A decoupling cap can satisfy exactly ONE supply pin. The pin is resolved through the pin_map
+    # so that three pins on a shared rail cannot all point at one cap -- but the SEARCH still took
+    # the nearest cap on the net, so the same thing came back the other way round: on 2026-09-15 a
+    # 0.8 mm slide of C35 pushed C10 to 2.46 mm from the USB_OTP pin it serves (max 2.0) and the
+    # gate still read `ok`, because C35 had drifted close enough to answer for BOTH pins. A cap
+    # counted twice is a decoupler the board does not have.
+    claimed: dict[str, str] = {}
+    # WHICH cap the rule is about. The design says so: pcbplan's `serves` names the satellite that
+    # exists to decouple a given pin. Measuring the NEAREST cap on the net instead answers a
+    # weaker question -- is some cap near this pin -- and on 2026-09-15 that let a 0.8 mm slide
+    # push C10 to 2.46 mm from the USB_OTP pin it serves (max 2.0) while the gate read `ok`,
+    # because a neighbouring rail cap had drifted within 1.74 mm and answered in its place. The
+    # assigned part is measured when there is one, and named in the line so the two cannot be
+    # confused; with no assignment the nearest cap is still the best available answer.
+    serves: dict[str, str] = {}      # "U1.53" -> "C10"
+    _pp = ROOT / "boards" / a.board / "pcbplan.json"
+    if _pp.exists():
+        for _b in (json.loads(_pp.read_text(encoding="utf-8")).get("blocks") or []):
+            for _q in _b.get("parts") or []:
+                if _q.get("serves"):
+                    serves.setdefault(str(_q["serves"]), _q["id"])
+    _ann = ROOT / "boards" / a.board / "annotation.json"
+    if _ann.exists() and serves:
+        _map = {k: (v.get("ref") or k) for k, v in
+                (json.loads(_ann.read_text(encoding="utf-8")).get("parts") or {}).items()}
+        serves = {f"{_map.get(k.split('.')[0], k.split('.')[0])}.{k.split('.', 1)[1]}": _map.get(v, v)
+                  for k, v in serves.items()}
 
     snapf = a.snapshot
     if not snapf:
@@ -153,20 +195,33 @@ def main():
                 need_nf = 100.0 if rid.endswith("NEAR") else 4700.0
                 for p in want:
                     # nearest cap on +1V1 with a GND pad
-                    best = None
+                    want_d = serves.get(f"{des}.{p['n']}")
+                    best = taken = None
                     for d2, c2 in comps.items():
                         if len(c2["pads"]) != 2 or not d2.startswith("C"):
+                            continue
+                        if want_d and d2 != want_d:
                             continue
                         if nets_of(d2) != {"+1V1", "GND"}:
                             continue
                         for q2 in pads_on(d2, "+1V1"):
                             dd = math.dist(q2, p["at_mm"])
+                            if d2 in claimed:
+                                if taken is None or dd < taken[0]:
+                                    taken = (dd, d2)
+                                continue
                             if best is None or dd < best[0]:
                                 best = (dd, d2)
                     if best is None:
-                        fails.append((rid, f"pin {p['n']}: no +1V1 decap at all"))
+                        if taken:
+                            fails.append((rid, f"pin {p['n']}: its only near +1V1 decap is {taken[1]} "
+                                               f"@ {taken[0]:.2f} mm, already counted for "
+                                               f"{claimed[taken[1]]} -- one cap cannot decouple two pins"))
+                        else:
+                            fails.append((rid, f"pin {p['n']}: no +1V1 decap at all"))
                         continue
                     dd, d2 = best
+                    claimed[d2] = f"{rid} pin {p['n']}"
                     got = cap_value(bom.get(d2, {}))
                     ok_v = got is not None and abs(got - need_nf) < need_nf * 0.3
                     ok_d = dd <= r.get("max_mm", 3.0)
@@ -216,23 +271,41 @@ def main():
                 if not net or not anchor_pads:
                     manual.append((rid, r["rule"][:74]))
                     continue
-                best = None
+                assigned = None
+                if ROLE:
+                    for _pin in (pm.get(ROLE) or []):
+                        assigned = assigned or serves.get(f"{des}.{_pin}")
+                best = taken = None
                 for d2, c2 in comps.items():
                     if len(c2["pads"]) != 2 or d2 == des:
+                        continue
+                    if assigned and d2 != assigned:
                         continue
                     if net not in nets_of(d2) or "GND" not in nets_of(d2):
                         continue
                     for q2 in pads_on(d2, net):
                         for p in anchor_pads:
                             dd = math.dist(q2, p)
+                            if ROLE and d2 in claimed:
+                                if taken is None or dd < taken[0]:
+                                    taken = (dd, d2)
+                                continue
                             if best is None or dd < best[0]:
                                 best = (dd, d2)
                 if best is None:
-                    fails.append((rid, f"no cap on {net} near {des}"))
+                    if taken:
+                        fails.append((rid, f"its only near cap on {net} is {taken[1]} @ {taken[0]:.2f} mm, "
+                                           f"already counted for {claimed[taken[1]]} -- "
+                                           f"one cap cannot decouple two pins"))
+                    else:
+                        fails.append((rid, f"no cap on {net} near {des}"))
                     continue
                 dd, d2 = best
+                if ROLE:
+                    claimed[d2] = rid
                 cap = r.get("max_mm", 2.0)
-                line = f"{d2} @ {dd:.2f} mm on {net} (want <= {cap})"
+                line = (f"{d2} @ {dd:.2f} mm on {net} (want <= {cap})"
+                        + ("" if assigned else "  [nearest cap; no `serves` assignment]"))
                 (checked if dd <= cap else fails).append((rid, line))
                 intent.append({"id": rid, "from": des, "to": d2, "net": net,
                                "max_mm": cap, "severity": sev,

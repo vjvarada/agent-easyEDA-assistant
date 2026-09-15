@@ -27,6 +27,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+
+NL = chr(10)
 import sys
 from pathlib import Path
 
@@ -45,6 +47,8 @@ TURN_LEN = 1.2
 TURN_LEN_ALT = 2.0   # every other pin's turned segment is longer: DOG-BONE vias stagger in two rows
 TIP_EXTRA = 0.35
 VIA_REACH = (0.0, 0.4, 0.8, 1.2)   # how much further the via may sit past the stub end if the end is blocked
+LOCAL_MM = 5.0       # a pin whose net has another pad this close is served on the TOP layer: it does
+                     # not need the dog-bone, and on a 0.40 mm-pitch part the dog-bones are rationed
 
 
 def _seg_dist(p, a, b) -> float:
@@ -59,7 +63,8 @@ def _seg_seg(a, b, c, d) -> float:
     return min(_seg_dist(a, c, d), _seg_dist(b, c, d), _seg_dist(c, a, b), _seg_dist(d, a, b))
 
 
-def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, list[str]]:
+def plan(board: str, pitch_max: float, with_vias: bool = False,
+         staged: bool = False) -> tuple[list, list[str], list]:
     p = kb.paths(board)
     nc = json.loads(p["netclasses"].read_text(encoding="utf-8")) if p["netclasses"].exists() else {}
     m = nc.get("drc_matrix_mm") or {}
@@ -89,6 +94,32 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
             half = (max(w, h) - min(w, h)) / 2.0
             x, y = float(q["wx"]), float(q["wy"])
             allpads.append(((x - ux * half, y - uy * half), (x + ux * half, y + uy * half), min(w, h) / 2.0, q["net"][1] if q["net"] else ""))
+    # WHICH pin gets the via, not how many. Two 0.6/0.3 vias need 0.752 mm of lateral room and a
+    # 0.40 mm-pitch QFN offers 0.40, so a two-row stagger at 0.80 mm is the geometric ceiling --
+    # about half the pins, and the half was being chosen by pin PARITY. On the RP2350 that gave 14
+    # dog-bones to nets that end inside the block (QSPI to a flash 3 mm away, a rail to its own
+    # decap, XIN to its crystal) while 10 pins whose nets cross the board got none (2026-09-15).
+    # A pin whose net has another pad within LOCAL_MM can be served on the top layer; the rest
+    # claim the escape room first.
+    pads_by_net: dict[str, list[tuple[float, float]]] = {}
+    for _i, _pads in fps:
+        for q in _pads:
+            n = q["net"][1] if q["net"] else ""
+            if n:
+                pads_by_net.setdefault(n, []).append((float(q["wx"]), float(q["wy"])))
+
+    def travels(net: str, x: float, y: float) -> bool:
+        """True if this pin has no partner pad close enough to reach without changing layer.
+
+        REPORTED, not acted on. Claiming the via sites in need-order instead of pin order was
+        tried on the RP2350 (2026-09-15) and moved the totals by exactly zero -- a side's exit
+        pins are one contiguous run, so the pins competing for a site are travelling pins either
+        way. It is printed per pin so a real imbalance on some other part is visible.
+        """
+        near = min((math.dist((x, y), q) for q in pads_by_net.get(net, []) if math.dist((x, y), q) > 1e-6),
+                   default=1e9)
+        return near > LOCAL_MM
+
     segs = []
     for s in pcb.segments():
         a, b = kd.first(s, "start"), kd.first(s, "end"); n = kd._net_ref(kd.first(s, "net"))
@@ -99,6 +130,14 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
         inset = Polygon(chain(outline_segments(pcb))).buffer(-edge)
         inside = lambda x, y: inset.contains(Point(x, y))
     except Exception:  # noqa: BLE001
+        inside = lambda x, y: True
+    if staged:
+        # A block STAGED outside the outline (step 2 / 3b-i of the reference-first placement) is
+        # 100+ mm from the board, so the edge check refuses every stub and every via and the answer
+        # says nothing about the block: on 2026-09-15 the RP2350 master read "0 pins fanned out, 51
+        # refused" purely because it sat in the gallery, while the same block measured 29 of 51 with
+        # the outline suspended. Every copper clearance is still the real one -- only the edge is
+        # dropped, and NOTHING may be written in this mode.
         inside = lambda x, y: True
 
     vsz, vdr = (float(v) for v in ((nc.get("vias") or {}).get("signal") or (nc.get("vias") or {}).get("default") or "0.6/0.3mm")
@@ -112,35 +151,50 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
 
     from viaclear_k import CopperIndex
     idx = CopperIndex(pcb, nc)
+    if staged:
+        idx.board = None
     stub_layer = "F.Cu"   # pads as their real shapes: the capsule model put a via 0.13 mm from an 0603 corner
 
+    why: dict[str, str] = {}      # the last refusal's reason, for the per-pin report
+
     def via_clear(x, y, net) -> bool:
-        if not inside(x, y) or not idx.via_ok(x, y, vsz, vdr, net):
+        if not inside(x, y):
+            why["v"] = "outside the board outline"
+            return False
+        if not idx.via_ok(x, y, vsz, vdr, net):
+            b = idx.via_blocker(x, y, vsz, vdr, net)
+            why["v"] = f"{b[1]} at {b[0]:.3f} mm (needs {b[2]:.2f})" if b else "clearance"
             return False
         for c, d, hw2, sn in segs:   # the stubs planned in this run (not on the index yet)
             if sn != net and _seg_dist((x, y), c, d) < vr + hw2 + clr:
+                why["v"] = f"this run's own {sn} stub at {_seg_dist((x, y), c, d):.3f} mm"
                 return False
         return True
 
     def clear(a, b, hw, net) -> bool:
         if not (inside(*a) and inside(*b)):
+            why["s"] = "outside the board outline"
             return False
         # the real pad shapes (rectangles): the capsule model let a turned stub sit 0.153 mm from
         # the neighbouring pin's corner, and Freerouting then refused every net near it (run 7: 88
         # "holeClearance" violations, all fan-out stubs vs pins)
         if not idx.seg_ok(a, b, 2 * hw, net, stub_layer):
+            bl = idx.seg_blocker(a, b, 2 * hw, net, stub_layer)
+            why["s"] = f"{bl[1]} at {bl[0]:.3f} mm (needs {bl[2]:.2f})" if bl else "clearance"
             return False
         for c, d, hw2, sn in segs:
             if sn != net and _seg_seg(a, b, c, d) < hw + hw2 + clr:
+                why["s"] = f"this run's own {sn} stub at {_seg_seg(a, b, c, d):.3f} mm"
                 return False
         for vx, vy, r2, vn in vias:
             if vn != net and _seg_dist((vx, vy), a, b) < hw + r2 + clr:
+                why["s"] = f"this run's own {vn} via at {_seg_dist((vx, vy), a, b):.3f} mm"
                 return False
         return True
 
     from coppergen_k import via_node
     layers = kb.copper_layers(pcb)
-    nodes, report = [], []
+    nodes, report, detail = [], [], []
     for info, pads in fps:
         smd = [q for q in pads if q["kind"] == "smd" and max(float(q["w"]), float(q["h"])) < 1.5]
         if len(smd) < 8:
@@ -176,6 +230,9 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
                 e1 = (x0 + nx * (long_ / 2 + TIP_EXTRA), y0 + ny * (long_ / 2 + TIP_EXTRA))
                 if not clear((x0, y0), e1, hw, net):
                     refused += 1
+                    detail.append((info["ref"], q["number"], net,
+                                   side + ("*" if travels(net, x0, y0) else ""),
+                                   "NO STUB", why.get("s", "?")))
                     continue
                 out = [((x0, y0), e1)]
                 # tangent pointing toward increasing `along` (away from the side centre for k > 0)
@@ -204,6 +261,7 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
                     # via in open board, never from a 0.28 mm pin between two others
                     end = out[-1][1]
                     dxu, dyu = turned if turned else (nx, ny)
+                    why.pop("v", None)
                     for extra in VIA_REACH:
                         vx, vy = end[0] + dxu * extra, end[1] + dyu * extra
                         if via_clear(vx, vy, net) and (extra == 0.0 or clear(end, (vx, vy), hw, net)):
@@ -217,6 +275,10 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
                     nodes.append(S("segment", S("start", round(a[0], 4), round(a[1], 4)), S("end", round(b[0], 4), round(b[1], 4)),
                                    S("width", width), S("locked", Sym("yes")), S("layer", lay), S("net", net), S("uuid", uid)))
                     segs.append((a, b, hw, net))
+                detail.append((info["ref"], q["number"], net, side + ("*" if travels(net, x0, y0) else ""),
+                               "ok" if (via_at or not with_vias) else "NO VIA",
+                               f"via +{math.dist(via_at, out[-1][1]):.1f} mm" if via_at
+                               else (why.get("v", "-") if with_vias else "stub only")))
                 if via_at:
                     nodes.append(via_node(net, via_at[0], via_at[1], vsz, vdr, layers, plan_name="fanout"))
                     vias.append((via_at[0], via_at[1], vr, net))
@@ -226,7 +288,7 @@ def plan(board: str, pitch_max: float, with_vias: bool = False) -> tuple[list, l
         report.append(f"{info['ref']:5} {info['lib_id'].split(':')[-1][:34]:34} pitch {pitch:.2f} mm  {made} pin(s) fanned out"
                       + (f", {with_via} with a dog-bone via" if with_vias else "")
                       + (f", {refused} refused (no clear straight stub)" if refused else ""))
-    return nodes, report
+    return nodes, report, detail
 
 
 def main() -> int:
@@ -234,12 +296,25 @@ def main() -> int:
     ap.add_argument("--board", required=True)
     ap.add_argument("--pitch", type=float, default=0.65, help="parts at or below this pad pitch get a fan-out (mm)")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--detail", metavar="REF",
+                    help="print every pin of this part: stub, dog-bone via, and what refuses it")
+    ap.add_argument("--staged", action="store_true",
+                    help="the part is staged OUTSIDE the outline: measure its escape with the edge "
+                         "check suspended (measurement only -- refuses --apply)")
     ap.add_argument("--via", action="store_true", help="dog-bone: a via at every stub end (staggered), so the escape is solved before routing")
     a = ap.parse_args()
     p = kb.paths(a.board)
-    nodes, report = plan(a.board, a.pitch, with_vias=a.via)
+    if a.staged and a.apply:
+        sys.exit("--staged is a measurement of a block outside the outline; it cannot be applied")
+    nodes, report, detail = plan(a.board, a.pitch, with_vias=a.via, staged=a.staged)
     for line in report:
         print("  " + line)
+    if a.detail:
+        rows = [r for r in detail if r[0] == a.detail]
+        bad = [r for r in rows if r[4] != "ok"]
+        print(f"{NL}  {a.detail}: {len(rows)} netted pin(s), {len(rows) - len(bad)} escape to another layer, {len(bad)} do not")
+        for ref, pin, net, side, verdict, whys in bad:
+            print(f"    {side} pin {pin:<3} {net:<18} {verdict:<8} {whys}")
     print(f"{len(nodes)} stub segment(s) {'written' if a.apply else 'would be written'}")
     if a.apply and nodes:
         pcb = kd.Pcb(p["pcb"])

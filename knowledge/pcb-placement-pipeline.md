@@ -1447,7 +1447,27 @@ on comms) and is applied BEFORE legalisation: each side's slots pre-pushed rigid
 re-pitched for our footprint sizes; exit channels come from the netlist (per side, the pins whose
 nets leave the master; W 11, E 8, S 6 on comms) and are reserved as bands no sub-block may sit in,
 with the crystal on XIN/XOUT reported as the one exception. The user judges the crop -- ring
-radius vs the references, the crystal in the S channel -- before the master moves in. 3b-ii: the
+radius vs the references, the crystal in the S channel -- before the master moves in.
+
+**3b-i ends with an ESCAPE REVIEW, and it needs a control.** Two questions, asked separately:
+does the block meet the datasheet (`dsrules --snapshot`), and can a wire LEAVE the part
+(`fanout_k --via --staged --detail <REF>`). `--staged` exists because both gates inset to the
+board outline and a staged master sits 100+ mm from it, so the honest-looking answer "0 pins
+fanned out, 51 refused" was a fact about the gallery, not the block. The number only means
+something next to a BARE part -- the same run with every other footprint removed: on the comms
+RP2350, 29 of 51 pins reached another layer against a bare chip's 34, so the whole satellite ring
+costs 5 and the other 17 are the 0.40 mm pitch. **That ceiling is arithmetic**: two 0.6/0.3 mm
+vias need 0.752 mm of lateral room against a 0.40 mm pitch, so a two-row stagger at 0.80 mm is
+all the room that exists and about half the pins is the most any placement can buy. Count only
+the pins that must LEAVE -- a rail pin reaching its own decap, a QSPI bus reaching a flash 3 mm
+away and XIN reaching its crystal do not need a layer change -- and check the top-layer channels
+carry the rest (W 11 nets in 3.9 of 5.8 mm on comms). Where a satellite genuinely blocks a
+travelling net, the slide that frees it is priced against the datasheet *and* against what the
+overlap pass then does to its neighbours: sliding the QSPI decap 0.8 mm bought two via sites and
+shortened its own rule distance, and was still reverted, because the overlap pass had to shove
+the USB_OTP decap to 2.46 mm from the pin it serves (max 2.0).
+
+3b-ii: the
 remaining groups likewise, one at a time as the user names them; the gallery stays as the
 reference each placed block is compared against.
 

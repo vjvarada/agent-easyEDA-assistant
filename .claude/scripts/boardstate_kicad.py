@@ -47,8 +47,9 @@ STAGES_KICAD = [
                  "a real board measured) -> 2 STAGE: stageblocks_k (pcbcompose --stage --templates on a lab copy, "
                  "overlapfix_k, render --blocks; USER judges the gallery) -> 3a ANCHORED: anchorplace_k (the blocks on the "
                  "USER's fixed parts composed round them from the human reference; nothing else moves in) -> 3b-i MASTER: masterblock_k "
-                 "--group <g> (one schematic group composed OUTSIDE the board, two-level, corridor + exit channels reserved; USER "
-                 "judges the crop) -> 3b-ii the rest, block by block as the user directs: floorplan.json + placeloop_k (bounded, scorecard per iteration) or by hand; autolayout_k --place-only --apply "
+                 "--group <g> (one schematic group composed OUTSIDE the board, two-level, corridor + exit channels reserved) -> "
+                 "3b-i ESCAPE REVIEW: dsrules --snapshot (datasheet) + fanout_k --via --staged --detail <REF> (can a wire "
+                 "LEAVE the part) against a BARE-part control; USER judges the crop -> 3b-ii the rest, block by block as the user directs: floorplan.json + placeloop_k (bounded, scorecard per iteration) or by hand; autolayout_k --place-only --apply "
                  "(ripup -> pcblayout -> pcbcompose -> pcbplace_k -> overlapfix_k -> placescore/routability/"
                  "placereview) -> USER -> learnplace",
         "traps": [
@@ -61,6 +62,11 @@ STAGES_KICAD = [
             "After EVERY write that moves parts run overlapfix_k: it moves what can move and FLAGS only what "
             "cannot (locked x locked, no legal spot). Never report a scorecard without it; the composer "
             "skipped locked x locked tile pairs in silence for a day.",
+            "A gate that insets to the board OUTLINE says nothing about a block STAGED outside it: "
+            "fanout_k read '0 of 51 pins fanned out' and viaspace 'inf' for every part on the comms "
+            "gallery, both facts about where the block was parked. Use fanout_k --staged, and read the "
+            "escape against a BARE-part control (every other footprint removed) before blaming the "
+            "ring: 29 of 51 pins reaching another layer sounds bad until the bare chip measures 34.",
             "kicadsnap --cache REPLACES the shared footprint cache: after snapshotting a REFERENCE board, "
             "refresh the target board's cache before composing (else '0 tiles').",
             "Decide net-class WIDTHS BEFORE placing (netrules_k), then gate with routability.",
