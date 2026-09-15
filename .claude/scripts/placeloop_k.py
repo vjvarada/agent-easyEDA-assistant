@@ -168,6 +168,9 @@ def iterate(board: str) -> int:
                  f"(lanes, banks, packer) on the lab copy", stage="placeloop", iter=n,
                  max_iter=MAX_ITER, refresh=False)
     t0 = time.time()
+    # block-templates.json (the human's measured slots) is NOT passed: applying it puts the
+    # attached 3V3 bank in two blocks and the composer refuses (2026-09-15); the rule solver's
+    # ring is ~1 mm looser than the human's and that is the price for now.
     rc, out = sh([str(HERE / "autolayout_k.py"), "--board", board, "--place-only", "--no-fit-outline"])
     placed_ok = rc == 0
     livehub.note(lab, (f"iteration {n}: placed in {round(time.time() - t0)} s; scoring "

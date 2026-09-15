@@ -1561,7 +1561,12 @@ def compose(tiles, planes, power_k, args, pre_report=None):
         attached = []
     else:
         shelf_extra = []
-    shelf = [t for t in tiles if not t.locked and t not in spine and t not in attached and t.edge != "S"]
+    # NOT ALSO IN THE SHELF. On a bounded board `attached` was emptied into shelf_extra before
+    # this list was built, so every attached bank was in the shelf AND in shelf_extra and
+    # todo_free placed it twice ("C3 in mcu_core_bulk_3v3 + mcu_core_bulk_3v3", 2026-09-15);
+    # the only way round it was to floorplan every bank by hand.
+    shelf = [t for t in tiles if not t.locked and t not in spine and t not in attached
+             and t not in shelf_extra and t.edge != "S"]
     south = [t for t in tiles if not t.locked and t.edge == "S"]
     fixed = [t for t in tiles if t.locked]
     report = []

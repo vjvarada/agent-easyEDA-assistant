@@ -248,12 +248,29 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             # template) on a power spine along the top edge, a control shelf under it, connectors
             # on the edges, everything on the grid. Rotation by rat's nest, geometry by template.
             say(board, f"3  pcbcompose (power spine + control shelf, rigid tiles, twins stamped)")
+            # THE HUMAN'S CONVENTIONS, WHEN MEASURED. block-templates.json (refplace_k) holds the
+            # satellite slots read off the fabricated avionics board -- its RP2350 ring sits 2.2-2.5
+            # mm pad-to-pad where the lane packer's first guess is ~3.3 -- and pcbcompose starts a
+            # matched block from them. Off unless asked: a template is a starting pose, and on a
+            # board whose blocks do not match the source it is noise.
+            # THE OUTPUT OF THIS RUN, NEVER THE LAST ONE'S. pcbcompose exits before writing when
+            # it refuses a plan (a part in two blocks, 2026-09-15); reading whatever file was
+            # there applied the previous composition and scored it as this one -- an identical
+            # scorecard for a different floorplan, and nothing said so.
+            comp_p = ROOT / ".tmp" / f"{board}-compose.place.json"
+            if comp_p.exists():
+                comp_p.unlink()
             out = sh([f"{S}/kicadrun.py", "--board", board, "pcbcompose.py", f"boards/{board}/pcbplan.json", "--from", "@snap",
-                      "-o", f".tmp/{board}-compose.place.json"], ok=(0, 1))
+                      "-o", f".tmp/{board}-compose.place.json"] + (["--templates"] if getattr(a, "templates", False) else []),
+                     ok=(0, 1))
             for l in out.splitlines():
                 if l.startswith("  spine:") or l.startswith("  extent") or "twin(s)" in l:
                     print("     " + l.strip())
-            comp = json.loads((ROOT / ".tmp" / f"{board}-compose.place.json").read_text(encoding="utf-8"))
+            if not comp_p.exists():
+                print(out[-1500:])
+                raise RuntimeError("pcbcompose refused the plan and wrote no composition (see above); "
+                                   "nothing was placed")
+            comp = json.loads(comp_p.read_text(encoding="utf-8"))
             # A COMPOSITION THAT DOES NOT FIT IS NOT A PLACEMENT. pcbcompose already exits 1 when
             # its tiles overlap, and this call passed ok=(0, 1) -- accepting the failure signal and
             # going on to write an illegal board (105 overlaps, 110 hard violations on avionics,
@@ -438,6 +455,8 @@ def main() -> int:
                     help="routing width cap for polygon (power) nets; their copper is the polygon poured over the route")
     ap.add_argument("--route-only", action="store_true")
     ap.add_argument("--place-only", action="store_true")
+    ap.add_argument("--templates", action="store_true",
+                    help="start matched blocks from boards/<b>/block-templates.json (refplace_k: the human's measured slots)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--keep", action="store_true", help="keep candidate copies")
     a = ap.parse_args()

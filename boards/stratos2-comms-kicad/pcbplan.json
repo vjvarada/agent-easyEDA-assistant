@@ -238,7 +238,8 @@
    ],
    "group": "stack",
    "flow": 3,
-   "edge": "S"
+   "edge": "W",
+   "_edge_note": "termination row beside the transceiver on the W-S (floorplan 11)"
   },
   {
    "name": "gsm_pwr",
@@ -354,7 +355,8 @@
    ],
    "group": "gsm",
    "flow": 3,
-   "edge": "S"
+   "edge": "E",
+   "_edge_note": "SIM socket mouth at the E edge (floorplan 11)"
   },
   {
    "name": "gsm_rf",
@@ -379,7 +381,8 @@
    ],
    "group": "gsm",
    "flow": 3,
-   "edge": "S"
+   "edge": "S",
+   "_edge_note": "u.FL in the S-E corner beside the header (floorplan 11)"
   },
   {
    "name": "lvl_shift",
@@ -567,17 +570,25 @@
     },
     {
      "id": "C28"
-    },
-    {
-     "id": "C29"
-    },
-    {
-     "id": "C6"
     }
    ],
    "attach": "U6.2",
    "flow": 1.0,
-   "group": "gsm"
+   "group": "gsm",
+   "_note": "+5V bulk, half A (three 1210/0603) -- split 2026-09-15 so the packer can seat it: the whole five-cap bank (10 x 18 mm) had no pocket on the 75 mm board"
+  },
+  {
+   "name": "gsm_pwr_bulk_5v_b",
+   "attach": "U6.2",
+   "flow": 1.0,
+   "group": "gsm",
+   "anchor": "C29",
+   "parts": [
+    {
+     "id": "C6"
+    }
+   ],
+   "_note": "+5V bulk, half B (1210 + the 6.3 mm electrolytic), attached to the same regulator input"
   },
   {
    "name": "gsm_pwr_bulk_4v0",
