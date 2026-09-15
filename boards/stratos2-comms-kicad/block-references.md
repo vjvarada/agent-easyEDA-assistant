@@ -412,3 +412,28 @@ the host's pose. Same family as the `serves` bug in dsrules earlier today.
 
 Final: **551 mm2, escape 30 of 51 (flash 6 of 7, USB-C 6 of 8), 8 datasheet rules pass, crystal
 0 blocked, overlapfix 0 moves.**
+
+## MCU raised, buzzer and LoRa placed (2026-09-15)
+
+| | | |
+|---|---|---|
+| MCU master | y 111.29..135.96 -> **107.79..132.46** | 3.5 mm up; **0.59 mm** under the boot buttons |
+| buzzer | staged -> **x 157.6..173.9, y 133.2..152.2** | bottom-right of the MCU box, as asked |
+| LoRa | staged -> **x 136.0..157.0, y 133.0..153.0** | below the MCU box, **west of the buzzer** |
+
+3.8 mm of lift was legal but left 0.29 mm to the buttons -- no room for silkscreen -- so 3.5 mm.
+All gates unchanged by the move: 8 datasheet rules pass, escape 30 of 51, overlapfix 0 moves.
+
+**Two deviations from the request, both geometric and both for the user to rule on.**
+
+1. **The LoRa is beside the buzzer, not below it.** Directly below the buzzer there is 13.8 mm
+   before the LOCKED stack header J1 (y 166.5), and the Ra-01SH is **19.2 mm** tall. Nothing
+   rotates out of that. Stacking them needs 38 mm of height in a 33.5 mm band.
+2. **The LoRa's antenna is now inland.** `pcbplan` records `edge: W` for this block, because the
+   Ra-01SH carries an on-module u.FL and antenna connectors belong on a board edge; the note says
+   W was chosen only because S is the locked header, N the locked USB/buttons/LED and E the
+   SIM/GSM u.FL and CAN termination. Where it now sits, the nearest board edge is **18 mm** away,
+   so the pigtail would cross the board. This is an RF decision, not a placement one.
+
+Still free if either needs re-siting: **x 110..134, y 133..172** (~24 x 39 mm, bottom-left) and
+**x 102..145, y 110..132** (~43 x 22 mm, left).
