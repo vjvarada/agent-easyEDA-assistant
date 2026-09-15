@@ -104,17 +104,62 @@ def main() -> int:
             if val and (kd.prop(fp, key) or "") != val:
                 kd.set_prop(fp, key, val, hide=(key != "Value"))
                 field_changes += 1
+    # FOOTPRINT SWAPS. A part whose LCSC code changed in the plan comes back from the sheet with a
+    # different Footprint, and until 2026-09-15 this tool relinked its fields and left the old body
+    # on the board -- which DRC then reported for ever as `footprint_symbol_mismatch`, a parity
+    # error naming the exact thing the sync tool had just declined to do. Swapping a footprint is
+    # the same identity transplant `pcbplace_k` does for a move (uuid, schematic path, pad nets by
+    # pad NUMBER, fields, lock), with the pose held instead of the library.
+    swaps = []
+    for ref, fp in by_ref.items():
+        info = syms.get(ref)
+        if not info:
+            continue
+        want_fp = info.get("footprint") or (man.get(info.get("lcsc")) or {}).get("footprint")
+        have_fp = str(fp[1]) if len(fp) > 1 else ""
+        if want_fp and have_fp and want_fp != have_fp:
+            swaps.append((ref, have_fp, want_fp))
     for ref, fp in by_ref.items():
         attr = kd.first(fp, "attr")
         if ref not in syms and not (attr is not None and any(str(x) == "board_only" for x in kd.atoms(attr))):
             extra.append(ref)
     print(f"relink {relinked} footprint(s); {len(net_changes)} pad net change(s); {field_changes} field(s); "
-          f"add {added or 'none'}; extra on board {extra or 'none'}")
+          f"add {added or 'none'}; extra on board {extra or 'none'}; swap {len(swaps) or 'none'}")
+    for ref, old_fp, new_fp in swaps:
+        print(f"    swap {ref:<6} {old_fp.split(':')[-1]} -> {new_fp.split(':')[-1]}")
     for c in net_changes[:20]:
         print("   ", c)
     if not a.apply:
         print("dry run -- add --apply")
         return 0
+    if swaps:
+        import pcbplace_k as pp
+        fplib_s = kp.FootprintLib(project_libs={kicadlib.LIB_NICK: kicadlib.lib_dir(a.board) / f"{kicadlib.LIB_NICK}.pretty"})
+        bs = kp.BoardBuilder(copper_layers=kb.copper_layer_count(pcb), fplib=fplib_s)
+        for ref, _old_fp, new_fp in swaps:
+            fp_old = by_ref[ref]
+            at = kd.first(fp_old, "at")
+            x, y = float(at[1]), float(at[2])
+            rot = float(at[3]) if len(at) > 3 else 0.0
+            lay = kd.first(fp_old, "layer")
+            layer = str(lay[1]) if lay is not None else "F.Cu"
+            shim = kd.deepcopy(fp_old)
+            shim[1] = new_fp                     # rebuild() reads the lib_id off the node it is given
+            fp_new = pp.rebuild(shim, x, y, rot, layer, fplib_s, bs)
+            # `rebuild` transplants the OLD instance's fields, which is right for a move and wrong
+            # for a swap: the part is a different part now. Every field the SHEET owns is re-taken
+            # from the sheet, or the board keeps a stale `LCSC` and a `Description` still naming the
+            # old package -- both of which DRC reports as parity errors for ever (2026-09-15).
+            info_s = syms.get(ref) or {}
+            for key, val in (("LCSC", info_s.get("lcsc") or ""),
+                             ("LCSC Part #", info_s.get("lcsc") or ""),
+                             ("Description", info_s.get("description") or ""),
+                             ("Datasheet", info_s.get("datasheet") or "")):
+                if val or kd.prop(fp_new, key) is not None:
+                    kd.set_prop(fp_new, key, val, hide=True)
+            i = pcb.root.index(fp_old)
+            pcb.root[i] = fp_new
+            by_ref[ref] = fp_new
     if added:
         # park new parts in a row below the outline
         from dsngen_k import outline_segments

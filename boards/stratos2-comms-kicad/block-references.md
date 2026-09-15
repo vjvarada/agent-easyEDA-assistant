@@ -362,3 +362,26 @@ To go below it something structural has to change, not a nudge: the flash to the
 QSPI bus then needs vias, and RP2350-QSPI-HF-CURRENT wants that loop short), a smaller crystal
 package than 3.2 x 2.5, or accepting XIN on two layers so the crystal may come in -- which is the
 one thing the datasheet's own layout section argues hardest against.
+
+## Pico 2 parts adopted, 2026-09-15 — block 640 -> 551 mm2
+
+User decisions after the parts study: the Pico 2's own flash, and 0402 for the 4.7/10 uF except CIN.
+
+| | was | now | why |
+|---|---|---|---|
+| U8 flash | C5355146 SOIC-8, land 32.10 mm2 | **C32246052** W25Q32RVXHJQ XSON 2x3, land **6.92 mm2** | the Pico 2's own part, and -40/+105 C |
+| C1 C11 C15 | C19666 0603 | **C2932473** 0402 6.3 V | 1.98 -> 0.72 mm2 each |
+| C2 | C19702 0603 10 uF | **C15525** 0402 | |
+| **C50** | C19666 0603 16 V | **unchanged** | CIN at VREG_VIN: a 0402 6.3 V 4.7 uF derates to ~2-2.5 uF at 3.3 V, under RP2350-VREGVIN-CIN |
+
+The datasheet corrected one of my own numbers: Winbond's suffixes are **XH = XSON 2x3** and
+**UU = USON 4x3**, so the cheaper C2999380 I had offered is 4x3, not 2x3. The chosen part is the
+genuinely small one.
+
+**The exposed pad is a dispositioned no-connect.** The Winbond pin table (XSON 2x3, p6) defines
+pins 1-8 only -- the pad has no function -- and the Pico 2 leaves its PAD lead unwired (Fig 11,
+read by eye). Recorded in `plan.json` `nc_pins` with `_nc_audit`, not silenced.
+
+Result: sheet netlist **84 nets MATCH, ERC 0 errors**; block **22.33 x 24.67 = 551 mm2** (from 640,
+and 696 before any of this); escape **30 of 51** U1 pins, UP from 29, and the flash now fans out
+too (7 of 7 pins with a via); 8 datasheet rules pass; crystal 0 blocked; overlapfix 0 moves.

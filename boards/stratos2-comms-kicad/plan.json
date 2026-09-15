@@ -115,8 +115,8 @@
     },
     {
      "id": "C_3V3B",
-     "lcsc": "C19702",
-     "search_query": "capacitor 10uF 0603 10V X5R",
+     "lcsc": "C15525",
+     "search_query": "capacitor 10uF 0402 6.3V X5R",
      "side": "left"
     },
     {
@@ -133,8 +133,8 @@
     },
     {
      "id": "C_DV3",
-     "lcsc": "C19666",
-     "search_query": "capacitor 4.7uF 0603 16V X5R",
+     "lcsc": "C2932473",
+     "search_query": "capacitor 4.7uF 0402 6.3V X5R",
      "side": "right"
     }
    ]
@@ -147,7 +147,8 @@
    "parts": [
     {
      "id": "U6",
-     "lcsc": "C5355146"
+     "lcsc": "C32246052",
+     "_note": "W25Q32RVXHJQ 32Mbit QSPI flash USON-8 2x3 (Pico 2 part, -40/+105C)"
     },
     {
      "id": "C_FLS",
@@ -240,8 +241,8 @@
     },
     {
      "id": "C_1V1",
-     "lcsc": "C19666",
-     "search_query": "capacitor 4.7uF 0603 16V X5R"
+     "lcsc": "C2932473",
+     "search_query": "capacitor 4.7uF 0402 6.3V X5R"
     },
     {
      "id": "R_AVDD",
@@ -250,8 +251,8 @@
     },
     {
      "id": "C_AVDD",
-     "lcsc": "C19666",
-     "search_query": "capacitor 4.7uF 0603 16V X5R"
+     "lcsc": "C2932473",
+     "search_query": "capacitor 4.7uF 0402 6.3V X5R"
     }
    ]
   },
@@ -1884,10 +1885,17 @@
   "U5.7",
   "U5.8",
   "U5.9",
-  "U7.5"
+  "U7.5",
+  "U6.9"
  ],
  "nc_pins_note": "Every entry is a deliberate no-connect with a reason in the comment above it. Adding a pin here without a datasheet justification is not allowed.",
  "route": true,
  "designators": "numbered",
- "_designators_note": "numbered (R1/C1) rather than the stack-semantic ids. This board is NOT fabricated, so the choice is free here; the avionics board stays semantic because its silkscreen already reads C_IO1/R_PPS_PU and renumbering would put the model out of step with hardware in hand. The plan id survives as the `Plan ID` field on every symbol and footprint, and annotation.json is the permanent id->designator map, so a cross-board reference still resolves."
+ "_designators_note": "numbered (R1/C1) rather than the stack-semantic ids. This board is NOT fabricated, so the choice is free here; the avionics board stays semantic because its silkscreen already reads C_IO1/R_PPS_PU and renumbering would put the model out of step with hardware in hand. The plan id survives as the `Plan ID` field on every symbol and footprint, and annotation.json is the permanent id->designator map, so a cross-board reference still resolves.",
+ "_bom_audit": {
+  "pico2_parts_2026_09_15": "2026-09-15 Pico 2 parts pass: flash to the USON-8 2x3 the Pico 2 uses (land ~7 mm2 vs the SOIC-8 ~31), 4.7uF/10uF to 0402. C_VIN deliberately LEFT at 0603 16V -- it is CIN at VREG_VIN and a 0402 6.3V 4.7uF derates to ~2-2.5 uF at 3.3 V, under RP2350-VREGVIN-CIN."
+ },
+ "_nc_audit": {
+  "U6.9": "W25Q32RVXHJQ exposed pad. The Winbond datasheet pin table (XSON 2x3, p6) defines pins 1-8 only -- the pad has NO function -- and the Raspberry Pi Pico 2 leaves its PAD lead unconnected (schematic Fig 11, verified by eye 2026-09-15). Dispositioned open, not silenced."
+ }
 }
