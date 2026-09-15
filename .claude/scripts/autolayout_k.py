@@ -289,7 +289,11 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-compose.place.json", "--apply"], "re-read OK", quiet=True)
             # THE STANDARD STEP AFTER ANY PLACEMENT WRITE (user, 2026-09-15): check every
             # courtyard, move the movable part of each overlapping pair, flag what cannot move.
-            say(board, "4a overlap pass (courtyards; move what can move, flag what cannot)")
+            say(board, "4a tidy pass (rows aligned, runs pitched) then the overlap pass")
+            td = sh([f"{S}/tidyrows_k.py", "--board", board, "--apply"], ok=(0, 1), quiet=True)
+            for l in td.splitlines():
+                if l.startswith("tidyrows"):
+                    print("     " + l.strip()[:150])
             ov = sh([f"{S}/overlapfix_k.py", "--board", board, "--apply"], ok=tuple(range(0, 50)), quiet=True)
             for l in ov.splitlines():
                 if l.startswith("overlapfix") or l.strip().startswith("FLAG"):

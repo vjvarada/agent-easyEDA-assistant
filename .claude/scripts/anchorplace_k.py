@@ -57,7 +57,7 @@ STANDOFF = 2.5       # mm pad-centre to pad-centre, the human's median (refplace
 STEP = 0.1           # mm: the human's USB slot is legal 0.1 mm from where it was measured; a 0.25 step missed it
 ALONG = 6.0          # mm slid along the edge before trying outward
 OUT = 3.0            # mm outward before flipping to the other edge
-GRID = 0.05
+GRID = 0.01          # mm: a header's pins sit on 0.01 (146.39); a 0.05 snap took a pin-aligned part 0.01 off its pin and the row's pitch off 2.54
 
 
 def overlap(a, b, gap=0.0):
@@ -393,6 +393,12 @@ def main() -> int:
     print(f"  written to boards/{board}")
     livehub.note(board, f"anchored: {len(moved)} part(s) placed round {', '.join(targets)}; overlap pass next", stage="anchor")
     flags = 0
+    # THE TIDY PASS (user, 2026-09-15): nearly-aligned two-terminal parts become a row, a
+    # nearly-even run becomes one pitch -- before the overlap pass, so its result is what is checked
+    rc, o = sh([HERE / "tidyrows_k.py", "--board", board, "--apply"])
+    for l in o.splitlines():
+        if l.startswith("tidyrows") or l.strip().startswith(("aligned", "pitched", "kept")):
+            print("  " + l.strip()[:150])
     if not a.no_overlapfix:
         rc, o = sh([HERE / "overlapfix_k.py", "--board", board, "--apply"])
         flags = rc

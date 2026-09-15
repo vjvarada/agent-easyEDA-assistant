@@ -69,6 +69,11 @@ def main() -> int:
     al.sh([f"{S}/pcbplace_k.py", "--board", board, str(comp_p), "--apply"], "re-read OK", quiet=True)
     # THE STANDARD STEP AFTER ANY PLACEMENT WRITE: every courtyard checked, the movable part of
     # each overlapping pair moved to the nearest legal spot near its pin, the rest flagged.
+    al.say(board, "3a tidy pass (rows aligned, runs pitched)")
+    td = al.sh([f"{S}/tidyrows_k.py", "--board", board, "--apply"], ok=(0, 1), quiet=True)
+    for l in td.splitlines():
+        if l.startswith("tidyrows"):
+            print("     " + l.strip()[:150])
     al.say(board, "3b overlap pass (courtyards; move what can move, flag what cannot)")
     ov = al.sh([f"{S}/overlapfix_k.py", "--board", board, "--apply"], ok=tuple(range(0, 50)), quiet=True)
     for l in ov.splitlines():

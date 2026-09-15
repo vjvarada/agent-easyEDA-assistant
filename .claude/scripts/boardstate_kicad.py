@@ -55,6 +55,8 @@ STAGES_KICAD = [
             "a block composed from its datasheet figure and a fabricated board is right by construction. "
             "Judge each staged group by EYE (the hub, --blocks frames) AND by measurement (part_box on a "
             "FRESH snapshot: pcbplace_k writes the board, not the snapshot).",
+            "After EVERY write that moves parts: tidyrows_k (nearly-aligned two-terminal parts onto one line, a "
+            "nearly-even run onto one pitch -- the user reads a 0.3 mm misalignment at a glance), THEN overlapfix_k.",
             "After EVERY write that moves parts run overlapfix_k: it moves what can move and FLAGS only what "
             "cannot (locked x locked, no legal spot). Never report a scorecard without it; the composer "
             "skipped locked x locked tile pairs in silence for a day.",
