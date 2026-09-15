@@ -542,3 +542,46 @@ socket mouth) also wants the E edge, and the LoRa's u.FL now holds y 148..154 of
 
 Gates after: **8 datasheet rules pass / 0 fail**, escape unchanged (U1 41 fanned / 30 vias,
 U8 7/6, J4 8/6), tidyrows 0 nudged, overlapfix 0 moved (the two pre-existing locked flags only).
+
+## 2026-09-16 -- CAN into the band between the LoRa and the stack connector
+
+User: *"we should have just enough space underneath the LORA connector and between the stack
+connector to put the rest of the CAN circuitry."*  The band is **47.0 x 11.6 mm** (x 126..173,
+y 154.6..166.2) -- south of the LoRa (module bottom 153.12, u.FL bottom 154.13), north of J1
+(top 166.53).  The whole CAN group is 91.7 mm2 of courtyard, so it fits with room to spare.
+
+**The block has two ends and they pull apart.**  Its BUS end belongs at J1 -- CANH lands on
+J1.17/21 (x 133.69 / 138.77, y 170.52) and CANL on J1.18/22 (same x, y 167.98), the middle-LEFT
+of the header, *not* under the LoRa -- and HVD230-PROTECTION-AT-CONNECTOR is `error` severity:
+"placed as close to the bus connector as possible".  Its LOGIC end belongs at U1: CAN_TX/CAN_RX
+land on U1.41/40 at (159.25, 116.72/117.12), the RP2350's EAST edge.  So it is composed as a
+CHAIN across the band in signal-path order, which is the other `error` rule
+(HVD230-PROTECTION-IN-SIGNAL-PATH -- do not hang protection off a stub the transient must detour
+into):
+
+    J1 bus pins -> D1 (ESD) -> JP1/JP2 -> R26/R27 + C42 (split termination) -> U9 -> up to U1
+
+| part | at | measured |
+|---|---|---|
+| D1 (ESD) | (133.50,164.35) rot 180 | **5.29 / 2.74 mm** to J1's CANH / CANL -- at the connector |
+| JP1 / JP2 | (136.75,165.10) / (136.75,162.85) | 3.76 / 3.08 mm to D1 |
+| R26 / R27 | (139.75,165.10) / (136.75,159.85) | 1.80 mm each to their jumper |
+| C42 (split tap) | (139.75,162.35) | 3.23 / 3.85 mm to R26 / R27 |
+| U9 | (147.12,158.60) rot 180 | TX 40.6 / RX 41.3 mm to U1; CANH 16.9 / CANL 14.5 mm to J1 |
+| C12 | (143.12,155.60) rot 90 | **3.37 mm** to U9.3 (+3V3) |
+| R19 | (151.12,161.60) rot 90 | **2.10 mm** to U9.8 (Rs) |
+
+U9 takes **rot 180** so its logic row (pins 1-4) faces NORTH at the MCU and its bus row (5-8)
+faces SOUTH at the header; at rot 0 the SOIC has that backwards.  It sits at x 147.12, the LoRa's
+own west edge -- the bus weight pulls it as far toward J1 as "under the LoRa" allows.
+
+Block **20.18 x 11.76 mm**, courtyard 91.7 mm2.  **U9 alone is 47.1 mm2 -- 51 % of it**, and its
+7.60 mm height is 65 % of the band.  That is what prompted the transceiver question below.
+
+**A snapshot pad is an absolute world coordinate at the pose the part was READ at.**  The first
+composer measured already-moved parts against their raw snapshot pads and reported 139 mm for a
+6 mm hop; every distance above comes from `wpad()`, which transforms the pad by the pose actually
+chosen.  Same defect class as the C50 mis-read on 2026-09-15.
+
+Gates after: 8 datasheet rules pass / 0 fail, tidyrows 1 nudged (C42 0.25 mm onto the R26 row),
+overlapfix 0 moved (the two pre-existing locked flags only).
