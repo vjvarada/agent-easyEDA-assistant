@@ -591,16 +591,29 @@ def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
             return ob
         fit = "all"
     if fit == "near" and ob:
-        # the outline plus every footprint whose centre is within NEAR mm of it -- the staging
-        # area where blocks are composed beside the board -- and nothing farther: one part
-        # left a metre away must not turn the board into a dot
-        xs, ys = [ob[0], ob[2]], [ob[1], ob[3]]
-        for fp in pcb.footprints():
-            x, y = kd.at(fp)[0], kd.at(fp)[1]
-            if ob[0] - NEAR_MM <= x <= ob[2] + NEAR_MM and ob[1] - NEAR_MM <= y <= ob[3] + NEAR_MM:
-                xs.append(x); ys.append(y)
+        # the outline plus the CLUSTER of parts staged beside it. Not a fixed radius round the
+        # outline: the gallery is laid in rows that walk east, and a master block composed past
+        # the last row (the MCU at 131 mm) fell outside a 120 mm window and vanished from the hub
+        # -- the user could see the flash block clipped at the canvas edge and nothing beyond it.
+        # So the window GROWS while any footprint sits within NEAR_MM of what it already holds:
+        # a chain of staged blocks comes in whole, and one part left a metre away on its own
+        # still cannot turn the board into a dot.
+        pts = [(kd.at(fp)[0], kd.at(fp)[1]) for fp in pcb.footprints()]
+        win = [ob[0], ob[1], ob[2], ob[3]]
+        left = list(pts)
+        grew = True
+        while grew and left:
+            grew = False
+            keep = []
+            for x, y in left:
+                if win[0] - NEAR_MM <= x <= win[2] + NEAR_MM and win[1] - NEAR_MM <= y <= win[3] + NEAR_MM:
+                    win = [min(win[0], x), min(win[1], y), max(win[2], x), max(win[3], y)]
+                    grew = True
+                else:
+                    keep.append((x, y))
+            left = keep
         m = 4.0
-        return (min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m)
+        return (win[0] - m, win[1] - m, win[2] + m, win[3] + m)
     cb = content_bbox(pcb, pads, items)
     if ob and cb:
         return (min(ob[0], cb[0]), min(ob[1], cb[1]), max(ob[2], cb[2]), max(ob[3], cb[3]))
@@ -665,6 +678,19 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
     return ov
 
 
+def cropped_report(pcb: kd.Pcb, bbox) -> str:
+    """What the FRAME leaves out, because a render cannot report its own missing content."""
+    gone = []
+    for fp in pcb.footprints():
+        x, y = kd.at(fp)[0], kd.at(fp)[1]
+        if not (bbox[0] <= x <= bbox[2] and bbox[1] <= y <= bbox[3]):
+            gone.append(kd.prop(fp, "Reference") or "?")
+    if not gone:
+        return ""
+    return (f"{len(gone)} footprint(s) are OUTSIDE this frame and are NOT drawn: "
+            + ", ".join(sorted(gone)[:10]) + (" ..." if len(gone) > 10 else ""))
+
+
 def outside_report(pcb: kd.Pcb, pads=None, items=None) -> str:
     """Say what is outside the outline, because a render cannot say it for itself."""
     ob = outline_bbox(pcb)
@@ -704,12 +730,26 @@ def main() -> int:
     pads = board_pads(pcb, copper)
     items = board_items(pcb, copper)
     if a.window:
-        view = View(tuple(float(v) for v in a.window.split(",")), a.size, a.size)
+        frame = tuple(float(v) for v in a.window.split(","))
     else:
-        view = View(board_bbox(pcb, a.fit, pads, items), a.size, a.size)
+        frame = board_bbox(pcb, a.fit, pads, items)
+    # THE PICTURE TAKES THE FRAME'S SHAPE. A square canvas round a wide frame spends its pixels on
+    # empty background and shrinks the board: the staging gallery is 229 x 84 mm, so 63 % of a
+    # square render was blank and every part was drawn at the scale that waste allowed. --size is
+    # the LONG side; the short side follows the frame. (The mm-per-pixel scale is unchanged, so a
+    # View rebuilt from the same frame and the saved image's size still matches pixel for pixel.)
+    fdx, fdy = max(frame[2] - frame[0], 1e-6), max(frame[3] - frame[1], 1e-6)
+    if fdx >= fdy:
+        vw, vh = a.size, max(200, int(round(a.size * fdy / fdx)))
+    else:
+        vw, vh = max(200, int(round(a.size * fdx / fdy))), a.size
+    view = View(frame, vw, vh)
     note = outside_report(pcb, pads, items)
     if note:
-        print(note if a.fit == "all" else note + f"  -- CROPPED by --fit {a.fit}")
+        print(note)
+    gone = cropped_report(pcb, frame)
+    if gone:
+        print(gone + (f"  -- the frame is --fit {a.fit}" if not a.window else "  -- the frame is --window"))
     rats = None
     if a.ratsnest:
         conn = Connectivity(pads, items)
