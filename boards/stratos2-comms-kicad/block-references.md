@@ -276,3 +276,34 @@ the LX loop no worse than today) gives CFILT 4.62 mm but costs COUT 2.10 -> 2.40
 bought for 0.30 mm of a tighter-ruled part, so it was not taken. Getting to the reference's
 2.50 mm needs something large off the north edge -- the flash or the USB pair -- which is a
 block-level decision, not a nudge.
+
+## MCU master moved onto the board, top-right quadrant (2026-09-15)
+
+Snapshot first: `outputs/stratos2-comms-kicad/2026-09-15-mcu-into-board/SNAPSHOT-before-mcu-move.json`
+is all 135 part poses as a re-appliable `pcbplace_k` plan, and `.kicad_pcb` beside it is the whole
+board file. To go back: `pcbplace_k --board _lab-<b> <that json> --apply`.
+
+**The move.** 28 parts (the `mcu` group less the boot buttons, which the user has locked) moved as
+a RIGID body -- translation plus a 180 deg rotation about the block centre, nothing moved inside
+it -- so the datasheet ring, the routable crystal and the escape all survive by construction.
+Block now spans x 143.1..169.4, y 109.5..136.0; the boot buttons end at y 107.20, so it sits
+2.3 mm under them. After: **8 datasheet rules pass, 0 fail**; escape 27 of 51 pins (29 while
+staged -- two lost to the board edge); `tidyrows` 0 nudges, `overlapfix` 0 moves and only the two
+pre-existing locked flags (D6xJ4, SW1xSW2).
+
+**Two scoring traps, both hit on the way.** The first wirelength model ranked poses against every
+net partner -- but 112 of 135 parts are still staged in the gallery 120 mm east, so it was turning
+the block to face a car park, and "USB_DM 146 mm" in the net table is what gave it away. Only
+parts already inside the outline may vote. The second: "just underneath the boot buttons" is an
+instruction, not a cost term, and a 30-net HPWL gradient outbid a 2 mm/mm preference and parked
+the block 9 mm lower. The height is found first and fixed; wirelength only chooses among poses
+within 1 mm of it.
+
+**Rotation barely matters here and the numbers say so.** All four orientations fall within 11 % on
+every measure tried (HPWL, pin-to-destination, distance-to-open-board), because the RP2350's exits
+are spread over three sides -- W 11 nets, S 6, E 8 -- so the block has no "back" to hide against an
+edge. Rot 180 won the only metric with real destinations and was kept.
+
+**Open choice for the user.** The block sits 5.6 mm clear of the east board edge because routing
+pulled it west, not because it must. Pushing it east until it is 1.09 mm from the edge is legal and
+costs 81 mm of routing (1750 -> 1832 mm over the ten nets with placed partners, +4.7 %).
