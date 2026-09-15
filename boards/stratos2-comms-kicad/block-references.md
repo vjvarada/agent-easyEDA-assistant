@@ -664,3 +664,48 @@ midpoint 140.563, all three on y 157.16..157.20.
 
 Gates after: **8 datasheet rules pass / 0 fail**, tidyrows 0 nudged, overlapfix **0 moved**
 (the two pre-existing locked flags only), all 9 parts at the planned pose to 0.000 mm.
+
+## 2026-09-16 -- the pocket below the LoRa: everything except power and GSM
+
+User: *"in the space in the lower right, below the LORA chip, fit all the other components other
+than the power and the GSM modules. Put the test points toward the edge of the board."*
+
+15 parts, **127.0 mm2** of courtyard, into a pocket of ~367 mm2 (x 146.6..174.0, y 154.9..166.3,
+below the LoRa and J5, above J1, east of the CAN spine). All 15 placed; **0 non-GSM, non-power
+parts remain staged**. Board occupancy 1526 mm2 of 5625 (27.1 %).
+
+| block | parts | result |
+|---|---|---|
+| `lvl_shift` | U7 + C47/C48 (VCCA) + C49 (VCCB) + R15 (OE) | C47 **2.03 mm** and C48 3.33 mm to U7.2; C49 **1.96 mm** to U7.19; R15 **2.16 mm** to U7.10 |
+| `arm_kill` | Q4 / Q5 / Q6 / R6 | Q5 **10.5 mm** to U4.4 on LORA_NRESET; Q4 21.6 mm to R33 on ARM_MCU; R6 2.8 mm to Q4, Q6 2.1 mm to Q5 |
+| `test_points` | TP4 TP3 TP2 TP6 TP1 TP5 | one column on the **east rim**, x 172.60, **1.90 mm** from the edge, pitch 1.90 mm |
+
+**The test points are ordered by descending rail voltage with GND last** -- TP4 +5V, TP3 +4V0,
+TP2 +3V3, TP6 VDD_EXT, TP1 +1V1, TP5 GND -- so a probe walks the stack in order.
+
+**The rim is 10 mm long, not 19.** The first attempt pitched them 3.0 mm and put three of them
+inside mounting hole **H4**'s keep-out: H4 at (170,170) r 3.2 reaches y 165.40 and spans
+x 165.4..174.6, i.e. the WHOLE rim in x -- there is no dodging it sideways. Usable rim is
+J5's bottom (154.13) to 165.40, so the column is pitched 1.90 mm to fit the 10 mm that exists.
+TP5 ends **0.20 mm** clear of the keep-out, which is the gate's minimum exactly. The same
+keep-out is why the corner south-east of J1 is dead space rather than more pocket.
+
+**A pin map that looked like a board-killer, checked before placing.** The JLC symbol for
+TXS0108EPWR puts **A1 on pad 1 and VCCA on pad 2** (and B1 on 20, VCCB on 19), which reads as an
+off-by-one that would have put a rail on a signal pin. TI's own Table 4-1, PW column, rendered
+and read by eye from `datasheets/c17206.pdf`, says exactly that: TI interleaves them. The symbol
+is right, the board is right, and VCCA = VDD_EXT (2.8 V) <= VCCB = +3V3 holds
+(TXS0108E-VCCA-LE-VCCB, severity error).
+
+**TXS0108E-SHORT-TRACES does not bind here.** The rule says the round-trip reflection delay must
+be under the ~30 ns one-shot; at v = c/sqrt(3) = 173 mm/ns that is **~2.6 m** of FR4, against a
+75 mm board. Worth stating because the rule reads alarming and would otherwise have vetoed
+putting the shifter in the pocket at all.
+
+**Open, for the user:** U7 is **38.6-42.8 mm** from the MCU pads it serves (U1.2/3/35), and its
+A-side goes to the GSM module, which will land in the west. That is electrically fine by the
+number above, but it is a long haul on both sides and costs routing channel. If the GSM ends up
+far west, the shifter is the one part here worth moving between the two.
+
+Gates after: **8 datasheet rules pass / 0 fail**, tidyrows 0 nudged, overlapfix **0 moved** (the
+two pre-existing locked flags only), 15/15 at the planned pose.
