@@ -101,3 +101,33 @@ corner; its decoupling (C33, C34) at the 3V3 pin, the reset pull-up (R14) at RST
 - **Buzzer** (`tmb12a05.pdf`): 12 mm can; driver Q1 + R16 + flyback D3 beside its pins.
 - **Stack header, boot/reset, LED, bench regulator**: user-locked; their satellites lane on the
   pin side per the avionics templates (`matched.stack_if`, `matched.usb_if`).
+
+## The blocks on the user's fixed parts -- `heartbeat_led`, `mcu_boot`, `usb_if`, `stack_if` (step 3a, 2026-09-15)
+
+Source: **stratos2-avionics-kicad**, the fabricated board. Its frame is the comms frame shifted by
+(-12.5, +27.5) mm, and J1, the USB-C, both buttons and the LED sit at the SAME positions on both
+boards -- so the human's satellites round those parts are the answer for these blocks, not an
+analogy. Measured with the snapshot (`.tmp/step3/`), read by eye on the render crops
+(`.tmp/step3/avionics-top-N.png`, `-S.png`). World deltas, KiCad y-down, from the anchor's centre:
+
+| anchor (rot) | human part | what | dx | dy | rot | comms part |
+|---|---|---|---|---|---|---|
+| J6 USB-C (180) | R_CC1 | CC1 pull-down, under the shell | +3.00 | +5.48 | -90 | R9 |
+| | R_CC2 | CC2 pull-down, under the shell | -2.00 | +5.48 | -90 | R10 |
+| | U13 | protection array, centred under the shell | +0.60 | +6.03 | 180 | U2 |
+| U1 RP2350 (0) | R_USBP | D+ series R at the MCU's USB pins | -0.61 | -10.78 | -90 | R29 |
+| | R_USBN | D- series R | +0.35 | -10.78 | -90 | R28 |
+| LED1 WS2812 (-90) | C_5V | 0402 +5V cap, W column | -5.64 | -0.66 | 0 | C31 |
+| | C_LDI | 0603 on the same W column | -5.59 | +0.86 | 0 | C32 |
+| SW2 reset (0) | R_RST | pull-up hard against the button's free side | +4.47 | -1.35 | -90 | R20 |
+| SW1 boot (0) | (none) | mirror of R_RST on SW1's free W side | -4.47 | -1.35 | -90 | R8 |
+| J1 header (0) | R_PPS_STK, R_ARM | 0402s BELOW the header, between it and the edge | | +3.75 | 0 | (rule) |
+| | D1, C_RTC1, R_RTCINT | above the header, 2.5 mm from the top row | | -4.3 .. -4.9 | 90/180 | (rule) |
+
+Rules taken from it: a header's two pin rows are two EDGES -- a satellite goes outward on the row
+its own pin is in, 2.5 mm pad-to-pad, long axis along the normal; the USB chain is connector ->
+protection array (under the shell) -> series pair (at the MCU) -> MCU; the USB series pair and
+the CC pull-downs never cross the connector; the LED's caps sit in one column on its free side;
+a button's pull-up sits on the side away from its neighbour. `block-templates.json` `matched`
+carries these as slots (a slot with `rel` is in another anchor's frame); `anchorplace_k.py`
+applies them.

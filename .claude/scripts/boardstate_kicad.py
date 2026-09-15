@@ -45,8 +45,9 @@ STAGES_KICAD = [
         "chain": "pcbgen_k -> outlinegen_k -> pcbplan_k --write -> USER places + LOCKS the fixed parts -> "
                  "1 GATHER: boards/<b>/block-references.md + block-templates.json (vendor figure read by eye, "
                  "a real board measured) -> 2 STAGE: stageblocks_k (pcbcompose --stage --templates on a lab copy, "
-                 "overlapfix_k, render --blocks; USER judges the gallery) -> 3 PLACE: floorplan.json + "
-                 "placeloop_k (bounded, scorecard per iteration) or by hand; autolayout_k --place-only --apply "
+                 "overlapfix_k, render --blocks; USER judges the gallery) -> 3a ANCHORED: anchorplace_k (the blocks on the "
+                 "USER's fixed parts composed round them from the human reference; nothing else moves in) -> 3b PLACE the "
+                 "rest, block by block as the user directs: floorplan.json + placeloop_k (bounded, scorecard per iteration) or by hand; autolayout_k --place-only --apply "
                  "(ripup -> pcblayout -> pcbcompose -> pcbplace_k -> overlapfix_k -> placescore/routability/"
                  "placereview) -> USER -> learnplace",
         "traps": [

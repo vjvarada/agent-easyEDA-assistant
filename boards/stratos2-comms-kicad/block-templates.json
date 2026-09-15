@@ -3156,47 +3156,48 @@
    "placed": {
     "R9": {
      "at_mm": [
-      -1.25,
-      -5.436
+      -3.0,
+      -5.48
      ],
-     "rot": 90.0,
-     "from_ref": "rule@J4.A5",
+     "rot": 90,
+     "from_ref": "R_CC1",
      "role": "series:GND",
-     "pad_gap_mm": 2.529,
-     "how": "human standoff, this part's own pin"
+     "pad_gap_mm": 2.58,
+     "how": "human slot for the same pin (CC1 pull-down under the shell)"
     },
     "R10": {
      "at_mm": [
       2.0,
-      -5.477
+      -5.48
      ],
-     "rot": 90.0,
+     "rot": 90,
      "from_ref": "R_CC2",
      "role": "series:GND",
-     "pad_gap_mm": 2.582,
-     "how": "human slot for the same pin"
+     "pad_gap_mm": 2.58,
+     "how": "human slot for the same pin (CC2 pull-down under the shell)"
     },
     "U2": {
      "at_mm": [
-      -2.4,
-      -6.152
+      -0.6,
+      -6.03
      ],
-     "rot": 90.0,
-     "from_ref": "rule@J4.A4B9",
+     "rot": 0,
+     "from_ref": "U13",
      "role": "series:GND",
-     "pad_gap_mm": 2.529,
-     "how": "human standoff, this part's own pin"
+     "pad_gap_mm": 2.5,
+     "how": "human slot: the protection array centred under the shell (J6 -> U13 -> series R -> MCU)"
     },
     "R29": {
      "at_mm": [
-      -3.0,
-      -5.477
+      -0.61,
+      -10.78
      ],
-     "rot": 90.0,
-     "from_ref": "R_CC1",
-     "role": "series:GND",
-     "pad_gap_mm": 2.578,
-     "how": "free slot of the same footprint"
+     "rot": 270,
+     "from_ref": "R_USBP",
+     "role": "series:USB",
+     "pad_gap_mm": 2.5,
+     "how": "human slot at the MCU's USB pins (D+ series R), relative to U1",
+     "rel": "U1"
     },
     "C43": {
      "at_mm": [
@@ -3208,15 +3209,84 @@
      "role": "series:GND",
      "pad_gap_mm": 2.529,
      "how": "human standoff, this part's own pin"
+    },
+    "R28": {
+     "at_mm": [
+      0.35,
+      -10.78
+     ],
+     "rot": 270,
+     "from_ref": "R_USBN",
+     "role": "series:USB",
+     "pad_gap_mm": 2.5,
+     "how": "human slot at the MCU's USB pins (D- series R), relative to U1",
+     "rel": "U1"
     }
    },
-   "unmatched": [
-    [
-     "R28",
-     "R0402",
-     "no serves, and no slot with this footprint"
-    ]
-   ]
+   "unmatched": [],
+   "_src": "R9/R10/U2 measured off stratos2-avionics-kicad J6 (rot 180) 2026-09-15; R28/R29 off its U1 (rot 0). C43 keeps the rule slot (no human VBUS cap at J6)."
+  },
+  "heartbeat_led": {
+   "anchor": "D6",
+   "template_from": "LED1",
+   "anchor_footprint": "LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B",
+   "_src": "stratos2-avionics-kicad, LED1 at (141.669, 76.371) rot -90; measured 2026-09-15 (block-references.md)",
+   "placed": {
+    "C31": {
+     "at_mm": [
+      0.66,
+      -5.64
+     ],
+     "rot": 90,
+     "from_ref": "C_5V",
+     "role": "decap:+5V",
+     "pad_gap_mm": 2.5,
+     "how": "human slot for the same rail (0402 +5V cap W of the LED)"
+    },
+    "C32": {
+     "at_mm": [
+      -0.86,
+      -5.59
+     ],
+     "rot": 90,
+     "from_ref": "C_LDI",
+     "role": "decap:+5V",
+     "pad_gap_mm": 2.5,
+     "how": "human slot, 0603 on the same W column"
+    }
+   },
+   "unmatched": []
+  },
+  "mcu_boot": {
+   "anchor": "SW2",
+   "template_from": "SW2",
+   "anchor_footprint": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+   "_src": "stratos2-avionics-kicad, SW2 at (170.066, 76.98) rot 0, R_RST at (+4.47, -1.35) rot -90; measured 2026-09-15",
+   "placed": {
+    "R20": {
+     "at_mm": [
+      4.47,
+      -1.35
+     ],
+     "rot": 270,
+     "from_ref": "R_RST",
+     "role": "signal",
+     "pad_gap_mm": 1.35,
+     "how": "human slot for the same pin (reset pull-up on the button's free side)"
+    },
+    "R8": {
+     "at_mm": [
+      -12.09,
+      -1.35
+     ],
+     "rot": 270,
+     "from_ref": "R_RST(mirror@SW1)",
+     "role": "signal",
+     "pad_gap_mm": 1.35,
+     "how": "mirror of R_RST on SW1's free (W) side; the human board had no boot pull-up part"
+    }
+   },
+   "unmatched": []
   }
  },
  "neighbours": {
@@ -3311,5 +3381,6 @@
   "can_xcvr": "bypass at Vcc/GND on the logic side; series R on TXD/RXD logic side; termination + filter + TVS on the bus side toward the connector",
   "lvl_shift": "one cap at VCCA, one at VCCB, OE pull-down at pin 8; between the two domains",
   "lora": "IPEX corner outboard on a board edge, no metal under the antenna corner; 3V3 caps at the 3V3 pin"
- }
+ },
+ "_doc_matched_rel": "A `matched` slot with `rel` is in THAT anchor's frame, not the block anchor's: the USB series pair belongs at the MCU's USB pins (avionics R_USBP/R_USBN), and moves with the MCU. anchorplace_k honours it."
 }

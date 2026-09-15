@@ -1430,9 +1430,15 @@ Vision and measurement together, every step: the numbers said PASS while the pic
    in silence; the block-frame renderer split a 51 mm header as two clusters. All fixed; the
    general lesson is §8.5's, a placement is judged on the WRITTEN board, by looking.
 
-**Step 3 -- place** (the user's call, not yet taken on comms). The staged groups go on the
-board as rigid tiles, by the floorplan loop or by hand; every write is followed by the overlap
-pass; the gallery stays as the reference each placed block is compared against.
+**Step 3 -- place, block by block, as the user directs.** 3a (done on comms 2026-09-15,
+`anchorplace_k`): the blocks whose anchor the user fixed (heartbeat LED, USB-C, boot/reset
+buttons, stack header) get their satellites composed round those anchors from the human
+reference -- the avionics board's own slots where the anchor sits at the same coordinates, else
+the human standoff on the served pad's own edge -- legalised by the cheapest move, overlap pass
+after the write, a crop per block for the user. NOTHING ELSE moves onto the board in 3a: the MCU
+was placed once without being asked and taken back out ("only do what I say"). 3b: the remaining
+staged groups go on as rigid tiles, one block at a time as the user names it, by the floorplan
+loop or by hand; the gallery stays as the reference each placed block is compared against.
 
 Every step notes what it is doing to the live hub (`livehub.note`) so the user follows on the
 panel as it happens; the PNGs under `outputs/` are the record, not the feedback.
