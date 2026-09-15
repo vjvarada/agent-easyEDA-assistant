@@ -631,17 +631,14 @@ GROUP_PAD_MM = 3.0     # how far a master frame stands off its sub-block frames
 GROUP_GAP_MM = 30.0    # sub-blocks farther apart than this are separate clusters of the same master
 
 
-def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0.6, groups=None):
-    """A rectangle and a name round each block's members (anchor + parts, by designator), and
-    round each schematic GROUP the frame of the MASTER block its sub-blocks belong to -- so the
-    picture says WHICH block a cluster is, and which larger circuit it is part of.
+def block_frames(pads: list[dict], plan: dict, pad_mm: float = 0.6, groups=None) -> list[dict]:
+    """Every frame the picture draws, in MILLIMETRES: one per sub-block cluster, then one per
+    schematic GROUP (the master) round the clusters of its members.
 
-    `groups` is plan.json's `groups` list (name, title, blocks); without it only sub-blocks are
-    framed. A master whose sub-blocks are far apart (the boot buttons locked on the board while
-    the rest of the MCU is staged in the gallery) gets one frame per cluster, not one box round
-    the whole board.
+    Kept apart from the painting so the panel can serve the frames as data and switch them on and
+    off over the raster (user, 2026-09-15: "give me the ability to turn off all boxes or some
+    boxes"), and so the overlay and the baked picture can never disagree.
     """
-    from PIL import ImageDraw, ImageFont
     ext: dict[str, list[float]] = {}
     for p in pads:
         if p["geom"].is_empty:
@@ -649,33 +646,17 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
         x0, y0, x1, y1 = p["geom"].bounds
         e = ext.get(p["ref"])
         ext[p["ref"]] = [x0, y0, x1, y1] if e is None else [min(e[0], x0), min(e[1], y0), max(e[2], x1), max(e[3], y1)]
-    s = view.s
-    try:
-        font = ImageFont.truetype("arial.ttf", max(10, int(1.6 * s)))
-    except Exception:
-        font = ImageFont.load_default()
-    try:
-        gfont = ImageFont.truetype("arialbd.ttf", max(12, int(2.3 * s)))
-    except Exception:
-        try:
-            gfont = ImageFont.truetype("arial.ttf", max(12, int(2.3 * s)))
-        except Exception:
-            gfont = font
-    ov = img.copy()
-    d = ImageDraw.Draw(ov, "RGBA")
-    sub_rects: dict[str, list[list[float]]] = {}      # block name -> its drawn rectangles (mm)
+    out: list[dict] = []
+    sub_rects: dict[str, list[list[float]]] = {}
     for i, b in enumerate(plan.get("blocks") or []):
         members = [b["anchor"]] + [q["id"] for q in b.get("parts") or []]
         bx = [ext[m] for m in members if m in ext]
         if not bx:
             continue
-        # a block torn across the board (a locked anchor on it, satellites staged off it) gets
-        # one frame per cluster: members farther than 25 mm from the anchor are framed apart
-        ax, ay = ((ext[b["anchor"]][0] + ext[b["anchor"]][2]) / 2, (ext[b["anchor"]][1] + ext[b["anchor"]][3]) / 2) \
-            if b["anchor"] in ext else ((bx[0][0] + bx[0][2]) / 2, (bx[0][1] + bx[0][3]) / 2)
-        # distance to the anchor's BOX, not its centre: a 51 mm header's own resistors are
-        # 25 mm from its centre and still on it
-        ab = ext.get(b["anchor"], [ax, ay, ax, ay])
+        # a block torn across the board (a locked anchor on it, satellites staged off it) gets one
+        # frame per cluster; distance is to the anchor's BOX, not its centre, or a 51 mm header's
+        # own resistors read as 25 mm away from it
+        ab = ext.get(b["anchor"], list(bx[0]))
         near = [e for e in bx if max(ab[0] - (e[0] + e[2]) / 2, (e[0] + e[2]) / 2 - ab[2], 0) < 20
                 and max(ab[1] - (e[1] + e[3]) / 2, (e[1] + e[3]) / 2 - ab[3], 0) < 20]
         far = [e for e in bx if e not in near]
@@ -683,30 +664,18 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
         for cluster, tag in ((near, b["name"]), (far, b["name"] + " (rest)")):
             if not cluster:
                 continue
-            x0 = min(e[0] for e in cluster) - pad_mm; y0 = min(e[1] for e in cluster) - pad_mm
-            x1 = max(e[2] for e in cluster) + pad_mm; y1 = max(e[3] for e in cluster) + pad_mm
-            sub_rects.setdefault(b["name"], []).append([x0, y0, x1, y1])
-            (px0, py0), (px1, py1) = view.px(x0, y0), view.px(x1, y1)
-            d.rectangle([px0, py0, px1, py1], outline=col + (230,), width=max(2, int(0.25 * s)))
-            tw = d.textlength(tag, font=font)
-            th = font.size * 1.3
-            tx, ty = px0, py0 - th - 1
-            if ty < 0:
-                ty = py1 + 1
-            d.rectangle([tx, ty, tx + tw + 6, ty + th], fill=col + (200,))
-            d.text((tx + 3, ty + 1), tag, fill=(10, 12, 16, 255), font=font)
-
-    # ---- master frames: one per GROUP, one box per cluster of that group's sub-blocks
+            r = [min(e[0] for e in cluster) - pad_mm, min(e[1] for e in cluster) - pad_mm,
+                 max(e[2] for e in cluster) + pad_mm, max(e[3] for e in cluster) + pad_mm]
+            sub_rects.setdefault(b["name"], []).append(r)
+            out.append({"n": tag, "lvl": "block", "blk": b["name"], "grp": b.get("group"),
+                        "c": list(col), "r": [round(v, 3) for v in r]})
     for gi, g in enumerate(groups or []):
         rects = [r for bn in (g.get("blocks") or []) for r in sub_rects.get(bn, [])]
-        # a group is also whatever pcbplan blocks carry `group: <name>` (the bulk blocks the
-        # schematic group does not list by name but the board treats as part of the circuit)
         for b in plan.get("blocks") or []:
             if b.get("group") == g.get("name"):
                 rects += [r for r in sub_rects.get(b["name"], []) if r not in rects]
         if not rects:
             continue
-        # single-linkage clusters: a master torn across the board is framed once per piece
         clusters: list[list[list[float]]] = []
         for r in rects:
             hit = [c for c in clusters
@@ -723,19 +692,50 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
         title = g.get("title") or g.get("name") or "?"
         big = max(clusters, key=lambda c: len(c))
         for c in clusters:
-            x0 = min(r[0] for r in c) - GROUP_PAD_MM; y0 = min(r[1] for r in c) - GROUP_PAD_MM
-            x1 = max(r[2] for r in c) + GROUP_PAD_MM; y1 = max(r[3] for r in c) + GROUP_PAD_MM
-            (px0, py0), (px1, py1) = view.px(x0, y0), view.px(x1, y1)
-            d.rectangle([px0, py0, px1, py1], outline=col + (235,), width=max(3, int(0.45 * s)))
-            tag = title if c is big else f"{title} (part)"
-            tw = d.textlength(tag, font=gfont)
-            th = gfont.size * 1.35
-            tx = (px0 + px1) / 2 - tw / 2 - 5           # centred on the top edge: the sub-block
-            ty = py0 - th - 2                           # labels are left-aligned, so they clear it
-            if ty < 0:
-                ty = py1 + 2
-            d.rectangle([tx, ty, tx + tw + 10, ty + th], fill=col + (235,))
-            d.text((tx + 5, ty + 2), tag, fill=(10, 12, 16, 255), font=gfont)
+            r = [min(q[0] for q in c) - GROUP_PAD_MM, min(q[1] for q in c) - GROUP_PAD_MM,
+                 max(q[2] for q in c) + GROUP_PAD_MM, max(q[3] for q in c) + GROUP_PAD_MM]
+            out.append({"n": title if c is big else f"{title} (part)", "lvl": "master",
+                        "grp": g.get("name"), "c": list(col), "r": [round(v, 3) for v in r]})
+    return out
+
+
+def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0.6, groups=None):
+    """Paint what `block_frames` computes: a rectangle and a name round each block, and round each
+    schematic group the frame of the MASTER block its sub-blocks belong to."""
+    from PIL import ImageDraw, ImageFont
+    s = view.s
+    try:
+        font = ImageFont.truetype("arial.ttf", max(10, int(1.6 * s)))
+    except Exception:
+        font = ImageFont.load_default()
+    try:
+        gfont = ImageFont.truetype("arialbd.ttf", max(12, int(2.3 * s)))
+    except Exception:
+        try:
+            gfont = ImageFont.truetype("arial.ttf", max(12, int(2.3 * s)))
+        except Exception:
+            gfont = font
+    ov = img.copy()
+    d = ImageDraw.Draw(ov, "RGBA")
+    for f in block_frames(pads, plan, pad_mm, groups):
+        master = f["lvl"] == "master"
+        col = tuple(f["c"])
+        x0, y0, x1, y1 = f["r"]
+        (px0, py0), (px1, py1) = view.px(x0, y0), view.px(x1, y1)
+        d.rectangle([px0, py0, px1, py1], outline=col + (235 if master else 230,),
+                    width=max(3 if master else 2, int((0.45 if master else 0.25) * s)))
+        ft, tag = (gfont if master else font), f["n"]
+        tw = d.textlength(tag, font=ft)
+        th = ft.size * (1.35 if master else 1.3)
+        # a master's name is CENTRED on its top edge and a sub-block's is left-aligned, so the two
+        # levels do not write over each other where their frames nearly touch
+        tx = ((px0 + px1) / 2 - tw / 2 - 5) if master else px0
+        ty = py0 - th - (2 if master else 1)
+        if ty < 0:
+            ty = py1 + (2 if master else 1)
+        pad = 10 if master else 6
+        d.rectangle([tx, ty, tx + tw + pad, ty + th], fill=col + (235 if master else 200,))
+        d.text((tx + pad / 2, ty + (2 if master else 1)), tag, fill=(10, 12, 16, 255), font=ft)
     return ov
 
 
@@ -776,6 +776,8 @@ def main() -> int:
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
     ap.add_argument("--window", help="x0,y0,x1,y1 in mm: frame exactly this box (a block in the gallery)")
+    ap.add_argument("--frames-json", help="write the block/master frames (mm) and the exact mm->px map here, "
+                                          "so a viewer can draw them OVER the raster and switch them off")
     ap.add_argument("--blocks", action="store_true",
                     help="frame and name every functional block of boards/<b>/pcbplan.json round its members")
     ap.add_argument("--fit", choices=("all", "outline", "near"), default="all",
@@ -828,6 +830,17 @@ def main() -> int:
             img = draw_blocks(img, view, pads, _json.loads(plan_p.read_text(encoding="utf-8")), groups=groups)
         else:
             print("--blocks: no pcbplan.json for this board; frames skipped")
+    if a.frames_json:
+        import json as _json
+        plan_p = p["dir"] / "pcbplan.json"
+        gp = p["dir"] / "plan.json"
+        fr = []
+        if plan_p.exists():
+            groups = (_json.loads(gp.read_text(encoding="utf-8")).get("groups") or []) if gp.exists() else []
+            fr = block_frames(pads, _json.loads(plan_p.read_text(encoding="utf-8")), groups=groups)
+        Path(a.frames_json).write_text(_json.dumps({
+            "img": [view.w, view.h], "s": view.s, "ox": view.ox, "oy": view.oy, "frames": fr}), encoding="utf-8")
+        print(f"{len(fr)} frame(s) -> {a.frames_json}")
     out = Path(a.out) if a.out else Path(".tmp") / f"{a.board}-view.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out)

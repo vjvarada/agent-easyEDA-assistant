@@ -314,8 +314,11 @@ def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
     # `--fit near` and 2000 px: the board and the staging area beside it, sharp enough to read
     # a 0402's designator when zoomed. `--fit all` at 960 px drew a 75 mm board as a 90 px dot
     # whenever one part was left far away, and the picture was unreadable at any zoom.
+    # The block boxes are NOT baked into the picture: they ship as frames (mm) plus the mm->px
+    # map, and the panel draws them over the raster so any of them can be switched off.
     r = subprocess.run([sys.executable, str(HERE / "boardview_k.py"), "--board", board,
-                        "--ratsnest", "--blocks", "--fit", "near", "--size", "2000", "-o", str(dest / "pcb.png")],
+                        "--ratsnest", "--fit", "near", "--size", "2000", "-o", str(dest / "pcb.png"),
+                        "--frames-json", str(dest / "pcbblocks.json")],
                        capture_output=True, text=True, cwd=str(ROOT))
     if r.returncode != 0:
         return False, (r.stderr or r.stdout or "boardview_k failed").strip()[-300:]
@@ -381,7 +384,7 @@ def artifact_token(dest: Path) -> str:
     change whenever anything did.
     """
     h = hashlib.sha1()
-    for name in ("sch.svg", "pcb.png", "index.json"):
+    for name in ("sch.svg", "pcb.png", "index.json", "pcbblocks.json"):
         f = dest / name
         h.update(name.encode())
         h.update(f.read_bytes() if f.exists() else b"-")
@@ -505,6 +508,20 @@ main.one .pane.focus::after{display:none}
 .inner{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;pointer-events:none}
 .art{display:block;background:#fff;box-shadow:0 0 0 1px var(--line);image-rendering:auto;-webkit-user-drag:none}
 .pane.invert .art{filter:invert(1) hue-rotate(180deg)}
+/* the block overlay rides ON the raster, never through the invert filter */
+/* an <svg> in an HTML tree is display:inline and its width/height ATTRIBUTES gave it no layout
+   box at all (0 x 0, so nothing painted while 33 rects sat in the DOM) -- the size has to be CSS */
+.boxes{position:absolute;left:0;top:0;display:block;pointer-events:none;overflow:visible}
+.boxes rect{fill:none;vector-effect:non-scaling-stroke}
+.boxes text{font:600 11px system-ui,sans-serif;paint-order:stroke;stroke:#0b0d10;stroke-width:3px;
+  stroke-linejoin:round;dominant-baseline:text-after-edge}
+aside .row{display:flex;gap:4px;padding:4px 6px 2px}
+aside .row button{flex:1 1 0;font:inherit;padding:3px 0;border-radius:6px;cursor:pointer;
+  background:#20242c;color:var(--fg);border:1px solid var(--line)}
+aside .blk.off{opacity:.42}
+aside .blk .sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;
+  vertical-align:middle}
+aside h4 .hint{float:right;font-weight:400;color:var(--dim)}
 .mark{position:absolute;border:2px solid #ff4d6d;border-radius:50%;
   box-shadow:0 0 0 2px #0b0d1088;pointer-events:none;animation:ping 1.1s ease-out 2}
 @keyframes ping{0%{opacity:1}70%{opacity:.35}100%{opacity:1}}
@@ -587,6 +604,7 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
     <tr><td><kbd>s</kbd> <kbd>p</kbd> <kbd>d</kbd></td><td>schematic / board / split view</td></tr>
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous / next board</td></tr>
     <tr><td><kbd>b</kbd> / <kbd>i</kbd> / <kbd>m</kbd></td><td>block list / invert colours / minimap</td></tr>
+    <tr><td><kbd>x</kbd></td><td>block boxes on the board on/off (one at a time in the sidebar)</td></tr>
     <tr><td><kbd>r</kbd></td><td>force a rebuild</td></tr>
     <tr><td><kbd>f</kbd></td><td>follow the board the agent is working on (the strip under the header)</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>close this / clear the search</td></tr>
@@ -620,7 +638,8 @@ class Viewer {
     this.el.className = 'pane';
     this.el.innerHTML =
       '<div class="surface"><div class="inner">' +
-        '<img class="art" alt="" draggable="false" decoding="async"><div class="mark" hidden></div>' +
+        '<img class="art" alt="" draggable="false" decoding="async">' +
+        '<svg class="boxes" hidden></svg><div class="mark" hidden></div>' +
       '</div></div>' +
       '<div class="empty" hidden></div>' +
       '<div class="mini off"><svg class="minimap"></svg></div>' +
@@ -628,6 +647,8 @@ class Viewer {
     this.surface = this.el.querySelector('.surface');
     this.inner = this.el.querySelector('.inner');
     this.img = this.el.querySelector('.art');
+    this.boxes = this.el.querySelector('.boxes');
+    this.frames = null;
     this.mark = this.el.querySelector('.mark');
     this.emptyEl = this.el.querySelector('.empty');
     this.mini = this.el.querySelector('.mini');
@@ -840,8 +861,47 @@ class Viewer {
   }
 
   // ---- content
+  // ---- block overlay (board only): frames arrive in mm with the render's own mm->px map, so a
+  // rectangle lands exactly where the baked picture used to draw it.
+  setFrames(fr) {
+    this.frames = fr && fr.frames && fr.frames.length ? fr : null;
+    this.drawBoxes();
+  }
+  drawBoxes() {
+    const fr = this.frames;
+    // `hidden` is an HTMLElement property and this is an SVGElement, so `svg.hidden = false` sets
+    // an expando and leaves the ATTRIBUTE from the markup in place -- the UA's [hidden]{display:none}
+    // then kept a correct 33-rect overlay invisible while every debug read said hidden:false.
+    if (!fr || !ui.boxesOn) { this.boxes.setAttribute('hidden', ''); return; }
+    const shown = fr.frames.filter(f => !ui.boxOff.has(f.n));
+    if (!shown.length) { this.boxes.setAttribute('hidden', ''); return; }
+    const [w, h] = fr.img;
+    this.boxes.setAttribute('width', w);
+    this.boxes.setAttribute('height', h);
+    this.boxes.style.width = w + 'px';
+    this.boxes.style.height = h + 'px';
+    this.boxes.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    const px = (mm, o) => mm * fr.s + o;
+    let out = '';
+    shown.forEach(f => {
+      const x0 = px(f.r[0], fr.ox), y0 = px(f.r[1], fr.oy);
+      const x1 = px(f.r[2], fr.ox), y1 = px(f.r[3], fr.oy);
+      const c = 'rgb(' + f.c.join(',') + ')', master = f.lvl === 'master';
+      out += '<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + (x1 - x0).toFixed(1) +
+             '" height="' + (y1 - y0).toFixed(1) + '" stroke="' + c + '" stroke-width="' +
+             (master ? 2.4 : 1.4) + '"' + (master ? ' rx="2"' : '') + '/>';
+      const fs = master ? 22 : 15;
+      out += '<text x="' + (master ? (x0 + x1) / 2 : x0 + 3).toFixed(1) + '" y="' + (y0 - 3).toFixed(1) +
+             '" fill="' + c + '" font-size="' + fs + '"' +
+             (master ? ' text-anchor="middle"' : '') + '>' + esc(f.n) + '</text>';
+    });
+    this.boxes.innerHTML = out;
+    this.boxes.removeAttribute('hidden');
+  }
+
   setEmpty(msg) {
     this.loaded = false; this.img.removeAttribute('src'); this.img.hidden = true;
+    this.boxes.setAttribute('hidden', '');
     this.emptyEl.hidden = false; this.emptyEl.textContent = msg;
     this.mini.classList.add('off'); this.tag.textContent = '';
   }
@@ -883,6 +943,24 @@ function visible() {
 
 const ui = {
   minimapOn: true,
+  boxesOn: true,
+  boxOff: new Set(),
+  saveBoxes() {
+    try {
+      sessionStorage.setItem('kboxes', JSON.stringify({ on: this.boxesOn, off: [...this.boxOff] }));
+    } catch (e) {}
+  },
+  loadBoxes() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem('kboxes') || 'null');
+      if (v) { this.boxesOn = v.on !== false; this.boxOff = new Set(v.off || []); }
+    } catch (e) {}
+  },
+  redrawBoxes() {
+    this.saveBoxes();
+    Object.values(views).forEach(v => v.drawBoxes && v.drawBoxes());
+    renderBlocks();
+  },
   zoomLabel(z) { $('#zpct').textContent = Math.round(z * 100) + '%'; },
 };
 
@@ -896,7 +974,8 @@ function setMode(m) {
   panes.classList.toggle('one', m !== 'split');
   visible().forEach(v => panes.appendChild(v.el));
   setFocus(visible()[0]);
-  $('#side').classList.toggle('hide', m === 'pcb' || !sideWanted);
+  $('#side').classList.toggle('hide', !sideWanted);
+  renderBlocks();               // the board's sidebar is the box switchboard
   Object.values(views).forEach(v => v.unbox());
   requestAnimationFrame(() => visible().forEach(v => {
     if (!v.loaded) return;
@@ -915,7 +994,9 @@ function toggleSide() {
 
 // ---------------------------------------------------------------- blocks sidebar
 function renderBlocks() {
-  const side = $('#side'), idx = state.index;
+  const side = $('#side');
+  if (state.mode === 'pcb') return renderBoardBlocks(side);
+  const idx = state.index;
   if (!idx || !idx.frames.length) {
     side.innerHTML = '<h4>Blocks</h4><div style="padding:6px;color:#9aa3ad">none on this sheet</div>';
     return;
@@ -937,11 +1018,53 @@ function esc(s) {
   return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+// The board's boxes are switchable one by one, the way the schematic's block list is a list of
+// places to go: same sidebar, different verb.
+function renderBoardBlocks(side) {
+  const fr = views.pcb.frames;
+  if (!fr) {
+    side.innerHTML = '<h4>Boxes</h4><div style="padding:6px;color:#9aa3ad">no block plan for this board</div>';
+    return;
+  }
+  const rows = fr.frames;
+  const on = rows.filter(f => !ui.boxOff.has(f.n)).length;
+  let h = '<h4>Boxes <span class="hint">' + (ui.boxesOn ? on + '/' + rows.length : 'off') + '</span></h4>' +
+          '<div class="row"><button data-all="1">All</button><button data-all="0">None</button>' +
+          '<button data-all="m">Masters</button></div>';
+  rows.forEach((f, i) => {
+    const off = !ui.boxesOn || ui.boxOff.has(f.n);
+    h += '<button class="blk' + (off ? ' off' : '') + '" data-i="' + i + '" title="' +
+         (f.lvl === 'master' ? 'master block' : 'sub-block') + '">' +
+         '<span class="sw" style="background:rgb(' + f.c.join(',') + ')"></span>' +
+         (f.lvl === 'master' ? '<b>' + esc(f.n) + '</b>' : esc(f.n)) + '</button>';
+  });
+  side.innerHTML = h;
+  side.querySelectorAll('[data-all]').forEach(b => {
+    b.onclick = () => {
+      const m = b.dataset.all;
+      ui.boxesOn = true;
+      if (m === '1') ui.boxOff.clear();
+      else if (m === '0') rows.forEach(f => ui.boxOff.add(f.n));
+      else { ui.boxOff.clear(); rows.forEach(f => { if (f.lvl !== 'master') ui.boxOff.add(f.n); }); }
+      ui.redrawBoxes();
+    };
+  });
+  side.querySelectorAll('.blk').forEach(b => {
+    b.onclick = () => {
+      const f = rows[+b.dataset.i];
+      if (!ui.boxesOn) { ui.boxesOn = true; rows.forEach(q => ui.boxOff.add(q.n)); }
+      if (ui.boxOff.has(f.n)) ui.boxOff.delete(f.n); else ui.boxOff.add(f.n);
+      ui.redrawBoxes();
+    };
+  });
+}
+
 // ---------------------------------------------------------------- agent activity
 // The files tell the panel WHAT changed; the journal tells it WHO is doing WHAT to WHICH
 // board. With Follow on the panel goes where the agent is -- the lab copy an iteration
 // writes, not the board that sorts first -- so a placement run is watched as it happens.
 try { state.act.follow = sessionStorage.getItem('kfollow') !== '0'; } catch (e) {}
+ui.loadBoxes();
 function setFollow(on) {
   state.act.follow = on; $('#follow').classList.toggle('on', on);
   try { sessionStorage.setItem('kfollow', on ? '1' : '0'); } catch (e) {}
@@ -1068,8 +1191,12 @@ async function pull(force) {
   renderBlocks();
   if (s.ok) views.sch.load('/sch.svg?board=' + qb() + '&r=' + st.rev, st.rev, state.index);
   else views.sch.setEmpty('No schematic yet\n\n' + (s.msg || ''));
-  if (p.ok) views.pcb.load('/pcb.png?board=' + qb() + '&r=' + st.rev, st.rev, null);
-  else views.pcb.setEmpty('No board yet\n\n' + (p.msg || ''));
+  if (p.ok) {
+    views.pcb.load('/pcb.png?board=' + qb() + '&r=' + st.rev, st.rev, null);
+    jget('/api/pcbblocks?board=' + qb() + '&r=' + st.rev)
+      .then(fr => { views.pcb.setFrames(fr); renderBlocks(); })
+      .catch(() => { views.pcb.setFrames(null); renderBlocks(); });
+  } else views.pcb.setEmpty('No board yet\n\n' + (p.msg || ''));
   return st;
 }
 
@@ -1109,6 +1236,7 @@ document.addEventListener('keydown', e => {
     case 'd': setMode('split'); break;
     case 'b': toggleSide(); break;
     case 'i': v.el.classList.toggle('invert'); break;
+    case 'x': ui.boxesOn = !ui.boxesOn; ui.redrawBoxes(); break;
     case 'm': ui.minimapOn = !ui.minimapOn;
       Object.values(views).forEach(x => x.mini.classList.toggle('off', !ui.minimapOn || !x.loaded));
       break;
@@ -1285,8 +1413,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({k: v for k, v in st.items() if k != "sig"}),
                               "application/json")
 
-        if u.path in ("/sch.svg", "/pcb.png", "/api/index"):
-            name = {"/sch.svg": "sch.svg", "/pcb.png": "pcb.png",
+        if u.path in ("/sch.svg", "/pcb.png", "/api/index", "/api/pcbblocks"):
+            name = {"/sch.svg": "sch.svg", "/pcb.png": "pcb.png", "/api/pcbblocks": "pcbblocks.json",
                     "/api/index": "index.json"}[u.path]
             p = OUT / board / name
             if not p.exists():
@@ -1295,7 +1423,8 @@ class Handler(BaseHTTPRequestHandler):
                                                        "labels": []}), "application/json")
                 return self._send(404, b"not built", "text/plain")
             ctype = {"sch.svg": "image/svg+xml", "pcb.png": "image/png",
-                     "index.json": "application/json"}[name]
+                     "index.json": "application/json",
+                     "pcbblocks.json": "application/json"}[name]
             # `r=<token>` is a hash of the built artifacts, so the URL really does name one
             # set of bytes for ever -- which is what `immutable` claims.
             tok = (q.get("r") or [""])[0]
