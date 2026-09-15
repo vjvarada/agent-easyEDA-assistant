@@ -241,3 +241,38 @@ sites (29 -> 31, and 18 -> 20 on travelling nets) and *shortens* its own datashe
 metric, so it was reverted. Reproduce the measurement with:
 
     python .claude/scripts/fanout_k.py --board _lab-<b> --via --staged --detail U1
+
+### Second pass: what was actually too far (2026-09-15)
+
+The review above said the ring was fine and stopped there. Pushed to look harder, and one of the
+three things that "looked far" was a real defect. Measured against the fabricated reference
+(`.tmp/ref/rpi.snap.json`, RPI-RP2350A-MINIMAL R4), pad-to-pad on the shared net:
+
+| | ours | Pi reference | verdict |
+|---|---|---|---|
+| XIN -> crystal | 5.46 mm | **9.80 mm** | ours is 44 % tighter |
+| ring decaps | 1.81-2.41 mm | 1.17-2.63 mm | comparable, ours tighter on average |
+| CFILT -> VREG_AVDD pin 46 | **8.25 mm** | **2.50 mm** | ours 3.3x worse -- a real defect |
+
+**The crystal is not the problem.** It is closer than the vendor's own board and has 0.1 mm of
+travel before it hits C15; a joint sweep that spent C15's remaining DVDD-FAR budget (2.21 -> 2.63
+of a 3.0 max) bought the crystal 0.38 mm. Refused: that is a datasheet-ruled bulk cap paying for
+7 % on a net that is already better than the reference.
+
+**The AVDD filter was.** The block record had reasoned that "the AVDD filter has no datasheet
+rules, so it moved out of the ring" -- but RP2350-VREG-AVDD-RC and -CFILT-SEPARATE-GND both exist;
+they are MANUAL severity because `dsrules` cannot check them automatically, which is not the same
+as absent. C11 is the cap on VREG_AVDD (+3V3 -> R7 -> pin 46, C11 pin-to-GND), so it is the part
+whose distance matters, and it sat 8.25 mm out. **Moved to 5.10 mm with nothing else displaced**
+(R7 follows at 1.70 mm on VREG_AVDD); 8 datasheet rules still pass, the escape is unchanged at
+29/51, and the overlap pass moved nothing.
+
+**Why it cannot reach 2.50 mm.** Lifting one part at a time and re-asking how close C11 could get:
+without L1 it reaches 2.45, without C36 2.72, without C35 4.42; every other part is irrelevant.
+The inductor is the blocker, and it is 2.5 mm east of its own template slot -- the ring placed CIN
+at pin 49 first, L1 legalised east of it, COUT followed, and the AVDD filter fell off the end of
+that cascade. Re-composing the whole chain radially as the Pi has it (42 legal inductor poses with
+the LX loop no worse than today) gives CFILT 4.62 mm but costs COUT 2.10 -> 2.40 mm: 0.48 mm
+bought for 0.30 mm of a tighter-ruled part, so it was not taken. Getting to the reference's
+2.50 mm needs something large off the north edge -- the flash or the USB pair -- which is a
+block-level decision, not a nudge.
