@@ -45,6 +45,9 @@ COHESION_MM = 12.0    # a member further than this from its anchor has left the 
 EDGE_MM = 4.0         # an edge-hinted block's anchor further than this from that edge is not on it
 
 
+NL = chr(10)
+
+
 def load(board: str):
     bd = kicadlib.board_dir(board)
     snap = json.loads((bd / f"{board}.snapshot.json").read_text(encoding="utf-8"))
@@ -174,6 +177,63 @@ def review(board: str) -> dict:
     return out
 
 
+def connector_reach(snap, plan) -> list:
+    """5. Every net that reaches a LOCKED connector, and how far its far end sits from it.
+
+    A net's real destination is the fixed part at its end, and the walk there goes THROUGH parts
+    that are not placed yet. Scoring a placement only against partners already on the board makes
+    the most orientation-critical nets weigh nothing: on 2026-09-15 the RP2350's USB pair reached
+    J4 through R28/R29, two series resistors still staged in the gallery, so USB_DM and USB_DP
+    contributed exactly zero and the MCU was seated with its USB pins pointing away from the USB
+    connector. The user saw it at a glance -- "the USB can come from the top" -- because a human
+    follows the net to the connector.
+
+    This prints the FACT, not a verdict: which nets tie to each locked connector and how far away
+    their other end is. An aggregate "should this block be turned?" score was tried and cut -- it
+    read the MCU as wrongly-facing purely because most of its pins are nearer the stack connector
+    at the other end of the board, which is not a thing anyone should act on.
+    """
+    comps = {c["des"]: c for c in snap["components"]}
+    locked = {d for d, c in comps.items() if c.get("lock")}
+    if not locked:
+        return []
+    netpads = {}
+    for d, c in comps.items():
+        for q in c["pads"]:
+            n = q.get("net")
+            if n and not n.startswith("unconnected-") and n != "GND":
+                netpads.setdefault(n, []).append((d, q["at_mm"]))
+    adj = {}
+    for n, v in netpads.items():
+        for d, _ in v:
+            adj.setdefault(d, set()).update(x for x, _ in v if x != d)
+
+    out = []
+    for L in sorted(locked):
+        lat = comps[L]["at_mm"]
+        lnets = {q.get("net") for q in comps[L]["pads"]} - {None, "GND"}
+        # one net-hop out of the connector, then the far end of whatever it lands on
+        rows = []
+        for n in sorted(x for x in lnets if x and not x.startswith("unconnected-")):
+            for d, at in netpads.get(n, []):
+                if d == L or d in locked:
+                    continue
+                for n2 in {q.get("net") for q in comps[d]["pads"]} - {None, "GND", n}:
+                    for d2, at2 in netpads.get(n2, []):
+                        if d2 in (d, L) or d2 in locked:
+                            continue
+                        rows.append((round(math.dist(at2, lat), 1), n2, d2))
+                rows.append((round(math.dist(at, lat), 1), n, d))
+        seen, keep = set(), []
+        for mm, n, d in sorted(rows, reverse=True):
+            if (n, d) in seen:
+                continue
+            seen.add((n, d)); keep.append({"mm": mm, "net": n, "part": d})
+        if keep:
+            out.append({"connector": L, "at": [round(v, 1) for v in lat], "nets": keep[:6]})
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--board", required=True)
@@ -216,6 +276,15 @@ def main() -> int:
         print(f"     {p['a']:<14} <-> {p['b']:<14} {p['shared']:2d} net(s) {p['mm']:5.1f} mm apart   "
               + ", ".join(p["nets"]))
 
+    snap2, plan2, _nc2 = load(a.board)
+    reach = connector_reach(snap2, plan2)
+    if reach:
+        print(f"{NL}5. CONNECTOR REACH: what each LOCKED connector's nets still have to cross")
+        for c in reach:
+            print(f"     {c['connector']:<5} at {c['at']}")
+            for n in c["nets"]:
+                print(f"        {n['net']:<14} {n['part']:<6} {n['mm']:6.1f} mm away")
+    r["connector_reach"] = reach
     if a.json:
         Path(a.json).write_text(json.dumps(r, indent=1), encoding="utf-8")
         print(f"\n-> {a.json}")

@@ -307,3 +307,33 @@ edge. Rot 180 won the only metric with real destinations and was kept.
 **Open choice for the user.** The block sits 5.6 mm clear of the east board edge because routing
 pulled it west, not because it must. Pushing it east until it is 1.09 mm from the edge is legal and
 costs 81 mm of routing (1750 -> 1832 mm over the ten nets with placed partners, +4.7 %).
+
+### The block was seated backwards, and why the metric could not see it (2026-09-15)
+
+The user: "the USB can come from the top and connect to the top of the board. Doesn't that make
+sense?" It does, and the block was turned 180 deg: **USB pins now face NORTH toward J4 (pin 51 to
+J4 23.07 mm, was 29.46), the oscillator is at the bottom, the flash and regulator across the top.**
+8 datasheet rules still pass, the escape IMPROVED to 29 of 51 (was 27), tidyrows 0 nudges,
+overlapfix 0 moves.
+
+**Why the search chose the wrong one.** Its rotation score counted only nets whose partner was
+already on the board -- a correction made earlier the same day, after an even worse version scored
+against parts staged 120 mm east. But USB_DM and USB_DP reach J4 through **R28/R29, series
+resistors still in the gallery**, so neither had a placed partner and the pair contributed
+**exactly zero** to the score. The one net that most determines which way a USB-equipped MCU faces
+was invisible to the thing choosing the orientation, and the remaining ten nets -- mostly heading
+to the stack connector at the far end of the board -- are nearly orientation-blind, which is why
+all four rotations came out within 11 % and read as "rotation barely matters here".
+
+A net's destination is the FIXED part at its end, and the walk there goes through parts that are
+not placed yet. `placereview` section 5 now prints, per locked connector, the nets tied to it and
+how far their far ends sit -- J4's row reads `USB_DN_R R28 171.0 mm away`, which is exactly the
+fact that was missing. It prints the fact and not a verdict: an aggregate "should this block be
+turned?" score was written first and cut, because it called the MCU wrongly-facing purely on 36
+pins being nearer the stack connector.
+
+The deeper error was mine rather than the tool's. The structural argument -- a connector is fixed,
+so the pins that serve it should face it -- was available without any measurement, and earlier in
+the same session I had reached for it, tested it against an aggregate, and deferred to the
+aggregate when the two disagreed. A domain rule beats a placement metric, and that is most true
+exactly when the metric cannot see the thing the rule is about.
