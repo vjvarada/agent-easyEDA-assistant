@@ -161,6 +161,17 @@ def leftover_plan(board: str, net_names: set[str]) -> Path:
     return out
 
 
+def say(board: str, msg: str) -> None:
+    """A pipeline stage line: printed, and put on the live panel's activity strip (:3838) so
+    the run is watched as it happens, not read back from a log afterwards."""
+    print(f"[{board}] {msg}")
+    try:
+        import livehub
+        livehub.note(board, msg, stage="autolayout", refresh=False)
+    except Exception:
+        pass
+
+
 def ping_panel(board: str) -> None:
     """Tell the live panel (:3838) a board changed, so the user sees the run as it happens.
 
@@ -182,10 +193,10 @@ def run_pipeline(board: str, a, seed: int) -> dict:
     nc = json.loads(p["netclasses"].read_text(encoding="utf-8"))
     t0 = time.time()
     ping_panel(board)         # the lab copy exists now: let the panel show it being worked on
-    print(f"[{board}] 1  rip-up (pipeline locks removed, human locks kept)")
+    say(board, f"1  rip-up (pipeline locks removed, human locks kept)")
     sh([f"{S}/ripup_k.py", "--board", board, "--zones", "--auto-locked", "--apply"], quiet=True)
     if not a.route_only:
-        print(f"[{board}] 2  pcblayout (satellites at their served pins)")
+        say(board, f"2  pcblayout (satellites at their served pins)")
         if not a.legacy_floor:
             sh([f"{S}/kicadrun.py", "--board", board, "kicadboard.py", "--board", board], ok=(0, 1, 2), quiet=True)   # fresh snapshot
             snap_r = json.loads(p["pcb"].with_suffix(".snapshot.json").read_text(encoding="utf-8"))
@@ -219,11 +230,11 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             # from the block area, and fit the real outline to the result in 4b.
             sh([f"{S}/outlinegen_k.py", "--board", board, "--clear", "--apply"], ok=(0, 1), quiet=True)
         if a.legacy_floor:
-            print(f"[{board}] 3  pcbfloor (blocks as rigid bodies)")
+            say(board, f"3  pcbfloor (blocks as rigid bodies)")
             sh([f"{S}/kicadrun.py", "--board", board, "pcbfloor.py", f"boards/{board}/pcbplan.json", "--from", "@snap",
                 "--density", str(a.density), "-o", f".tmp/{board}-floor.place.json"], quiet=True)
             sh([f"{S}/pcbplace_k.py", "--board", board, f".tmp/{board}-floor.place.json", "--apply"], "re-read OK", quiet=True)
-            print(f"[{board}] 4  pcbopt (rotation + net separation + routing feedback), seed {seed}")
+            say(board, f"4  pcbopt (rotation + net separation + routing feedback), seed {seed}")
             out = sh([f"{S}/kicadrun.py", "--board", board, "pcbopt.py", "--board", board, "--from", "@snap", "--passes", str(a.passes),
                       "--seed", str(seed), *([] if a.no_rotate else ["--rotate"]), "--out", f".tmp/{board}-opt.place.json"])
             if "0 part(s) would move" not in out:
@@ -236,7 +247,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             # THE COMPOSITION: rigid tiles (pcblayout's, row templates, twins stamped from one
             # template) on a power spine along the top edge, a control shelf under it, connectors
             # on the edges, everything on the grid. Rotation by rat's nest, geometry by template.
-            print(f"[{board}] 3  pcbcompose (power spine + control shelf, rigid tiles, twins stamped)")
+            say(board, f"3  pcbcompose (power spine + control shelf, rigid tiles, twins stamped)")
             out = sh([f"{S}/kicadrun.py", "--board", board, "pcbcompose.py", f"boards/{board}/pcbplan.json", "--from", "@snap",
                       "-o", f".tmp/{board}-compose.place.json"], ok=(0, 1))
             for l in out.splitlines():
@@ -277,9 +288,9 @@ def run_pipeline(board: str, a, seed: int) -> dict:
                 if clash.split()[2:3] == ["0"]:
                     break
                 m += 1.5    # the holes move out with the outline, the parts stay
-            print(f"[{board}] 4b outline fitted to the placement: {w:.0f} x {h:.0f} mm (margin {m:.1f})" + (f", {a.holes} mm corner holes" if a.holes else ""))
+            say(board, f"4b outline fitted to the placement: {w:.0f} x {h:.0f} mm (margin {m:.1f})" + (f", {a.holes} mm corner holes" if a.holes else ""))
         ping_panel(board)
-        print(f"[{board}] 5  placement gates")
+        say(board, f"5  placement gates")
         ps = sh([f"{S}/kicadrun.py", "--board", board, "placescore.py"], ok=(0, 1), quiet=True)   # 1 = hard violations, reported
         verdict = [l for l in ps.splitlines() if l.startswith("VERDICT")]
         print("      placescore:", verdict[0][:140] if verdict else "?")
@@ -295,7 +306,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
     # the high-current terminals) and poured NOW, before anything else exists on the board:
     # fan-out, ground vias and the router all treat it as what it is, and dsngen_k exports it
     # as (plane ...) so Freerouting connects the pins it covers and routes only the thin branches
-    print(f"[{board}] 6  power copper: terminals + bars per high-current net")
+    say(board, f"6  power copper: terminals + bars per high-current net")
     out = sh([f"{S}/powerpoly_k.py", "--board", board, "--write"], quiet=True)
     for line in out.splitlines():
         if line.startswith("  ") and ("mm2" in line or "nothing" in line or "!!" in line):
@@ -304,11 +315,11 @@ def run_pipeline(board: str, a, seed: int) -> dict:
     polygon_nets = {q["net"] for q in plan["pours"]}
     print(f"      {len(plan['pours'])} polygon(s), {len(plan.get('vias', []))} via(s) for: {', '.join(sorted(polygon_nets))}")
     if plan["pours"]:
-        print(f"[{board}] 6a pour them (before fan-out, ground vias and routing)")
+        say(board, f"6a pour them (before fan-out, ground vias and routing)")
         sh([f"{S}/coppergen_k.py", "--board", board, str(p["dir"] / "powerpoly.plan.json"), "--apply"], ok=(0, 1), quiet=True)
         KicadCli().refill_zones(p["pcb"])   # FILLED now: fan-out and ground vias ask viaclear_k, which indexes the fills (a GND via inside a phase bar cut it in half, run 12)
     # ---- 6b fan-out: every fine-pitch part gets its escape stubs before any router runs
-    print(f"[{board}] 6b fan-out of fine-pitch parts (locked escape stubs)")
+    say(board, f"6b fan-out of fine-pitch parts (locked escape stubs)")
     sh([f"{S}/fanout_k.py", "--board", board, "--apply", "--via"], ok=(0, 1))
     # ---- 6c ground vias BEFORE any router runs: when the outer layer carries no plane pour,
     # every GND pad needs its via to the inner plane, and it must be there before Freerouting
@@ -316,7 +327,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
     plane_layers = (nc.get("plane") or {}).get("layers")
     no_top_pour = bool(plane_layers) and "F.Cu" not in plane_layers
     if no_top_pour:
-        print(f"[{board}] 6c ground vias for every plane-net pad (the plane is on {', '.join(plane_layers)}; F.Cu has no pour)")
+        say(board, f"6c ground vias for every plane-net pad (the plane is on {', '.join(plane_layers)}; F.Cu has no pour)")
         sh([f"{S}/gndvias_k.py", "--board", board, "--apply", "--all", "--rounds", "1"], ok=(0, 1), quiet=True)
     if polygon_nets:
         KicadCli().refill_zones(p["pcb"])   # the fills now carry the fan-out and ground vias: dsngen exports the FILLED shapes
@@ -336,24 +347,24 @@ def run_pipeline(board: str, a, seed: int) -> dict:
             continue
         ignore = sorted((routable - set(g["nets"])) | planes)
         cap = ["--max-width", str(a.power_width)] if g["name"].startswith("power") else []
-        print(f"[{board}] 7  route {g['name']}: {len(g['nets'])} net(s){' LOCKED' if g['lock'] else ''}"
+        say(board, f"7  route {g['name']}: {len(g['nets'])} net(s){' LOCKED' if g['lock'] else ''}"
               + (f" at <= {a.power_width} mm (the polygon carries the current)" if cap else ""))
         sh([f"{S}/freeroute_k.py", "--board", board, "--passes", str(a.fr_passes), "--ignore", ",".join(ignore),
             "--import", *cap, *(["--lock"] if g["lock"] else [])], ok=(0, 1), timeout=a.fr_timeout)
-    print(f"[{board}] 7b plane pours + refill")
+    say(board, f"7b plane pours + refill")
     sh([f"{S}/coppergen_k.py", "--board", board, "--gnd-pours", *(["--layers", ",".join(plane_layers)] if plane_layers else []), "--apply"],
        ok=(0, 1), quiet=True)
     k.refill_zones(p["pcb"])
     rep = k.drc(p["pcb"])
     left = unconnected_nets(rep)
     if no_top_pour or any(n in planes for n in left) or any(v.type == "starved_thermal" for v in rep.violations):
-        print(f"[{board}] 7c plane pads -> gndvias_k" + (" --all (no plane pour on F.Cu: every GND pad gets its via)" if no_top_pour else ""))
+        say(board, f"7c plane pads -> gndvias_k" + (" --all (no plane pour on F.Cu: every GND pad gets its via)" if no_top_pour else ""))
         sh([f"{S}/gndvias_k.py", "--board", board, "--apply", *(["--all"] if no_top_pour else [])], ok=(0, 1), quiet=True)
         rep = k.drc(p["pcb"])
         left = unconnected_nets(rep)
     retry = sorted(n for n in left if n not in planes and n not in poly_k)   # polygon nets are done: their copper is the pour
     if retry:
-        print(f"[{board}] 7d second Freerouting pass on the {len(retry)} net(s) still open")
+        say(board, f"7d second Freerouting pass on the {len(retry)} net(s) still open")
         sh([f"{S}/freeroute_k.py", "--board", board, "--passes", str(2 * a.fr_passes), "--ignore", ",".join(sorted((routable - set(retry)) | planes)),
             "--import", "--max-width", str(a.power_width)], ok=(0, 1), timeout=a.fr_timeout)
         k.refill_zones(p["pcb"])
@@ -361,7 +372,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
         left = unconnected_nets(rep)
     sig_left = sorted(n for n in left if n not in planes)
     if sig_left:
-        print(f"[{board}] 7c gridroute leftovers: {sig_left}")
+        say(board, f"7c gridroute leftovers: {sig_left}")
         sh([f"{S}/kicadrun.py", "--board", board, "kicadboard.py", "--board", board], quiet=True)   # refresh .tmp/live-geom + all-pads
         plan_p = leftover_plan(board, set(sig_left))
         try:
@@ -374,7 +385,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
         except Exception as e:  # noqa: BLE001
             print(f"      gridroute pass skipped: {e}")
     # ---- 8 stitch + final DRC
-    print(f"[{board}] 8  stitching + silkscreen + refill + DRC")
+    say(board, f"8  stitching + silkscreen + refill + DRC")
     sh([f"{S}/stitchvias_k.py", "--board", board, "--apply"], ok=(0, 1), quiet=True)
     sh([f"{S}/silkname_k.py", "--board", board, "--apply"], ok=(0, 1), quiet=True)
     rep = k.drc(p["pcb"])
@@ -394,7 +405,7 @@ def run_pipeline(board: str, a, seed: int) -> dict:
         if n and n not in fb["nets"] and c >= 2:
             fb["nets"][n] = {"unrouted": 0, "vias": c}
     (p["dir"] / "route-feedback.json").write_text(json.dumps(fb, indent=1), encoding="utf-8")
-    print(f"[{board}] 9  SCORE hard {score['hard_errors']} unconnected {score['unconnected_items']} "
+    say(board, f"9  SCORE hard {score['hard_errors']} unconnected {score['unconnected_items']} "
           f"vias {score['vias']} track {score['track_mm']} mm ({score['seconds']} s)"
           + (f"  leftovers: {sorted(left)}" if left else ""))
     for t, n in sorted(score["hard_by_type"].items(), key=lambda kv: -kv[1])[:6]:

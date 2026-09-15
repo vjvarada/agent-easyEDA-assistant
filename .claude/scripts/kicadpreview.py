@@ -449,6 +449,25 @@ button:disabled{opacity:.4;cursor:default}
 .dot.bad{background:var(--bad)}
 @keyframes pulse{50%{opacity:.2}}
 
+/* ---- agent activity strip: what is being done to which board, right now ---- */
+#agent{display:flex;gap:8px;align-items:center;padding:4px 10px;flex:0 0 auto;font-size:12px;
+  border-bottom:1px solid var(--line);background:#181c22;color:var(--dim);position:relative;z-index:60;
+  white-space:nowrap}
+#agent.live{color:var(--fg);background:#16241e}
+#agent .adot{width:8px;height:8px;border-radius:50%;background:#555;flex:0 0 auto}
+#agent.live .adot{background:var(--ok);animation:pulse 1.2s infinite}
+#agent #amsg{overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
+#agent #ascore{font-variant-numeric:tabular-nums;color:var(--warn);flex:0 0 auto}
+#agent #aboard{color:var(--acc);flex:0 0 auto}
+#agent #awhen{flex:0 0 auto;color:var(--dim)}
+#agent button{padding:2px 7px;font-size:11px}
+#alogbox{position:absolute;top:100%;left:0;right:0;max-height:45vh;overflow:auto;white-space:normal;
+  background:var(--panel);border-bottom:1px solid var(--line);box-shadow:0 12px 32px #0009;
+  padding:6px 10px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--fg)}
+#alogbox div{padding:2px 0;border-bottom:1px solid #22262e}
+#alogbox .t{color:var(--dim);margin-right:8px}
+#alogbox .b{color:var(--acc);margin-right:8px}
+
 /* ---- find ---- */
 .find{position:relative;flex:0 1 260px;min-width:120px}
 .find input{width:100%}
@@ -540,6 +559,17 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
   <span id="status"><span id="note"></span><span class="dot" id="dot"></span><span id="when">—</span></span>
 </header>
 
+<div id="agent">
+  <span class="adot" id="adot"></span>
+  <button id="follow" class="on" title="Follow the board the agent is working on  ( f )">Follow</button>
+  <span id="aboard"></span>
+  <span id="amsg">no agent activity yet</span>
+  <span id="ascore"></span>
+  <span id="awhen"></span>
+  <button id="alogbtn" title="Activity log">log</button>
+  <div id="alogbox" hidden></div>
+</div>
+
 <div id="body"><aside id="side"></aside><main id="panes"></main></div>
 
 <div id="help" hidden><div class="card">
@@ -555,6 +585,7 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous / next board</td></tr>
     <tr><td><kbd>b</kbd> / <kbd>i</kbd> / <kbd>m</kbd></td><td>block list / invert colours / minimap</td></tr>
     <tr><td><kbd>r</kbd></td><td>force a rebuild</td></tr>
+    <tr><td><kbd>f</kbd></td><td>follow the board the agent is working on (the strip under the header)</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>close this / clear the search</td></tr>
   </table>
   <p>The panel watches the files. Save in eeschema or let an agent write, and the view
@@ -834,7 +865,8 @@ class Viewer {
 }
 
 // ---------------------------------------------------------------- app state
-const state = { board: null, boards: [], mode: 'sch', rev: -1, index: null, focus: null };
+const state = { board: null, boards: [], mode: 'sch', rev: -1, index: null, focus: null,
+                act: { n: 0, events: [], last: null, follow: true } };
 const views = { sch: new Viewer('sch'), pcb: new Viewer('pcb') };
 function focused() { return state.focus || views[state.mode === 'pcb' ? 'pcb' : 'sch']; }
 function setFocus(v) {
@@ -902,6 +934,70 @@ function esc(s) {
   return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+// ---------------------------------------------------------------- agent activity
+// The files tell the panel WHAT changed; the journal tells it WHO is doing WHAT to WHICH
+// board. With Follow on the panel goes where the agent is -- the lab copy an iteration
+// writes, not the board that sorts first -- so a placement run is watched as it happens.
+try { state.act.follow = sessionStorage.getItem('kfollow') !== '0'; } catch (e) {}
+function setFollow(on) {
+  state.act.follow = on; $('#follow').classList.toggle('on', on);
+  try { sessionStorage.setItem('kfollow', on ? '1' : '0'); } catch (e) {}
+  if (on && state.act.last) followTo(state.act.last).catch(() => {});
+}
+function fmtScore(ev) {
+  const p = [];
+  if (ev.iter != null) p.push('iter ' + ev.iter + (ev.max_iter ? '/' + ev.max_iter : ''));
+  if (ev.hard != null) p.push('hard ' + ev.hard);
+  if (ev.review != null) p.push('review ' + ev.review);
+  if (ev.hpwl != null) p.push('HPWL ' + Math.round(ev.hpwl) + ' mm');
+  if (ev.unconnected != null) p.push('open ' + ev.unconnected);
+  if (ev.drc != null) p.push('DRC ' + ev.drc);
+  return p.join(' \u00b7 ');
+}
+function hhmm(ts) { return new Date(ts * 1000).toTimeString().slice(0, 8); }
+async function followTo(ev) {
+  if (!ev.board || ev.board === state.board) return;
+  if (!state.boards.includes(ev.board)) {
+    const bs = await jget('/api/boards');           // a lab copy made since the page opened
+    state.boards = bs.boards;
+    $('#board').innerHTML = bs.boards.map(b => '<option>' + esc(b) + '</option>').join('');
+    if (!state.boards.includes(ev.board)) return;   // not on disk (yet)
+  }
+  await selectBoard(ev.board);
+  if (ev.view === 'pcb' && state.mode === 'sch') setMode('pcb');
+  if (ev.view === 'sch' && state.mode === 'pcb') setMode('sch');
+}
+async function pullActivity(first) {
+  const a = await jget('/api/activity?since=' + state.act.n);
+  if (a.n < state.act.n) { state.act.n = 0; state.act.events = []; }   // journal was trimmed
+  const fresh = a.events.filter(e => e.i > state.act.n);
+  state.act.n = a.n;
+  if (fresh.length) {
+    state.act.events = state.act.events.concat(fresh).slice(-60);
+    state.act.last = fresh[fresh.length - 1];
+    renderActivity();
+    // On page open only a RECENT note pulls the view along; yesterday's run should not.
+    const recent = (Date.now() / 1000 - state.act.last.ts) < 600;
+    if (state.act.follow && (!first || recent)) await followTo(state.act.last);
+  }
+  const live = state.act.last && (Date.now() / 1000 - state.act.last.ts) < 120;
+  $('#agent').classList.toggle('live', !!live);
+}
+function renderActivity() {
+  const ev = state.act.last;
+  if (!ev) return;
+  $('#aboard').textContent = ev.board || '';
+  $('#amsg').textContent = ev.msg; $('#amsg').title = ev.msg;
+  $('#ascore').textContent = fmtScore(ev);
+  $('#awhen').textContent = hhmm(ev.ts) + (ev.tool ? ' \u00b7 ' + ev.tool : '');
+  $('#alogbox').innerHTML = state.act.events.slice().reverse().map(e =>
+    '<div><span class="t">' + hhmm(e.ts) + '</span><span class="b">' + esc(e.board || '') + '</span>' +
+    esc(e.msg) + (fmtScore(e) ? ' <span class="t">' + esc(fmtScore(e)) + '</span>' : '') + '</div>').join('');
+}
+$('#follow').onclick = () => setFollow(!state.act.follow);
+$('#follow').classList.toggle('on', state.act.follow);
+$('#alogbtn').onclick = () => { $('#alogbox').hidden = !$('#alogbox').hidden; };
+
 // ---------------------------------------------------------------- search
 let hitList = [], hitSel = 0;
 function search(term) {
@@ -953,6 +1049,11 @@ function qb() { return encodeURIComponent(state.board); }
 
 async function pull(force) {
   const st = await jget('/api/' + (force ? 'refresh' : 'state') + '?board=' + qb());
+  if (st.error) {   // a lab copy being torn down and rebuilt: keep the last picture, say so
+    $('#note').textContent = qb() + ': ' + st.error + ' (being rewritten?)';
+    $('#dot').className = 'dot stale';
+    return st;
+  }
   $('#when').textContent = st.built || '—';
   const s = st.sch || {}, p = st.pcb || {};
   $('#note').textContent = [s.ok ? s.msg : ('schematic: ' + (s.msg || '—')),
@@ -993,6 +1094,7 @@ document.addEventListener('keydown', e => {
   switch (e.key) {
     case '/': e.preventDefault(); $('#q').focus(); $('#q').select(); break;
     case '?': showHelp($('#help').hidden); break;
+    case 'f': setFollow(!state.act.follow); break;
     case 'Escape': showHelp(false); break;
     case '+': case '=': v.zoomCentre(1.3); break;
     case '-': case '_': v.zoomCentre(1 / 1.3); break;
@@ -1056,6 +1158,7 @@ addEventListener('resize', () => visible().forEach(v => { v.unbox(); v.apply(); 
   setMode(m);                      // panes into the DOM BEFORE any artwork can load
   const asked = new URLSearchParams(location.search).get('board');
   await selectBoard(bs.boards.includes(asked) ? asked : (bs.selected || bs.boards[0]));
+  await pullActivity(true).catch(() => {});
   let busy = false;
   // A panel in a background VS Code tab was still rebuilding-checking every 1.5 s. Nobody is
   // looking; the catch-up pull on the way back is instant.
@@ -1066,7 +1169,7 @@ addEventListener('resize', () => visible().forEach(v => { v.unbox(); v.apply(); 
     // /api/state rebuilds synchronously when the files moved, so a SLOW answer is
     // exactly the signal that something is being redrawn. Show that, not every poll.
     const t = setTimeout(() => $('#dot').classList.add('stale'), 400);
-    try { await pull(false); }
+    try { await pullActivity(false); await pull(false); }
     catch (e) { $('#dot').className = 'dot bad'; }
     finally { clearTimeout(t); $('#dot').classList.remove('stale'); busy = false; }
   }, POLL);
@@ -1195,6 +1298,18 @@ class Handler(BaseHTTPRequestHandler):
             tok = (q.get("r") or [""])[0]
             return self._send(200, artifact(p), ctype, immutable=bool(tok),
                               etag=f'"{tok}"' if tok else "")
+
+        if u.path == "/api/activity":
+            # WHAT THE AGENT IS DOING, as it does it. livehub.note() appends a JSON line per
+            # step (which board, which stage, the scorecard numbers); the page polls this with
+            # the line count it has seen and, with Follow on, switches itself to the board
+            # being worked on. The picture already tracked the files; this tracks the WORK.
+            import livehub
+            try:
+                since = int((q.get("since") or ["0"])[0] or 0)
+            except ValueError:
+                since = 0
+            return self._send(200, json.dumps(livehub.read(since)), "application/json")
 
         if u.path == "/api/refresh":
             st = refresh(board, force=True)

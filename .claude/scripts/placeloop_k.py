@@ -43,6 +43,7 @@ sys.path.insert(0, str(HERE))
 # box, and the scorecard's by-block section silently empty for three iterations.
 os.environ.setdefault("AGENT_CACHE_DIR", str(HERE / "cache-kicad"))
 import kicadlib  # noqa: E402
+import livehub   # noqa: E402  -- every step goes to the live panel's activity strip (:3838)
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -138,9 +139,13 @@ def iterate(board: str) -> int:
     if st["started"] and (now - st["started"]) / 60 > MAX_MINUTES:
         print(f"STOP: the loop has run {int((now - st['started']) / 60)} min, over the {MAX_MINUTES} min "
               f"bound. Hand the board to the user, or --reset to start a new loop deliberately.")
+        livehub.note(lab_of(board), f"placement loop STOPPED: {MAX_MINUTES} min budget used; "
+                     f"the board is the user's now", stage="placeloop", refresh=False)
         return 3
     if n > MAX_ITER:
         print(f"STOP: {MAX_ITER} iterations used. Hand the board to the user, or --reset.")
+        livehub.note(lab_of(board), f"placement loop STOPPED: {MAX_ITER} iterations used; "
+                     f"the board is the user's now", stage="placeloop", refresh=False)
         return 3
     if not st["started"]:
         st["started"] = now
@@ -154,9 +159,21 @@ def iterate(board: str) -> int:
     labd = ROOT / "boards" / lab
     if labd.exists():
         shutil.rmtree(labd)
+    try:
+        fpj = json.loads(fp.read_text(encoding="utf-8"))
+        fp_desc = f"floorplan #{fpj.get('_iteration', '?')}, {len(fpj.get('blocks') or {})} block(s) pinned"
+    except Exception:
+        fp_desc = "floorplan.json"
+    livehub.note(lab, f"iteration {n}/{MAX_ITER}: composing the placement from {fp_desc} "
+                 f"(lanes, banks, packer) on the lab copy", stage="placeloop", iter=n,
+                 max_iter=MAX_ITER, refresh=False)
     t0 = time.time()
     rc, out = sh([str(HERE / "autolayout_k.py"), "--board", board, "--place-only", "--no-fit-outline"])
     placed_ok = rc == 0
+    livehub.note(lab, (f"iteration {n}: placed in {round(time.time() - t0)} s; scoring "
+                       f"(placescore, placereview, overlaps by block)") if placed_ok else
+                 f"iteration {n}: the engine could NOT place the board (see the scorecard)",
+                 stage="placeloop", iter=n, max_iter=MAX_ITER)
     fit_line = next((l.strip() for l in out.splitlines() if "fits the envelope" in l or "DOES NOT FIT" in l), "")
     pinned = next((l.strip() for l in out.splitlines() if "floorplan:" in l), "")
 
@@ -205,6 +222,16 @@ def iterate(board: str) -> int:
     st["iters"].append(card)
     save_state(board, st)
     (outd / f"iter-{n}.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
+    if placed_ok:
+        bb = card.get("by_block") or {}
+        worst = [f"{k[0]}x{k[1]} ({len(v)})" if isinstance(k, tuple) else f"{k} ({len(v)})"
+                 for k, v in sorted((bb.get("pairs") or {}).items(), key=lambda kv: -len(kv[1]))[:4]]
+        r = card.get("review") or {}
+        livehub.note(lab, f"iteration {n} scored -- satellites far {r.get('satellites_far')}/{r.get('satellites')}"
+                     + (f"; overlapping blocks: {', '.join(worst)}" if worst else "; no block overlaps")
+                     + (f"; outside outline: {len(bb.get('outside') or [])}" if bb.get("outside") else ""),
+                     stage="placeloop", iter=n, max_iter=MAX_ITER, hard=card["hard"],
+                     review=card["review_score"], hpwl=card["hpwl"], png=card["png"], refresh=False)
 
     # ---- the one-screen summary -------------------------------------------------------------
     print(f"PLACELOOP {board}  iteration {n}/{MAX_ITER}  ({card['seconds']} s)")
@@ -243,6 +270,8 @@ def iterate(board: str) -> int:
         if all((h[0] if h[0] is not None else 1e9, h[1] or 1e9) >= (best_before[0] if best_before[0] is not None else 1e9, best_before[1] or 1e9) for h in recent):
             print(f"  STALL: {STALL_ITERS} iterations without improvement on hard violations or review score. "
                   f"Stop changing the floorplan and hand the board to the user.")
+            livehub.note(lab, f"STALL: {STALL_ITERS} iterations without improvement -- handing the board "
+                         f"to the user", stage="placeloop", iter=n, max_iter=MAX_ITER, refresh=False)
     left = MAX_ITER - n
     mins = int((time.time() - st["started"]) / 60)
     print(f"  budget: {left} iteration(s), {MAX_MINUTES - mins} min left")
@@ -265,6 +294,8 @@ def apply(board: str) -> int:
         print(f"lab board missing: {src}"); return 2
     shutil.copyfile(src, dst)
     print(f"applied iteration {last['iter']} to {dst}")
+    livehub.note(board, f"iteration {last['iter']} APPLIED to the board (0 hard violations)",
+                 stage="placeloop", hard=0, review=last.get("review_score"), hpwl=last.get("hpwl"))
     return 0
 
 
