@@ -893,3 +893,56 @@ rigidly with it. What changed is only the approach from the connector.
 
 Gates after: **8 datasheet rules pass / 0 fail, escape 30 of 51 unchanged** (U8 7/6, J4 8/6),
 tidyrows 0 nudged, overlapfix 0 moved.
+
+### 2026-09-16 -- correction: the 90 deg turn was NOT rigid, and how that got past me
+
+The entry above claimed the rotated CAN block was rigid to **0.000000 mm**. That claim was false,
+and the way it was verified is why.
+
+**I checked the member CENTRE distances -- which I had computed myself as a rotation about the
+centroid.** Of course they were preserved: verifying the thing you computed is tautological. The
+quantity that matters is where the PADS ended up, and they had not moved rigidly at all.
+
+**The convention:** in this frame a footprint's `rot` field delta of **+90 turns its pads by -90**.
+Fitted across all nine parts, 0.000 mm. So adding +90 to `rot` while rotating the centres by +90
+sent the two in OPPOSITE directions -- a 180 deg mismatch inside every part.
+
+It survived every gate because `pcbcompose.part_box` applies the correct transform, so the
+COURTYARDS were right throughout: overlapfix 0, placescore unchanged, DRC unchanged. Only the
+electrical geometry was wrong:
+
+| | before the turn | after the bad turn | after the fix |
+|---|---|---|---|
+| R19 -> U9.8 (Rs) | 2.04 mm | **8.57 mm** | **2.04 mm** |
+| C12 -> U9.3 (VCC) | 2.89 mm | **7.37 mm** | **2.89 mm** |
+| D1 -> U9.7 (CANH) | 9.44 mm | **16.66 mm** | **9.44 mm** |
+| C42 -> R27.2 | 1.89 mm | 1.89 mm | 1.89 mm |
+
+C42 -> R27.2 was unchanged throughout, which is exactly why a single spot-check would have missed
+it: that pair happens to be symmetric about the turn.
+
+**The correct rigid turn of theta:** rotate the centres by +theta about the centroid and change
+the `rot` field by **-theta**. Redone that way and verified at PAD level over every pad of every
+member: **worst error 0.000000 mm**, and all four distances above restored exactly.
+
+**What caught it** was re-running the audit that reads pad positions straight out of the re-read
+snapshot, where they are absolute and need no transform of mine. That is the only measurement in
+this loop that does not depend on the thing being checked.
+
+The block's position and the space it buys are unchanged -- x 147.09..168.21, y 157.75..166.29,
+the contiguous rectangle west of x=147 still 43.5 x 48.5 mm. Only the nine `rot` values differ.
+
+### Anything else left to optimise: no
+
+* **R6** is 4.60 mm from the arm_kill node against a floor of **4.47 mm** -- 0.13 mm available.
+  It is worse than the 3.00 mm it had before the CAN block moved under it; that is the price of
+  packing the pocket, and the band between the LoRa (153.12) and the block (157.75) is 4.6 mm.
+* Every other satellite is at a floor already recorded: the buzzer pair against a 12 mm round
+  body, U2/C43/R33/R20/SW1 against locked parts, D1/Q5/R26 by spine and row design.
+* `placescore` hard profile is **identical to before the rotation**: 21 courtyard proximities at
+  Level B of which only 3 are real at Level C (D6/J4 and SW1/SW2 locked, R9/U2 at 0.042 mm),
+  50 staged parts outside, 0 mounting-hole clashes.
+* `tidyscore`: rows 61 %, orientation 63 %, twins 0.0 mm, **isolated 0**.
+* All 317 placed pads clear the 30 mil copper-to-edge rule.
+
+Gates: 8 datasheet rules pass / 0 fail, escape 30 of 51, tidyrows 0 nudged, overlapfix 0 moved.
