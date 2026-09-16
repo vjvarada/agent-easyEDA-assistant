@@ -53,6 +53,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import os
 import sys
 import time
@@ -236,6 +237,29 @@ def outline_local(entry: dict, margin: float = 0.25) -> list:
     crt = entry.get("courtyard_mm")
     if crt:
         box = [min(box[0], crt[0]), min(box[1], crt[1]), max(box[2], crt[2]), max(box[3], crt[3])]
+    # A `BD<d>` in the footprint NAME is a body DIAMETER, and a diameter is the one dimension a
+    # name can state that does not depend on which way the part is turned -- so the objection
+    # above ("U2 is named L4.5-W3.0 but sits 2.6 x 4.6") does not apply to it. It is the only
+    # record of the body for a round can whose outline is drawn on SILK alone:
+    #   CAP-SMD_BD6.3-L6.6-W6.6 (a 470 uF electrolytic) has F.Fab 6.20 x 1.32 -- a sliver, not a
+    #   can -- and F.CrtYd 9.54 x 4.20, so the union above returns 4.20 mm in y for a body that
+    #   is 6.75 mm across. The can overhangs its own courtyard by 1.28 mm per side and every gate
+    #   that reads this function is blind to it. Found 2026-09-16 by the user's eye, on a render:
+    #   a neighbour seated legally against that courtyard sat inside the can (C6 x C17, 1.45 mm2).
+    # Silk is still NOT taken as a keep-out in general -- that is what the api_bbox fallback above
+    # was written to avoid -- only this axis-independent diameter is.
+    m = re.search(r"BD([\d.]+)", str(entry.get("name") or ""))
+    if m:
+        try:
+            r = float(m.group(1)) / 2.0
+        except ValueError:
+            r = 0.0
+        if r > 0:
+            # centred on the pad field, which is where the can sits
+            cu0 = entry["pad_extent_mm"]
+            cx, cy = (cu0[0] + cu0[2]) / 2.0, (cu0[1] + cu0[3]) / 2.0
+            box = [min(box[0], cx - r), min(box[1], cy - r),
+                   max(box[2], cx + r), max(box[3], cy + r)]
     return box
 
 

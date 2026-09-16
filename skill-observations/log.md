@@ -12,6 +12,30 @@ DECLINED = user decided not to pursue
 
 ## 2026-09-16
 
+### Observation 40: a round package's body is drawn on SILK only, and every gate measured the courtyard instead
+
+**Status:** ACTIONED
+**Date:** 2026-09-16
+**Session context:** The owner looked at a render of the staged GSM block and asked "are you considering the package size, as we did in EasyEDA where we viewed the package-size layer along with keepouts?"
+**Skill:** `.claude/scripts/pcbmetrics.py` (`outline_local`)
+**Type:** internal
+**Phase/Area:** Stage B placement, footprint geometry
+**Reference file:** `.claude/scripts/pcbmetrics.py` `outline_local`
+
+**Issue:** `outline_local` unions pad extent, `body_mm` and `courtyard_mm`. `body_mm` comes from F.Fab. For a round SMD electrolytic the JLC footprint draws the can on **F.SilkS only**; F.Fab carries a sliver:
+
+    CAP-SMD_BD6.3-L6.6-W6.6   pads 8.84 x 1.20   F.Fab 6.20 x 1.32   F.SilkS 6.75 x 6.75   F.CrtYd 9.54 x 4.20
+
+so the union returned **4.20 mm in y for a 6.3 mm can** and the body overhung its own courtyard by 1.28 mm per side. Every gate that reads this function — placescore, `overlapfix_k`, `pcbcompose` — was blind to it, and a neighbour seated legally against that courtyard sat inside the can. The buzzer was worse: `BUZ-TH_BD12.0` measured **10.64 x 4.18 for a 12 mm body**.
+
+The docstring already refuses silk as a keep-out (correct: silk margin on fine-pitch SMD produced 13 false overlaps) and refuses footprint names (correct: `U2` is named `L4.5-W3.0` and sits 2.6 x 4.6, so L/W does not map to placed axes). Both objections are sound and both miss the case: a **`BD<d>` is a DIAMETER**, and a diameter is the one dimension a name can state that does not depend on how the part is turned.
+
+**Resolution:** `outline_local` now unions a `d x d` square centred on the pad field whenever the footprint name carries `BD<d>`. C6 goes 4.20 -> 6.30 mm in y, BZ1 4.18 -> 12.00. `kicadtest` 45/45. With the correction placescore CATCHES the pair the owner saw (box 1.35 mm2) and then clears it at 0.45 mm against the real round outline — the box overstates a circle, which is exactly what `keepout_local`'s polygon path is for.
+
+**Principle:** When a gate rejects two sources of truth for good reasons, check whether some third, narrower signal survives both objections. "Silk is not a keep-out" and "names do not give axes" are both true and neither rules out an axis-independent diameter.
+
+---
+
 ### Observation 37: `routability.py` cannot read this board's netclasses shape, so the standing width gate has never run on it
 
 **Status:** OPEN
