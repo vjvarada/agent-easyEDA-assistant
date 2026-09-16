@@ -1010,3 +1010,37 @@ D2 (124.97,113.50) rot 180.
 `AMS1117` is now a rule set in `knowledge/component-layout-rules.json` (7 rules, `pin_map` recording
 that the SOT-223 tab is a SECOND VOUT and not a ground tab), so `dsrules` matches U3 and measures
 the output-cap distance instead of this living only in a chat message.
+
+## The flash turned 180 degrees (2026-09-16)
+
+USER: "does it make sense for the flash chip to be rotated 180 so that the routing will be easier?
+the rat's nest lines are entangling in between."
+
+Measured, and yes. The six QSPI signals all land on ONE edge of the RP2350 -- its north edge, pins
+55..60, which run **west to east as the pin number falls**: SS(60) 152.88, SD1(59) 153.27,
+SD2(58) 153.68, SD0(57) 154.08, SCLK(56) 154.48, SD3(55) 154.88. So the bus is an ordered bundle at
+both ends and whether it tangles is decided purely by whether U8's two pad columns match that order.
+
+At rot 90 they were **exactly inverted**: SD3 (the easternmost target) sat on U8's WEST column and
+SS (the westernmost target) on its EAST column. **12 of the 15 segment pairs crossed.**
+
+| pose | crossings | QSPI total | gap to U1 | C16 | R11 |
+|---|---|---|---|---|---|
+| as built (149.18,109.12) rot 90 | **12** | 43.09 mm | 3.20 mm | 1.51 | 1.67 |
+| A turn in place, rot 270 | 3 | 42.33 mm | 3.20 mm | 1.50 | 1.75 |
+| **B turn + slide 1.5 mm east (150.68,109.12) rot 270** | **3** | **37.03 mm** | **3.20 mm** | **1.50** | **1.75** |
+| C turn + slide against U1 (151.68,112.12) rot 270 | 3 | 19.10 mm | **0.20 mm** | 1.50 | 1.50 |
+
+**3 crossings is the FLOOR**, not a settling point: swept +/-8 mm at 0.25 mm over all four
+rotations, no legal pose reaches 2. It is structural -- a two-column package feeding a single-row
+edge forces the far column's three signals across the near column's fan.
+
+**B was taken.** C is 18 mm shorter but spends U1's fan-out gap (3.20 -> 0.20 mm) on a QFN-60 at
+0.40 mm pitch that already refuses 7 of its pins; escape room is the scarcer resource here and the
+trade was left to the owner. Note U8 is itself fine-pitch (8 SMD pads at 0.50 mm), so
+`pcbcompose.FINE_CORRIDOR` would want 2.8 mm between them -- as built it is 3.20 mm, so the
+constraint used was "no worse than today", not the nominal corridor.
+
+Verified after the write from the RE-READ snapshot: 3 crossings, 37.03 mm. Escape unchanged
+(U1 44 fanned / 7 refused, U8 7, J4 8) and stub segments 105 -> 102. placescore hard profile
+identical; tidyrows 0 nudged; overlapfix 0 moved; tidyscore rows 60 % -> 63 %.
