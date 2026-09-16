@@ -1549,6 +1549,162 @@ reference each placed block is compared against.
 Every step notes what it is doing to the live hub (`livehub.note`) so the user follows on the
 panel as it happens; the PNGs under `outputs/` are the record, not the feedback.
 
+### 8.7 Placing a board BLOCK BY BLOCK — the loop as actually run [user's method, 2026-09-16, KiCad comms]
+
+§8.6 says gather, stage, then place. This is the loop that runs **once per block** inside that,
+annealed off a full day of it on `stratos2-comms-kicad`: the bench regulator, the CAN turn, the
+flash rotation, the LoRa antenna port and the 43-part GSM master. Every numbered step below exists
+because skipping it cost something measurable that day.
+
+#### Step 0 — know the POCKET, and name what bounds it
+
+Before a block moves anywhere, two measurements, not one:
+
+- **The largest free rectangle**, computed, not eyeballed (`biggest_rect` over the courtyard set
+  plus the hole keep-outs). On comms this was 44.0 × 49.0 mm at x 101..145, y 115.5..164.5.
+- **Which of its sides are real board EDGES.** This is a *separate* question and usually has a
+  surprising answer. That rectangle had exactly ONE: the west. Its south was the J1 stack
+  connector, its north the bench-power strip, its east the board interior. "Put the connector at
+  the edge" cannot be honoured until you know which sides are edges.
+
+And before moving anything *in order to free space*, **name the part that bounds the space**. The
+owner's proposal to slide the LoRa east was sound reasoning from the picture and bought exactly
+**zero**: swept 0 → 5.5 mm, the free rectangle stayed 44.0 × 49.0 at every offset, because U4's west
+edge was already 3.91 mm clear of it and the real wall was **Q3 at x 144.59 and Q6 at x 144.65**.
+A part that is not the constraint cannot be moved to relieve it. Print the binding parts by
+designator; "something over there is in the way" is not a finding.
+
+#### Step 1 — the ROTATION is decided by an interface, never chosen
+
+Measure which SIDE of the anchor each interface sits on, then let the hardest constraint pick.
+On the SIM800C, measured off the footprint at rot 0: **UART west, ANTENNA east, VBAT north, SIM
+south** — four interfaces on four different sides. Every signal leaving the group went to U1, which
+sits north-east of the pocket, and `TXS0108E-SHORT-TRACES` is error-level (the round trip must beat
+the ~30 ns one-shot). That single rule forced **rot 180**, which then happened to put the antenna
+on the west flank where the only board edge was, and gave the shortest RF run as a side effect.
+
+**Record what the rotation COSTS.** Four interfaces on four sides means you cannot satisfy two
+edge requests at once: at rot 180 the SIM pins face north, so the holder reaches the west edge only
+by running its four signals west-then-north. That is the right trade — 3.25 MHz behind 51R + 22pF
+is cheap, RF and UART length are not — but it is a trade, and it belongs in the record rather than
+in the composer's silence. See §3.4 for the ordering half of the same idea.
+
+#### Step 2 — compose OUTSIDE the board with the envelope as a HARD BOUND
+
+Staging is §8.6's rule; this is the constraint that makes staging mean anything. A greedy
+nearest-seat with no budget produced **35.71 × 70.31 mm** for a 44 × 49 pocket — locally correct at
+every part, globally 21 mm wrong, because "nearest to the pin it serves" has no idea a budget
+exists.
+
+**And an anchor you place by hand must be REFUSED by the envelope, not merely reported against it.**
+The first fix printed each anchor's fit and carried on; U6 at rot 90 measured 8.76 × 12.45 and ran
+1.2 mm past the south edge, the fill pass packed round it, and the block reported "DOES NOT FIT"
+with no indication that the cause was a coordinate the author had typed. Raise on it.
+
+#### Step 3 — seat by requirement TIGHTNESS, not by block
+
+This is the step that most changes the result, and it is not obvious. Seating block by block means
+whichever block runs first takes the good real estate. Twice in one composition:
+
+| seated | outcome |
+|---|---|
+| bulk bank **before** the regulator's dividers | the 0402s that belong ON U6's pins scattered to 14–28 mm |
+| VBAT bulk **third** | the 100 µF tantalum — the part that holds the 2 A / 577 µs burst droop to 350 mV — landed **20.6 mm** from the VBAT pins |
+| VBAT bulk **first** | the same capacitor at **6.77 mm** |
+
+So order the whole composition by how tight the requirement is, across blocks:
+
+1. error-level pin-level proximity (RF pi, VBAT bulk, decoupling at its own pin)
+2. block-internal structure (series terminations, dividers on their IC's pins)
+3. bulk that only has to be "close" — it is large, it is last, and it fills what is left
+
+#### Step 4 — "no room" and "no such pin" are different failures
+
+A seater that reports `NO LEGAL SEAT` for both teaches the reader the wrong thing. Three parts
+failed to seat in the GSM block and the cause was not space at 57 % fill — it was three wrong net
+names in the composer: C48 is on `VDD_EXT` not `+3V3`, C51 on `GSM_VRTC` not `VDD_EXT`, R12 on
+`LDO_EN` not `GSM_PWR_EN`. The search dutifully swept the entire envelope and found nothing,
+because no pose of C48 has a `+3V3` pad at all. **Check the part HAS a pad on the net before
+searching, and say which failure it is.**
+
+#### Step 5 — the standing write sequence, unchanged
+
+`pcbplace_k --apply` → `tidyrows_k --apply` → `overlapfix_k --apply` → re-snapshot
+(`kicadsnap … --cache`) → re-gate (`dsrules`, `placescore`, `fanout_k`).
+
+#### Step 6 — verify from the RE-READ snapshot
+
+Pad coordinates there are absolute and need no transform of yours. See §3.4 step 9 and the
+`a-rot-field-delta-turns-the-pads-the-other-way` memory for what the tautological version of this
+check costs.
+
+#### Step 7 — report FLOORS, not bare numbers
+
+A distance that cannot be improved is not a defect, and saying so is the difference between a
+review that gets acted on and one that gets ignored. Both of this day's "too far" flags were floors
+set by the anchor's own courtyard:
+
+- **C33 → the Ra-01SH 3V3 pad, 3.00 mm**: the module courtyard reaches 2.09 mm past its own pad
+  row, so nothing smaller is reachable from that side.
+- **C25 → the AMS1117 output pin, 3.30 mm** against a computed floor of 3.06 mm.
+
+Measure the floor (sweep the part over every legal pose and take the best) before calling a
+distance a problem.
+
+#### Step 8 — export the placement to git after every block
+
+**Everything this pipeline produces is gitignored**: `boards/_lab-*/` (.gitignore:88),
+`outputs/**`, `.tmp/`. Only the descriptions — `plan.json`, `pcbplan.json`,
+`block-references.md` — are tracked. So a full day of placement decisions lived in exactly one
+directory on one disk.
+
+And that directory is one command from deletion. `autolayout_k.copy_board()` is
+
+```python
+if d.exists(): shutil.rmtree(d)
+shutil.copytree(src_board_dir, d, ...)
+```
+
+and `placeloop_k` rmtrees it the same way. Either tool run **without `--apply`** deletes the lab
+copy and rebuilds it from the tracked board. Write the placement out as a `.place.json` into the
+tracked board directory after each block: designator → pose, re-appliable with `pcbplace_k` to
+whichever revision the board settles on.
+
+#### Step 9 — the artifact-hygiene check, before trusting either copy
+
+Run this at the start of any session that resumes placement, because a lab copy is **not
+necessarily a copy**:
+
+| compare | what it catches |
+|---|---|
+| `plan.json` parts + LCSC codes vs `ir.json` | a plan edited after the last compile |
+| lab board designators + **footprints** vs tracked board | a revision that was never propagated |
+| `plan.json` `nets` vs its `blocks` | a part removed from one but not the other |
+
+On comms this found the lab was a **revision ahead**: a USON-8 flash (`C32246052`) where the
+tracked board had SOP-8 (`C5355146`), four 0402 caps where it had 0603, plus a part that existed in
+neither the tracked board nor the sheet. Comparing designator lists alone would have missed the
+footprint swap entirely, and the flash-rotation analysis done that day is meaningless on the SOP-8.
+
+**And a plan edit is not a board change.** Removing a part from `plan.json` changed nothing the
+live panel could show, because the panel renders the board. The chain has to run — and the plan
+carries **nets** as well as **parts**, so `schlayout` refused with `unknown part 'J_LORAANT'` on
+two nets until those entries were stripped and the freed pin returned to `nc_pins`.
+
+#### A note on datasheet trust, earned the same day
+
+- **A vendor datasheet can be a find-and-replace of another product's.** The Ra-01SH V1.1 carries
+  the Ra-01S operating-frequency table (`410~525 MHz` for an 803–930 MHz part), the `SX1268/X`
+  symbol in its own schematic, and a photo of a module silkscreened `Ra-01S`. Treat its *detail*
+  numbers as suspect and corroborate anything load-bearing.
+- **But a vendor drawing that marks its unfitted parts is evidence about what IS fitted.** The same
+  schematic marks `C19 NC`, `C20 NC`, `L7 NC`, `R1 NC/10K` — and does *not* mark `U3 IPEX`. That is
+  the manufacturer stating the connector is populated, and it settled a question the prose left open.
+- **For what you will actually RECEIVE, the distributor's parametric attribute outranks the
+  datasheet.** `Antenna Type: IPEX interface` on the LCSC/JLCPCB record is a statement about the
+  stocked part; the datasheet describes a family.
+
+
 ### The rules that generalise off this board
 
 - **A gap should be either tight or useful** (§1.3), and a narrow gap is only a

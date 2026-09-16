@@ -10,6 +10,72 @@ DECLINED = user decided not to pursue
 
 ---
 
+## 2026-09-16
+
+### Observation 37: `routability.py` cannot read this board's netclasses shape, so the standing width gate has never run on it
+
+**Status:** OPEN
+**Date:** 2026-09-16
+**Session context:** Placing the bench regulator on `stratos2-comms-kicad`; wanted to know whether the 40 mil `+5V` rail had a legal channel past the LDO's output cap
+**Skill:** `.claude/scripts/routability.py`
+**Type:** internal
+**Phase/Area:** Stage B placement gating
+**Reference file:** `.claude/scripts/routability.py:68`, `boards/stratos2-comms-kicad/netclasses.json`
+
+**Issue:** `width_table()` reads `cfg["router_tiers"]["tiers"]` and a `cfg["net_tier"]` map — the EasyEDA-era shape. `stratos2-comms-kicad/netclasses.json` carries a FLAT `router_tiers` dict (`{"pwr60": {...}, "pwr40": {...}}`) plus a `classes` LIST of `{name, width_mil, nets, router_tier}`. So the gate raises `KeyError('tiers')` and exits. It has therefore never gated this board, on which every placement decision of the last three days was made. The failure is loud but it is at the wrong moment — it looks like a bad invocation, not a board that is ungated.
+
+**Suggested improvement:** Teach `width_table()` both shapes (flat `router_tiers` + `classes[].nets` as well as the nested form), and make `routability.py` refuse with a named diagnosis — "this board's netclasses.json uses the `classes` shape and I read `net_tier`" — rather than a raw KeyError. Then run it on comms and record the result, because nobody knows what it says.
+
+**Principle:** A gate that cannot parse a board is indistinguishable, from the outside, from a gate nobody ran. Config readers should accept every shape the repo actually writes, and name the mismatch when they cannot.
+
+---
+
+### Observation 38: `copy_board()` destroys a lab copy that may be newer than the board it rebuilds from
+
+**Status:** OPEN
+**Date:** 2026-09-16
+**Session context:** Discovered while reconciling `boards/_lab-stratos2-comms-kicad` against the tracked board after a day of placement work
+**Skill:** `.claude/scripts/autolayout_k.py` (`copy_board`), `.claude/scripts/placeloop_k.py`
+**Type:** internal
+**Phase/Area:** Stage B placement, working-copy hygiene
+**Reference file:** `.claude/scripts/autolayout_k.py:76-80`, `placeloop_k.py:161`
+
+**Issue:**
+
+```python
+def copy_board(src, dst):
+    s, d = kb.paths(src)["dir"], kb.paths(dst)["dir"]
+    if d.exists():
+        shutil.rmtree(d)
+    shutil.copytree(s, d, ...)
+```
+
+`boards/_lab-*/` is gitignored (.gitignore:88), as are `outputs/**` and `.tmp/`. So the lab copy is the *only* record of the placement, and any run of `autolayout_k` or `placeloop_k` **without `--apply`** silently deletes it and rebuilds from the tracked board. On comms that would have destroyed the MCU, LoRa, CAN, pocket, arm_kill, bench-power and flash work in one command — and, because the lab was a *revision ahead* of the tracked pair (USON-8 flash vs SOP-8, four 0402s vs 0603), it would also have silently reverted the design without saying so.
+
+**Suggested improvement:** Two changes. (1) `copy_board` should refuse when the destination's `.kicad_pcb` is NEWER than the source's, unless `--force`, printing both mtimes and the part-count delta. (2) Before the rmtree, write the destination's current placement to `boards/<src>/.lab-autosave.place.json` so the work is recoverable even when the refusal is overridden.
+
+**Principle:** A tool that rebuilds a working copy from a source must check which one is newer. "Working copy" implies disposable; a working copy that holds the only version of the work is not disposable, and the tool cannot tell the difference without looking.
+
+---
+
+### Observation 39: a placement seater must distinguish "no room" from "no such pin"
+
+**Status:** OPEN
+**Date:** 2026-09-16
+**Session context:** Composing the 43-part GSM master block outside the outline
+**Skill:** `.claude/scripts/pcbcompose.py`, `anchorplace_k.py`, `ringdesign_k.py`
+**Type:** internal
+**Phase/Area:** Stage B placement composition
+**Reference file:** `knowledge/pcb-placement-pipeline.md` §8.7 step 4
+
+**Issue:** Three parts reported "no legal seat" in a block that was 57 % full. The real cause was three wrong net names in the caller — C48 is on `VDD_EXT` not `+3V3`, C51 on `GSM_VRTC` not `VDD_EXT`, R12 on `LDO_EN` not `GSM_PWR_EN` — so no pose of those parts had a pad on the requested net and the search correctly found nothing anywhere. The message sent the reader to look for space, which was not the problem, and the same message would have been printed if the block really had been full.
+
+**Suggested improvement:** Every pose search keyed on a net should first assert the part HAS a pad on that net, and on failure print the part's actual net list. Applies wherever `serves`/`net` drives a search: `pcbcompose.hug_served`, `anchorplace_k`, `ringdesign_k`, `decappull.py`.
+
+**Principle:** Two different failures must not share one message. A search that returns nothing because the target is unreachable and a search that returns nothing because the target does not exist need different words, or the reader debugs the wrong thing.
+
+---
+
 ## 2026-07-23
 
 ### Observation 1: New skill candidates — schematic-lint and auto-layout engines
