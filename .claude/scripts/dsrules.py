@@ -116,13 +116,15 @@ def main():
     # because a neighbouring rail cap had drifted within 1.74 mm and answered in its place. The
     # assigned part is measured when there is one, and named in the line so the two cannot be
     # confused; with no assignment the nearest cap is still the best available answer.
-    serves: dict[str, str] = {}      # "U1.53" -> "C10"
+    serves: dict[str, str] = {}      # "U1.53" -> "C10"  (the first assignment; the DVDD path uses it)
+    serves_all: dict[str, list] = {}  # "U5.35" -> ["C57", "C56", "D7", "C45"]: a pin may carry several
     _pp = ROOT / "boards" / a.board / "pcbplan.json"
     if _pp.exists():
         for _b in (json.loads(_pp.read_text(encoding="utf-8")).get("blocks") or []):
             for _q in _b.get("parts") or []:
                 if _q.get("serves"):
                     serves.setdefault(str(_q["serves"]), _q["id"])
+                    serves_all.setdefault(str(_q["serves"]), []).append(_q["id"])
     _ann = ROOT / "boards" / a.board / "annotation.json"
     if _ann.exists() and serves:
         _map = {k: (v.get("ref") or k) for k, v in
@@ -133,6 +135,7 @@ def main():
         _refs = set(_map.values())
         _m = lambda tok: tok if tok in _refs else _map.get(tok, tok)
         serves = {f"{_m(k.split('.')[0])}.{k.split('.', 1)[1]}": _m(v) for k, v in serves.items()}
+        serves_all = {f"{_m(k.split('.')[0])}.{k.split('.', 1)[1]}": [_m(v) for v in vs] for k, vs in serves_all.items()}
 
     snapf = a.snapshot
     if not snapf:
@@ -298,25 +301,34 @@ def main():
                 if not net or not anchor_pads:
                     manual.append((rid, r["rule"][:74]))
                     continue
-                assigned = None
-                if ROLE:
-                    for _pin in (pm.get(ROLE) or []):
-                        assigned = assigned or serves.get(f"{des}.{_pin}")
-                best = taken = None
-                for d2, c2 in comps.items():
+                def qualifies(d2):
+                    c2 = comps[d2]
                     if len(c2["pads"]) != 2 or d2 == des:
-                        continue
-                    if assigned and d2 != assigned:
-                        continue
+                        return False
                     if net not in nets_of(d2) or "GND" not in nets_of(d2):
-                        continue
+                        return False
                     # a rule may bound the VALUE it is about: without this the SIM800C's 100 uF
                     # tantalum rule read "ok" against the 33 pF RF shunt beside the same pin
                     # (2026-09-16) -- nearest is not the same as the part the rule names
                     if r.get("min_nf") is not None or r.get("max_nf") is not None:
                         _v = cap_value(bom.get(d2, {}))
                         if _v is None or (r.get("min_nf") is not None and _v < r["min_nf"])                                 or (r.get("max_nf") is not None and _v > r["max_nf"]):
-                            continue
+                            return False
+                    return True
+                # the parts the DESIGN assigns to this pin -- all of them, filtered by what this
+                # rule is about; one pin carries the 33 pF, the 10 pF, the zener AND a tantalum,
+                # and taking the first assignment made the zener rule "see" only the 100 uF
+                assigned = None
+                if ROLE:
+                    _cands = [d2 for _pin in (pm.get(ROLE) or []) for d2 in serves_all.get(f"{des}.{_pin}", [])
+                              if d2 in comps and qualifies(d2)]
+                    assigned = set(_cands) or None
+                best = taken = None
+                for d2, c2 in comps.items():
+                    if d2 not in comps or not qualifies(d2):
+                        continue
+                    if assigned and d2 not in assigned:
+                        continue
                     for q2 in pads_on(d2, net):
                         for p in anchor_pads:
                             dd = math.dist(q2, p)
