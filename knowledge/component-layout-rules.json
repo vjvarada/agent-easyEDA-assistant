@@ -744,7 +744,8 @@
       "section": "Section 3 dimensions (p9) + Section 6.3 antenna installation (p12)",
       "quote": "Ra-01SH needs a soldered antenna; the module provides both half-hole (castellated) and round-hole pads. [translated from the Chinese original]"
      },
-     "_note": "The LCSC/JLC spec field says only 'Antenna Type: IPEX interface'. If pin 1 is used instead, the manufacturer application circuit (p12) puts a pi network (C2 - L1 - C1) and an ESD part on it."
+     "_note": "The LCSC/JLC spec field says only 'Antenna Type: IPEX interface'. If pin 1 is used instead, the manufacturer application circuit (p12) puts a pi network (C2 - L1 - C1) and an ESD part on it.",
+     "_looked_at": "2026-09-16: CONFIRMED BY EYE. p9 photo shows the IPEX body on the front face at the bottom-left corner, and the dimension drawing places it 1+/-0.1 mm in from the left edge, 1.5+/-0.1 from the top. p11 internal schematic: U3 IPEX sits on RF_OUT, and RF_OUT is also module pin 1 ANT -- the same node, as the rule says."
     },
     {
      "id": "RA01SH-ANT-KEEP-FROM-METAL",
@@ -780,6 +781,30 @@
       "section": "Section 5 schematic (p11, application block C21/C22 on 3V3) + Section 1 features (p5)",
       "quote": "C21 10uF | C22 100nF on 3V3 || Operating voltage 3.3 V, max output +22 dBm, max operating current 140 mA [translated from the Chinese original]"
      }
+    },
+    {
+     "id": "RA01SH-PLAIN-CRYSTAL-NOT-TCXO",
+     "kind": "value",
+     "severity": "warn",
+     "enforced_by": "MANUAL -- RF/firmware review",
+     "rule": "The module's reference is Y1 CRYSTAL4/SM (CY3225) with its load caps C19/C20 marked NC -- a PLAIN CRYSTAL, not a TCXO. The receiver tolerates a frequency error of about 25 % of the bandwidth, so BW 125 kHz allows +/-31 kHz (+/-36 ppm at 866 MHz) and a crystal is comfortable there. It becomes the limit only in the narrow-BW modes the '-148 dBm' headline figure comes from: BW 20.8 kHz allows only +/-5.2 kHz. Matters for a high-altitude flight, where the payload sees a large temperature swing. If narrow-BW long-range modes are wanted, a TCXO module (e.g. NiceRF LoRa1262, LCSC C5356643) is the swap.",
+     "source": {
+      "section": "Section 5 schematic (p11), Y1 + C19/C20",
+      "quote": "Y1 CRYSTAL4/SM CY3225; C19 NC; C20 NC"
+     },
+     "_looked_at": "2026-09-16: read off the rendered p11 schematic."
+    },
+    {
+     "id": "RA01SH-P-IS-NEARLY-PIN-COMPATIBLE",
+     "kind": "footprint",
+     "severity": "warn",
+     "enforced_by": "MANUAL -- part-change review",
+     "rule": "The high-power Ra-01SH-P (SX1262 + FEM, +29 dBm at 3.3 V / 750 mA, +31 dBm at 5 V / 1 A) shares 14 of 16 pin names and positions with the Ra-01SH. The two that differ are exactly the two this board leaves no-connect: pin 5 TXEN becomes VCCPA (the FEM supply, which MUST be fed) and pin 11 RXEN becomes RF_EN (internally pulled up, so NC = always enabled). It is NOT a free swap: it adds an EPA exposed ground pad this footprint does not have, it is 17x16 mm rather than 16x17, its TX current is 5x, and it is NOT on the JLCPCB mirror (only the lower-band Ra-01SC-P and Ra-01S-P are, at 178 and 85 pieces).",
+     "source": {
+      "section": "Ra-01SH-P Specification V1.0.0, Table 4 pin function definition (p9) and section 1.1 characteristics (p5)",
+      "quote": "5 VCCPA FEM chip power supply pin, input 5V maximum power can reach +31dBm. || 11 RF_EN FEM chip enable pin, high level is effective, the module is pulled up by default || EPA GND Ground, reliable grounding is required to facilitate heat dissipation"
+     },
+     "_looked_at": "2026-09-16: Table 4 rendered and read as a figure."
     }
    ],
    "pin_map": {
