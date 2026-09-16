@@ -132,7 +132,11 @@ def build(cfg: dict, board: str, pro: dict, board_nets: set[str]) -> tuple[dict,
     report: dict = {"classes": [], "unmatched_plan_nets": [], "unclassed_board_nets": [], "per_net_rules": []}
     classes = list(cfg.get("classes") or [])
     plane = cfg.get("plane")
-    if plane and plane.get("nets"):
+    # an explicit class of the same name wins: the comms board declares `plane` in `classes`
+    # AND a top-level `plane` pour spec, and both were written as net classes named `plane`
+    # (0.2032 and 0.5 mm) -- two classes with one name, and KiCad picks whichever it likes
+    # (verifier, 2026-09-16)
+    if plane and plane.get("nets") and not any(c.get("name") == plane.get("name", "plane") for c in classes):
         classes.append({"name": plane.get("name", "plane"), "width_mm": plane.get("width_mm", 0.5),
                         "clearance_mm": plane.get("clearance_mm"), "nets": plane["nets"],
                         "router_tier": plane.get("router_tier"), "color": plane.get("color", "#2ECC71")})

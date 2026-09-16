@@ -104,9 +104,9 @@ Electrical rules that bind this schematic:
 | U3 | **SIM800C** GSM (SMT LCC) — **D3 CLOSED** | **C2981431** | **963** | 7.03 @10 | landing recovery beacon, quad-band 850/900/1800/1900 |
 | U4 | **MIC29302AWD-TR** 3 A adj LDO, TO-252-5 | **C627907** | **2,649** | 1.44 | 5 V → **3.98 V** GSM rail. **2.5 W** burst; TAB needs ≥ 100 mm² 2 oz-equivalent copper (§9.2) |
 | R_ADJ1/2 | **274 Ω / 124 Ω** 1 % 0603 — LDO feedback divider | resolve at plan time | — | — | **Must draw 10 mA** — it is the regulator's minimum load (§9.1). Not a normal high-value divider |
-| U5 | **TXS0108EPWR** 8-bit level shifter | **C17206** | **34,035** | 0.23 | GSM UART, V_CCA = SIM800C `VDD_EXT` 2.8 V, V_CCB = 3V3. **Needs a 10 k pull-down on OE** (§9.3) |
+| U5 | **TXS0108EPWR** 8-bit level shifter | **C17206** | **34,035** | 0.23 | GSM UART, V_CCA = SIM800C `VDD_EXT` 2.8 V, V_CCB = 3V3. **Needs a pull-down on OE: 4.7 k** (§9.3; <= 8.2 k per the RP2350 pad erratum) |
 | U7 | **SN65HVD230DR** CAN transceiver | **C12084** | **57,863** | 0.41 | 3.3 V single-supply; R_RS = 0 Ω → High Speed |
-| U6 | **W25Q32JVSSIQ** 4 MB QSPI flash | **C5355146** | (avionics-verified) | — | Same size as Pico 2 → firmware flash map unchanged |
+| U6 | **W25Q32RVXHJQ** 4 MB QSPI flash, USON-8 2x3 | **C32246052** | 3,304 (2026-09-16) | — | Same size as Pico 2 → firmware flash map unchanged |
 | D1 | **PESD1CAN** | **C2687121** | **91,560** | 0.03 | CANH/CANL ESD at connector entry. SOT-23 **pin 3 = common/GND** |
 | J1 | **2×20 stack-through PC104** | **C35165** | **8,755** | 0.64 | THT; frozen v1.5 map §2. **Same part on all three boards** |
 | J3 | **u.FL** U.FL-R-SMT-1(80) | **C88374** | **83,600** | 0.07 | GSM antenna (SIM800C has no on-module connector) |
@@ -159,7 +159,7 @@ Copied blocks and their parts (all LCSC-verified on the avionics board):
 | Block | Parts |
 |---|---|
 | `mcu_core` | U1 **C42411118** + 9 × 100 nF + 10 µF + 2 × 100 nF + 4.7 µF |
-| `mcu_flash` | U6 **C5355146** W25Q32JVSSIQ (same 4 MB as Pico 2 → firmware flash map unchanged) + 100 nF |
+| `mcu_flash` | U6 **C32246052** W25Q32RVXHJQ USON-8 (the Pico 2 part; same 4 MB → firmware flash map unchanged) + 100 nF |
 | `mcu_xtal` | X1 **C20625731** ABM8 12 MHz + 2 × 15 pF C0G + 1 k on XOUT only |
 | `mcu_boot` | SW1/SW2 **C318884** + 2 × 1 k (BOOTSEL on QSPI_SS, RESET on SYS_RST_N) |
 | `mcu_vreg` | L_VREG **C42411119** (orientation-marked AOTA) + 3 × 4.7 µF + 33 Ω |
@@ -495,7 +495,7 @@ thermal vias into an inner plane (`MIC29302-COPPER-AREA`).
 `TXS0108E-OE-PULLDOWN`: OE must sit on a **pull-down to GND** and must not be
 raised until both V_CCA (2.8 V from `VDD_EXT`) and V_CCB (3V3) are stable. An MCU
 GPIO alone does **not** satisfy this — an RP2350 pin is high-Z until firmware
-configures it, so OE would float through reset. Add **R_OE = 10 k to GND** with
+configures it, so OE would float through reset. Add **R_OE = 4.7 k to GND** (not 10 k: <= 8.2 k per the RP2350 pad erratum, owner 2026-09-14) with
 GP23 driving it high later.
 
 `TXS0108E-NO-EXTERNAL-PULLS`: no external pull-ups or pull-downs on the A/B
@@ -574,7 +574,7 @@ Reproduced from the vendors' own reference circuits, not invented:
 | GSM antenna | pi footprint: R101 = 0 Ω series, C101/C102 shunts **DNP** · bidirectional TVS at the antenna side · 50 Ω controlled impedance throughout · connector as close to pin 32 as possible | SIM800C §4.9 Fig. 37–38 |
 | GSM power-on | N-FET pulling PWRKEY low. **No external pull-up** — internally pulled to 3 V | SIM800C §4.2.1 |
 | LDO input | 0.1 µF IN→GND (the rail arrives through a stacking connector = high AC impedance) | MIC29302A §4.1 |
-| Level shifter | 10 k pull-down on OE · 100 nF at V_CCA and V_CCB | TXS0108E §8.3, §8.4.1 |
+| Level shifter | 4.7 k pull-down on OE · 100 nF at V_CCA and V_CCB | TXS0108E §8.3, §8.4.1 |
 | LoRa | 10 µF + 100 nF at pin 3 | Ra-01SH p11 |
 | CAN | PESD1CAN at J1 · split term 2 × 60.4 Ω + 4.7 nF (**fitted**, bus end) · R_RS = 0 Ω to GND | SN65HVD230 §13.1 |
 
@@ -611,7 +611,7 @@ reads as "no card" until then, with nothing in hardware to show for it.
 
 Not yet read at primary source for this board, because they are carried over
 unchanged from the Avionics board where they were already reviewed: RP2350A (16
-rules already in the knowledge file), W25Q32JVSSIQ, ABM8 12 MHz crystal,
+rules already in the knowledge file), W25Q32RVXHJQ (USON-8, since 2026-09-16), ABM8 12 MHz crystal,
 AOTA-B201610S3R3 inductor, USB-C + USBLC6, AMS1117-3.3, WS2812B, microSD socket,
 PESD1CAN, AO3400A, C35165 stack header. The MLT-8530 buzzer and the SMN-305-ARP7
 SIM holder have no layout-critical content beyond what §6.9 records.

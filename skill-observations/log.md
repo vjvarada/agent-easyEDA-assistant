@@ -54,6 +54,8 @@ The docstring already refuses silk as a keep-out (correct: silk margin on fine-p
 
 ---
 
+**2026-09-16 update:** the `KeyError('tiers')` is closed (`width_table` reads both schemas), but the gate then calls `edabridge.preflight()` and `ex()` for the board box -- it was never ported to files-first, so width-aware routability has STILL never run on a KiCad board. The port is `_board_record_box` -> outline from the snapshot and dropping `preflight()` under `KICAD_PCB`.
+
 ### Observation 38: `copy_board()` destroys a lab copy that may be newer than the board it rebuilds from
 
 **Status:** OPEN
