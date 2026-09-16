@@ -100,7 +100,12 @@ def main() -> int:
             lay = kd.first(pad, "layers")
             pad.insert(pad.index(lay) + 1 if lay is not None else len(pad), S("net", want))
         # fields
-        for key, val in (("Value", info["value"].replace("{slash}", "/")), ("LCSC Part #", info["lcsc"]), ("Datasheet", info["datasheet"])):   # a symbol NAME escapes '/', a footprint value does not
+        # every field the sheet OWNS: parity grades `Description` and `LCSC` too, and until
+        # 2026-09-16 neither was refreshed here nor written on an added part, so a swap or an add
+        # left `footprint_symbol_field_mismatch` on the board for ever (8 on comms after USON-8)
+        for key, val in (("Value", info["value"].replace("{slash}", "/")), ("LCSC Part #", info["lcsc"]), ("LCSC", info["lcsc"]),
+                         ("Datasheet", info["datasheet"]), ("Description", info.get("description") or ""),
+                         ("Plan ID", info.get("plan_id") or "")):   # a symbol NAME escapes '/', a footprint value does not
             if val and (kd.prop(fp, key) or "") != val:
                 kd.set_prop(fp, key, val, hide=(key != "Value"))
                 field_changes += 1
@@ -177,7 +182,8 @@ def main() -> int:
                 print(f"  cannot add {ref}: no footprint on the sheet or in the manifest"); continue
             pad_nets = {k.split(".", 1)[1]: v for k, v in pin_net.items() if k.startswith(ref + ".")}
             node = b.place(fp_id, ref, round(x, 3), round(ymax + 8.0, 3), 0, "F.Cu", value=info["value"], pad_nets=pad_nets,
-                           fields={"LCSC Part #": info["lcsc"], "Datasheet": info["datasheet"]})
+                           fields={"LCSC Part #": info["lcsc"], "LCSC": info["lcsc"], "Datasheet": info["datasheet"],
+                                   "Description": info.get("description") or "", "Plan ID": info.get("plan_id") or ""})
             b.root.remove(node)
             i = node.index(kd.first(node, "at")) + 1
             node.insert(i, S("path", info["path"])); node.insert(i + 1, S("sheetname", info["sheetname"])); node.insert(i + 2, S("sheetfile", info["sheetfile"]))

@@ -1101,3 +1101,39 @@ the lab schematic and lab board, and never propagated to the tracked pair:
 was measured on the LAB revision.** The flash rotation in particular is only meaningful for the
 USON-8: the SOP-8 on the tracked board has a different pad geometry entirely, so that analysis does
 not transfer. Reconciling the two is an owner decision and is NOT done here.
+
+
+## 2026-09-16 (later): the GSM and LoRa schematics audited against their datasheets
+
+**Audit sources:** SIM800C_Hardware_Design_V1.05 (Fig 6 VBAT input p17, Fig 7 LDO p17, Fig 31 SIM p31,
+Fig 37 antenna p36, Fig 4 footprint p16), Ra-01SH V1.1 (p9 dimensions, p13 power notes), TXS0108E, and the
+Adafruit FONA 800 (`.tmp/ref/fona`, EAGLE, CC-BY-SA) parsed to a per-pin netlist and compared pin by pin.
+
+| block | verdict |
+|---|---|
+| gsm_sim | matches Fig 31 exactly: 51R series, 22 pF on the MODULE side (the figure's junctions are between module and resistor), 100 nF at the holder, 4.7k VDD_EXT->SIM_DET, ESD array with SIM_VDD on its rail pin |
+| gsm_rf | matches Fig 37: R101 0R fitted, C101/C102 lands DNP, D101 omitted by decision (14 V peak at 33 dBm; the recommended Murata LXES parts are the only ones that would survive there) |
+| gsm_pwr | Fig 7 topology with a 220/100 divider for the 10 mA minimum load; 3 x 22 uF + 10 uF + 100 nF at the input; 2 x 100 uF tantalum + 10 uF at the output which are ALSO the module's CA/CB |
+| gsm_mod | **three parts missing against Fig 6**: 33 pF + 10 pF RF-suppression shunts and a 5.1 V / 500 mW Zener at the VBAT pins. The FONA fits the same set (C5/C6/D1). Added as C57 (C1562), C56 (C32949), D7 (BZT52C5V1 C2903912, Table 6's MMSZ5231BT1G equivalent) |
+| lvl_shift | direction verified: module TXD -> A1 -> B1 -> MCU RX; MCU TX -> B2 -> A2 -> module RXD; OE pull-down; VCCA = VDD_EXT (50 mA max, loads ~1 mA) |
+| lora | pins 2-4, 6, 9-10, 12-16 as the datasheet; TXEN/RXEN/DIO2/DIO3 open by design; 100 nF + 10 uF on pin 3; NRESET open-drain node with 4.7k; p13 suggests an ESD device on the 3V3 input only where it meets an external connector -- not here |
+
+**Placed:** U6 (MIC29302) moved 2.0 mm south (it sat 0.68 mm under the VBAT row); the three Fig 6 parts
+at 1.75 / 2.20 / 3.6 mm from pin 35 and C17 (100 nF) at 3.0; the tantalums at 6.1 / 8.5 (floor set by the
+regulator under the pins -- ESR-limited burst, 6 nH of trace is nothing). `SIM800C-VBAT-BYPASS` max 6.5 mm
+with that reasoning. C27..C30 (LDO input bulk) and C6 (470 uF at the J1 entry) finally carry `serves`.
+
+**LoRa:** BUSY/DIO1 swapped on the MCU (GPIO9/GPIO14): 10 -> 7 bundle crossings, nothing moved. Module
++2.0 mm east; its pin-1 corner (the on-module IPEX, 1.0/1.5 mm in per p9) faces the east edge with a clear
+coax lane (y 149.8..153.1); C33 100 nF at 2.75, C34 10 uF at 3.9 (north slot; the south slot is the lane),
+R14 at 4.3; flank inside the 2.5 mm body-to-edge SOP, hence `edge_gap_mm 7.5`.
+
+**Footprint defect found and fixed:** U5's pads had a double rotation from the 2026-09-13 land correction
+(35 KiCad `shorting_items`, invisible to every placement gate). 42 rotations removed in both libraries, U5
+rebuilt; `fpvalidate_k` now checks a footprint's own pads.
+
+**Keep-out:** SIMCom Fig 4 resolved at 300 dpi (2.15 x 4.95, x 4.35..6.50 / y -7.43..-2.48 in U5's frame)
+and drawn as a TOP rule area by `coppergen_k --keepouts` (`copper-sim800c-keepout.json`).
+
+**Flash:** the tracked board carried the SOP-8 W25Q32JVSNIQ while the plan said USON-8 W25Q32RVXHJQ; both
+boards now regenerated from one plan (parity 0), so the lab/tracked divergence in the table above is closed.

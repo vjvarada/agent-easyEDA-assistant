@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import math
 import pathlib
 import re
@@ -82,11 +83,13 @@ def load_bom(board):
 def cap_value(entry):
     """nF from a BOM search_query / value string, or None."""
     s = (entry.get("value") or "") + " " + (entry.get("q") or "")
-    m = re.search(r"(\d+(?:\.\d+)?)\s*([munµ]?)F", s, re.I)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*([pmunµ]?)F", s, re.I)
     if not m:
         return None
     v = float(m.group(1))
-    return {"u": 1000.0, "µ": 1000.0, "n": 1.0, "m": 1e6, "": 1e9}[
+    # `p` was missing until 2026-09-16, so every pF part read as "not a capacitor" and the
+    # SIM800C's 33 pF / 10 pF rule failed as "no cap on +4V0 near U5"
+    return {"p": 0.001, "u": 1000.0, "µ": 1000.0, "n": 1.0, "m": 1e6, "": 1e9}[
         m.group(2).lower().replace("μ", "u") if m.group(2) else ""] * v
 
 
@@ -124,8 +127,12 @@ def main():
     if _ann.exists() and serves:
         _map = {k: (v.get("ref") or k) for k, v in
                 (json.loads(_ann.read_text(encoding="utf-8")).get("parts") or {}).items()}
-        serves = {f"{_map.get(k.split('.')[0], k.split('.')[0])}.{k.split('.', 1)[1]}": _map.get(v, v)
-                  for k, v in serves.items()}
+        # pcbplan.json is DESIGNATOR-keyed; a token that is already a board designator must NOT be
+        # remapped as a plan id -- `U5` is both the SIM800C's designator and the TXS0108E's plan
+        # id, and remapping it to `U7` erased every SIM800C assignment (2026-09-16, E12.15 class)
+        _refs = set(_map.values())
+        _m = lambda tok: tok if tok in _refs else _map.get(tok, tok)
+        serves = {f"{_m(k.split('.')[0])}.{k.split('.', 1)[1]}": _m(v) for k, v in serves.items()}
 
     snapf = a.snapshot
     if not snapf:
@@ -140,12 +147,22 @@ def main():
         return {p.get("net") for p in comps[des]["pads"] if p.get("net")}
 
     # --- which designators match which rule set ---------------------------
+    # a MODULE has no `search_query` in the plan (it is bought by LCSC code), so `q` is empty
+    # and its footprint name is the package, not the part: SIM800C on jlc:GSM-SMD_42P matched
+    # nothing for three days and its rule set was never measured (2026-09-16). The annotated
+    # VALUE carries the MPN.
+    import json as _json
+    _ann_p = Path("boards") / a.board / "annotation.json"
+    _val = {}
+    if _ann_p.exists():
+        for _v in (_json.loads(_ann_p.read_text(encoding="utf-8")).get("parts") or {}).values():
+            _val[_v.get("ref")] = (_v.get("value") or "").upper()
     matched = []
     for spec in db["components"]:
         m = spec["match"]
         for des, c in comps.items():
             fp = (c.get("footprint_name") or "").upper()
-            q = (bom.get(des, {}).get("q") or "").upper()
+            q = ((bom.get(des, {}).get("q") or "") + " " + _val.get(des, "")).upper()
             mpn = (m.get("mpn") or "").upper()
             hit = False
             if m.get("footprint_like") and m["footprint_like"].upper() in fp:
@@ -243,7 +260,13 @@ def main():
                         # the AMS1117's compensation cap belongs at VOUT, and in SOT-223 VOUT is
                         # BOTH pin 2 and the tab (pad 4) -- measuring to the nearer of the two is
                         # correct, they are the same node
-                        "AMS1117-COUT-NEAR": "VOUT"}.get(rid)
+                        "AMS1117-COUT-NEAR": "VOUT",
+                        # the SIM800C and Ra-01SH proximity rules fell to MANUAL for three days
+                        # because nothing here named their pin (2026-09-16): every value+proximity
+                        # rule needs a ROLE, or it is not measured and the board reads green
+                        "SIM800C-VBAT-BYPASS": "VBAT",
+                        "SIM800C-VBAT-RF-ZENER": "VBAT",
+                        "RA01SH-SUPPLY-DECAP": "3V3"}.get(rid)
                 pm = spec.get("pin_map") or {}
                 anchor_pads = None
                 if ROLE:
@@ -287,6 +310,13 @@ def main():
                         continue
                     if net not in nets_of(d2) or "GND" not in nets_of(d2):
                         continue
+                    # a rule may bound the VALUE it is about: without this the SIM800C's 100 uF
+                    # tantalum rule read "ok" against the 33 pF RF shunt beside the same pin
+                    # (2026-09-16) -- nearest is not the same as the part the rule names
+                    if r.get("min_nf") is not None or r.get("max_nf") is not None:
+                        _v = cap_value(bom.get(d2, {}))
+                        if _v is None or (r.get("min_nf") is not None and _v < r["min_nf"])                                 or (r.get("max_nf") is not None and _v > r["max_nf"]):
+                            continue
                     for q2 in pads_on(d2, net):
                         for p in anchor_pads:
                             dd = math.dist(q2, p)

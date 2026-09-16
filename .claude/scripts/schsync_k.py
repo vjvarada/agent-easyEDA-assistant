@@ -297,7 +297,8 @@ def sheet_symbols(board: str) -> dict[str, dict]:
             out[ref] = {"uuid": u, "path": f"{prefix}/{u}", "sheetname": "/" if key is None else f"/{key}/",
                         "sheetfile": sch_p.name, "page": key,
                         "value": kd.prop(s, "Value") or "", "footprint": kd.prop(s, "Footprint") or "",
-                        "lcsc": kd.prop(s, "LCSC Part #") or kd.prop(s, "LCSC") or "", "datasheet": kd.prop(s, "Datasheet") or ""}
+                        "lcsc": kd.prop(s, "LCSC Part #") or kd.prop(s, "LCSC") or "", "datasheet": kd.prop(s, "Datasheet") or "",
+                        "description": kd.prop(s, "Description") or "", "plan_id": kd.prop(s, "Plan ID") or ""}
     return out
 
 

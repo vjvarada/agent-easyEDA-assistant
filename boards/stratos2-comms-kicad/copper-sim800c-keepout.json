@@ -1,0 +1,9 @@
+{
+ "name": "sim800c-keepout",
+ "_why": "SIM800C_Hardware_Design_V1.05 Figure 4 (p16), 'Keep out of Area': a hatched rectangle 2.15 x 4.95 mm inboard of the right-hand pad column, spanning pins 30-33 (GSM_ANT and its ground flank) -- the module's internal RF feed. Read at 300 dpi on 2026-09-16: right edge 1.05 mm inboard of the right pad column's centreline (SIMCom pad centre at 7.55 from the module axis, so x 4.35..6.50), top 1.37 mm below the module-area top edge (y -7.43..-2.48, module half-height 8.80). Coordinates are in U5's own frame; coppergen applies its rotation. The fetched JLC footprint declares no keep-out, so without this a ground pour floods it and nothing warns. TOP copper only: it is a footprint-side keep-out; the In1 plane is not cut.",
+ "anchor": {"designator": "U5"},
+ "keepouts": [
+  {"layer": "TOP", "name": "rf-corner", "points": [[4.35, -7.43], [6.50, -7.43], [6.50, -2.48], [4.35, -2.48]],
+   "tracks": false, "vias": false, "pour": false, "pads": true, "footprints": true}
+ ]
+}

@@ -6,7 +6,7 @@
    "id": "U1",
    "lcsc": "C42411118",
    "x": 860,
-   "y": -300,
+   "y": -295,
    "rot": 0,
    "block": "mcu_core",
    "nets": {
@@ -52,8 +52,8 @@
     "7": "LORA_MISO",
     "8": "LORA_NSS",
     "12": "LORA_NRESET",
-    "13": "LORA_DIO1",
-    "18": "LORA_BUSY",
+    "18": "LORA_DIO1",
+    "13": "LORA_BUSY",
     "31": "WS_DIN",
     "33": "BUZZ_GATE",
     "32": "GSM_PWR_EN",
@@ -175,9 +175,9 @@
   },
   {
    "id": "C_3V3B",
-   "lcsc": "C19702",
+   "lcsc": "C15525",
    "x": 500,
-   "y": -1065,
+   "y": -1060,
    "rot": 90,
    "block": "mcu_core",
    "nets": {
@@ -189,7 +189,7 @@
    "id": "C_DV1",
    "lcsc": "C1525",
    "x": 1180,
-   "y": -130,
+   "y": -125,
    "rot": 90,
    "block": "mcu_core",
    "nets": {
@@ -201,7 +201,7 @@
    "id": "C_DV2",
    "lcsc": "C1525",
    "x": 1180,
-   "y": -300,
+   "y": -295,
    "rot": 90,
    "block": "mcu_core",
    "nets": {
@@ -211,9 +211,9 @@
   },
   {
    "id": "C_DV3",
-   "lcsc": "C19666",
+   "lcsc": "C2932473",
    "x": 1180,
-   "y": -470,
+   "y": -465,
    "rot": 90,
    "block": "mcu_core",
    "nets": {
@@ -247,7 +247,7 @@
   },
   {
    "id": "C_1V1",
-   "lcsc": "C19666",
+   "lcsc": "C2932473",
    "x": 1850,
    "y": 440,
    "rot": 90,
@@ -272,7 +272,7 @@
   },
   {
    "id": "C_AVDD",
-   "lcsc": "C19666",
+   "lcsc": "C2932473",
    "x": 2300,
    "y": 430,
    "rot": 0,
@@ -337,9 +337,9 @@
   },
   {
    "id": "U6",
-   "lcsc": "C5355146",
-   "x": 3905,
-   "y": 360,
+   "lcsc": "C32246052",
+   "x": 3900,
+   "y": 355,
    "rot": 0,
    "block": "mcu_flash",
    "nets": {
@@ -433,7 +433,7 @@
    "id": "J1",
    "lcsc": "C35165",
    "x": 900,
-   "y": -1855,
+   "y": -1845,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -475,7 +475,7 @@
    "id": "R_ARM",
    "lcsc": "C25744",
    "x": 575,
-   "y": -1515,
+   "y": -1505,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -487,7 +487,7 @@
    "id": "Q3",
    "lcsc": "C20917",
    "x": 595,
-   "y": -1700,
+   "y": -1690,
    "rot": 90,
    "block": "stack_if",
    "nets": {
@@ -500,7 +500,7 @@
    "id": "R_Q3G",
    "lcsc": "C25900",
    "x": 555,
-   "y": -1935,
+   "y": -1925,
    "rot": 90,
    "block": "stack_if",
    "orient_partner": true,
@@ -513,7 +513,7 @@
    "id": "C_RSTP",
    "lcsc": "C1525",
    "x": 555,
-   "y": -2175,
+   "y": -2165,
    "rot": 90,
    "block": "stack_if",
    "orient_partner": true,
@@ -526,7 +526,7 @@
    "id": "R_PPSS",
    "lcsc": "C2906868",
    "x": 1180,
-   "y": -1585,
+   "y": -1575,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -538,7 +538,7 @@
    "id": "R_PFS",
    "lcsc": "C2906868",
    "x": 1165,
-   "y": -1645,
+   "y": -1635,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -550,7 +550,7 @@
    "id": "R_SDAS",
    "lcsc": "C2906868",
    "x": 1170,
-   "y": -1705,
+   "y": -1695,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -562,7 +562,7 @@
    "id": "R_SCLS",
    "lcsc": "C2906868",
    "x": 1170,
-   "y": -1765,
+   "y": -1755,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -574,7 +574,7 @@
    "id": "R_ARMS",
    "lcsc": "C2906868",
    "x": 1180,
-   "y": -1825,
+   "y": -1815,
    "rot": 0,
    "block": "stack_if",
    "nets": {
@@ -586,7 +586,7 @@
    "id": "R_SRS",
    "lcsc": "C2906868",
    "x": 1195,
-   "y": -2000,
+   "y": -1990,
    "rot": 90,
    "block": "stack_if",
    "nets": {
@@ -598,7 +598,7 @@
    "id": "C_5VB",
    "lcsc": "C2858856",
    "x": 1660,
-   "y": -1535,
+   "y": -1525,
    "rot": 90,
    "block": "stack_bulk",
    "nets": {
@@ -610,7 +610,7 @@
    "id": "C_5VD",
    "lcsc": "C1525",
    "x": 1790,
-   "y": -1535,
+   "y": -1525,
    "rot": 90,
    "block": "stack_bulk",
    "nets": {
@@ -622,7 +622,7 @@
    "id": "C_3V3L",
    "lcsc": "C19702",
    "x": 1910,
-   "y": -1535,
+   "y": -1525,
    "rot": 90,
    "block": "stack_bulk",
    "nets": {
@@ -634,7 +634,7 @@
    "id": "C_3V3D",
    "lcsc": "C1525",
    "x": 2040,
-   "y": -1535,
+   "y": -1525,
    "rot": 90,
    "block": "stack_bulk",
    "nets": {
@@ -646,7 +646,7 @@
    "id": "U7",
    "lcsc": "C12084",
    "x": 2800,
-   "y": -1660,
+   "y": -1650,
    "rot": 0,
    "block": "can_xcvr",
    "nets": {
@@ -663,7 +663,7 @@
    "id": "C_CAN",
    "lcsc": "C1525",
    "x": 2490,
-   "y": -1535,
+   "y": -1525,
    "rot": 90,
    "block": "can_xcvr",
    "nets": {
@@ -675,7 +675,7 @@
    "id": "D1",
    "lcsc": "C2687121",
    "x": 2490,
-   "y": -1770,
+   "y": -1760,
    "rot": 90,
    "block": "can_xcvr",
    "nets": {
@@ -688,7 +688,7 @@
    "id": "R_RS",
    "lcsc": "C60485",
    "x": 3000,
-   "y": -1650,
+   "y": -1640,
    "rot": 90,
    "block": "can_xcvr",
    "nets": {
@@ -700,7 +700,7 @@
    "id": "R_T1",
    "lcsc": "C2933247",
    "x": 3565,
-   "y": -1515,
+   "y": -1505,
    "rot": 90,
    "block": "can_term",
    "orient_partner": true,
@@ -713,7 +713,7 @@
    "id": "R_T2",
    "lcsc": "C2933247",
    "x": 3565,
-   "y": -1645,
+   "y": -1635,
    "rot": 270,
    "block": "can_term",
    "orient_partner": true,
@@ -726,7 +726,7 @@
    "id": "JP_T1",
    "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
    "x": 3565,
-   "y": -1775,
+   "y": -1765,
    "rot": 90,
    "block": "can_term",
    "dnp": true,
@@ -741,7 +741,7 @@
    "id": "JP_T2",
    "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
    "x": 3565,
-   "y": -1955,
+   "y": -1945,
    "rot": 90,
    "block": "can_term",
    "dnp": true,
@@ -756,7 +756,7 @@
    "id": "C_T",
    "lcsc": "C53987",
    "x": 3750,
-   "y": -1570,
+   "y": -1560,
    "rot": 90,
    "block": "can_term",
    "nets": {
@@ -768,7 +768,7 @@
    "id": "U4",
    "lcsc": "C627907",
    "x": 795,
-   "y": -3305,
+   "y": -3295,
    "rot": 0,
    "block": "gsm_pwr",
    "nets": {
@@ -784,7 +784,7 @@
    "id": "C_LDOI",
    "lcsc": "C1525",
    "x": 500,
-   "y": -2725,
+   "y": -2715,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -796,7 +796,7 @@
    "id": "C_LDOI2",
    "lcsc": "C19702",
    "x": 500,
-   "y": -2895,
+   "y": -2885,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -808,7 +808,7 @@
    "id": "R_EN_S",
    "lcsc": "C11702",
    "x": 500,
-   "y": -3135,
+   "y": -3125,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -821,7 +821,7 @@
    "id": "R_ENPD",
    "lcsc": "C25744",
    "x": 500,
-   "y": -3390,
+   "y": -3380,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -834,7 +834,7 @@
    "id": "C_LDOI3",
    "lcsc": "C2918511",
    "x": 500,
-   "y": -3560,
+   "y": -3550,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -846,7 +846,7 @@
    "id": "C_LDOI4",
    "lcsc": "C2918511",
    "x": 500,
-   "y": -3730,
+   "y": -3720,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -858,7 +858,7 @@
    "id": "C_LDOI5",
    "lcsc": "C2918511",
    "x": 500,
-   "y": -3900,
+   "y": -3890,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -870,7 +870,7 @@
    "id": "R_ADJ1",
    "lcsc": "C2907014",
    "x": 920,
-   "y": -2645,
+   "y": -2635,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -883,7 +883,7 @@
    "id": "R_ADJ2",
    "lcsc": "C2906981",
    "x": 920,
-   "y": -2775,
+   "y": -2765,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -896,7 +896,7 @@
    "id": "C_VB_A1",
    "lcsc": "C8649",
    "x": 920,
-   "y": -2940,
+   "y": -2930,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -908,7 +908,7 @@
    "id": "C_VB_A2",
    "lcsc": "C8649",
    "x": 920,
-   "y": -3100,
+   "y": -3090,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -920,7 +920,7 @@
    "id": "C_VB_B",
    "lcsc": "C19702",
    "x": 920,
-   "y": -3265,
+   "y": -3255,
    "rot": 90,
    "block": "gsm_pwr",
    "nets": {
@@ -932,7 +932,7 @@
    "id": "R_VS1",
    "lcsc": "C25744",
    "x": 920,
-   "y": -3435,
+   "y": -3425,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -945,7 +945,7 @@
    "id": "R_VS2",
    "lcsc": "C25744",
    "x": 920,
-   "y": -3740,
+   "y": -3730,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -958,7 +958,7 @@
    "id": "C_VS",
    "lcsc": "C1525",
    "x": 920,
-   "y": -3980,
+   "y": -3970,
    "rot": 90,
    "block": "gsm_pwr",
    "orient_partner": true,
@@ -971,7 +971,7 @@
    "id": "U3",
    "lcsc": "C2981431",
    "x": 1735,
-   "y": -3090,
+   "y": -3330,
    "rot": 0,
    "block": "gsm_mod",
    "nets": {
@@ -1005,7 +1005,7 @@
    "id": "C_GSM",
    "lcsc": "C1525",
    "x": 1380,
-   "y": -2645,
+   "y": -2635,
    "rot": 90,
    "block": "gsm_mod",
    "nets": {
@@ -1017,7 +1017,7 @@
    "id": "Q2",
    "lcsc": "C20917",
    "x": 1380,
-   "y": -2895,
+   "y": -2885,
    "rot": 90,
    "block": "gsm_mod",
    "nets": {
@@ -1030,7 +1030,7 @@
    "id": "R_Q2G",
    "lcsc": "C25900",
    "x": 1380,
-   "y": -3140,
+   "y": -3130,
    "rot": 90,
    "block": "gsm_mod",
    "orient_partner": true,
@@ -1043,7 +1043,7 @@
    "id": "R_STAT",
    "lcsc": "C25741",
    "x": 1380,
-   "y": -3380,
+   "y": -3370,
    "rot": 90,
    "block": "gsm_mod",
    "nets": {
@@ -1055,7 +1055,7 @@
    "id": "C_VRTC",
    "lcsc": "C19666",
    "x": 1380,
-   "y": -3530,
+   "y": -3520,
    "rot": 90,
    "block": "gsm_mod",
    "nets": {
@@ -1064,10 +1064,46 @@
    }
   },
   {
+   "id": "C_VB_33P",
+   "lcsc": "C1562",
+   "x": 1380,
+   "y": -3685,
+   "rot": 90,
+   "block": "gsm_mod",
+   "nets": {
+    "1": "+4V0",
+    "2": "GND"
+   }
+  },
+  {
+   "id": "C_VB_10P",
+   "lcsc": "C32949",
+   "x": 1380,
+   "y": -3850,
+   "rot": 90,
+   "block": "gsm_mod",
+   "nets": {
+    "1": "+4V0",
+    "2": "GND"
+   }
+  },
+  {
+   "id": "D_VBAT",
+   "lcsc": "C2903912",
+   "x": 1380,
+   "y": -4020,
+   "rot": 90,
+   "block": "gsm_mod",
+   "nets": {
+    "1": "+4V0",
+    "2": "GND"
+   }
+  },
+  {
    "id": "J5",
    "lcsc": "C720512",
    "x": 2710,
-   "y": -2990,
+   "y": -2980,
    "rot": 0,
    "block": "gsm_sim",
    "nets": {
@@ -1086,7 +1122,7 @@
    "id": "R_SIM_R",
    "lcsc": "C2909368",
    "x": 2435,
-   "y": -2590,
+   "y": -2580,
    "rot": 0,
    "block": "gsm_sim",
    "nets": {
@@ -1098,7 +1134,7 @@
    "id": "R_SIM_C",
    "lcsc": "C2909368",
    "x": 2435,
-   "y": -2650,
+   "y": -2640,
    "rot": 0,
    "block": "gsm_sim",
    "nets": {
@@ -1110,7 +1146,7 @@
    "id": "R_SIM_D",
    "lcsc": "C2909368",
    "x": 2440,
-   "y": -2710,
+   "y": -2700,
    "rot": 0,
    "block": "gsm_sim",
    "nets": {
@@ -1122,7 +1158,7 @@
    "id": "C_SIM_R",
    "lcsc": "C1555",
    "x": 2375,
-   "y": -2880,
+   "y": -2870,
    "rot": 90,
    "block": "gsm_sim",
    "nets": {
@@ -1134,7 +1170,7 @@
    "id": "C_SIM_C",
    "lcsc": "C1555",
    "x": 2375,
-   "y": -3100,
+   "y": -3090,
    "rot": 90,
    "block": "gsm_sim",
    "nets": {
@@ -1146,7 +1182,7 @@
    "id": "C_SIM_D",
    "lcsc": "C1555",
    "x": 2375,
-   "y": -3330,
+   "y": -3320,
    "rot": 90,
    "block": "gsm_sim",
    "nets": {
@@ -1158,7 +1194,7 @@
    "id": "C_SIM_V",
    "lcsc": "C1525",
    "x": 3090,
-   "y": -2830,
+   "y": -2820,
    "rot": 90,
    "block": "gsm_sim",
    "nets": {
@@ -1170,7 +1206,7 @@
    "id": "R_SIM_DET",
    "lcsc": "C25900",
    "x": 3090,
-   "y": -3000,
+   "y": -2990,
    "rot": 90,
    "block": "gsm_sim",
    "nets": {
@@ -1182,7 +1218,7 @@
    "id": "D_SIM",
    "lcsc": "C558418",
    "x": 3095,
-   "y": -3210,
+   "y": -3200,
    "rot": 90,
    "block": "gsm_sim",
    "nets": {
@@ -1197,7 +1233,7 @@
    "id": "C_ANT1",
    "lcsc": "C1555",
    "x": 3660,
-   "y": -2680,
+   "y": -2670,
    "rot": 180,
    "block": "gsm_rf",
    "dnp": true,
@@ -1211,7 +1247,7 @@
    "id": "R_ANT",
    "lcsc": "C60485",
    "x": 3920,
-   "y": -2680,
+   "y": -2670,
    "rot": 0,
    "block": "gsm_rf",
    "orient_partner": true,
@@ -1224,7 +1260,7 @@
    "id": "C_ANT2",
    "lcsc": "C1555",
    "x": 4020,
-   "y": -2680,
+   "y": -2670,
    "rot": 90,
    "block": "gsm_rf",
    "dnp": true,
@@ -1237,7 +1273,7 @@
    "id": "R_ANTESD",
    "lcsc": "C60485",
    "x": 4140,
-   "y": -2680,
+   "y": -2670,
    "rot": 90,
    "block": "gsm_rf",
    "dnp": true,
@@ -1250,7 +1286,7 @@
    "id": "J3",
    "lcsc": "C88374",
    "x": 4295,
-   "y": -2690,
+   "y": -2680,
    "rot": 270,
    "block": "gsm_rf",
    "orient_partner": true,
@@ -1264,7 +1300,7 @@
    "id": "U5",
    "lcsc": "C17206",
    "x": 5065,
-   "y": -2740,
+   "y": -2730,
    "rot": 0,
    "block": "lvl_shift",
    "nets": {
@@ -1282,7 +1318,7 @@
    "id": "C_VCCA",
    "lcsc": "C1525",
    "x": 4750,
-   "y": -2670,
+   "y": -2660,
    "rot": 90,
    "block": "lvl_shift",
    "nets": {
@@ -1294,7 +1330,7 @@
    "id": "C_VCCA2",
    "lcsc": "C19702",
    "x": 4750,
-   "y": -2840,
+   "y": -2830,
    "rot": 90,
    "block": "lvl_shift",
    "nets": {
@@ -1306,7 +1342,7 @@
    "id": "C_VCCB",
    "lcsc": "C1525",
    "x": 5330,
-   "y": -2650,
+   "y": -2640,
    "rot": 90,
    "block": "lvl_shift",
    "nets": {
@@ -1318,7 +1354,7 @@
    "id": "R_OE",
    "lcsc": "C25900",
    "x": 5330,
-   "y": -2860,
+   "y": -2850,
    "rot": 90,
    "block": "lvl_shift",
    "nets": {
@@ -1330,7 +1366,7 @@
    "id": "J6",
    "lcsc": "C165948",
    "x": 675,
-   "y": -4460,
+   "y": -4500,
    "rot": 0,
    "block": "usb_if",
    "nets": {
@@ -1354,7 +1390,7 @@
    "id": "R_CC1",
    "lcsc": "C25905",
    "x": 655,
-   "y": -4615,
+   "y": -4655,
    "rot": 90,
    "block": "usb_if",
    "orient_partner": true,
@@ -1367,7 +1403,7 @@
    "id": "R_CC2",
    "lcsc": "C25905",
    "x": 675,
-   "y": -4730,
+   "y": -4770,
    "rot": 0,
    "block": "usb_if",
    "nets": {
@@ -1379,7 +1415,7 @@
    "id": "U13",
    "lcsc": "C7519",
    "x": 685,
-   "y": -4870,
+   "y": -4910,
    "rot": 0,
    "block": "usb_if",
    "nets": {
@@ -1395,7 +1431,7 @@
    "id": "R_USBP",
    "lcsc": "C2909343",
    "x": 655,
-   "y": -5010,
+   "y": -5050,
    "rot": 90,
    "block": "usb_if",
    "orient_partner": true,
@@ -1408,7 +1444,7 @@
    "id": "R_USBN",
    "lcsc": "C2909343",
    "x": 645,
-   "y": -5165,
+   "y": -5205,
    "rot": 0,
    "block": "usb_if",
    "nets": {
@@ -1420,7 +1456,7 @@
    "id": "C_VBUS",
    "lcsc": "C19666",
    "x": 715,
-   "y": -5230,
+   "y": -5270,
    "rot": 0,
    "block": "usb_if",
    "nets": {
@@ -1432,7 +1468,7 @@
    "id": "D_VBUS",
    "lcsc": "C22452",
    "x": 1335,
-   "y": -4435,
+   "y": -4475,
    "rot": 180,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1451,7 +1487,7 @@
    "id": "U14",
    "lcsc": "C6186",
    "x": 1615,
-   "y": -4420,
+   "y": -4460,
    "rot": 0,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1472,7 +1508,7 @@
    "id": "D_BENCH",
    "lcsc": "C22452",
    "x": 1770,
-   "y": -4435,
+   "y": -4475,
    "rot": 180,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1491,7 +1527,7 @@
    "id": "C_VSYS",
    "lcsc": "C45783",
    "x": 1300,
-   "y": -4555,
+   "y": -4595,
    "rot": 90,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1510,7 +1546,7 @@
    "id": "C_5V",
    "lcsc": "C1525",
    "x": 1425,
-   "y": -4555,
+   "y": -4595,
    "rot": 90,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1529,7 +1565,7 @@
    "id": "C_LDI",
    "lcsc": "C19702",
    "x": 1550,
-   "y": -4555,
+   "y": -4595,
    "rot": 90,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1548,7 +1584,7 @@
    "id": "C_LDO",
    "lcsc": "C19702",
    "x": 1675,
-   "y": -4545,
+   "y": -4585,
    "rot": 90,
    "block": "bench_pwr",
    "rail_bus": true,
@@ -1567,7 +1603,7 @@
    "id": "U2",
    "lcsc": "C2764087",
    "x": 2490,
-   "y": -4540,
+   "y": -4580,
    "rot": 0,
    "block": "lora",
    "nets": {
@@ -1588,7 +1624,7 @@
    "id": "C_LORA1",
    "lcsc": "C1525",
    "x": 2185,
-   "y": -4455,
+   "y": -4495,
    "rot": 90,
    "block": "lora",
    "nets": {
@@ -1600,7 +1636,7 @@
    "id": "C_LORA2",
    "lcsc": "C19702",
    "x": 2185,
-   "y": -4625,
+   "y": -4665,
    "rot": 90,
    "block": "lora",
    "nets": {
@@ -1612,7 +1648,7 @@
    "id": "R_LORARST",
    "lcsc": "C25900",
    "x": 2750,
-   "y": -4505,
+   "y": -4545,
    "rot": 90,
    "block": "lora",
    "nets": {
@@ -1624,7 +1660,7 @@
    "id": "Q4",
    "lcsc": "C20917",
    "x": 3200,
-   "y": -4455,
+   "y": -4495,
    "rot": 270,
    "block": "arm_kill",
    "orient_partner": true,
@@ -1638,7 +1674,7 @@
    "id": "R_ARMI",
    "lcsc": "C25744",
    "x": 3295,
-   "y": -4500,
+   "y": -4540,
    "rot": 90,
    "block": "arm_kill",
    "nets": {
@@ -1650,7 +1686,7 @@
    "id": "Q5",
    "lcsc": "C20917",
    "x": 3450,
-   "y": -4455,
+   "y": -4495,
    "rot": 0,
    "block": "arm_kill",
    "nets": {
@@ -1663,7 +1699,7 @@
    "id": "Q6",
    "lcsc": "C20917",
    "x": 3625,
-   "y": -4470,
+   "y": -4510,
    "rot": 0,
    "block": "arm_kill",
    "orient_partner": true,
@@ -1677,7 +1713,7 @@
    "id": "BZ1",
    "lcsc": "C96093",
    "x": 4075,
-   "y": -4455,
+   "y": -4495,
    "rot": 180,
    "block": "buzzer",
    "orient_partner": true,
@@ -1690,7 +1726,7 @@
    "id": "Q1",
    "lcsc": "C20917",
    "x": 4210,
-   "y": -4435,
+   "y": -4475,
    "rot": 180,
    "block": "buzzer",
    "orient_partner": true,
@@ -1704,7 +1740,7 @@
    "id": "R_Q1G",
    "lcsc": "C25900",
    "x": 4505,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "buzzer",
    "orient_partner": true,
@@ -1717,7 +1753,7 @@
    "id": "D_BZ",
    "lcsc": "C22452",
    "x": 4600,
-   "y": -4455,
+   "y": -4495,
    "rot": 90,
    "block": "buzzer",
    "nets": {
@@ -1729,7 +1765,7 @@
    "id": "LED1",
    "lcsc": "C2761795",
    "x": 5085,
-   "y": -4450,
+   "y": -4490,
    "rot": 0,
    "block": "heartbeat_led",
    "nets": {
@@ -1742,7 +1778,7 @@
    "id": "C_LED",
    "lcsc": "C1525",
    "x": 5300,
-   "y": -4455,
+   "y": -4495,
    "rot": 90,
    "block": "heartbeat_led",
    "nets": {
@@ -1754,7 +1790,7 @@
    "id": "C_LEDB",
    "lcsc": "C19702",
    "x": 5425,
-   "y": -4455,
+   "y": -4495,
    "rot": 90,
    "block": "heartbeat_led",
    "nets": {
@@ -1766,7 +1802,7 @@
    "id": "TP_5V",
    "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
    "x": 5850,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "test_points",
    "dnp": true,
@@ -1778,7 +1814,7 @@
    "id": "TP_3V3",
    "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
    "x": 5965,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "test_points",
    "dnp": true,
@@ -1790,7 +1826,7 @@
    "id": "TP_4V0",
    "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
    "x": 6080,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "test_points",
    "dnp": true,
@@ -1802,7 +1838,7 @@
    "id": "TP_GND",
    "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
    "x": 6195,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "test_points",
    "dnp": true,
@@ -1814,7 +1850,7 @@
    "id": "TP_1V1",
    "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
    "x": 6310,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "test_points",
    "dnp": true,
@@ -1826,7 +1862,7 @@
    "id": "TP_VDDEXT",
    "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
    "x": 6425,
-   "y": -4435,
+   "y": -4475,
    "rot": 0,
    "block": "test_points",
    "dnp": true,
@@ -1841,7 +1877,7 @@
    "title": "MCU CORE",
    "bbox": [
     430,
-    -1170,
+    -1160,
     1290,
     600
    ],
@@ -1896,9 +1932,9 @@
    "title": "STACK IF",
    "bbox": [
     430,
-    -2280,
+    -2270,
     1350,
-    -1400
+    -1390
    ],
    "group": "stack"
   },
@@ -1907,9 +1943,9 @@
    "title": "STACK BULK",
    "bbox": [
     1610,
-    -1645,
+    -1635,
     2150,
-    -1400
+    -1390
    ],
    "group": "stack"
   },
@@ -1918,9 +1954,9 @@
    "title": "CAN XCVR",
    "bbox": [
     2410,
-    -1885,
+    -1875,
     3110,
-    -1400
+    -1390
    ],
    "group": "stack"
   },
@@ -1929,9 +1965,9 @@
    "title": "CAN TERM",
    "bbox": [
     3370,
-    -2090,
+    -2080,
     3860,
-    -1400
+    -1390
    ],
    "group": "stack"
   },
@@ -1940,9 +1976,9 @@
    "title": "GSM PWR",
    "bbox": [
     430,
-    -4090,
+    -4080,
     1035,
-    -2510
+    -2500
    ],
    "group": "gsm"
   },
@@ -1951,9 +1987,9 @@
    "title": "GSM MOD",
    "bbox": [
     1295,
-    -3640,
+    -4130,
     2005,
-    -2510
+    -2500
    ],
    "group": "gsm"
   },
@@ -1962,9 +1998,9 @@
    "title": "GSM SIM",
    "bbox": [
     2265,
-    -3435,
+    -3425,
     3320,
-    -2510
+    -2500
    ],
    "group": "gsm"
   },
@@ -1973,9 +2009,9 @@
    "title": "GSM RF",
    "bbox": [
     3580,
-    -2825,
+    -2815,
     4420,
-    -2510
+    -2500
    ],
    "group": "gsm"
   },
@@ -1984,9 +2020,9 @@
    "title": "LVL SHIFT",
    "bbox": [
     4680,
-    -2970,
+    -2960,
     5445,
-    -2510
+    -2500
    ],
    "group": "gsm"
   },
@@ -1995,9 +2031,9 @@
    "title": "USB IF",
    "bbox": [
     430,
-    -5315,
+    -5355,
     915,
-    -4320
+    -4360
    ]
   },
   {
@@ -2005,9 +2041,9 @@
    "title": "BENCH PWR",
    "bbox": [
     1175,
-    -4660,
+    -4700,
     1855,
-    -4320
+    -4360
    ]
   },
   {
@@ -2015,9 +2051,9 @@
    "title": "LORA",
    "bbox": [
     2115,
-    -4730,
+    -4770,
     2855,
-    -4320
+    -4360
    ]
   },
   {
@@ -2025,9 +2061,9 @@
    "title": "ARM KILL",
    "bbox": [
     3115,
-    -4635,
+    -4675,
     3755,
-    -4320
+    -4360
    ]
   },
   {
@@ -2035,9 +2071,9 @@
    "title": "BUZZER",
    "bbox": [
     4015,
-    -4540,
+    -4580,
     4710,
-    -4320
+    -4360
    ]
   },
   {
@@ -2045,9 +2081,9 @@
    "title": "HEARTBEAT LED",
    "bbox": [
     4970,
-    -4560,
+    -4600,
     5540,
-    -4320
+    -4360
    ]
   },
   {
@@ -2055,9 +2091,9 @@
    "title": "TEST POINTS",
    "bbox": [
     5800,
-    -4510,
+    -4550,
     6530,
-    -4320
+    -4360
    ]
   }
  ],
@@ -2075,7 +2111,7 @@
    "note": "USER DIRECTIVE 2026-09-13: the RP2350 and its four support blocks are ONE circuit, not five neighbours. The core LDO's 1V1 output feeds 4 MCU pins, the crystal is a 2-pin oscillator whose loop must stay inside its own block, the QSPI flash is a 6-net bus at 60+ MHz, and BOOTSEL/RUN are pin-adjacent. Every one of those degrades with distance, so they are placed as one rigid body.",
    "bbox": [
     385,
-    -1215,
+    -1205,
     5205,
     645
    ]
@@ -2093,9 +2129,9 @@
    "note": "Same rule, datasheet-driven: SIM800C wants its 100uF VBAT bulk AT the module (2 A / 577 us burst, <150 mOhm source), the SIM lines short with their 22 pF at the holder, the RF pad on a short 50 ohm run to the u.FL, and the TXS0108E one-shot is ~30 ns so its traces must be short. Splitting this group is what breaks it.",
    "bbox": [
     385,
-    -4135,
+    -4175,
     5490,
-    -2465
+    -2455
    ]
   },
   {
@@ -2110,9 +2146,9 @@
    "note": "Everything that belongs AT the J1 connector: the local 5 V bulk that keeps the GSM burst off the stack contacts, the CAN transceiver, its ESD at the connector entry (HVD230-PROTECTION-AT-CONNECTOR) and the jumpered bus-end termination.",
    "bbox": [
     385,
-    -2325,
+    -2315,
     3905,
-    -1355
+    -1345
    ]
   }
  ],

@@ -270,7 +270,8 @@
     },
     {
      "id": "C44",
-     "serves": "U6.4"
+     "serves": "U5.34",
+     "_serves_why": "C_VB_A1 100uF tantalum = the SIM800C CA (Figure 6/9); it is ALSO the MIC29302 output cap (COUT-NEEDS-ESR) -- same node, measured at the module because that is where the burst is drawn"
     },
     {
      "id": "R30"
@@ -310,6 +311,21 @@
     {
      "id": "C51",
      "serves": "U5.28"
+    },
+    {
+     "id": "C57",
+     "serves": "U5.35",
+     "_serves_why": "SIM800C Fig 6 33pF RF-suppression at the VBAT pins"
+    },
+    {
+     "id": "C56",
+     "serves": "U5.35",
+     "_serves_why": "SIM800C Fig 6 10pF RF-suppression at the VBAT pins"
+    },
+    {
+     "id": "D7",
+     "serves": "U5.35",
+     "_serves_why": "SIM800C Fig 6 5.1V/500mW zener at the VBAT pins"
     }
    ],
    "group": "gsm",
@@ -489,7 +505,8 @@
    ],
    "flow": 3,
    "edge": "E",
-   "_edge_note": "E: the user's call, 2026-09-15. The Ra-01SH's ANT pad is the top of the column OPPOSITE its SPI column, so antenna-east and signals-west are ONE decision -- and U1's six LoRa pins leave the RP2350 on its WEST edge (x=152.10), so rot 180 under the MCU serves both. J_LORAANT (J5) carries the feed to the E rim because a module can arrive with its own IPEX unfitted. Costs SPI 168 -> 185 mm against the mid-board optimum; the brief wins."
+   "_edge_note": "E, the user's call 2026-09-15, restated 2026-09-16: what must reach the east edge is the module's OWN IPEX (at the pin-1 corner: 1.0 mm in from the pin 1-8 edge, 1.5 mm in from the pin-1 short edge, datasheet p9), with a clear coax lane to the edge. J_LORAANT is gone (the IPEX is fitted on C2764087). At rot 180 the pin-1 corner is the module's SE corner facing east; the module slid +2.0 mm so its courtyard is 7.0 mm from the edge and the IPEX ~6.5 mm, the lane (y 149.8..153.1) kept free; the three satellites stack NORTH of the lane on the east flank, inside the 2.5 mm body-to-edge SOP, which is what sets the 7.0 -- hence edge_gap_mm 7.5. BUS ORDER: LORA_BUSY/LORA_DIO1 swapped on the MCU (GPIO9/GPIO14), 10 -> 7 crossings. Costs SPI bundle +2.4 mm.",
+   "edge_gap_mm": 7.5
   },
   {
    "name": "arm_kill",
@@ -581,10 +598,14 @@
    "anchor": "C30",
    "parts": [
     {
-     "id": "C27"
+     "id": "C27",
+     "serves": "U6.2",
+     "_serves_why": "C_LDOI2 10uF at the MIC29302 input (plan.json serves U4.2 = designator U6.2)"
     },
     {
-     "id": "C28"
+     "id": "C28",
+     "serves": "U6.2",
+     "_serves_why": "C_LDOI3 22uF low-ESR ceramic at the LDO INPUT where the 2 A burst is drawn"
     }
    ],
    "attach": "U6.2",
@@ -600,7 +621,9 @@
    "anchor": "C29",
    "parts": [
     {
-     "id": "C6"
+     "id": "C6",
+     "serves": "J1.5",
+     "_serves_why": "C_5VB 470uF SLOW bulk at the J1 +5V entry (stack_bulk note) -- not at the LDO"
     }
    ],
    "_note": "+5V bulk, half B (1210 + the 6.3 mm electrolytic), attached to the same regulator input"
@@ -610,7 +633,9 @@
    "anchor": "C46",
    "parts": [
     {
-     "id": "C45"
+     "id": "C45",
+     "serves": "U5.35",
+     "_serves_why": "C_VB_A2 second 100uF tantalum CA, same node"
     }
    ],
    "attach": "U6.4",

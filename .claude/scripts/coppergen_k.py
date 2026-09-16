@@ -18,6 +18,8 @@ KiCad names F.Cu/B.Cu/In1.Cu):
              "connect":"thermal|solid|none|thru_hole_only","clearance":0.2,"min_thickness":0.25}],
   "fills": [{"net":"GND","layer":"TOP","points":[[x,y],...]}],    // unconditional copper: a
                                            // netted gr_poly -- NO auto-clearance, prove it first
+  "keepouts": [{"layer":"TOP","points":[[x,y],...],"name":"rf-corner",       // a RULE AREA: no net;
+             "tracks":false,"vias":false,"pour":false,"pads":true,"footprints":true}],  // false = not allowed
   "vias":  [{"net":"GND","at":[x,y],"drill":0.3,"diameter":0.6}],
   "via_arrays": [{"net":"GND","center":[0,0],"rows":3,"cols":3,"pitch":1.0,"drill":0.3,"diameter":0.6}]
 }
@@ -74,6 +76,20 @@ def fill_node(net: str, layer: str, points, name: str) -> list:
              S("layer", layer), S("net", net), S("uuid", kd.new_uuid()), S("name", name))
 
 
+def keepout_node(layer: str, points, name: str, tracks: bool, vias: bool, pour: bool, pads: bool, footprints: bool) -> list:
+    """A RULE AREA (KiCad's keepout zone): no net, and `(keepout ...)` says what may not enter.
+    The datasheet keep-out under the SIM800C's RF corner (SIM800C-KEEPOUT-AREA) is the first
+    user: a ground pour flooded it and nothing warned, because the fetched footprint declares
+    no keep-out at all."""
+    kw = lambda ok: Sym("allowed" if ok else "not_allowed")
+    return S("zone", S("net", 0), S("net_name", ""), S("layer", layer), S("uuid", kd.new_uuid()), S("name", name),
+             S("hatch", Sym("edge"), 0.5), S("connect_pads", S("clearance", 0)), S("min_thickness", 0.25),
+             S("keepout", S("tracks", kw(tracks)), S("vias", kw(vias)), S("pads", kw(pads)),
+               S("copperpour", kw(pour)), S("footprints", kw(footprints))),
+             S("fill", S("thermal_gap", 0.5), S("thermal_bridge_width", 0.5)),
+             S("polygon", pts_node(points)))
+
+
 def via_uuid(plan_name: str, x: float, y: float) -> str:
     """Deterministic id for a plan's via: --clear recomputes it from the via's own (at) and needs
     no sidecar; KiCad vias have no (name) node to tag, unlike zones and gr_polys."""
@@ -111,6 +127,12 @@ def expand(plan: dict, pcb: kd.Pcb, nets: set[str], layers: list[str]) -> list[l
         n += 1
         nodes.append(fill_node(net_on_board(item["net"], nets), layer_name(item["layer"], mirrored),
                                [xf(p) for p in item["points"]], f"coppergen:{name}:{n}:fill"))
+    for item in plan.get("keepouts", []):
+        n += 1
+        nodes.append(keepout_node(layer_name(item["layer"], mirrored), [xf(p) for p in item["points"]],
+                                  f"coppergen:{name}:{n}:{item.get('name', 'keepout')}",
+                                  item.get("tracks", False), item.get("vias", False), item.get("pour", False),
+                                  item.get("pads", True), item.get("footprints", True)))
     vias = list(plan.get("vias", []))
     for arr in plan.get("via_arrays", []):
         cx, cy = arr["center"]; rows, cols, pitch = arr["rows"], arr["cols"], arr["pitch"]

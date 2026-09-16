@@ -15,16 +15,16 @@
   "C_1V1": {
    "ref": "C1",
    "value": "4.7uF",
-   "lcsc": "C19666",
-   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "lcsc": "C2932473",
+   "description": "4.7uF 6.3V X5R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
    "block": "mcu_vreg",
    "value_from": "mirror"
   },
   "C_3V3B": {
    "ref": "C2",
    "value": "10uF",
-   "lcsc": "C19702",
-   "description": "10V 10uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "lcsc": "C15525",
+   "description": "10uF 6.3V X5R ±20% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
    "block": "mcu_core",
    "value_from": "mirror"
   },
@@ -95,8 +95,8 @@
   "C_AVDD": {
    "ref": "C11",
    "value": "4.7uF",
-   "lcsc": "C19666",
-   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "lcsc": "C2932473",
+   "description": "4.7uF 6.3V X5R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
    "block": "mcu_vreg",
    "value_from": "mirror"
   },
@@ -127,8 +127,8 @@
   "C_DV3": {
    "ref": "C15",
    "value": "4.7uF",
-   "lcsc": "C19666",
-   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "lcsc": "C2932473",
+   "description": "4.7uF 6.3V X5R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
    "block": "mcu_core",
    "value_from": "mirror"
   },
@@ -232,7 +232,7 @@
    "ref": "C28",
    "value": "22uF",
    "lcsc": "C2918511",
-   "description": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF effectiv",
+   "description": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
@@ -240,7 +240,7 @@
    "ref": "C29",
    "value": "22uF",
    "lcsc": "C2918511",
-   "description": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF effectiv",
+   "description": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
@@ -248,7 +248,7 @@
    "ref": "C30",
    "value": "22uF",
    "lcsc": "C2918511",
-   "description": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF effectiv",
+   "description": "Low-ESR ceramic at the LDO INPUT, where the 2 A GSM burst is actually drawn. 22uF 25V X7R 1210: X7R is -55..+125 C, and a 25 V part on a 5 V rail keeps DC-bias derating mild (~75% retained), so three give ~50 uF",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
@@ -304,7 +304,7 @@
    "ref": "C37",
    "value": "100nF",
    "lcsc": "C1525",
-   "description": "Sets the SYS_RST_N pulse WIDTH. Without it the assertion self-terminates: GP18 high -> Q3 on -> SYS_RST_N low -> RUN low -> the RP2350 resets -> GP18 goes back to input-with-pull-down -> Q3 releases. The pulse was then w",
+   "description": "Sets the SYS_RST_N pulse WIDTH. Without it the assertion self-terminates: GP18 high -> Q3 on -> SYS_RST_N low -> RUN low -> the RP2350 resets -> GP18 goes back to input-with-pull-down -> Q3 releases. The pulse was then",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -354,6 +354,22 @@
    "lcsc": "C19666",
    "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
    "block": "usb_if",
+   "value_from": "mirror"
+  },
+  "C_VB_10P": {
+   "ref": "C56",
+   "value": "10pF",
+   "lcsc": "C32949",
+   "description": "SIM800C Figure 6 (p17): 10 pF at the VBAT pins, the second RF-suppression shunt beside C_VB_33P. Added 2026-09-16.",
+   "block": "gsm_mod",
+   "value_from": "mirror"
+  },
+  "C_VB_33P": {
+   "ref": "C57",
+   "value": "33pF",
+   "lcsc": "C1562",
+   "description": "SIM800C Figure 6 (p17) 'Reference circuit of the VBAT input': 33 pF at the VBAT pins -- 'Increase the 33pF and 10pF capacitors can effectively eliminate the high frequency interference'. The module's own 900 MHz burst",
+   "block": "gsm_mod",
    "value_from": "mirror"
   },
   "C_VB_A1": {
@@ -416,7 +432,7 @@
    "ref": "C51",
    "value": "4.7uF",
    "lcsc": "C19666",
-   "description": "SIM800C pin 28 VRTC: the datasheet permits leaving it open but recommends 'a battery or a capacitor (e.g. 4.7uF)'. GSM_PWR_EN cycles the 4 V rail, so without this the module's RTC restarts on every power cycle. Added 202",
+   "description": "SIM800C pin 28 VRTC: the datasheet permits leaving it open but recommends 'a battery or a capacitor (e.g. 4.7uF)'. GSM_PWR_EN cycles the 4 V rail, so without this the module's RTC restarts on every power cycle. Added",
    "block": "gsm_mod",
    "value_from": "mirror"
   },
@@ -424,7 +440,7 @@
    "ref": "C55",
    "value": "100nF",
    "lcsc": "C1525",
-   "description": "Filter across R_VS2 on the 4V0 sense divider (owner decision 2026-09-14). NOT for SAR settling -- rp2350a.pdf p1065 says the ADC needs no buffer and a 5k source is 20x inside its limit. It is for CONTENT: VSENSE_4V0 taps",
+   "description": "Filter across R_VS2 on the 4V0 sense divider (owner decision 2026-09-14). NOT for SAR settling -- rp2350a.pdf p1065 says the ADC needs no buffer and a 5k source is 20x inside its limit. It is for CONTENT: VSENSE_4V0",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
@@ -484,6 +500,14 @@
    "block": "gsm_sim",
    "value_from": "mpn"
   },
+  "D_VBAT": {
+   "ref": "D7",
+   "value": "BZT52C5V1",
+   "lcsc": "C2903912",
+   "description": "SIM800C Figure 6 (p17): 'A 5.1V/500mW Zener diode is strongly recommended, the diode can prevent chip from damaging by the voltage surge ... placed as close as possible to SIM800C VBAT pins.' Table 6 lists MMSZ5231BT1G",
+   "block": "gsm_mod",
+   "value_from": "mpn"
+  },
   "D_VBUS": {
    "ref": "D5",
    "value": "SS54",
@@ -528,7 +552,7 @@
    "ref": "JP1",
    "value": "SJ_2S-NO",
    "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
-   "description": "SHIP BRIDGED. Comms is the TOP of the stack and therefore a bus END, so its half of the split termination must be closed (ICD v1.5 section 6: split term at PDB and Comms only, Avionics DNP). This is a normally-OPEN solde",
+   "description": "SHIP BRIDGED. Comms is the TOP of the stack and therefore a bus END, so its half of the split termination must be closed (ICD v1.5 section 6: split term at PDB and Comms only, Avionics DNP). This is a normally-OPEN",
    "block": "can_term",
    "value_from": "mpn"
   },
@@ -536,7 +560,7 @@
    "ref": "JP2",
    "value": "SJ_2S-NO",
    "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
-   "description": "SHIP BRIDGED. Comms is the TOP of the stack and therefore a bus END, so its half of the split termination must be closed (ICD v1.5 section 6: split term at PDB and Comms only, Avionics DNP). This is a normally-OPEN solde",
+   "description": "SHIP BRIDGED. Comms is the TOP of the stack and therefore a bus END, so its half of the split termination must be closed (ICD v1.5 section 6: split term at PDB and Comms only, Avionics DNP). This is a normally-OPEN",
    "block": "can_term",
    "value_from": "mpn"
   },
@@ -656,7 +680,7 @@
    "ref": "R33",
    "value": "33R",
    "lcsc": "C2906868",
-   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1",
+   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first --",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -696,7 +720,7 @@
    "ref": "R11",
    "value": "10k",
    "lcsc": "C25744",
-   "description": "W25Q32JV 4.1: 'The /CS input must track the VCC supply level at power-up and power-down... If needed a pull-up resister on the /CS pin can be used.' RP2350 guide 3.1: QSPI_SS defaults to a pull-up but 'there is a short p",
+   "description": "W25Q32JV 4.1: 'The /CS input must track the VCC supply level at power-up and power-down... If needed a pull-up resister on the /CS pin can be used.' RP2350 guide 3.1: QSPI_SS defaults to a pull-up but 'there is a short",
    "block": "mcu_flash",
    "value_from": "mirror"
   },
@@ -704,7 +728,7 @@
    "ref": "R12",
    "value": "10k",
    "lcsc": "C25744",
-   "description": "MIC29302 pin 1 EN: the datasheet says in as many words 'Do not float.' Without this the only thing holding EN low before the MCU boots is the RP2350's internal pad pull-down -- another chip's reset state, not a circuit e",
+   "description": "MIC29302 pin 1 EN: the datasheet says in as many words 'Do not float.' Without this the only thing holding EN low before the MCU boots is the RP2350's internal pad pull-down -- another chip's reset state, not a circuit",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
@@ -712,7 +736,7 @@
    "ref": "R13",
    "value": "1k",
    "lcsc": "C11702",
-   "description": "Series into LDO_EN, with R_ENPD 10k to GND. 1k not 10k: at 10k/10k the divider gives 1.65 V and MIC29302A needs 2.4 V min to enable, so the +4V0 rail could never be commanded on (review 3, 2026-09-13). 1k/10k = 2.93 V at",
+   "description": "Series into LDO_EN, with R_ENPD 10k to GND. 1k not 10k: at 10k/10k the divider gives 1.65 V and MIC29302A needs 2.4 V min to enable, so the +4V0 rail could never be commanded on (review 3, 2026-09-13). 1k/10k = 2.93 V",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
@@ -720,7 +744,7 @@
    "ref": "R14",
    "value": "4.7k",
    "lcsc": "C25900",
-   "description": "4.7k, not 10k (owner decision 2026-09-14). The Ra-01SH digital-port table (datasheets/pdf/ra-01sh.pdf p7) prints VIL 0.2 / VIH 0.8 / VOL 0.1 / VOH 0.9 with unit 'V' -- but a 0.1 V absolute V_OL max is not a real spec, an",
+   "description": "4.7k, not 10k (owner decision 2026-09-14). The Ra-01SH digital-port table (datasheets/pdf/ra-01sh.pdf p7) prints VIL 0.2 / VIH 0.8 / VOL 0.1 / VOH 0.9 with unit 'V' -- but a 0.1 V absolute V_OL max is not a real spec,",
    "block": "lora",
    "value_from": "mirror"
   },
@@ -736,7 +760,7 @@
    "ref": "R34",
    "value": "33R",
    "lcsc": "C2906868",
-   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1",
+   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first --",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -744,7 +768,7 @@
    "ref": "R35",
    "value": "33R",
    "lcsc": "C2906868",
-   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1",
+   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first --",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -768,7 +792,7 @@
    "ref": "R18",
    "value": "4.7k",
    "lcsc": "C25900",
-   "description": "Gate pull-down for Q3 (SYS_RST_N driver). MUST be <= 8.2k: an RP2350 Bank-0 input sitting mid-range sources ~120 uA and self-holds near 2.2 V, which 100k cannot pull below AO3400A Vgs(th) -- RUN would stay low and the st",
+   "description": "Gate pull-down for Q3 (SYS_RST_N driver). MUST be <= 8.2k: an RP2350 Bank-0 input sitting mid-range sources ~120 uA and self-holds near 2.2 V, which 100k cannot pull below AO3400A Vgs(th) -- RUN would stay low and the",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -792,7 +816,7 @@
    "ref": "R36",
    "value": "33R",
    "lcsc": "C2906868",
-   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1",
+   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first --",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -800,7 +824,7 @@
    "ref": "R37",
    "value": "33R",
    "lcsc": "C2906868",
-   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1",
+   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first --",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -840,7 +864,7 @@
    "ref": "R38",
    "value": "33R",
    "lcsc": "C2906868",
-   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first -- U1",
+   "description": "N8 series protection (owner decision 2026-09-14). 33R at the connector entry between the stack bus and a pin on this board, so an inter-board fault, a hot-plug edge or a mis-powered neighbour meets a resistor first --",
    "block": "stack_if",
    "value_from": "mirror"
   },
@@ -1030,9 +1054,9 @@
   },
   "U6": {
    "ref": "U8",
-   "value": "W25Q32JVSNIQ",
-   "lcsc": "C5355146",
-   "description": "-40℃~+85℃ 100,000 cycles 10uA 133MHz 150ms@(64KB) 2.7V~3.6V 20 Years 32Mbit 3ms SPI SOIC-8-150mil NOR FLASH ROHS",
+   "value": "W25Q32RVXHJQ TR",
+   "lcsc": "C32246052",
+   "description": "W25Q32RVXHJQ 32Mbit QSPI flash USON-8 2x3 (Pico 2 part, -40/+105C)",
    "block": "mcu_flash",
    "value_from": "mpn"
   },

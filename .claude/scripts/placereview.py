@@ -172,7 +172,9 @@ def review(board: str) -> dict:
         out["edges"].append({"block": b["name"], "anchor": b["anchor"], "wants": e,
                              "gap_mm": round(gap[e], 1), "nearest_edge": nearest,
                              "nearest_gap_mm": round(gap[nearest], 1),
-                             "ok": gap[e] <= EDGE_MM})
+                             # a block may state its own reach (`edge_gap_mm` in pcbplan.json) when
+                             # what faces the edge is a lane or a connector, not the anchor's courtyard
+                             "ok": gap[e] <= float(b.get("edge_gap_mm") or EDGE_MM)})
 
     # 4. adjacency -------------------------------------------------------------------------------
     block_of = {}

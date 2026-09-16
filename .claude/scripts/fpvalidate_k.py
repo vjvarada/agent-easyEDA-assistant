@@ -39,6 +39,29 @@ EASYEDA_CACHE = HERE / "cache" / "footprint-metrics.json"
 MIL = 0.0254
 
 
+def pad_overlaps(pads: list[dict]) -> list[str]:
+    """Pairs of copper pads whose ROTATED boxes overlap. A hand correction of the SIM800C land
+    pattern (2026-09-13) wrote the datasheet's 1.6 x 0.8 in the rotated frame and left the
+    converter's `(at x y 270)` on every pad: turned 270 deg the pad is 0.8 wide and 1.6 TALL, and
+    at a 1.10 pitch every neighbour overlapped by 0.5 mm -- 35 shorting_items in KiCad DRC that
+    no placement gate could see, because they all stop at the courtyard. Found 2026-09-16."""
+    boxes = []
+    for p in pads:
+        if p["kind"] == "np_thru_hole" or not p["number"]:
+            continue
+        w, h = (p["h"], p["w"]) if round(float(p.get("rot") or 0)) % 180 == 90 else (p["w"], p["h"])
+        boxes.append((p["number"], p["x"] - w / 2, p["y"] - h / 2, p["x"] + w / 2, p["y"] + h / 2))
+    out = []
+    for i, (na, ax0, ay0, ax1, ay1) in enumerate(boxes):
+        for nb, bx0, by0, bx1, by1 in boxes[i + 1:]:
+            if na == nb:
+                continue          # one pad number on several copper shapes is the same net by definition
+            ox, oy = min(ax1, bx1) - max(ax0, bx0), min(ay1, by1) - max(ay0, by0)
+            if ox > 0.01 and oy > 0.01:
+                out.append(f"pads {na} and {nb} OVERLAP by {ox:.2f} x {oy:.2f} mm -- a rotated-pad conversion? (KiCad DRC: shorting_items)")
+    return out
+
+
 def validate(board: str) -> list[dict]:
     man = kicadlib.load_manifest(board)
     libdir = kicadlib.lib_dir(board)
@@ -80,6 +103,8 @@ def validate(board: str) -> list[dict]:
                 f("ERROR", f"pad {p['number']} has zero size")
             if any(math.isnan(v) for v in (p["x"], p["y"])):
                 f("ERROR", f"pad {p['number']} has NaN position")
+        for msg in pad_overlaps(pads):
+            f("ERROR", msg)
         if kicadsnap._layer_bbox(fp.root, "F.CrtYd") is None:
             f("WARN", "no F.CrtYd courtyard")
         if kicadsnap._layer_bbox(fp.root, "F.Fab") is None:

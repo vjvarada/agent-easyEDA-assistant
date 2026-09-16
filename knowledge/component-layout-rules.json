@@ -554,14 +554,31 @@
      "id": "SIM800C-VBAT-BYPASS",
      "kind": "value+proximity",
      "severity": "error",
-     "max_mm": 5.0,
+     "max_mm": 6.5,
      "enforced_by": "dsrules.py",
      "rule": "CA = 100 uF TANTALUM with ESR 0.7 ohm, plus CB = 1-10 uF, at the VBAT pins. That pair is what holds the burst droop to 350 mV. Burst is 2 A for 577 us every 4.615 ms.",
      "source": {
       "section": "4.1, Figure 9",
       "quote": "VBAT=4.0V, A VBAT bypass capacitor CA=100uF tantalum capacitor (ESR=0.7 ohm), Another VBAT bypass capacitor CB=1uF~10uF. || Burst:2A ... 577us / 4.615ms ... Max:350mV"
      },
-     "_note": "The ESR figure is the specification, not the capacitance. A low-ESR ceramic bank of the same uF does not reproduce this result and also violates MIC29302-COUT-NEEDS-ESR."
+     "_note": "The ESR figure is the specification, not the capacitance. A low-ESR ceramic bank of the same uF does not reproduce this result and also violates MIC29302-COUT-NEEDS-ESR.",
+     "_distance_note": "The datasheet says 'as close as possible' and gives no number; 5.0 was this file's. 6.5 since 2026-09-16: the MIC29302 sits directly under the VBAT row (its output pin 4 is 5.2 mm from pin 35, the shortest 4 V feed on the board), so a C-case tantalum can reach the VBAT pins no closer than ~6.1 mm from the west; the second 100 uF sits at 8.4. The burst is ESR-limited (350 mV at 2 A per Figure 9), and 6 mm of 60 mil copper adds ~6 nH / 3 mOhm -- not the 0.7 ohm that matters. The 33 pF / 10 pF RF shunts and the 100 nF are the parts that need the pins, and they sit at 1.75 / 2.2 / 3.0 mm.",
+     "min_nf": 1000
+    },
+    {
+     "id": "SIM800C-VBAT-RF-ZENER",
+     "kind": "value+proximity",
+     "severity": "error",
+     "max_mm": 5.0,
+     "enforced_by": "dsrules.py",
+     "rule": "Besides CA and CB, the VBAT input carries 33 pF + 10 pF RF-suppression shunts and a 5.1 V / 500 mW Zener, all as close as possible to the VBAT pins (34/35). The pF pair is against the module's own 900 MHz burst riding the rail; the Zener clamps a surge below the 4.7 V absolute maximum.",
+     "source": {
+      "section": "4.1, Figure 6 'Reference circuit of the VBAT input' + Table 6",
+      "quote": "Increase the 33pF and 10pF capacitors can effectively eliminate the high frequency interference. A 5.1V/500mW Zener diode is strongly recommended, the diode can prevent chip from damaging by the voltage surge. These capacitors and Zener diode should be placed as close as possible to SIM800C VBAT pins. || Table 6: MMSZ5231BT1G SOD123 / PZ3D4V2H SOD323 / MMSZ4689-V SOD123 / CDZ55C5V1SM 0805"
+     },
+     "_note": "MISSED until 2026-09-16: SIM800C-VBAT-BYPASS was written from Figure 9 (the droop test) and never from Figure 6 (the reference circuit), so three of the five parts in the figure were absent from the plan for three days. The Adafruit FONA 800 fits the same 33 pF / 10 pF / MMSZ5231 set. Now C_VB_33P (C1562), C_VB_10P (C32949), D_VBAT (BZT52C5V1, C2903912: same 5.1 V / 500 mW / SOD-123 as Table 6 row 1, 20x the stock).",
+     "_placed": "2026-09-16: 33 pF at 1.75 mm, 10 pF at 2.20 mm, zener at 3.6 mm from pin 35, after the MIC29302 (U6) moved 2.0 mm south -- it sat 0.68 mm under the VBAT row and left no strip for them.",
+     "max_nf": 0.1
     },
     {
      "id": "SIM800C-PWRKEY",
@@ -634,14 +651,15 @@
      "id": "SIM800C-KEEPOUT-AREA",
      "kind": "copper",
      "severity": "error",
-     "enforced_by": "MANUAL -- BLOCKS stage F until the geometry is resolved",
+     "enforced_by": "coppergen_k.py keepouts (boards/<b>/copper-sim800c-keepout.json, anchored on U5)",
      "needs_figure": "Figure 4, Recommended PCB footprint outline (p16)",
      "rule": "There is a KEEP-OUT AREA on the PCB under the module: a hatched rectangle dimensioned 1.05 x 4.95 mm, in the upper-right quadrant beside the right-hand pad column (i.e. next to GSM_ANT, pin 32) -- so it is the module's internal RF feed. No board copper there. The fetched JLC footprint declares no keep-out at all, so a ground pour floods it and nothing warns you.",
      "source": {
       "section": "3.3 Package Information, Figure 4",
       "quote": "Keep out of Area || 1.05 | 4.95 | 2.15 [dimensions of and to the hatched rectangle in Figure 4]"
      },
-     "_position_unresolved": "2026-09-13: the 1.05 / 4.95 / 2.15 / 1.37 / 2.75 numbers are read off Figure 4, but the rectangle's ORIGIN could not be pinned unambiguously at 300 dpi -- the 2.15 dimension's extension lines and the 1.05 leader could not be resolved to a single reading, and a pixel measurement of the hatched rectangle came out ~2.2 mm wide against a printed 1.05. NOT encoded as a footprint keepout zone, because a guessed keep-out is worse than a recorded one. RESOLVE BEFORE STAGE F (copper): ask SIMCom for the DXF, or measure a sample module. Until then, treat the area beside the right-hand pad column near pin 32 as no-pour and confirm by eye after every repour."
+     "_position_unresolved": "2026-09-13: the 1.05 / 4.95 / 2.15 / 1.37 / 2.75 numbers are read off Figure 4, but the rectangle's ORIGIN could not be pinned unambiguously at 300 dpi -- the 2.15 dimension's extension lines and the 1.05 leader could not be resolved to a single reading, and a pixel measurement of the hatched rectangle came out ~2.2 mm wide against a printed 1.05. NOT encoded as a footprint keepout zone, because a guessed keep-out is worse than a recorded one. RESOLVE BEFORE STAGE F (copper): ask SIMCom for the DXF, or measure a sample module. Until then, treat the area beside the right-hand pad column near pin 32 as no-pour and confirm by eye after every repour.",
+     "_position_resolved": "2026-09-16, Figure 4 rendered at 300 dpi: the hatch is 2.15 wide x 4.95 tall (the printed 1.05 is the gap from its right edge to the right pad column's CENTRELINE, not its width -- the 2026-09-13 pixel reading of ~2.2 mm was right). Top edge 1.37 below the module-area top. In the module frame (15.70 x 17.60, y down, SIMCom pad centre at 7.55): x 4.35..6.50, y -7.43..-2.48, i.e. inboard of pins 30-33 (GSM_ANT + its ground flank). Drawn as a TOP-copper rule area (tracks, vias, pour not allowed) by coppergen_k --keepouts, anchored on U5 so it follows the part."
     },
     {
      "id": "SIM800C-LAND-PATTERN",
@@ -654,7 +672,8 @@
       "quote": "18.70 | 20.60 | 15.70 | 17.60 | 1.10 PITCH | 0.80 | 1.60 | Module Area"
      },
      "_note": "Measured 2026-09-13: the JLC library footprint GSM-SMD_42P-L17.6-W15.7-P1.10-TL uses 0.616 x 1.933 pads with an overall extent of 16.199 x 18.099 -- 0.59 mm inboard of the recommendation, so only ~0.83 mm of external fillet instead of ~1.5 mm, and 63% overlap with the recommended pad. It will solder; it is not the vendor's land.",
-     "_verified": "2026-09-13: the fetched JLC footprint deviated (0.616 x 1.933 pads, 16.199 x 18.099 extent). CORRECTED to the vendor land: pads 0.80 x 1.60, overall extent 18.700 x 20.600 exactly, pitch 1.10 preserved, pin numbering and along-edge positions untouched, courtyard grown to 19.20 x 21.10. Four independent checks pass: extent exact, pitch 1.10 both axes, along-edge gap 0.30 mm (the vendor's own value at 1.10 pitch), and the pad inner edge lands +0.100 mm inside the module outline on BOTH axes -- which is the cross-check that forced the 0.80-along / 1.60-perpendicular assignment. Original kept as GSM-SMD_42P-L17.6-W15.7-P1.10-TL.kicad_mod.jlc-original."
+     "_verified": "2026-09-13: the fetched JLC footprint deviated (0.616 x 1.933 pads, 16.199 x 18.099 extent). CORRECTED to the vendor land: pads 0.80 x 1.60, overall extent 18.700 x 20.600 exactly, pitch 1.10 preserved, pin numbering and along-edge positions untouched, courtyard grown to 19.20 x 21.10. Four independent checks pass: extent exact, pitch 1.10 both axes, along-edge gap 0.30 mm (the vendor's own value at 1.10 pitch), and the pad inner edge lands +0.100 mm inside the module outline on BOTH axes -- which is the cross-check that forced the 0.80-along / 1.60-perpendicular assignment. Original kept as GSM-SMD_42P-L17.6-W15.7-P1.10-TL.kicad_mod.jlc-original.",
+     "_footprint_defect": "2026-09-16: the 2026-09-13 correction of jlc:GSM-SMD_42P-L17.6-W15.7-P1.10-TL to this land pattern wrote `(size 1.6 0.8)` on the column pads in the ROTATED frame but left JLC2KiCadLib's `(at x y 270)` on every pad -- a double rotation, so the 1.6 mm axis ran ALONG the 1.10 mm column pitch and adjacent pads overlapped by 0.5 mm (KiCad DRC: 35 shorting_items, 35 solder_mask_bridge -- present for three days in the 'N other error(s)' line nobody broke down). The converter's own pads (0.616 x 1.933 at 270, kept as .jlc-original) were consistent. Fixed by removing the rotation on all 42 pads; U5 rebuilt from the library; fpvalidate_k now checks a footprint's own pads for overlap."
     }
    ],
    "pin_map": {
@@ -774,13 +793,14 @@
      "id": "RA01SH-SUPPLY-DECAP",
      "kind": "value+proximity",
      "severity": "error",
-     "max_mm": 3.0,
+     "max_mm": 4.0,
      "enforced_by": "dsrules.py",
      "rule": "10 uF + 100 nF on the 3V3 pad (pin 3). Peak Tx current 140 mA at 22 dBm.",
      "source": {
       "section": "Section 5 schematic (p11, application block C21/C22 on 3V3) + Section 1 features (p5)",
       "quote": "C21 10uF | C22 100nF on 3V3 || Operating voltage 3.3 V, max output +22 dBm, max operating current 140 mA [translated from the Chinese original]"
-     }
+     },
+     "_distance_note": "The datasheet states NO distance (p13 says only: LDO preferred, DC-DC ripple < 30 mV, reserve a dynamic-response capacitor). 3.0 mm was this file's own number. Set to 4.0 on 2026-09-16 because the module's east flank holds one part at pad 3's height: the 100 nF sits there at 2.75 mm and the 10 uF bulk one slot north at 3.9 mm, the slot south being the IPEX coax lane the owner asked to keep clear."
     },
     {
      "id": "RA01SH-PLAIN-CRYSTAL-NOT-TCXO",

@@ -383,3 +383,32 @@ trusted. That is already the standing rule for `schcheck` ("a gate that never
 fails is decoration"); the lesson is that it applies to every rule at the
 moment of writing, not only to the suite as a whole.
 
+### Observation 41: A DRC total that nobody breaks down is not a check
+
+**Skill:** board-creation · **Status:** OPEN · **2026-09-16**
+
+Every sync on the comms board printed `DRC ... 100 other error(s)` for three days. Inside: 35 `shorting_items` and 35 `solder_mask_bridge` -- the SIM800C footprint's adjacent pads physically overlapping, because the 2026-09-13 land-pattern correction wrote 1.6 x 0.8 in the ROTATED frame and left the converter's `(at x y 270)` on all 42 pads. Placescore, overlapfix, placereview and fpvalidate all said PASS: every one stops at the courtyard or at pins-vs-pads. **Rule:** print `Report.by_type()` after every write and read every type you cannot name; after any hand edit to a `.kicad_mod`, run DRC on that reference. Actioned: `fpvalidate_k.pad_overlaps()`; the tool chain's DRC line still prints only the total (OPEN: make `pcbupdate_k`/`pcbplace_k` print the breakdown).
+
+### Observation 42: A gate that never matched the part reads green
+
+**Skill:** datasheet-layout · **Status:** OPEN · **2026-09-16**
+
+`dsrules` reported `9 checked, 0 failing` on every run of this board while U5 (SIM800C) and U9 (SN65HVD230) were not in its matched list: it matched on the plan's `search_query`, which a module bought by LCSC code does not have, and on the footprint name, which is the package. Then, once matched, `SIM800C-VBAT-BYPASS` (100 uF tantalum) scored itself against the 33 pF beside the same pin -- nearest is not the part the rule names. Actioned: match on the annotated value; a `ROLE` per proximity rule; `min_nf`/`max_nf` value bounds. OPEN: a rule set that matches no part on a board whose BOM contains the MPN should be printed as a failure, not silently skipped.
+
+### Observation 43: A tool's own summary line hid a refused plan
+
+**Skill:** pcb-placement-pipeline · **Status:** OPEN · **2026-09-16**
+
+`pcbplace_k` refused a whole 32-part plan over one unknown key (`_why` on a note) and the pipeline ran on: tidyrows, overlapfix and the gates all reported on the UNCHANGED board, and only the DRC type list (shorting still present) gave it away. The refusal was one line in a tail. OPEN: a refused plan must be a non-zero exit that the chained calls stop on.
+
+### Observation 44: The composer's 'stays' branch must keep the seat
+
+**Skill:** pcb-placement-pipeline · **Status:** OPEN · **2026-09-16**
+
+A part that keeps its pose because no seat within 0.5 mm is better must ALSO stay an obstacle for the parts seated after it, or a later part takes its spot and it is pushed out worse (C45 took C44's seat; C44 landed 11.7 mm from its pin). Same class as the greedy-order failures already logged; the fix is three words (`placed[d] = ORIG[d]`). Actioned in the probe; OPEN for the engine (`anchorplace_k`/`ringdesign_k` have the same branch?).
+
+### Observation 45: schgen_k assigns designators it does not persist
+
+**Skill:** schematic-generation · **Status:** OPEN · **2026-09-16**
+
+After adding three parts, the sheet carried C56/C57/D7 but `annotation.json` said `None` until `schannotate_k --apply` ran; `pcbupdate_k` then added the parts with no `Plan ID`/`Description`/`LCSC` field and parity read 3-8 for ever. Actioned: the sync writes all fields. OPEN: `schgen_k` should refuse to draw a part whose designator is not yet in `annotation.json`, or persist it.
