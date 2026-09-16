@@ -946,3 +946,67 @@ the contiguous rectangle west of x=147 still 43.5 x 48.5 mm. Only the nine `rot`
 * All 317 placed pads clear the 30 mil copper-to-edge rule.
 
 Gates: 8 datasheet rules pass / 0 fail, escape 30 of 51, tidyrows 0 nudged, overlapfix 0 moved.
+
+## Bench power into the north-west corner (2026-09-16)
+
+USER BRIEF: top-left corner, next to the heartbeat LED, left of and below it; as compact as
+possible while leaving room for the heat-dissipation pour.
+
+**The thermal number came first, because it sizes the reserve.** `ams1117-3.3.pdf` p.5 Table 1
+(read as a figure -- rendered and looked at, since a table's text layer reorders columns), for a
+1/16" FR-4 board in 1 oz copper with the tab on TOP-side copper:
+
+| top-side Cu | back-side Cu | theta_JA |
+|---|---|---|
+| 100 mm2 | 2500 mm2 | 80 C/W |
+| 225 mm2 | 2500 mm2 | 65 C/W |
+| 1000 mm2 | 2500 mm2 | 55 C/W |
+| 2500 mm2 | 2500 mm2 | 55 C/W |
+
+So **225 mm2 is the knee and past 1000 mm2 buys nothing**. This board is SIG-GND-GND-SIG with a
+solid In1 GND plane (`netclasses.json`), which already satisfies the 2500 mm2 back-side column; the
+datasheet is explicit that the spreader "does not need to be electrically connected to the tab",
+so the dominant path is **tab -> thermal vias -> In1**, and the top-side pour is the second-order
+term. Target 225 mm2, and do not buy more with area the GSM group needs.
+
+**The mounting-hole keep-out pays for the pour.** The hole at (105,105) carries a 1.4 mm screw-head
+keep-out that no PART may enter but COPPER may. Seating U3 at rot 0 -- tab WEST, pins EAST -- aims
+the heat straight into board area that was already dead. Measured after the write: **324.5 mm2 of
+reachable top-side BENCH_3V3 inside y <= 115.5**, i.e. theta_JA ~64 C/W. At 250 mA the junction
+sits 20.7 C over ambient.
+
+**Two parts were decided by their nets, not by the search:**
+
+- **D5 (VBUS_USB -> +5V)** belongs at J4, not in the corner: `VBUS_USB` has exactly one source on
+  this board and it is the USB-C connector. The pocket under the heartbeat LED is both the nearest
+  legal seat (4.96 mm to J4's VBUS pad) and inside the brief.
+- **D2 (BENCH_3V3 -> +3V3)** is the block's EXIT. Every placed +3V3 consumer is east or south, so
+  D2 sits on the east flank; its cathode is 20.4 mm from C16 at the MCU, routable at the pwr-main
+  24 mil width with no detour.
+
+**It cost the GSM group nothing.** The block occupies y 102.65..115.04 -- entirely inside the
+northern strip, above the 44.0 x 49.0 mm free rectangle that the 1127 mm2 GSM group has to fit
+into. That rectangle is byte-identical before and after: x 101.0..145.0, y 115.5..164.5.
+
+**3.30 mm is a floor, not slack.** The SOT-223 courtyard reaches 2.08 mm past its own pin row, so
+with the 0.20 mm inter-courtyard gap and an 0603's 1.55 mm half-length the nearest an 0603 pad can
+physically sit to a SOT-223 pin is ~3.06 mm. C25 is at 3.30.
+
+Seven parts, as built: D5 (128.50,110.00) rot 0; C52 (114.97,104.20) rot 180; C24 (118.47,104.20)
+rot 90; C5 (121.47,107.20) rot 90; U3 (115.50,110.00) rot 0; C25 (122.47,110.00) rot 0;
+D2 (124.97,113.50) rot 180.
+
+### Two findings this raised, neither introduced by the move
+
+- **`routability.py` cannot run on this board.** It reads `cfg["router_tiers"]["tiers"]` and a
+  `net_tier` map; `stratos2-comms-kicad/netclasses.json` carries a FLAT `router_tiers` dict plus a
+  `classes` list, so the standing width gate raises `KeyError('tiers')` and has never gated this
+  board. The bench block's own seven legs were checked by hand instead (real pad rectangles, not
+  courtyards) and all route on F.Cu at class width.
+- **C25 is a 10 uF 0603 X5R 10 V where the datasheet asks for 22 uF tantalum**, and the output cap
+  is part of the AMS1117's frequency compensation, not just filtering. At 3.3 V DC bias that part
+  is nearer 5-6 uF. A BOM question, not a placement one -- flagged for the owner.
+
+`AMS1117` is now a rule set in `knowledge/component-layout-rules.json` (7 rules, `pin_map` recording
+that the SOT-223 tab is a SECOND VOUT and not a ground tab), so `dsrules` matches U3 and measures
+the output-cap distance instead of this living only in a chat message.

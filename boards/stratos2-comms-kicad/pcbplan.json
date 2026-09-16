@@ -446,18 +446,25 @@
    "parts": [
     {
      "id": "D5",
-     "serves": "U3.3"
+     "serves": "U3.3",
+     "_role": "series",
+     "_note": "Series input diode (VBUS_USB -> +5V), NOT a satellite of U3.3: it is placed at J4, the only source of VBUS_USB on this board (4.96 mm to its VBUS pad). C24 at 2.80 mm is what actually decouples U3.3."
     },
     {
      "id": "D2",
-     "serves": "U3.2"
+     "serves": "U3.2",
+     "_role": "series",
+     "_note": "Series ORing diode (BENCH_3V3 -> +3V3) and the block's EXIT, NOT a satellite: it sits on the east flank so the +3V3 run leaves toward the MCU. Its Vf IS the ORing threshold -- avionics decision 16."
     },
     {
      "id": "C25",
-     "serves": "U3.4"
+     "serves": "U3.2",
+     "_role": "compensation",
+     "_note": "The AMS1117's output cap is part of its frequency compensation, so it belongs at the output PIN. Was serves: U3.4 -- the SOT-223 tab, which is the SAME NODE as pin 2 but sits on the far (west) side of the body, so the audit measured C25 at 9.24 mm and read it as a stray. It is 3.30 mm from pin 2, against a ~3.06 mm geometric floor set by the SOT-223 courtyard. The tab stays the heat path and the pour anchor."
     }
    ],
-   "flow": 1.0
+   "flow": 1.0,
+   "_note": "Bench power in the NW corner, 2026-09-16. U3 at rot 0 aims its tab WEST into the (105,105) mounting-hole keep-out -- dead for parts, live for copper -- which is what pays for the 324 mm2 top-side BENCH_3V3 spreader. The whole block sits north of y=115.5, so the 44 x 49 mm free rectangle the GSM group needs is unchanged. See block-references.md."
   },
   {
    "name": "lora",

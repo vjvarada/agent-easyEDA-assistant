@@ -239,7 +239,11 @@ def main():
                 # three shared-rail pins, one cap, three false greens.
                 ROLE = {"RP2350-VREGVIN-CIN": "VREG_VIN",
                         "RP2350-USBOTP-DECAP": "USB_OTP_VDD",
-                        "RP2350-ADCAVDD-DECAP": "ADC_AVDD"}.get(rid)
+                        "RP2350-ADCAVDD-DECAP": "ADC_AVDD",
+                        # the AMS1117's compensation cap belongs at VOUT, and in SOT-223 VOUT is
+                        # BOTH pin 2 and the tab (pad 4) -- measuring to the nearer of the two is
+                        # correct, they are the same node
+                        "AMS1117-COUT-NEAR": "VOUT"}.get(rid)
                 pm = spec.get("pin_map") or {}
                 anchor_pads = None
                 if ROLE:
