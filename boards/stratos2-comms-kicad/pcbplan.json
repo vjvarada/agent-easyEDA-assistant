@@ -333,15 +333,18 @@
     },
     {
      "id": "C40",
-     "serves": "J3.5"
+     "serves": "R24.1",
+     "_serves_note": "SIM_RST_M 22pF: was serves J3.5, which is GND."
     },
     {
      "id": "C38",
-     "serves": "J3.9"
+     "serves": "R21.1",
+     "_serves_note": "SIM_CLK_M 22pF: was serves J3.9, and J3.9 is GND. The cap sits on the MODULE side of the 51R, so it serves that node, not a holder ground pin."
     },
     {
      "id": "C39",
-     "serves": "J3.10"
+     "serves": "R22.1",
+     "_serves_note": "SIM_DATA_M 22pF: was serves J3.10, which is GND."
     },
     {
      "id": "C41",
@@ -358,8 +361,8 @@
    ],
    "group": "gsm",
    "flow": 3,
-   "edge": "E",
-   "_edge_note": "SIM socket mouth at the E edge (floorplan 11)"
+   "edge": "W",
+   "_edge_note": "W, not E. OWNER DECISION 2026-09-16: the west edge is the only side of the GSM pocket that is a real board edge -- its south is the J1 stack connector, its north the bench-power strip, its east the interior. The card mouth faces west."
   },
   {
    "name": "gsm_rf",
@@ -367,11 +370,13 @@
    "parts": [
     {
      "id": "C8",
-     "serves": "J2.2"
+     "serves": "U5.32",
+     "_serves_note": "On GSM_ANT (C8.1, R3.1, U5.32) -- the MODULE side of the series R3. It never touches J2; the old serves J2.2 named a ground pin two components away."
     },
     {
      "id": "R3",
-     "serves": "J2.1"
+     "serves": "U5.32",
+     "_serves_note": "The series element of the pi, on GSM_ANT at the module. Old serves J2.1 was the far side of itself."
     },
     {
      "id": "C9",
@@ -384,8 +389,8 @@
    ],
    "group": "gsm",
    "flow": 3,
-   "edge": "S",
-   "_edge_note": "u.FL in the S-E corner beside the header (floorplan 11)"
+   "edge": "W",
+   "_edge_note": "W, not S. Same reason as gsm_sim, and the Adafruit FONA confirms the pattern: its u.FL sits 0.25 mm from the board edge and 17.9 mm from the module -- edge access outranks a short RF run."
   },
   {
    "name": "lvl_shift",
