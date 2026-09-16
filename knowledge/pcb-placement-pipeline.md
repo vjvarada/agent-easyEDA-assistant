@@ -1041,6 +1041,81 @@ counterpart block" (`auto-design-philosophy.md` §2.1 stage 5) and it is what ma
 the escape/fanout stage tractable: fanout proceeds outside-in, ring by ring, and
 only works when each ring's nets already point the right way.
 
+**A centroid has no order, so this rule is necessary and not sufficient — see §3.4.**
+
+### 3.4 A bus is an ORDERED bundle at both ends [verified 2026-09-16, stratos2-comms]
+
+§3.3 faces a pin GROUP at a target block by minimising an angle between two
+centroids. A centroid cannot express order, so the rule is satisfied by a part
+that is fully inverted against its counterpart. On `stratos2-comms-kicad` the
+QSPI flash passed §3.3 and still crossed **12 of its 15 segment pairs**.
+
+The RP2350's six QSPI signals all land on **one** edge — its north edge, pins
+55..60 — and that edge is an ordered sequence in x: SS(60) 152.88, SD1(59)
+153.27, SD2(58) 153.68, SD0(57) 154.08, SCLK(56) 154.48, SD3(55) 154.88. The
+W25Q32 is a two-column USON-8, also an ordered sequence. Whether the bundle
+tangles is decided **entirely by whether those two sequences run the same way**,
+and at the as-built rotation they ran opposite: SD3, the easternmost target, sat
+on the flash's WEST column; SS, the westernmost, on its EAST column.
+
+**The procedure, which is the general one — not a QSPI one.**
+
+1. **Find what actually decides the pose.** It is an interface, never a
+   preference: the ordered pin sequence at the far end of a bus, a datasheet
+   distance, a required copper area, an antenna edge, a silkscreened axis. Name
+   it before touching a coordinate.
+2. **Turn it into a number you can compute.** Crossings for a bundle; mm for a
+   served distance; mm² and °C/W for a thermal pad; °C for a junction. A pose
+   you can only argue about is a pose you cannot defend.
+3. **Sweep the whole discrete space.** Four rotations × a translation grid is
+   cheap. Do not stop at the first improvement.
+4. **Say whether the best is a FLOOR or just a best-found.** Here 3 crossings is
+   a floor — swept ±8 mm at 0.25 mm over all four rotations, nothing reaches 2 —
+   and it is floor for a *structural* reason: a two-column package feeding a
+   single-row edge forces the far column's signals across the near column's fan.
+   Reporting "3" without that is an invitation to spend another day on it.
+5. **Score the BLOCK, not the net.** The first pass optimised the bus alone and
+   pushed the flash's own +3V3 decap from 1.51 to 3.06 mm. A pose that strands
+   the anchor's satellites is not an improvement; re-seat them on each candidate
+   and include them in the objective.
+6. **Price every candidate in the SCARCE resource, not the obvious one.** Wire
+   length is cheap and plentiful. Escape room on a fine-pitch part is not: the
+   shortest pose cut the bus 37.0 → 19.1 mm by closing U1's fan-out gap from
+   3.20 mm to 0.20 mm, on a QFN-60 at 0.40 mm pitch that already refuses 7 of
+   its 51 pins. The same shape appeared in the same session's bench-power
+   placement, where the currency was the contiguous free rectangle the unplaced
+   GSM group still needs, and the winning move spent a mounting-hole keep-out —
+   dead for parts, live for copper — instead.
+7. **Baseline the constraint on what is TRUE today, not on the nominal rule.**
+   `pcbcompose.FINE_CORRIDOR` wants 2.8 mm between two fine-pitch parts. Before
+   using that number, measure the as-built gap: if it is already tighter, the
+   honest constraint is "no worse than today", and if it is already looser,
+   silently relaxing to the nominal gives away real margin.
+8. **Take the strictly-dominant option; hand the TRADE to the owner.** If one
+   candidate is better or equal in every measured column, apply it. If the
+   better bus costs escape room, that is a judgement about the board's future,
+   which belongs to the owner — present it with both numbers.
+9. **Verify after the write from the RE-READ snapshot.** Pad coordinates there
+   are absolute and need no transform of yours; a check computed from the poses
+   you just produced is tautological (memory:
+   `a-rot-field-delta-turns-the-pads-the-other-way`). Re-run the gate that owns
+   the scarce resource too — here `fanout_k`, which confirmed escape unchanged
+   at 44/7 and stubs 105 → 102.
+
+**The counting itself.** Take one segment per bus member, pad to pad, source to
+destination; count pairs that properly cross (`o(a,b,c) != o(a,b,d) and
+o(c,d,a) != o(c,d,b)` on the orientation test). Crossings are *priced, not
+vetoed* — on four layers each is a via pair — but on a fine-pitch escape ring
+that via pair is exactly the resource rule 6 says is scarce, so the two rules
+are the same rule seen twice.
+
+**What this asks of the schema.** §3.3's `face` declares a target; it cannot yet
+declare a SEQUENCE. Until it can, a bus block's order is checked by measurement
+rather than declared, which makes it exactly the class of constraint
+`orientation-is-an-interface-not-a-free-variable` warns about: one that lives
+only in whoever last looked. A `face.order: ["QSPI_SS","QSPI_SD1",...]` naming
+the far-end sequence, gated by the crossing count, is the fix.
+
 ---
 
 ## Part 4 — What "easy to route" means numerically
