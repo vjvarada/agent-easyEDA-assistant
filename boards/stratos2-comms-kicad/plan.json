@@ -1219,9 +1219,7 @@
     "C_VRTC.2",
     "C_LDOI3.2",
     "C_LDOI4.2",
-    "C_LDOI5.2",
-    "J_LORAANT.2",
-    "J_LORAANT.3"
+    "C_LDOI5.2"
    ]
   },
   {
@@ -1824,13 +1822,6 @@
     "U3.28",
     "C_VRTC.1"
    ]
-  },
-  {
-   "name": "LORA_ANT",
-   "pins": [
-    "U2.1",
-    "J_LORAANT.1"
-   ]
   }
  ],
  "nc_pins": [
@@ -1894,7 +1885,8 @@
   "U5.8",
   "U5.9",
   "U7.5",
-  "U6.9"
+  "U6.9",
+  "U2.1"
  ],
  "nc_pins_note": "Every entry is a deliberate no-connect with a reason in the comment above it. Adding a pin here without a datasheet justification is not allowed.",
  "route": true,

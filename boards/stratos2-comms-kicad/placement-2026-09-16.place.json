@@ -259,8 +259,8 @@
   {
    "designator": "C34",
    "at": [
-    169.25,
-    143.75
+    169.0,
+    149.75
    ],
    "rotation": 270.0,
    "layer": 1
@@ -727,10 +727,10 @@
   {
    "designator": "R14",
    "at": [
-    170.5,
-    146.75
+    169.0,
+    144.25
    ],
-   "rotation": 90.0,
+   "rotation": 270.0,
    "layer": 1
   },
   {
@@ -1183,5 +1183,6 @@
    "rotation": 270.0,
    "layer": 1
   }
- ]
+ ],
+ "_revision": "2026-09-16 11:41 -- J5 deleted from the board (plan, IR, sheet and board all agree at 131 parts again), and the LoRa satellites pulled into the room it was holding: C34 5.31 -> 3.50 mm and R14 4.62 -> 3.05 mm from their pads. C33 stays at 3.00 mm, which is the floor the module courtyard sets."
 }
