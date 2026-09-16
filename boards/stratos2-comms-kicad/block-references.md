@@ -1044,3 +1044,60 @@ constraint used was "no worse than today", not the nominal corridor.
 Verified after the write from the RE-READ snapshot: 3 crossings, 37.03 mm. Escape unchanged
 (U1 44 fanned / 7 refused, U8 7, J4 8) and stub segments 105 -> 102. placescore hard profile
 identical; tidyrows 0 nudged; overlapfix 0 moved; tidyscore rows 60 % -> 63 %.
+
+## The LoRa antenna port, and a revision split found while checking it (2026-09-16)
+
+USER: the datasheet's application circuit shows C1-L1-C2 between the module and the antenna; ours
+has none. Is the LoRa schematic right?
+
+**It is right, for the port we use.** §6.1 (p12) draws that C-L-C for an antenna fed from **pin 1,
+the castellated pad**, and it prints **no values** for C1, L1 or C2 -- the tell that it is a
+placeholder for a match the designer tunes to their own antenna, not a fixed network. We take the
+module's **IPEX** instead, which sits AFTER the module's own two-section match and harmonic filter
+(p11: RF switch RFC -> C11 -> L5 -> RF_OUT, with C12/C13 shunt). RF_OUT is already 50 ohm, so is the
+u.FL, the pigtail and the antenna; inserting an untuned C-L-C into a matched chain makes it worse.
+With the IPEX feed **no RF touches this PCB at all** -- no controlled impedance, no match to tune,
+nothing to get wrong. That is the lowest-risk topology for a long link.
+
+**The IPEX is FITTED on LCSC C2764087.** Established four ways, because the owner asked to be sure:
+the vendor parameter table (p6 Table 1, 天线形式) lists `IPEX 座子`; the JLCPCB/LCSC parametric
+attribute reads `Antenna Type: IPEX interface`; the p9 photo shows the connector on the front face;
+and in the internal schematic U3 IPEX is drawn **populated** while R1 immediately beside it is marked
+`NC/10K` -- that drawing distinguishes fitted from unfitted. `J_LORAANT` is therefore removed from
+`plan.json`. The module's pin-1 pad stays on the PCB as a bare-wire fallback at zero cost.
+
+**Copper-stage requirement:** U4 pin 1 is a LIVE RF NODE even though the netlist calls it
+`unconnected-(U4-ANT-Pad1)`. The pour must be kept back from it; a plane brought to normal clearance
+would shunt the module's RF output.
+
+### What the datasheet sweep added
+
+- **p6 Table 1: supply current "greater than 200 mA"** -- not the 140 mA the feature list quotes.
+  The +3V3 rail feeding U4 must source >200 mA. The bench AMS1117 path was sized at 250-350 mA, so
+  it holds, but the number belongs in the rail budget.
+- **p8: SPI Fsck max 10 MHz**, NSS hold 100 ns. A firmware ceiling, not a layout one.
+- **p7 carries the WRONG operating frequency: `410~525 MHz`** in the digital-port table. That is the
+  Ra-01S (SX1268) table pasted in. Together with the `SX1268/X` symbol on p11 and the `Ra-01S`
+  silkscreen in the p9 photo, this V1.1 document is substantially a find-and-replace of the Ra-01S
+  one. Treat its detail numbers with suspicion -- which is exactly what the earlier R14 decision did.
+- **Decoupling:** C33 (100 nF) is 3.00 mm from the 3V3 pad and that is a **FLOOR** -- the module's
+  own courtyard reaches 2.09 mm past its pad row, so nothing smaller is reachable from that side.
+  C34 (10 uF) is at 5.31 mm and is improvable to 3.72 mm.
+
+### The revision split (the real finding)
+
+Checking the antenna exposed that **`boards/_lab-stratos2-comms-kicad` is a REVISION AHEAD of the
+tracked board**, not a copy of it. A session on 2026-09-15 23:15 edited `plan.json` and regenerated
+the lab schematic and lab board, and never propagated to the tracked pair:
+
+| | tracked (2026-09-14) | lab (2026-09-15) |
+|---|---|---|
+| U8 flash | `W25Q32JVSNIQ` C5355146, **SOP-8** 4.9 x 3.9 mm | `W25Q32RVXHJQ_TR` C32246052, **USON-8-EP** 3.0 x 2.0 mm |
+| C1, C11, C15 | C19666, 0603 | C2932473, **0402** |
+| C2 | C19702, 0603 | C15525, **0402** |
+| J5 | absent | u.FL on the LoRa ANT pad (now removed from the plan) |
+
+**Every placement decision made on 2026-09-16 -- bench power, the CAN turn, the flash rotation --
+was measured on the LAB revision.** The flash rotation in particular is only meaningful for the
+USON-8: the SOP-8 on the tracked board has a different pad geometry entirely, so that analysis does
+not transfer. Reconciling the two is an owner decision and is NOT done here.

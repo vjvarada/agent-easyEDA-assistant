@@ -527,7 +527,7 @@
   {
    "name": "lora",
    "template": "central-ic",
-   "_note": "Ra-01SH (SX1262). TXEN/RXEN are NO-CONNECTS: DIO2 drives the module's RF switch internally through a 0R (RA01SH-DIO2-DRIVES-RFSWITCH) -- firmware calls SetDIO2AsRfSwitchCtrl. ANT (pin 1) is a NO-CONNECT: the antenna is the module's own IPEX (RA01SH-ANT-DUAL-PORT). NRESET is an open-drain node (10k pull-up) pulled by either the MCU or the ARM kill FET -- firmware must drive GP8 as open-drain, never push-pull.",
+   "_note": "Ra-01SH (SX1262). TXEN/RXEN are NO-CONNECTS: DIO2 drives the module's RF switch internally through a 0R (RA01SH-DIO2-DRIVES-RFSWITCH) -- firmware calls SetDIO2AsRfSwitchCtrl. ANT (pin 1) is a NO-CONNECT and there is NO board-side antenna connector: the antenna is the module's own IPEX. OWNER DECISION 2026-09-16, after J_LORAANT was carried here on 2026-09-15 and then removed -- the IPEX is FITTED on LCSC C2764087, established four ways: the vendor parameter table (p6) lists 'IPEX socket' as an antenna form, the JLCPCB/LCSC parametric attribute reads 'Antenna Type: IPEX interface', the p9 photo shows the connector on the module's front face, and in the internal schematic (p11) U3 IPEX is drawn POPULATED while R1 beside it is explicitly marked NC/10K, so that drawing does mark what it omits. Feeding pin 1 instead would leave the module's own IPEX as an unmated stub on the RF node (RA01SH-ANT-DUAL-PORT), and would put the only RF trace on this board where there is now none. The module's pin-1 pad stays on the PCB as a bare-wire fallback if a batch ever arrives without the connector; the copper stage must keep the pour back from it, because pin 1 is a live RF node even though the netlist calls it unconnected. NRESET is an open-drain node (4.7k pull-up) pulled by either the MCU or the ARM kill FET -- firmware must drive GP8 as open-drain, never push-pull.",
    "parts": [
     {
      "id": "U2",
@@ -551,11 +551,6 @@
      "search_query": "4.7k 0402",
      "side": "right",
      "_note": "4.7k, not 10k (owner decision 2026-09-14). The Ra-01SH digital-port table (datasheets/pdf/ra-01sh.pdf p7) prints VIL 0.2 / VIH 0.8 / VOL 0.1 / VOH 0.9 with unit 'V' -- but a 0.1 V absolute V_OL max is not a real spec, and those four numbers are the SX126x table's 0.2/0.8/0.1/0.9 x VDD with the multiplier lost. Read that way V_IH = 2.64 V and 10k's worst corner (2.58 V) FAILS. 4.7k gives 3.3 x 36/(36+4.7) = 2.92 V and closes the ambiguity either way. Same 0402 land, already on this BOM (R_Q3G), no new feeder."
-    },
-    {
-     "id": "J_LORAANT",
-     "lcsc": "C88374",
-     "_note": "u.FL on the Ra-01SH castellated ANT pad (pin 1). Some modules ship without the on-module IPEX; this makes the antenna port deterministic. Same RF node as the module IPEX (RA01SH-ANT-DUAL-PORT) -- mate exactly one."
     }
    ]
   },
