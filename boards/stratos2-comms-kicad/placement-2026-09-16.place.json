@@ -88,10 +88,10 @@
   {
    "designator": "C17",
    "at": [
-    208.6,
-    152.0
+    118.12,
+    157.41
    ],
-   "rotation": 270.0,
+   "rotation": 180.0,
    "layer": 1
   },
   {
@@ -178,26 +178,26 @@
   {
    "designator": "C26",
    "at": [
-    235.3,
-    160.17
+    136.77,
+    145.61
    ],
-   "rotation": 0.0,
+   "rotation": 90.0,
    "layer": 1
   },
   {
    "designator": "C27",
    "at": [
-    237.3,
-    154.17
+    130.75,
+    158.11
    ],
-   "rotation": 0.0,
+   "rotation": 270.0,
    "layer": 1
   },
   {
    "designator": "C28",
    "at": [
-    238.8,
-    146.67
+    139.27,
+    138.11
    ],
    "rotation": 0.0,
    "layer": 1
@@ -205,8 +205,8 @@
   {
    "designator": "C29",
    "at": [
-    204.8,
-    147.17
+    124.77,
+    160.11
    ],
    "rotation": 180.0,
    "layer": 1
@@ -223,8 +223,8 @@
   {
    "designator": "C30",
    "at": [
-    237.8,
-    157.17
+    141.27,
+    144.61
    ],
    "rotation": 0.0,
    "layer": 1
@@ -295,8 +295,8 @@
   {
    "designator": "C38",
    "at": [
-    221.1,
-    128.5
+    126.62,
+    120.91
    ],
    "rotation": 180.0,
    "layer": 1
@@ -304,8 +304,8 @@
   {
    "designator": "C39",
    "at": [
-    227.2,
-    129.5
+    131.72,
+    121.41
    ],
    "rotation": 90.0,
    "layer": 1
@@ -322,17 +322,17 @@
   {
    "designator": "C40",
    "at": [
-    220.0,
-    130.0
+    124.52,
+    121.41
    ],
-   "rotation": 180.0,
+   "rotation": 90.0,
    "layer": 1
   },
   {
    "designator": "C41",
    "at": [
-    217.9,
-    129.5
+    122.92,
+    121.41
    ],
    "rotation": 90.0,
    "layer": 1
@@ -358,35 +358,35 @@
   {
    "designator": "C44",
    "at": [
-    227.1,
-    154.5
-   ],
-   "rotation": 180.0,
-   "layer": 1
-  },
-  {
-   "designator": "C45",
-   "at": [
-    227.1,
-    158.5
-   ],
-   "rotation": 180.0,
-   "layer": 1
-  },
-  {
-   "designator": "C46",
-   "at": [
-    209.6,
-    149.0
+    117.12,
+    151.91
    ],
    "rotation": 90.0,
    "layer": 1
   },
   {
+   "designator": "C45",
+   "at": [
+    113.12,
+    151.91
+   ],
+   "rotation": 90.0,
+   "layer": 1
+  },
+  {
+   "designator": "C46",
+   "at": [
+    131.62,
+    146.11
+   ],
+   "rotation": 0.0,
+   "layer": 1
+  },
+  {
    "designator": "C47",
    "at": [
-    235.22,
-    140.37
+    138.3,
+    131.28
    ],
    "rotation": 0.0,
    "layer": 1
@@ -394,17 +394,17 @@
   {
    "designator": "C48",
    "at": [
-    232.72,
-    141.37
+    141.3,
+    131.78
    ],
-   "rotation": 270.0,
+   "rotation": 0.0,
    "layer": 1
   },
   {
    "designator": "C49",
    "at": [
-    235.22,
-    130.63
+    138.3,
+    121.54
    ],
    "rotation": 0.0,
    "layer": 1
@@ -430,8 +430,8 @@
   {
    "designator": "C51",
    "at": [
-    210.45,
-    142.05
+    114.47,
+    133.96
    ],
    "rotation": 180.0,
    "layer": 1
@@ -466,19 +466,19 @@
   {
    "designator": "C55",
    "at": [
-    234.8,
-    153.63
+    134.73,
+    146.11
    ],
-   "rotation": 90.0,
+   "rotation": 0.0,
    "layer": 1
   },
   {
    "designator": "C6",
    "at": [
-    205.3,
-    154.17
+    136.77,
+    155.11
    ],
-   "rotation": 90.0,
+   "rotation": 0.0,
    "layer": 1
   },
   {
@@ -493,19 +493,19 @@
   {
    "designator": "C8",
    "at": [
-    211.45,
-    145.95
+    114.97,
+    137.36
    ],
-   "rotation": 90.0,
+   "rotation": 180.0,
    "layer": 1
   },
   {
    "designator": "C9",
    "at": [
-    206.96,
-    141.5
+    107.01,
+    147.91
    ],
-   "rotation": 90.0,
+   "rotation": 0.0,
    "layer": 1
   },
   {
@@ -538,8 +538,8 @@
   {
    "designator": "D4",
    "at": [
-    220.9,
-    125.5
+    124.92,
+    117.91
    ],
    "rotation": 180.0,
    "layer": 1
@@ -574,8 +574,8 @@
   {
    "designator": "J2",
    "at": [
-    204.2,
-    142.0
+    103.75,
+    146.41
    ],
    "rotation": 90.0,
    "layer": 1
@@ -583,8 +583,8 @@
   {
    "designator": "J3",
    "at": [
-    207.9,
-    120.6
+    108.81,
+    122.26
    ],
    "rotation": 180.0,
    "layer": 1
@@ -637,8 +637,8 @@
   {
    "designator": "Q2",
    "at": [
-    236.1,
-    150.5
+    136.12,
+    148.91
    ],
    "rotation": 0.0,
    "layer": 1
@@ -682,8 +682,8 @@
   {
    "designator": "R1",
    "at": [
-    232.8,
-    153.86
+    130.96,
+    148.61
    ],
    "rotation": 90.0,
    "layer": 1
@@ -709,19 +709,19 @@
   {
    "designator": "R12",
    "at": [
-    232.8,
-    157.94
+    133.04,
+    148.11
    ],
-   "rotation": 0.0,
+   "rotation": 270.0,
    "layer": 1
   },
   {
    "designator": "R13",
    "at": [
-    232.8,
-    156.44
+    133.04,
+    150.61
    ],
-   "rotation": 180.0,
+   "rotation": 90.0,
    "layer": 1
   },
   {
@@ -736,10 +736,10 @@
   {
    "designator": "R15",
    "at": [
-    239.43,
-    140.37
+    144.01,
+    131.78
    ],
-   "rotation": 180.0,
+   "rotation": 270.0,
    "layer": 1
   },
   {
@@ -754,8 +754,8 @@
   {
    "designator": "R17",
    "at": [
-    232.6,
-    144.5
+    136.62,
+    142.91
    ],
    "rotation": 90.0,
    "layer": 1
@@ -781,10 +781,10 @@
   {
    "designator": "R2",
    "at": [
-    232.8,
-    150.36
+    130.75,
+    152.11
    ],
-   "rotation": 90.0,
+   "rotation": 270.0,
    "layer": 1
   },
   {
@@ -799,26 +799,26 @@
   {
    "designator": "R21",
    "at": [
-    225.1,
-    130.0
+    128.62,
+    121.41
    ],
-   "rotation": 0.0,
+   "rotation": 90.0,
    "layer": 1
   },
   {
    "designator": "R22",
    "at": [
-    223.7,
-    128.5
+    130.22,
+    121.41
    ],
-   "rotation": 180.0,
+   "rotation": 90.0,
    "layer": 1
   },
   {
    "designator": "R23",
    "at": [
-    228.8,
-    129.5
+    133.32,
+    121.41
    ],
    "rotation": 270.0,
    "layer": 1
@@ -826,8 +826,8 @@
   {
    "designator": "R24",
    "at": [
-    222.5,
-    130.0
+    126.52,
+    122.41
    ],
    "rotation": 0.0,
    "layer": 1
@@ -835,10 +835,10 @@
   {
    "designator": "R25",
    "at": [
-    234.4,
-    147.0
+    136.92,
+    140.91
    ],
-   "rotation": 90.0,
+   "rotation": 0.0,
    "layer": 1
   },
   {
@@ -880,28 +880,28 @@
   {
    "designator": "R3",
    "at": [
-    211.45,
-    148.45
-   ],
-   "rotation": 270.0,
-   "layer": 1
-  },
-  {
-   "designator": "R30",
-   "at": [
-    232.8,
-    159.63
+    114.47,
+    135.86
    ],
    "rotation": 180.0,
    "layer": 1
   },
   {
+   "designator": "R30",
+   "at": [
+    118.73,
+    146.11
+   ],
+   "rotation": 270.0,
+   "layer": 1
+  },
+  {
    "designator": "R31",
    "at": [
-    232.8,
-    147.13
+    130.75,
+    155.11
    ],
-   "rotation": 90.0,
+   "rotation": 270.0,
    "layer": 1
   },
   {
@@ -970,10 +970,10 @@
   {
    "designator": "R4",
    "at": [
-    206.96,
-    144.0
+    103.01,
+    142.41
    ],
-   "rotation": 270.0,
+   "rotation": 180.0,
    "layer": 1
   },
   {
@@ -1132,8 +1132,8 @@
   {
    "designator": "U5",
    "at": [
-    222.0,
-    141.5
+    126.02,
+    133.91
    ],
    "rotation": 180.0,
    "layer": 1
@@ -1141,17 +1141,17 @@
   {
    "designator": "U6",
    "at": [
-    217.5,
-    156.65
+    124.0,
+    149.91
    ],
-   "rotation": 0.0,
+   "rotation": 90.0,
    "layer": 1
   },
   {
    "designator": "U7",
    "at": [
-    237.0,
-    135.5
+    140.08,
+    126.41
    ],
    "rotation": 0.0,
    "layer": 1
@@ -1184,5 +1184,5 @@
    "layer": 1
   }
  ],
- "_revision": "2026-09-16 -- J5 removed, LoRa satellites tightened, and the 43-part GSM master block composed OUTSIDE the outline at x 200..244, y 112..160. The GSM block is a PROPOSAL staged for judgement, not a board placement."
+ "_revision": "2026-09-16 -- ALL 131 parts inside the outline for the first time. The GSM block was fitted as a SHAPE (mask correlation, 117 legal positions) rather than as a bounding box; J3 and J2 sit on the west board edge. The power section inside that block still wants the corrections listed in block-references.md."
 }
