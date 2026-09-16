@@ -217,6 +217,13 @@ def build(board: str, min_width: float, grow: float) -> dict:
         parts[info["ref"]] = {"fine": fine, "power": power, "pads": wp}
 
     # ---- terminals per net, thin branches per net
+    # `polygon_terminals` in netclasses.json names (part, net) groups that MUST be terminals whatever
+    # their pad area: "U5" (every polygon net on it) or "U5.+4V0". Added 2026-09-17: the SIM800C's two
+    # VBAT pads (2 x 1.28 mm2) and the MIC29302's IN/OUT leads (1.6 mm2) fell under TERMINAL_AREA_MM2
+    # and the regulator missed the power-part rule (2 of 5 non-plane pins), so the one net whose
+    # datasheet demands >= 60 mil copper (SIM800C-VBAT-TRACE-60MIL) was left to the router as a thin
+    # branch capped by the pad entry width. The datasheet, not the pad area, says what carries current.
+    forced = set(nc.get("polygon_terminals") or [])
     terms: dict[str, list[dict]] = {}
     thin: dict[str, list[str]] = {}
     for ref, pt in parts.items():
@@ -227,14 +234,19 @@ def build(board: str, min_width: float, grow: float) -> dict:
                 groups.setdefault(n, []).append(q)
         for n, qs in groups.items():
             area = sum(float(q["w"]) * float(q["h"]) for q in qs)
-            if pt["fine"] or not (area >= TERMINAL_AREA_MM2 or pt["power"]):
+            forced_here = ref in forced or f"{ref}.{kn2plan.get(n, n)}" in forced
+            if pt["fine"] or not (area >= TERMINAL_AREA_MM2 or pt["power"] or forced_here):
                 thin.setdefault(n, []).append(ref)
                 continue
             shapes = [pad_shape(q) for q in qs]
             th = any(q["kind"] != "smd" for q in qs)
             c = unary_union(shapes).centroid
             field = unary_union([s.buffer(grow * (1.5 if th else 1.0), join_style=2) for s in shapes])   # a screw-terminal pin field is a real pour, not a 1 mm ring
-            others = [pad_shape(q) for q in pt["pads"] if (q["net"][1] if q["net"] else "") != n and q["net"]]
+            # own pins of OTHER nets keep an escape lane -- except plane-net pins (2026-09-17): a GND pad
+            # beside a VBAT pad reaches the plane by its own via, and a 0.86 mm lane round each of the
+            # SIM800C's flanking GND pads cut the VBAT terminal to a 0.78 mm strip no bar could enter.
+            others = [pad_shape(q) for q in pt["pads"] if q["net"] and (q["net"][1] if q["net"] else "") != n
+                      and q["net"][1] not in planes_k]
             if others:   # the part's own pins of other nets keep an escape lane through the field (gate beside the sources)
                 field = field.difference(unary_union([o.buffer(PIN_LANE, join_style=2) for o in others]))
                 if field.geom_type != "Polygon":
@@ -259,7 +271,7 @@ def build(board: str, min_width: float, grow: float) -> dict:
             if float(q["w"]) * float(q["h"]) >= SMALL_PAD_MM2:
                 n = q["net"][1] if q["net"] else ""
                 for l in pad_layers(q, layers):
-                    big_pads[l].append((pad_shape(q), n))
+                    big_pads[l].append((pad_shape(q), n, ref))
     tracks: dict[str, list] = {l: [] for l in layers}
     for s in pcb.segments():
         a, b = kd.first(s, "start"), kd.first(s, "end")
@@ -274,12 +286,18 @@ def build(board: str, min_width: float, grow: float) -> dict:
         for q in pt["pads"]:
             n = q["net"][1] if q["net"] else ""
             if q["kind"] == "smd" and n and (n in planes_k or n.lstrip("/") in planes_k):
-                plane_pads.append(pad_shape(q))
+                plane_pads.append((pad_shape(q), ref))
 
-    def obstacles(net: str, layer: str, halfw: float):
+    def obstacles(net: str, layer: str, halfw: float, skip: set | None = None):
+        """skip = the refs of the edge's own two terminals (2026-09-17): a bar has to pass BETWEEN
+        the neighbouring pins of the part it lands on (the SIM800C's VBAT pads sit between two GND
+        pads at 1.1 mm pitch; a TO-252 lead between two leads at 1.27), and the zone fill keeps the
+        clearance to those pins itself. Inflating them here made every such terminal unreachable and
+        the bar was drawn straight through whatever was in the way."""
         inflate = halfw + zone_clr
-        gs = [g.buffer(inflate, join_style=2) for g, n in big_pads[layer] if n != net]
-        gs += [g.buffer(inflate + vs, join_style=2) for g in plane_pads]   # a bar under a decoupling cap's GND pad steals its via
+        skip = skip or set()
+        gs = [g.buffer(inflate, join_style=2) for g, n, r in big_pads[layer] if n != net and r not in skip]
+        gs += [g.buffer(inflate + vs, join_style=2) for g, r in plane_pads if r not in skip]   # a bar under a decoupling cap's GND pad steals its via
         gs += [g.buffer(inflate + FINE_KEEPOUT, join_style=2) for g in fine_hulls[layer]]
         gs += [g.buffer(inflate) for g, n in tracks[layer] if n != net]
         gs += [g.buffer(inflate, join_style=2) for (n2, l2), g in drawn.items() if n2 != net and l2 == layer]
@@ -369,7 +387,7 @@ def build(board: str, min_width: float, grow: float) -> dict:
             manh = abs(A["c"][0] - B["c"][0]) + abs(A["c"][1] - B["c"][1])
             options = []
             for L in cands:
-                path = router.route(A["c"], B["c"], obstacles(kn, L, halfw), allow, halfw)
+                path = router.route(A["c"], B["c"], obstacles(kn, L, halfw, {A["ref"], B["ref"]}), allow, halfw)
                 if path is None:
                     continue
                 plen = (len(path) - 1) * GRID

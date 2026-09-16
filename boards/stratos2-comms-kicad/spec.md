@@ -1640,3 +1640,59 @@ is always near some GND pin, so such an entry passes anything.
 
 State: tracked board == lab board (139 parts, 0 pose diffs); DRC 0 errors other than the 351
 unrouted connections; parity 0; ERC 0; 85/85 nets; dsrules 12/12; overlapfix 0/0/0.
+
+---
+
+## 22. Stage E — first routing (2026-09-17)
+
+Owner ask: "try your best effort at routing the board now." Five `autolayout_k --route-only` runs on the
+lab copy; the result copied onto the tracked board. **State: 0 DRC errors, parity 0, 315 of 339
+connections routed (24 open), the twelve hand-route-first legs drawn by hand and LOCKED.**
+
+### 22.1 What is on the board
+
+- **Power copper drawn, not routed** (`powerpoly_k`): +4V0 as a 1.5 mm-class pour from the tantalums to
+  the SIM800C VBAT pads 34/35 and the MIC29302 OUT lead; +5V from the bank to the MIC29302 IN lead, J1
+  and C6. Terminals are now DECLARED (`polygon_terminals` in netclasses.json): the VBAT pads are 1.28 mm²
+  each and the pad-area rule would have left the one 60 mil net to the router.
+- **Locked hand routes** (`.tmp/probe/critical-routes.json`, gridroute A* on F.Cu with vias blocked):
+  crystal XIN/XOUT/XTAL_X2 one layer, zero vias (5.7 / 6.7 / 2.9 mm); VREG_LX 4.8 mm zero vias; +1V1
+  COUT leg 2.5 mm at 0.41 mm; GSM_ANT and GSM_ANT_FEED at 0.3556 mm on F.Cu with the rf-50 12 mil
+  clearance kept from every foreign pad, the feed detouring NORTH of C45 and down its west side (16.1 mm).
+- Fan-out stubs and dog-bone vias on the RP2350, USON-8 and USB-C; Freerouting class by class widest
+  first; GND pours on all four layers; ground vias; stitching.
+
+### 22.2 Open — 24 connections, for pcbnew
+
+| net | open | where |
+|---|---|---|
+| +3V3 | 4 | RP2350 ring (pins 11/20/54 side) — the 16 mil rail through the decap ring |
+| GND | 3 | U1.47 VREG_PGND, U6.3 (MIC29302 GND lead), R15.2 — no via spot within 2 mm; U1.47 wants a stub into the exposed pad |
+| QSPI_SCLK, QSPI_SD2, QSPI_SD3 | 3 | the flash bus, inner-ring pins the fan-out refused |
+| CAN_TX, CAN_RX, ARM_MCU, LORA_MISO, STACK_SCL_M, PPS_MCU, GSM_PK_GATE, GSM_RX_3V3, RST_ASSERT, GSM_PWR_EN | 10 | one leg each at the RP2350 escape |
+| USB_CC1, USB_DM, +5V, +1V1 | 4 | USB-C corner; the +1V1 DVDD leg; the +5V branch to BZ1 |
+
+Freerouting's second pass, gridroute and KiCad's finisher (Shift+F) all stopped on these; they are
+the RP2350 escape and want a human on the layer view. 27 `track_dangling` warnings are the stubs of
+those open legs.
+
+### 22.3 Rule changes made to route at all (netclasses.json, both boards)
+
+1. `default / qspi / xtal / analog-sense / stack-bus / usb-fs` clearance 8 → **5.9843 mil (0.152)**:
+   the 0.40 mm-pitch QFN makes 8 mil geometrically impossible (262 errors on run 1) — the avionics
+   conclusion, re-learned.
+2. `pwr-main / pwr-core` width 24 → **16 mil**: Freerouting routes at the class DEFAULT width and
+   necks only at pads; 0.61 mm could not thread the decap ring (+3V3 18 open on three runs). IR budget
+   stated in the class note.
+3. `min_resolved_spokes: 1` → a `thermal_spokes` DRU rule: every plane pad also has its via, and 23
+   `starved_thermal` errors were single-spoke 0402 GND pads.
+4. `fr_clearance_mil` 6.3 now actually reaches the DSN, so the router keeps 0.160 against KiCad's 0.152.
+
+### 22.4 Tool defects found and fixed on the way (skill-observations 48–53)
+
+dsngen dropped every hand-route-first net from every pass (the critical and power passes routed
+NOTHING for three runs while reporting "0 unrouted"); pours exported as Specctra planes connect every
+pin so the thin branches were never routed; custom pads were their 0.1 mm anchor to every gate (USB-C
+shell); fanout's dog-bone via 0.05 mm off its own pad was a Freerouting violation that froze the QFN
+ring; sesimport re-imported obstacle-pad wiring as 12 phantom nets; fanout stubs below the board minimum
+width. Open: plancheck's outline is the EasyEDA frame (`--no-plancheck`, DRC judges).

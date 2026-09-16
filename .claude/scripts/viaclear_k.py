@@ -28,6 +28,7 @@ import kicadpcb as kp  # noqa: E402
 
 from shapely import affinity  # noqa: E402
 from shapely.geometry import LineString, Point, Polygon, box  # noqa: E402
+from shapely.ops import unary_union  # noqa: E402
 from shapely.strtree import STRtree  # noqa: E402
 
 EPS = 1e-6
@@ -39,6 +40,11 @@ def pad_shape(q: dict) -> Polygon:
     x, y = float(q["wx"]), float(q["wy"])
     rot = float(q.get("abs_rot") or q.get("rot") or 0.0)
     shape = str(q.get("shape") or "rect")
+    if shape == "custom" and q.get("primitives"):
+        polys = [Polygon([(x + px, y + py) for px, py in pts]) for pts in q["primitives"] if len(pts) >= 3]
+        polys.append(Point(x, y).buffer(max(w, h) / 2.0, 8))      # the anchor is copper too
+        g = unary_union([g.buffer(0) for g in polys])
+        return affinity.rotate(g, -rot, origin=(x, y)) if rot % 360 else g
     if shape == "circle" or (shape == "oval" and abs(w - h) < 1e-6):
         return Point(x, y).buffer(max(w, h) / 2.0, 16)
     if shape == "oval":

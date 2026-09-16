@@ -470,6 +470,11 @@ class Footprint(Doc):
                 "layers": [str(a) for a in atoms(layers)] if layers else [],
                 "net": _net_ref(net),
                 "node": p,
+                # a custom pad's (size) is only its ANCHOR; the copper is the (primitives (gr_poly ...))
+                # in pad-local mm, rotated with the pad (2026-09-17: the USB-C shell pads were 0.1 mm
+                # dots to every gate, fanout drew a VBUS stub through one, Freerouting dropped a via on it)
+                "primitives": [[(float(a[1]), float(a[2])) for a in all_(first(g, "pts"), "xy")]
+                               for g in all_(first(p, "primitives"), "gr_poly")] if first(p, "primitives") is not None else [],
             })
         return out
 

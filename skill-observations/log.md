@@ -426,3 +426,39 @@ SIM800C Fig 4 "1.05" was read as "inboard of the pad column" with the column ass
 **Skill:** pcb-placement-pipeline · **Status:** ACTIONED · **2026-09-16**
 
 `pcbplan.json` had C37/R18 serving J1.3/J1.4 (GND), R17 serving U5.8 (GND), C55 serving U6.6 (GND), SW1 serving SW2.4 (GND): servescheck measured each part's own GND pad to the nearest GND pin and printed 1.8-2.8 mm PASS while the parts sat 13-33 mm from the pins they exist for. Actioned: servescheck refuses a plane-net target as an unresolved reference and says why; the six entries were re-pointed and the four far parts re-seated. OPEN: pcbplan_k should never DRAFT a serves on a plane-net pin.
+
+### Observation 48: The DSN exporter kept the hand-route-first nets off EVERY pass
+
+**Skill:** pcb-layout-methodology · **Status:** ACTIONED · **2026-09-17**
+
+`dsngen_k` added `hand_route_first` to its ignore set unconditionally, so autolayout's "power (polygon)" and "critical" passes -- which name exactly those nets -- exported a DSN with ZERO routable nets. Freerouting reported "0 unrouted" and the pipeline read that as success on three comms runs while +5V, +4V0, XIN/XOUT, VREG_LX and GSM_ANT stayed open. Actioned: an explicit `--ignore` list wins; the automatic exclusion applies only to a bare call. Rule: a pass that routes 0 nets and reports success is a broken pass, not a finished one -- the importer must print "N segments on M nets" and a zero there must fail the step.
+
+### Observation 49: A Specctra plane connects every pin of the net
+
+**Skill:** pcb-layout-methodology · **Status:** ACTIONED · **2026-09-17**
+
+Power pours were exported as `(plane NET (polygon ...))` so Freerouting would "route only the thin branches". A DSN plane marks every pin of that net as connected; the branches were never routed (run 2: +5V 9, +4V0 4 open after "0 unrouted"). Actioned: a routable net's filled pour is exported as protected polygon WIRING of the net, which Freerouting credits only where the copper lies.
+
+### Observation 50: The pad model was the anchor, not the pad
+
+**Skill:** pcb-placement-pipeline · **Status:** ACTIONED · **2026-09-17**
+
+A custom pad's `(size)` is its anchor (0.1 mm on the USB-C shell pads); every gate that used `pad_shape` -- fanout, powerpoly, gridroute, the DSN -- saw a dot where a 0.6 x 1.3 mm GND pad is. Fanout drew a VBUS stub through it; Freerouting dropped a via on it; KiCad DRC found both (shorting_items, hole_clearance). Actioned: `kicaddoc.pads()` carries the `(primitives (gr_poly))`, `viaclear_k.pad_shape` unions them.
+
+### Observation 51: Freerouting counts a same-net via beside its own pad as a violation, and then stops routing there
+
+**Skill:** pcb-layout-methodology · **Status:** ACTIONED · **2026-09-17**
+
+fanout_k's dog-bone via sat 0.05 mm off its own pad's end (legal in KiCad, same net). Freerouting's model wants the track clearance between via copper and ANY pin, so 40 vias round the RP2350 were pre-existing violations and every net through that ring was left open (+3V3 18 items). Actioned: the via keeps `vr + clearance` from its own pad too. Same family as n600 run 8 (powerpoly via arrays -> keepout discs); the general rule: whatever KiCad allows and Freerouting refuses must be either moved or exported as a keepout, never left as a via.
+
+### Observation 52: Three rule numbers had to move for the board to route at all
+
+**Skill:** board-creation · **Status:** ACTIONED · **2026-09-17**
+
+(1) 8 mil class clearance vs a 0.40 mm-pitch QFN: impossible, 262 errors -- the sub-10-mil classes go to the 0.152 fab floor (the avionics conclusion, re-learned). (2) The 8 mil board minimum width vs 0.18 mm escape stubs on 0.20 mm pads: 91 errors -- stubs never below the board minimum. (3) 24 mil default width on +3V3/+1V1 through the decap ring: the router routes at the DEFAULT width and necks only at pads, so those nets could not thread the ring -- 16 mil. Stage D should run these three checks BEFORE routing: tightest pitch vs class clearance, finest pad vs board minimum width, densest ring vs default width of the rails that cross it.
+
+### Observation 53: plancheck's outline is the EasyEDA frame
+
+**Skill:** datasheet-layout · **Status:** OPEN · **2026-09-17**
+
+`plancheck.py` models the board as 75 x 75 mm centred on the origin (BOARD_HALF); a KiCad plan in absolute mm reads every segment as ~117 mm off-board (74 "edge" violations on a clean plan). tracegen_k had to run `--no-plancheck` with KiCad DRC as the judge. OPEN: plancheck must read the board's own outline (kicadsnap `outline_segments_mm`).

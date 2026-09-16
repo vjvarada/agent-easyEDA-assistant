@@ -1,0 +1,48 @@
+{
+ "board": "_lab-stratos2-comms-kicad",
+ "seed": 7,
+ "at": "2026-09-17T03:15:56",
+ "seconds": 1660,
+ "hard_errors": 0,
+ "hard_by_type": {},
+ "unconnected_items": 40,
+ "unconnected_nets": {
+  "+3V3": 5,
+  "+5V": 1,
+  "GND": 22,
+  "RST_ASSERT": 1,
+  "USB_CC1": 1,
+  "LVL_OE": 3,
+  "+1V1": 1,
+  "CAN_TX": 1,
+  "CAN_RX": 1,
+  "ARM_N_INV": 1,
+  "ARM_MCU": 1,
+  "LORA_MISO": 1,
+  "USB_DM": 1,
+  "PPS_MCU": 1,
+  "GSM_PWR_EN": 1,
+  "STACK_SCL_M": 1,
+  "QSPI_SD2": 1,
+  "QSPI_SCLK": 1,
+  "QSPI_SD3": 1,
+  "GSM_PK_GATE": 1,
+  "GSM_RX_3V3": 1
+ },
+ "vias": 104,
+ "segments": 1006,
+ "track_mm": 2112.2,
+ "polygon_nets": [
+  "+4V0",
+  "+5V"
+ ],
+ "routing_order": [
+  "power (polygon nets)",
+  "critical",
+  "pwr-main",
+  "pwr-filtered",
+  "can",
+  "stack-bus+usb-fs",
+  "analog-sense+default+qspi"
+ ]
+}

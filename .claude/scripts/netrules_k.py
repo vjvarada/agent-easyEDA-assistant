@@ -204,6 +204,14 @@ def build(cfg: dict, board: str, pro: dict, board_nets: set[str]) -> tuple[dict,
             lines.append(f"#   {n}: {why}")
         lines.append("")
     board_clr = _round(matrix.get("track_track", 0.152))
+    # Thermal spokes (2026-09-17): every GND pad also gets its own via (gndvias_k) or sits in a pour,
+    # and on a dense board a 0402 GND pad between two tracks can only ever get ONE spoke -- 23
+    # starved_thermal errors on the first comms routing runs, none of them a real connection
+    # problem. `min_resolved_spokes` in netclasses.json (default: KiCad's 2) sets the DRC floor.
+    spokes = cfg.get("min_resolved_spokes")
+    if spokes:
+        lines += ['(rule "thermal_spokes"', f'	(constraint min_resolved_spokes {int(spokes)})', ')', '']
+
     for cls in classes:
         t = tier_of(cfg, cls)
         if t:

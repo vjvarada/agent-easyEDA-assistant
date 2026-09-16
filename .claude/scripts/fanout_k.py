@@ -76,6 +76,7 @@ def plan(board: str, pitch_max: float, with_vias: bool = False,
     assign = kb.netclass_assignments(p["pro"])
     pro = kb.load_pro(p["pro"])
     class_w = {c["name"]: float(c.get("track_width", 0.25)) for c in (pro.get("net_settings") or {}).get("classes", [])}
+    board_min_w = float((((pro.get("board") or {}).get("design_settings") or {}).get("rules") or {}).get("min_track_width") or 0.0)
     default_w = class_w.get("Default", 0.25)
     # every pad on the board (foreign-pad clearance) + existing copper
     allpads = []
@@ -149,7 +150,8 @@ def plan(board: str, pitch_max: float, with_vias: bool = False,
         at = kd.first(v, "at"); n = kd._net_ref(kd.first(v, "net"))
         vias.append((float(at[1]), float(at[2]), float(kd.first(v, "size")[1]) / 2.0, n[1] if n else ""))
 
-    from viaclear_k import CopperIndex
+    from viaclear_k import CopperIndex, pad_shape as _pad_shape
+    from shapely.geometry import Point as _Point
     idx = CopperIndex(pcb, nc)
     if staged:
         idx.board = None
@@ -224,7 +226,10 @@ def plan(board: str, pitch_max: float, with_vias: bool = False,
                 w, h = float(q["w"]), float(q["h"])
                 short, long_ = min(w, h), max(w, h)
                 width = round(min(short - 0.02, class_w.get(assign.get(net, "Default"), default_w)), 3)
-                width = max(width, 0.1)
+                # never below the BOARD minimum (2026-09-17): a 0.18 mm stub on a 0.20 mm QFN pad was 91
+                # track_width errors against the 8 mil floor; 0.2032 on a 0.20 pad is 1.6 um wider than
+                # the pad and still 0.198 mm from the next pad, which the 0.152 floor clearance accepts
+                width = max(width, 0.1, board_min_w)
                 hw = width / 2.0
                 x0, y0 = float(q["wx"]), float(q["wy"])
                 e1 = (x0 + nx * (long_ / 2 + TIP_EXTRA), y0 + ny * (long_ / 2 + TIP_EXTRA))
@@ -262,8 +267,16 @@ def plan(board: str, pitch_max: float, with_vias: bool = False,
                     end = out[-1][1]
                     dxu, dyu = turned if turned else (nx, ny)
                     why.pop("v", None)
+                    # the via's COPPER keeps the track clearance from its OWN pad too (2026-09-17):
+                    # Freerouting counts a same-net via 0.05 mm off its pad's end as a hole-clearance
+                    # violation (run 2: 40 of them round the RP2350) and then routes nothing near it,
+                    # which is how +3V3 ended with 18 open items. KiCad does not mind; the router does.
+                    _own = _pad_shape(q)
                     for extra in VIA_REACH:
                         vx, vy = end[0] + dxu * extra, end[1] + dyu * extra
+                        if _own.distance(_Point(vx, vy)) < vr + clr - 1e-6:
+                            why["v"] = f"own pad at {_own.distance(_Point(vx, vy)):.3f} mm (needs {vr + clr:.2f})"
+                            continue
                         if via_clear(vx, vy, net) and (extra == 0.0 or clear(end, (vx, vy), hw, net)):
                             via_at = (round(vx, 3), round(vy, 3))
                             if extra > 0.0:

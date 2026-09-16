@@ -238,6 +238,14 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
                 if rot % 180 == 90:
                     w, h = h, w
                 key = ("oval", round(w, 3), round(h, 3), lays) if rot % 90 == 0 else ("rect",) + _rot_bbox(w, h, rot) + (lays,)
+            elif shape == "custom":
+                # a custom pad's (size) is its ANCHOR (0.2 x 0.2 on the USB-C shell pads): exported as
+                # that, the 2.5 x 1.4 mm GND shell pad was a dot and Freerouting dropped a VBUS via on
+                # it (2026-09-17, run 2). The real polygon's bounding box, at the box's own centre.
+                bx0, by0, bx1, by1 = _shape(p).bounds
+                w, h = bx1 - bx0, by1 - by0
+                p = dict(p, wx=(bx0 + bx1) / 2.0, wy=(by0 + by1) / 2.0)
+                key = ("rect", round(w, 3), round(h, 3), lays)
             else:
                 if rot % 180 == 90:
                     w, h = h, w
@@ -261,6 +269,13 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
         obstacle_class[f"SINGLE_{n}"] = rules["assign"].get(n, "Default")
 
     d = rules["default"]
+    # The DSN clearance is what Freerouting KEEPS; KiCad then checks the board floor. Equal
+    # numbers fail on rounding (run 2: 16 Freerouting violations at 0.151 against 0.152, and it
+    # stalls on every net near one). netclasses.json fr_clearance_mil (6.3 mil = 0.160) is the
+    # router's own figure, kept just above the 0.152 floor.
+    _frc = float(_nc.get("fr_clearance_mil") or 0) * 0.0254 if _nc else 0.0
+    if _frc > float(d.get("clearance", 0.2)):
+        d = dict(d, clearance=round(_frc, 4))
     via_size, via_drill = rules["via"]
     via_name = f"V{int(round(via_size * 1000))}"
     # every distinct via a class declares becomes its own padstack; the class's `(circuit
@@ -299,6 +314,7 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
     # else on that layer. Plane-net (GND) zones are neither: the fill flows round whatever
     # the router draws through them.
     zone_planes = 0
+    zone_wires: list[str] = []
     net_by_idx = {}
     for n in kd.all_(pcb.root, "net"):
         na = kd.atoms(n)
@@ -328,7 +344,11 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
             for zpts in (filled.get(lay) or [outline]):
                 body = " ".join(f"{u(float(x))} {uy(float(y))}" for x, y in zpts)
                 if zn in routable:
-                    L.append(f'    (plane "{zn}" (polygon {lay} 0 {body}))')
+                    # NOT a (plane ...): Specctra's plane marks EVERY pin of the net as connected, so
+                    # Freerouting never routed the thin branches (run 2, 2026-09-17: +5V 9 and +4V0 4
+                    # unconnected items after "0 unrouted"). Protected polygon wiring is copper it
+                    # credits only where it actually lies.
+                    zone_wires.append(f'    (wire (polygon {lay} 0 {body}) (net "{zn}") (type protect))')
                 else:
                     L.append(f'    (keepout "zone" (polygon {lay} 0 {body}))')
                 zone_planes += 1
@@ -446,6 +466,7 @@ def build(board: str, planes: set[str], ignore: set[str], ignore_classes: set[st
             via_sets[vnm] = (float(vsz[1]), float((kd.first(v, "drill") or [0, via_drill])[1]))
         wires.append(f'    (via {vnm} {u(float(a[0]))} {uy(float(a[1]))} (net "{net}") (type protect))')
         fvias += 1
+    wires = zone_wires + wires
     if wires:
         L += ["  (wiring", *wires, "  )"]
     L.append(")")
@@ -482,7 +503,13 @@ def main() -> int:
     nc = json.loads(nc_p.read_text(encoding="utf-8")) if nc_p.exists() else {}
     planes = set(a.planes.split(",")) if a.planes else set((nc.get("plane") or {}).get("nets") or ["GND"])
     ignore = {n for n in a.ignore.split(",") if n}
-    ignore |= set(((nc.get("hand_route_first") or {}).get("nets") or {}).keys())
+    # hand_route_first nets stay off the router ONLY when the caller gave no --ignore list of its
+    # own (2026-09-17): autolayout_k names exactly which nets each pass may route and expects
+    # its "critical" and "power (polygon)" passes to route them locked -- with this line
+    # unconditional, those two passes had ZERO routable nets on three comms runs ("0 unrouted",
+    # nothing imported) and +5V/+4V0/XIN/XOUT/GSM_ANT/VREG_LX all stayed open.
+    if not a.ignore:
+        ignore |= set(((nc.get("hand_route_first") or {}).get("nets") or {}).keys())
     ignore |= set(((nc.get("autorouter") or {}).get("ignore_extra") or []))
     # plan names -> KiCad names ("/TIM")
     present = kb.net_names(kicadlib.board_dir(a.board) / f"{a.board}.kicad_pcb")

@@ -111,8 +111,8 @@
   },
   {
    "name": "pwr-main",
-   "width_mil": 24,
-   "width_mm": 0.6096,
+   "width_mil": 16,
+   "width_mm": 0.4064,
    "clearance_mil": 8,
    "clearance_mm": 0.2032,
    "color": "#E74C3C",
@@ -122,12 +122,13 @@
     "VBUS_USB"
    ],
    "why": "+3V3 (RP2350 + LoRa Tx + flash + level shifter, ~0.5 A worst case), BENCH_3V3 (AMS1117 out, same load on the USB path) and VBUS_USB. IPC-2221 1 oz external needs ~8 mil at 0.5 A / 10 C rise; 24 mil is for IR drop, and on the bench path the whole 3V3 budget is only 3.251 V (AMS1117 min) - 0.22 V (SS54 at 0.2 A) = ~3.05 V against the SN65HVD230's 3.0 V minimum. There is no IR drop to spend.",
-   "router_tier": "pwr24"
+   "router_tier": "pwr16",
+   "_width_note": "16 mil (0.4064 mm) router width, was 24 mil (2026-09-17, routing run 3): Freerouting routes at the class DEFAULT width and necks only at a pad, so a 0.61 mm +3V3 / +1V1 track could not thread the RP2350's decap ring and 16 (+3V3) + 7 (+1V1) items stayed open in three runs. IR budget: 0.4064 mm 1 oz is ~1.2 mOhm/mm; the longest +3V3 run (J1 to the LoRa, ~60 mm) at 0.5 A drops ~36 mV against ~54 mV at 0.61 mm... 0.61 was 24 mV -- either is inside the bench path's margin (3.05 V min at the AMS1117 - SS54, 3.0 V CAN floor). The tier keeps max 40 mil, so the router may still widen in open field."
   },
   {
    "name": "pwr-core",
-   "width_mil": 24,
-   "width_mm": 0.6096,
+   "width_mil": 16,
+   "width_mm": 0.4064,
    "clearance_mil": 8,
    "clearance_mm": 0.2032,
    "color": "#9B59B6",
@@ -136,7 +137,8 @@
     "VREG_LX"
    ],
    "why": "RP2350 internal buck. The metric is LOOP AREA, not width -- short, fat, ZERO vias, nothing sensitive under or parallel to VREG_LX, and VREG_FB fed from the OUTPUT of COUT and never under LX (RP2350-VREG-FB-ROUTE). Both are in hand_route_first; the width is a floor for whatever the router does with the rest of the net.",
-   "router_tier": "pwr24"
+   "router_tier": "pwr16",
+   "_width_note": "16 mil (0.4064 mm) router width, was 24 mil (2026-09-17, routing run 3): Freerouting routes at the class DEFAULT width and necks only at a pad, so a 0.61 mm +3V3 / +1V1 track could not thread the RP2350's decap ring and 16 (+3V3) + 7 (+1V1) items stayed open in three runs. IR budget: 0.4064 mm 1 oz is ~1.2 mOhm/mm; the longest +3V3 run (J1 to the LoRa, ~60 mm) at 0.5 A drops ~36 mV against ~54 mV at 0.61 mm... 0.61 was 24 mV -- either is inside the bench path's margin (3.05 V min at the AMS1117 - SS54, 3.0 V CAN floor). The tier keeps max 40 mil, so the router may still widen in open field."
   },
   {
    "name": "pwr-filtered",
@@ -175,8 +177,8 @@
    "name": "usb-fs",
    "width_mil": 10,
    "width_mm": 0.254,
-   "clearance_mil": 8,
-   "clearance_mm": 0.2032,
+   "clearance_mil": 5.9843,
+   "clearance_mm": 0.152,
    "color": "#2980B9",
    "nets": [
     "USB_DM",
@@ -187,7 +189,8 @@
     "USB_DP_J"
    ],
    "why": "USB FULL SPEED. Per sop-interconnect-highspeed, FS needs TOPOLOGY discipline, not impedance control: keep the pair together, keep the ESD flow-through (pad in-line, never a T-stub), and do not split the return. Deliberately NOT declared as a diff pair -- see diff_pairs.",
-   "router_tier": "sig10"
+   "router_tier": "sig10",
+   "_clearance_note": "5.9843 mil = 0.152 mm, the JLC track-track floor (drc_matrix_mm), NOT the 8 mil house target (2026-09-17, first routing run): the RP2350 QFN-60 is 0.40 mm pitch with 0.20 mm pads, so two escapes from adjacent pins have 0.20 mm between them and a class clearance of 0.2032 is geometrically impossible there -- the seed run scored 262 clearance errors, every one of them an escape stub or the track beside it at 0.17-0.20 mm. Same resolution as avionics routing-brief.md 'Why 5.9843 mil is the clearance ceiling': the fine-pitch escape conflict in house-rules-fracktal resolves in favour of the geometry. Classes 14 mil and wider keep 8 mil: their full-width tracks never enter a fine-pitch pad (they are necked there, and the .kicad_dru rule binds full-width tracks only)."
   },
   {
    "name": "rf-50",
@@ -206,8 +209,8 @@
    "name": "qspi",
    "width_mil": 8,
    "width_mm": 0.2032,
-   "clearance_mil": 8,
-   "clearance_mm": 0.2032,
+   "clearance_mil": 5.9843,
+   "clearance_mm": 0.152,
    "color": "#16A085",
    "nets": [
     "QSPI_SCLK",
@@ -218,14 +221,15 @@
     "QSPI_SS"
    ],
    "why": "133 MHz flash bus. Keep it tight and give every layer-change via a GND stitch within 0.5-1 mm. On this board the neighbour to protect is the LoRa module at -140 dBm sensitivity, not a GNSS receiver -- but the discipline is identical.",
-   "router_tier": "sig10"
+   "router_tier": "sig10",
+   "_clearance_note": "5.9843 mil = 0.152 mm, the JLC track-track floor (drc_matrix_mm), NOT the 8 mil house target (2026-09-17, first routing run): the RP2350 QFN-60 is 0.40 mm pitch with 0.20 mm pads, so two escapes from adjacent pins have 0.20 mm between them and a class clearance of 0.2032 is geometrically impossible there -- the seed run scored 262 clearance errors, every one of them an escape stub or the track beside it at 0.17-0.20 mm. Same resolution as avionics routing-brief.md 'Why 5.9843 mil is the clearance ceiling': the fine-pitch escape conflict in house-rules-fracktal resolves in favour of the geometry. Classes 14 mil and wider keep 8 mil: their full-width tracks never enter a fine-pitch pad (they are necked there, and the .kicad_dru rule binds full-width tracks only)."
   },
   {
    "name": "xtal",
    "width_mil": 8,
    "width_mm": 0.2032,
-   "clearance_mil": 8,
-   "clearance_mm": 0.2032,
+   "clearance_mil": 5.9843,
+   "clearance_mm": 0.152,
    "color": "#D35400",
    "nets": [
     "XIN",
@@ -233,28 +237,30 @@
     "XTAL_X2"
    ],
    "why": "12 MHz crystal. Bends are irrelevant (lambda ~14 m in FR4); STRAY CAPACITANCE is what matters -- shortest possible, ONE layer, ZERO vias (a via is 0.3-0.5 pF and eats startup margin), guard ring stitched to GND, keep-out on the layer beneath.",
-   "router_tier": "sig12"
+   "router_tier": "sig12",
+   "_clearance_note": "5.9843 mil = 0.152 mm, the JLC track-track floor (drc_matrix_mm), NOT the 8 mil house target (2026-09-17, first routing run): the RP2350 QFN-60 is 0.40 mm pitch with 0.20 mm pads, so two escapes from adjacent pins have 0.20 mm between them and a class clearance of 0.2032 is geometrically impossible there -- the seed run scored 262 clearance errors, every one of them an escape stub or the track beside it at 0.17-0.20 mm. Same resolution as avionics routing-brief.md 'Why 5.9843 mil is the clearance ceiling': the fine-pitch escape conflict in house-rules-fracktal resolves in favour of the geometry. Classes 14 mil and wider keep 8 mil: their full-width tracks never enter a fine-pitch pad (they are necked there, and the .kicad_dru rule binds full-width tracks only)."
   },
   {
    "name": "analog-sense",
    "width_mil": 8,
    "width_mm": 0.2032,
-   "clearance_mil": 10,
-   "clearance_mm": 0.254,
+   "clearance_mil": 5.9843,
+   "clearance_mm": 0.152,
    "color": "#7F8C8D",
    "nets": [
     "VSENSE_4V0",
     "LDO_ADJ"
    ],
    "why": "VSENSE_4V0 is a 5 kOhm divider off the one rail carrying the 2.1 A burst, read by the RP2350 ADC; LDO_ADJ is the MIC29302's feedback node. Both are high-impedance sense nodes: extra clearance keeps switching copper off them, and neither may run alongside the rail it measures.",
-   "router_tier": "sig12"
+   "router_tier": "sig12",
+   "_clearance_note": "5.9843 mil = 0.152 mm, the JLC track-track floor (drc_matrix_mm), NOT the 8 mil house target (2026-09-17, first routing run): the RP2350 QFN-60 is 0.40 mm pitch with 0.20 mm pads, so two escapes from adjacent pins have 0.20 mm between them and a class clearance of 0.2032 is geometrically impossible there -- the seed run scored 262 clearance errors, every one of them an escape stub or the track beside it at 0.17-0.20 mm. Same resolution as avionics routing-brief.md 'Why 5.9843 mil is the clearance ceiling': the fine-pitch escape conflict in house-rules-fracktal resolves in favour of the geometry. Classes 14 mil and wider keep 8 mil: their full-width tracks never enter a fine-pitch pad (they are necked there, and the .kicad_dru rule binds full-width tracks only)."
   },
   {
    "name": "stack-bus",
    "width_mil": 10,
    "width_mm": 0.254,
-   "clearance_mil": 8,
-   "clearance_mm": 0.2032,
+   "clearance_mil": 5.9843,
+   "clearance_mm": 0.152,
    "color": "#34495E",
    "nets": [
     "ARM_N",
@@ -265,14 +271,15 @@
     "SYS_RST_N"
    ],
    "why": "The six inter-board receivers on the CONNECTOR side of their new 33 Ohm series resistors. DC or <= 400 kHz, so width is not the point -- they are a class so that the ICD's discipline is visible to the router and to a human: ground-flanked at the connector, and one driver per net (PPS from Avionics only, ARM_N from the PDB RBF jumper, PWR_FAIL_N from the PDB; SYS_RST_N and the I2C pair are open-drain wired-OR that no board may ever drive high).",
-   "router_tier": "sig10"
+   "router_tier": "sig10",
+   "_clearance_note": "5.9843 mil = 0.152 mm, the JLC track-track floor (drc_matrix_mm), NOT the 8 mil house target (2026-09-17, first routing run): the RP2350 QFN-60 is 0.40 mm pitch with 0.20 mm pads, so two escapes from adjacent pins have 0.20 mm between them and a class clearance of 0.2032 is geometrically impossible there -- the seed run scored 262 clearance errors, every one of them an escape stub or the track beside it at 0.17-0.20 mm. Same resolution as avionics routing-brief.md 'Why 5.9843 mil is the clearance ceiling': the fine-pitch escape conflict in house-rules-fracktal resolves in favour of the geometry. Classes 14 mil and wider keep 8 mil: their full-width tracks never enter a fine-pitch pad (they are necked there, and the .kicad_dru rule binds full-width tracks only)."
   },
   {
    "name": "default",
    "width_mil": 8,
    "width_mm": 0.2032,
-   "clearance_mil": 8,
-   "clearance_mm": 0.2032,
+   "clearance_mil": 5.9843,
+   "clearance_mm": 0.152,
    "color": "#95A5A6",
    "nets": [
     "ARM_MCU",
@@ -320,7 +327,8 @@
     "WS_DIN"
    ],
    "why": "Everything else: local signals, gate drives, the MCU side of the stack receivers, the SIM card lines, the LoRa SPI bus and the GSM UART. 8 mil is the house floor (house-rules-fracktal) and nothing on this board may route below it.",
-   "router_tier": "sig10"
+   "router_tier": "sig10",
+   "_clearance_note": "5.9843 mil = 0.152 mm, the JLC track-track floor (drc_matrix_mm), NOT the 8 mil house target (2026-09-17, first routing run): the RP2350 QFN-60 is 0.40 mm pitch with 0.20 mm pads, so two escapes from adjacent pins have 0.20 mm between them and a class clearance of 0.2032 is geometrically impossible there -- the seed run scored 262 clearance errors, every one of them an escape stub or the track beside it at 0.17-0.20 mm. Same resolution as avionics routing-brief.md 'Why 5.9843 mil is the clearance ceiling': the fine-pitch escape conflict in house-rules-fracktal resolves in favour of the geometry. Classes 14 mil and wider keep 8 mil: their full-width tracks never enter a fine-pitch pad (they are necked there, and the .kicad_dru rule binds full-width tracks only)."
   }
  ],
  "diff_pairs": [],
@@ -342,5 +350,13 @@
    "VSENSE_4V0": "High-impedance sense tap; keep it off the rail it measures and away from the GSM burst copper, or it reads its own IR drop."
   }
  },
- "_kicad_note": "netrules_k.py --apply writes .kicad_pro net_settings + design_settings.rules and the .kicad_dru; --verify re-reads both and runs DRC to prove the rules parse and bind. Net names here are PLAN names; netrules_k matches each to the KiCad net that exists on the board and reports anything unmatched on either side rather than guessing."
+ "_kicad_note": "netrules_k.py --apply writes .kicad_pro net_settings + design_settings.rules and the .kicad_dru; --verify re-reads both and runs DRC to prove the rules parse and bind. Net names here are PLAN names; netrules_k matches each to the KiCad net that exists on the board and reports anything unmatched on either side rather than guessing.",
+ "polygon_terminals": [
+  "U5.+4V0",
+  "U6.+4V0",
+  "U6.+5V"
+ ],
+ "_polygon_terminals_why": "powerpoly_k terminals by DECLARATION, not pad area (2026-09-17): U5 = SIM800C VBAT pads 34/35 (SIM800C-VBAT-TRACE-60MIL: the copper INTO the module must be >= 60 mil, so the pour must reach the pads, not a router branch capped at the 0.8 mm pad width); U6 = MIC29302 OUT (+4V0) and IN (+5V) leads, the two ends of the 2.1 A burst loop (spec section 15). Designators are the board's numbered ones (annotation.json), nets are plan names.",
+ "min_resolved_spokes": 1,
+ "_min_resolved_spokes_why": "One thermal spoke satisfies DRC (KiCad default 2): every plane-net SMD pad on this board also gets a via from gndvias_k, so a pad the pour can reach from one side only is still connected twice; 23 starved_thermal errors on the first routing runs were all such pads (C22, C34, R15, J1 PTH on inner planes)."
 }

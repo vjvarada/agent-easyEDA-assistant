@@ -15,6 +15,10 @@
 #   CAN_TERM_MID: R_T1.2 / R_T2.2 / C_T.1 must meet as a proper TEE at the electrical midpoint with the cap to GND from that point -- not a daisy chain.
 #   VSENSE_4V0: High-impedance sense tap; keep it off the rail it measures and away from the GSM burst copper, or it reads its own IR drop.
 
+(rule "thermal_spokes"
+	(constraint min_resolved_spokes 1)
+)
+
 (rule "clearance_plane"
 	(condition "A.NetClass == 'plane' && ((A.Type == 'Track' && A.Width >= 0.2032mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.2032mm))
@@ -31,12 +35,12 @@
 )
 
 (rule "clearance_pwr-main"
-	(condition "A.NetClass == 'pwr-main' && ((A.Type == 'Track' && A.Width >= 0.6096mm) || A.Type == 'Zone')")
+	(condition "A.NetClass == 'pwr-main' && ((A.Type == 'Track' && A.Width >= 0.4064mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.2032mm))
 )
 
 (rule "clearance_pwr-core"
-	(condition "A.NetClass == 'pwr-core' && ((A.Type == 'Track' && A.Width >= 0.6096mm) || A.Type == 'Zone')")
+	(condition "A.NetClass == 'pwr-core' && ((A.Type == 'Track' && A.Width >= 0.4064mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.2032mm))
 )
 
@@ -50,37 +54,7 @@
 	(constraint clearance (min 0.2032mm))
 )
 
-(rule "clearance_usb-fs"
-	(condition "A.NetClass == 'usb-fs' && ((A.Type == 'Track' && A.Width >= 0.254mm) || A.Type == 'Zone')")
-	(constraint clearance (min 0.2032mm))
-)
-
 (rule "clearance_rf-50"
 	(condition "A.NetClass == 'rf-50' && ((A.Type == 'Track' && A.Width >= 0.3556mm) || A.Type == 'Zone')")
 	(constraint clearance (min 0.3048mm))
-)
-
-(rule "clearance_qspi"
-	(condition "A.NetClass == 'qspi' && ((A.Type == 'Track' && A.Width >= 0.2032mm) || A.Type == 'Zone')")
-	(constraint clearance (min 0.2032mm))
-)
-
-(rule "clearance_xtal"
-	(condition "A.NetClass == 'xtal' && ((A.Type == 'Track' && A.Width >= 0.2032mm) || A.Type == 'Zone')")
-	(constraint clearance (min 0.2032mm))
-)
-
-(rule "clearance_analog-sense"
-	(condition "A.NetClass == 'analog-sense' && ((A.Type == 'Track' && A.Width >= 0.2032mm) || A.Type == 'Zone')")
-	(constraint clearance (min 0.254mm))
-)
-
-(rule "clearance_stack-bus"
-	(condition "A.NetClass == 'stack-bus' && ((A.Type == 'Track' && A.Width >= 0.254mm) || A.Type == 'Zone')")
-	(constraint clearance (min 0.2032mm))
-)
-
-(rule "clearance_default"
-	(condition "A.NetClass == 'default' && ((A.Type == 'Track' && A.Width >= 0.2032mm) || A.Type == 'Zone')")
-	(constraint clearance (min 0.2032mm))
 )

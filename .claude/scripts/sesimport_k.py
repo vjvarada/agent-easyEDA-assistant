@@ -125,6 +125,16 @@ def main() -> int:
     pcb_p = kicadlib.board_dir(a.board) / f"{a.board}.kicad_pcb"
     pcb = kd.Pcb(pcb_p)
     traces, vias = read_session(ses, meta)
+    # Only nets the BOARD has (2026-09-17): dsngen exports an ignored pad as its own obstacle net
+    # (IGNPAD_n / PLANEPAD_n) and the pad's existing protected copper under that name; the session
+    # echoes it back, and importing it created 12 phantom nets and 11 shorts on the first comms run.
+    board_nets = set(kb.net_names(pcb))
+    ghosts = sorted({t["net"] for t in traces if t["net"] not in board_nets} | {v["net"] for v in vias if v["net"] not in board_nets})
+    if ghosts:
+        print(f"dropped {sum(1 for t in traces if t['net'] in ghosts)} segment(s) / {sum(1 for v in vias if v['net'] in ghosts)} via(s) "
+              f"on {len(ghosts)} net(s) the board does not have (obstacle pads echoed by the session): {', '.join(ghosts[:6])}{' ...' if len(ghosts) > 6 else ''}")
+        traces = [t for t in traces if t["net"] not in ghosts]
+        vias = [v for v in vias if v["net"] not in ghosts]
     ek, ev = existing_keys(pcb), existing_vias(pcb)
     # keys were rounded to 2 dp; compare on the same rounding
     def tkey(t):
