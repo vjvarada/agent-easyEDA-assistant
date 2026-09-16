@@ -1035,6 +1035,15 @@
       "layer": "TOP"
     },
     {
+      "designator": "R39",
+      "at": [
+        171.0,
+        141.0
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
       "designator": "R4",
       "at": [
         106.76,

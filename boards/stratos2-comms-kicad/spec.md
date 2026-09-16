@@ -1621,10 +1621,13 @@ is always near some GND pin, so such an entry passes anything.
 
 ### 21.3 Still open — none blocks routing
 
-- **LORA_NRESET drive contention (agent finding, owner decision):** GP8 drives the node push-pull
-  while Q5 holds it low whenever the stack is safed. Safety holds (Q5 wins), but a firmware that
-  keeps GP8 high while safed shorts the pad through Q5. Proposed: 1 k series between GP8 and the
-  node (same pattern as R_EN_S on LDO_EN), or a firmware rule to drive GP8 open-drain.
+- **LORA_NRESET drive contention — CLOSED (owner decision, 2026-09-16): R39, 1 kΩ 0402 (C11702)
+  in series from GP8.** GP8 drove the node push-pull while Q5 holds it low whenever the stack is
+  safed; a firmware that kept GP8 high while safed shorted the pad through Q5. Nets: `LORA_NRESET_MCU`
+  (U1.12 — R39.1) and `LORA_NRESET` (R39.2, LoRa 4, R14 pull-up, Q5 drain); pad current ≤ 3.3 mA; Q5
+  still wins the node. Seated in the LoRa flank column with C34/C33/R14 (4.85 mm from U4.4, 3.4 mm
+  from the edge, clear of the IPEX lane). Chain re-run on both boards: 85/85 nets, ERC 0, parity 0,
+  `netrules_k --verify OK`, 139 parts, 0 pose diffs.
 - L1 polarity dot: the AOTA footprint carries no pin-1 mark; confirm at CPL that the dot lands on
   the +1V1 (C1) side, as on the fabricated avionics board.
 - D1 (PESD1CAN) 13.8–17.6 mm from the J1 CAN pins; the GSM 50 Ω trace must detour round C45;
@@ -1635,5 +1638,5 @@ is always near some GND pin, so such an entry passes anything.
   RP2350 LX cut-out, HVD230 two vias), the QFN-60 escape (41/51 straight stubs, 10 inner pins by
   hand: QSPI SD2/SD3/SCLK, USB pair, supply pads), silk (stage H), SRV05-4 pinout (image-only PDF).
 
-State: tracked board == lab board (138 parts, 0 pose diffs); DRC 0 errors other than the 350
-unrouted connections; parity 0; ERC 0; 84/84 nets; dsrules 12/12; overlapfix 0/0/0.
+State: tracked board == lab board (139 parts, 0 pose diffs); DRC 0 errors other than the 351
+unrouted connections; parity 0; ERC 0; 85/85 nets; dsrules 12/12; overlapfix 0/0/0.

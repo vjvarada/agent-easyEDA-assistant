@@ -5,7 +5,7 @@
   {
    "id": "U1",
    "lcsc": "C42411118",
-   "x": 860,
+   "x": 880,
    "y": -295,
    "rot": 0,
    "block": "mcu_core",
@@ -51,7 +51,7 @@
     "10": "LORA_MOSI",
     "7": "LORA_MISO",
     "8": "LORA_NSS",
-    "12": "LORA_NRESET",
+    "12": "LORA_NRESET_MCU",
     "18": "LORA_DIO1",
     "13": "LORA_BUSY",
     "31": "WS_DIN",
@@ -188,7 +188,7 @@
   {
    "id": "C_DV1",
    "lcsc": "C1525",
-   "x": 1180,
+   "x": 1200,
    "y": -125,
    "rot": 90,
    "block": "mcu_core",
@@ -200,7 +200,7 @@
   {
    "id": "C_DV2",
    "lcsc": "C1525",
-   "x": 1180,
+   "x": 1200,
    "y": -295,
    "rot": 90,
    "block": "mcu_core",
@@ -212,7 +212,7 @@
   {
    "id": "C_DV3",
    "lcsc": "C2932473",
-   "x": 1180,
+   "x": 1200,
    "y": -465,
    "rot": 90,
    "block": "mcu_core",
@@ -224,7 +224,7 @@
   {
    "id": "L_VREG",
    "lcsc": "C42411119",
-   "x": 1600,
+   "x": 1620,
    "y": 465,
    "rot": 270,
    "block": "mcu_vreg",
@@ -236,7 +236,7 @@
   {
    "id": "C_VIN",
    "lcsc": "C19666",
-   "x": 1725,
+   "x": 1745,
    "y": 440,
    "rot": 90,
    "block": "mcu_vreg",
@@ -248,7 +248,7 @@
   {
    "id": "C_1V1",
    "lcsc": "C2932473",
-   "x": 1850,
+   "x": 1870,
    "y": 440,
    "rot": 90,
    "block": "mcu_vreg",
@@ -260,7 +260,7 @@
   {
    "id": "R_AVDD",
    "lcsc": "C2906868",
-   "x": 2005,
+   "x": 2025,
    "y": 430,
    "rot": 0,
    "block": "mcu_vreg",
@@ -273,7 +273,7 @@
   {
    "id": "C_AVDD",
    "lcsc": "C2932473",
-   "x": 2300,
+   "x": 2320,
    "y": 430,
    "rot": 0,
    "block": "mcu_vreg",
@@ -286,7 +286,7 @@
   {
    "id": "X1",
    "lcsc": "C20625731",
-   "x": 2945,
+   "x": 2965,
    "y": 400,
    "rot": 0,
    "block": "mcu_xtal",
@@ -300,7 +300,7 @@
   {
    "id": "C_X1",
    "lcsc": "C1548",
-   "x": 2710,
+   "x": 2730,
    "y": 380,
    "rot": 90,
    "block": "mcu_xtal",
@@ -312,7 +312,7 @@
   {
    "id": "C_X2",
    "lcsc": "C1548",
-   "x": 3090,
+   "x": 3110,
    "y": 470,
    "rot": 270,
    "block": "mcu_xtal",
@@ -325,7 +325,7 @@
   {
    "id": "R_XOUT",
    "lcsc": "C11702",
-   "x": 3090,
+   "x": 3110,
    "y": 345,
    "rot": 270,
    "block": "mcu_xtal",
@@ -338,7 +338,7 @@
   {
    "id": "U6",
    "lcsc": "C32246052",
-   "x": 3900,
+   "x": 3920,
    "y": 355,
    "rot": 0,
    "block": "mcu_flash",
@@ -356,7 +356,7 @@
   {
    "id": "C_FLS",
    "lcsc": "C1525",
-   "x": 3535,
+   "x": 3555,
    "y": 465,
    "rot": 90,
    "block": "mcu_flash",
@@ -368,7 +368,7 @@
   {
    "id": "R_CSPU",
    "lcsc": "C25744",
-   "x": 3535,
+   "x": 3555,
    "y": 245,
    "rot": 90,
    "block": "mcu_flash",
@@ -380,7 +380,7 @@
   {
    "id": "SW1",
    "lcsc": "C318884",
-   "x": 4540,
+   "x": 4560,
    "y": 475,
    "rot": 180,
    "block": "mcu_boot",
@@ -393,7 +393,7 @@
   {
    "id": "R_BOOT",
    "lcsc": "C11702",
-   "x": 4670,
+   "x": 4690,
    "y": 485,
    "rot": 180,
    "block": "mcu_boot",
@@ -406,7 +406,7 @@
   {
    "id": "SW2",
    "lcsc": "C318884",
-   "x": 4865,
+   "x": 4885,
    "y": 475,
    "rot": 180,
    "block": "mcu_boot",
@@ -419,7 +419,7 @@
   {
    "id": "R_RST",
    "lcsc": "C11702",
-   "x": 4995,
+   "x": 5015,
    "y": 485,
    "rot": 180,
    "block": "mcu_boot",
@@ -1603,7 +1603,7 @@
    "id": "U2",
    "lcsc": "C2764087",
    "x": 2490,
-   "y": -4580,
+   "y": -4705,
    "rot": 0,
    "block": "lora",
    "nets": {
@@ -1624,7 +1624,7 @@
    "id": "C_LORA1",
    "lcsc": "C1525",
    "x": 2185,
-   "y": -4495,
+   "y": -4620,
    "rot": 90,
    "block": "lora",
    "nets": {
@@ -1636,7 +1636,7 @@
    "id": "C_LORA2",
    "lcsc": "C19702",
    "x": 2185,
-   "y": -4665,
+   "y": -4790,
    "rot": 90,
    "block": "lora",
    "nets": {
@@ -1648,11 +1648,25 @@
    "id": "R_LORARST",
    "lcsc": "C25900",
    "x": 2750,
-   "y": -4545,
+   "y": -4495,
    "rot": 90,
    "block": "lora",
+   "orient_partner": true,
    "nets": {
     "1": "+3V3",
+    "2": "LORA_NRESET"
+   }
+  },
+  {
+   "id": "R_LRS",
+   "lcsc": "C11702",
+   "x": 2750,
+   "y": -4815,
+   "rot": 270,
+   "block": "lora",
+   "orient_partner": true,
+   "nets": {
+    "1": "LORA_NRESET_MCU",
     "2": "LORA_NRESET"
    }
   },
@@ -1878,7 +1892,7 @@
    "bbox": [
     430,
     -1160,
-    1290,
+    1310,
     600
    ],
    "group": "mcu"
@@ -1887,9 +1901,9 @@
    "name": "mcu_vreg",
    "title": "MCU VREG",
    "bbox": [
-    1550,
+    1570,
     290,
-    2385,
+    2405,
     600
    ],
    "group": "mcu"
@@ -1898,9 +1912,9 @@
    "name": "mcu_xtal",
    "title": "MCU XTAL",
    "bbox": [
-    2645,
+    2665,
     210,
-    3205,
+    3225,
     600
    ],
    "group": "mcu"
@@ -1909,9 +1923,9 @@
    "name": "mcu_flash",
    "title": "MCU FLASH",
    "bbox": [
-    3465,
+    3485,
     140,
-    4195,
+    4215,
     600
    ],
    "group": "mcu"
@@ -1920,9 +1934,9 @@
    "name": "mcu_boot",
    "title": "MCU BOOT",
    "bbox": [
-    4455,
+    4475,
     375,
-    5160,
+    5180,
     600
    ],
    "group": "mcu"
@@ -2051,7 +2065,7 @@
    "title": "LORA",
    "bbox": [
     2115,
-    -4770,
+    -5020,
     2855,
     -4360
    ]
@@ -2112,7 +2126,7 @@
    "bbox": [
     385,
     -1205,
-    5205,
+    5225,
     645
    ]
   },
@@ -2182,6 +2196,7 @@
   "LORA_MOSI",
   "LORA_MISO",
   "LORA_NSS",
+  "LORA_NRESET_MCU",
   "LORA_NRESET",
   "LORA_DIO1",
   "LORA_BUSY",

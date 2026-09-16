@@ -297,6 +297,7 @@
     "LORA_MISO",
     "LORA_MOSI",
     "LORA_NRESET",
+    "LORA_NRESET_MCU",
     "LORA_NSS",
     "LORA_SCK",
     "LVL_OE",

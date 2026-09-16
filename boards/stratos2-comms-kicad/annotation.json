@@ -748,6 +748,14 @@
    "block": "lora",
    "value_from": "mirror"
   },
+  "R_LRS": {
+   "ref": "R39",
+   "value": "1k",
+   "lcsc": "C11702",
+   "description": "1k series between GP8 and the NRESET node (owner decision 2026-09-16, pre-routing review). GP8 drives NRESET push-pull while Q5 (arm_kill) holds the node low whenever the stack is safed; without this a firmware that",
+   "block": "lora",
+   "value_from": "mirror"
+  },
   "R_OE": {
    "ref": "R15",
    "value": "4.7k",

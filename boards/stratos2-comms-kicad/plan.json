@@ -528,7 +528,7 @@
   {
    "name": "lora",
    "template": "central-ic",
-   "_note": "Ra-01SH (SX1262). TXEN/RXEN are NO-CONNECTS: DIO2 drives the module's RF switch internally through a 0R (RA01SH-DIO2-DRIVES-RFSWITCH) -- firmware calls SetDIO2AsRfSwitchCtrl. ANT (pin 1) is a NO-CONNECT and there is NO board-side antenna connector: the antenna is the module's own IPEX. OWNER DECISION 2026-09-16, after J_LORAANT was carried here on 2026-09-15 and then removed -- the IPEX is FITTED on LCSC C2764087, established four ways: the vendor parameter table (p6) lists 'IPEX socket' as an antenna form, the JLCPCB/LCSC parametric attribute reads 'Antenna Type: IPEX interface', the p9 photo shows the connector on the module's front face, and in the internal schematic (p11) U3 IPEX is drawn POPULATED while R1 beside it is explicitly marked NC/10K, so that drawing does mark what it omits. Feeding pin 1 instead would leave the module's own IPEX as an unmated stub on the RF node (RA01SH-ANT-DUAL-PORT), and would put the only RF trace on this board where there is now none. The module's pin-1 pad stays on the PCB as a bare-wire fallback if a batch ever arrives without the connector; the copper stage must keep the pour back from it, because pin 1 is a live RF node even though the netlist calls it unconnected. NRESET is an open-drain node (4.7k pull-up) pulled by either the MCU or the ARM kill FET -- firmware must drive GP8 as open-drain, never push-pull. BUS ORDER (owner go-ahead 2026-09-16): LORA_BUSY is on GPIO9 (pin 13) and LORA_DIO1 on GPIO14 (pin 18), swapped from the first draft. Both are plain GPIOs; the four SPI lines are fixed on GPIO4-7 (SPI0 RX/CSn/SCK/TX) and every other RP2350 GPIO is allocated, so this is the only legal reorder: 10 -> 7 straight-line crossings in the 7-signal bundle, 185.2 -> 184.5 mm, no part moved. IPEX LANE: the module's u.FL sits at the pin-1 corner (1.0 mm in from the pin 1-8 edge, 1.5 mm in from the pin-1 short edge, datasheet p9); the board keeps that corner facing the east edge with a clear lane to it, so the satellites stack NORTH of pin 2 on the east flank, never in the lane.",
+   "_note": "Ra-01SH (SX1262). TXEN/RXEN are NO-CONNECTS: DIO2 drives the module's RF switch internally through a 0R (RA01SH-DIO2-DRIVES-RFSWITCH) -- firmware calls SetDIO2AsRfSwitchCtrl. ANT (pin 1) is a NO-CONNECT and there is NO board-side antenna connector: the antenna is the module's own IPEX. OWNER DECISION 2026-09-16, after J_LORAANT was carried here on 2026-09-15 and then removed -- the IPEX is FITTED on LCSC C2764087, established four ways: the vendor parameter table (p6) lists 'IPEX socket' as an antenna form, the JLCPCB/LCSC parametric attribute reads 'Antenna Type: IPEX interface', the p9 photo shows the connector on the module's front face, and in the internal schematic (p11) U3 IPEX is drawn POPULATED while R1 beside it is explicitly marked NC/10K, so that drawing does mark what it omits. Feeding pin 1 instead would leave the module's own IPEX as an unmated stub on the RF node (RA01SH-ANT-DUAL-PORT), and would put the only RF trace on this board where there is now none. The module's pin-1 pad stays on the PCB as a bare-wire fallback if a batch ever arrives without the connector; the copper stage must keep the pour back from it, because pin 1 is a live RF node even though the netlist calls it unconnected. NRESET is an open-drain node (4.7k pull-up) pulled by either the MCU or the ARM kill FET -- firmware must drive GP8 as open-drain, never push-pull. BUS ORDER (owner go-ahead 2026-09-16): LORA_BUSY is on GPIO9 (pin 13) and LORA_DIO1 on GPIO14 (pin 18), swapped from the first draft. Both are plain GPIOs; the four SPI lines are fixed on GPIO4-7 (SPI0 RX/CSn/SCK/TX) and every other RP2350 GPIO is allocated, so this is the only legal reorder: 10 -> 7 straight-line crossings in the 7-signal bundle, 185.2 -> 184.5 mm, no part moved. IPEX LANE: the module's u.FL sits at the pin-1 corner (1.0 mm in from the pin 1-8 edge, 1.5 mm in from the pin-1 short edge, datasheet p9); the board keeps that corner facing the east edge with a clear lane to it, so the satellites stack NORTH of pin 2 on the east flank, never in the lane. R_LRS (2026-09-16): 1k in series from GP8 so the MCU pad is never shorted through Q5 while safed; NRESET stays an open-drain-style node with R_LORARST's 4.7k pull-up at the module.",
    "parts": [
     {
      "id": "U2",
@@ -552,6 +552,14 @@
      "search_query": "4.7k 0402",
      "side": "right",
      "_note": "4.7k, not 10k (owner decision 2026-09-14). The Ra-01SH digital-port table (datasheets/pdf/ra-01sh.pdf p7) prints VIL 0.2 / VIH 0.8 / VOL 0.1 / VOH 0.9 with unit 'V' -- but a 0.1 V absolute V_OL max is not a real spec, and those four numbers are the SX126x table's 0.2/0.8/0.1/0.9 x VDD with the multiplier lost. Read that way V_IH = 2.64 V and 10k's worst corner (2.58 V) FAILS. 4.7k gives 3.3 x 36/(36+4.7) = 2.92 V and closes the ambiguity either way. Same 0402 land, already on this BOM (R_Q3G), no new feeder."
+    },
+    {
+     "id": "R_LRS",
+     "lcsc": "C11702",
+     "search_query": "1k 0402",
+     "side": "right",
+     "serves": "U2.4",
+     "_note": "1k series between GP8 and the NRESET node (owner decision 2026-09-16, pre-routing review). GP8 drives NRESET push-pull while Q5 (arm_kill) holds the node low whenever the stack is safed; without this a firmware that keeps GP8 high while safed shorts the pad through Q5 for as long as the RBF jumper is in (RP2350 pads are 2/4/8/12 mA drive, rp2350a.pdf p1336, no continuous-short rating). 1k limits it to 3.3 mA -- the same pattern as R_EN_S on LDO_EN. Safety is unchanged: Q5 still wins the node. Same part as R_XOUT/R_BOOT/R_RST/R_EN_S."
     }
    ]
   },
@@ -1610,9 +1618,16 @@
    ]
   },
   {
-   "name": "LORA_NRESET",
+   "name": "LORA_NRESET_MCU",
    "pins": [
     "U1.12",
+    "R_LRS.1"
+   ]
+  },
+  {
+   "name": "LORA_NRESET",
+   "pins": [
+    "R_LRS.2",
     "U2.4",
     "R_LORARST.2",
     "Q5.3"

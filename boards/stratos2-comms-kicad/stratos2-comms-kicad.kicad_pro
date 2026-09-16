@@ -445,6 +445,9 @@
       "LORA_NRESET": [
         "default"
       ],
+      "LORA_NRESET_MCU": [
+        "default"
+      ],
       "LORA_NSS": [
         "default"
       ],

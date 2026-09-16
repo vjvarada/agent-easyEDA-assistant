@@ -1153,5 +1153,6 @@ corrections, all applied to both boards and exported to `placement-2026-09-16.pl
 | C55 (VSENSE filter) | 13.3 mm from the divider | 6.4 mm from R31.1 (floor) | plan note "filter across R_VS2" |
 | SW1, R31 `serves` | SW2.4 / U6.3 (GND pins) | R8.2 / R30.2 | bookkeeping |
 
-The GSM / LoRa audit block above stands. Open for the owner: 1 k series on GP8 -> LORA_NRESET
-(push-pull drive against Q5's kill), and the L1 dot side at CPL.
+The GSM / LoRa audit block above stands. Owner decision 2026-09-16: R39 (1 k, C11702) added in series from GP8 to the NRESET node, net split
+`LORA_NRESET_MCU` / `LORA_NRESET`; seated in the flank column with C34/C33/R14 (4.85 mm from U4.4,
+3.4 mm from the edge, outside the IPEX lane). Still open for the owner: the L1 dot side at CPL.
