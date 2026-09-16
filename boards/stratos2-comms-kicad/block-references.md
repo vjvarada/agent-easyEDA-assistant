@@ -1137,3 +1137,21 @@ and drawn as a TOP rule area by `coppergen_k --keepouts` (`copper-sim800c-keepou
 
 **Flash:** the tracked board carried the SOP-8 W25Q32JVSNIQ while the plan said USON-8 W25Q32RVXHJQ; both
 boards now regenerated from one plan (parity 0), so the lab/tracked divergence in the table above is closed.
+
+## 2026-09-16 (evening) -- pre-routing verification, corrections
+
+Two independent passes (agent + read-only board-verifier) over the schematic and the placement
+against the datasheets; verdicts agree that the schematic needs no electrical change. Placement
+corrections, all applied to both boards and exported to `placement-2026-09-16.place.json`:
+
+| item | was | now | source |
+|---|---|---|---|
+| SIM800C keep-out zone | x 4.35..6.50 (pad centreline mis-read as 7.55) | x 5.35..7.50, y -7.95..-2.45 in U5's frame | Fig 4 p16 re-read: datum is the pad column centreline at 8.55 = 18.70/2 - 0.80 |
+| C37 / R18 (reset RC) | 31 / 33 mm from Q3.1, `serves` on J1 GND pins | 3.6 / 4.1 mm from Q3.1 | plan.json: C_RSTP serves Q3.1 |
+| R28 / R29 (USB 27 R) | 15 / 17 mm from U1.51/52 | 7.7 / 8.5 mm (floor: the N-side decaps) | RP2350 hwdesign p16 "close to the chip" |
+| R17 (Q2 gate pull-down) | 15.5 mm from Q2.1 | 1.75 mm | its own function |
+| C55 (VSENSE filter) | 13.3 mm from the divider | 6.4 mm from R31.1 (floor) | plan note "filter across R_VS2" |
+| SW1, R31 `serves` | SW2.4 / U6.3 (GND pins) | R8.2 / R30.2 | bookkeeping |
+
+The GSM / LoRa audit block above stands. Open for the owner: 1 k series on GP8 -> LORA_NRESET
+(push-pull drive against Q5's kill), and the L1 dot side at CPL.

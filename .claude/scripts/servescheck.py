@@ -69,6 +69,9 @@ sys.path.insert(0, str(HERE / ".claude" / "scripts"))
 import placescore as ps                                       # noqa: E402
 
 
+PLANE_NETS = {"GND", "AGND", "PGND", "DGND"}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--board", required=True)
@@ -104,6 +107,15 @@ def main(argv=None):
                 unresolved.append((q["id"], s, "pin not on host"))
                 continue
             net = tp[0].get("net")
+            # A `serves` on a plane-net pin (GND, a rail) passes ANYTHING: the
+            # satellite's own GND pad is 2 mm from any GND pin near it. On
+            # 2026-09-16 C37/R18 (the reset RC) "served" J1.3/J1.4 (GND) at
+            # 2.3-2.8 mm while sitting 30 mm from Q3.1, the pin they exist for.
+            # A plane-net target is a plan defect, not a measurement.
+            if net in PLANE_NETS:
+                unresolved.append((q["id"], s, f"serves a PLANE-NET pin ({net}) -- "
+                                   "point `serves` at the signal/supply pin the part exists for"))
+                continue
             live = [p["at_mm"] for p in comps[q["id"]]["pads"]
                     if p.get("net") == net]
             if not live:

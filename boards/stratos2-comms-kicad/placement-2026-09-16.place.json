@@ -283,10 +283,10 @@
     {
       "designator": "C37",
       "at": [
-        115.91,
-        165.23
+        143.34,
+        163.48
       ],
-      "rotation": 270.0,
+      "rotation": 180.0,
       "layer": "TOP"
     },
     {
@@ -463,10 +463,10 @@
     {
       "designator": "C55",
       "at": [
-        118.75,
-        154.71
+        133.68,
+        157.36
       ],
-      "rotation": 270.0,
+      "rotation": 0.0,
       "layer": "TOP"
     },
     {
@@ -821,8 +821,8 @@
     {
       "designator": "R17",
       "at": [
-        136.57,
-        131.76
+        137.12,
+        147.11
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -830,10 +830,10 @@
     {
       "designator": "R18",
       "at": [
-        115.91,
-        173.32
+        143.09,
+        164.98
       ],
-      "rotation": 0.0,
+      "rotation": 180.0,
       "layer": "TOP"
     },
     {
@@ -929,19 +929,19 @@
     {
       "designator": "R28",
       "at": [
-        139.2,
-        114.25
+        148.08,
+        111.45
       ],
-      "rotation": 90.0,
+      "rotation": 0.0,
       "layer": "TOP"
     },
     {
       "designator": "R29",
       "at": [
-        140.85,
-        114.25
+        148.08,
+        113.1
       ],
-      "rotation": 90.0,
+      "rotation": 0.0,
       "layer": "TOP"
     },
     {

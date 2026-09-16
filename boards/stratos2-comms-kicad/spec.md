@@ -103,7 +103,7 @@ Electrical rules that bind this schematic:
 | U2 | **Ra-01SH** LoRa (SX1262) — **D2 CLOSED** | **C2764087** | **2,344** | 2.97 | 865–867 MHz downlink + uplink. 22 dBm / −140 dBm, IPEX on module, SPI |
 | U3 | **SIM800C** GSM (SMT LCC) — **D3 CLOSED** | **C2981431** | **963** | 7.03 @10 | landing recovery beacon, quad-band 850/900/1800/1900 |
 | U4 | **MIC29302AWD-TR** 3 A adj LDO, TO-252-5 | **C627907** | **2,649** | 1.44 | 5 V → **3.98 V** GSM rail. **2.5 W** burst; TAB needs ≥ 100 mm² 2 oz-equivalent copper (§9.2) |
-| R_ADJ1/2 | **274 Ω / 124 Ω** 1 % 0603 — LDO feedback divider | resolve at plan time | — | — | **Must draw 10 mA** — it is the regulator's minimum load (§9.1). Not a normal high-value divider |
+| R_ADJ1/2 | **220 Ω / 100 Ω** 1 % 0603 (v1 draft said 274/124; corrected §12.1 N1) — LDO feedback divider | resolve at plan time | — | — | **Must draw ≥10 mA** (draws 12.4 mA) — it is the regulator's minimum load (§9.1). Not a normal high-value divider |
 | U5 | **TXS0108EPWR** 8-bit level shifter | **C17206** | **34,035** | 0.23 | GSM UART, V_CCA = SIM800C `VDD_EXT` 2.8 V, V_CCB = 3V3. **Needs a pull-down on OE: 4.7 k** (§9.3; <= 8.2 k per the RP2350 pad erratum) |
 | U7 | **SN65HVD230DR** CAN transceiver | **C12084** | **57,863** | 0.41 | 3.3 V single-supply; R_RS = 0 Ω → High Speed |
 | U6 | **W25Q32RVXHJQ** 4 MB QSPI flash, USON-8 2x3 | **C32246052** | 3,304 (2026-09-16) | — | Same size as Pico 2 → firmware flash map unchanged |
@@ -182,12 +182,12 @@ Costs: ~25 extra passives, all Basic-class.
 | GP6 | 9 | SPI0 SCK → LoRa 12 | GP21 | 33 | BUZZER → Q1 |
 | GP7 | 10 | SPI0 MOSI → LoRa 14 | GP22 | 34 | **ARM_N in** (stack 27) |
 | GP8 | 12 | LORA_NRESET → LoRa 4 | GP23 | 35 | LVL_OE → TXS0108E OE |
-| GP9 | 13 | LORA_DIO1 (IRQ) ← LoRa 6 | GP24 | 36 | spare |
+| GP9 | 13 | LORA_BUSY ← LoRa 10 (BUSY/DIO1 swapped 2026-09-16, §21) | GP24 | 36 | spare |
 | GP10 | 14 | **GSM_STATUS** ← SIM800C 42 (§14.1; was SD_SCK) | GP25 | 37 | spare |
 | GP11 | 15 | **spare** (was SD_MOSI) | GP26 | 40 | **CAN_RX** ← U7 R *(same as Avionics)* |
 | GP12 | 16 | **spare** (was SD_MISO) | GP27 | 41 | **CAN_TX** → U7 D *(same as Avionics)* |
 | GP13 | 17 | **spare** (was SD_CS_N) | GP28 | 42 | ADC2 — 4V0 rail sense |
-| GP14 | 18 | LORA_BUSY ← LoRa 10 | GP29 | 43 | spare |
+| GP14 | 18 | LORA_DIO1 (IRQ) ← LoRa 6 (swapped 2026-09-16, §21) | GP29 | 43 | spare |
 | | 24/25 | SWCLK/SWDIO — **no-connect** (mission decision: USB/BOOTSEL only) | RUN | 26 | ← SYS_RST_N via R_RST |
 
 Notes:
@@ -424,7 +424,7 @@ From §4.1 / Figures 8–10 (p18) and §4.8 / Figures 31–32 (p30–31):
 
 - MIC29302 `V_ref` **confirmed 1.240 V** (§4.4 Eq. 4-1). But the divider is NOT
   22.1 k / 10 k: the same datasheet's §4.3 forces it to carry the regulator's
-  10 mA minimum load, so it is **274 Ω / 124 Ω**. See §9.1.
+  10 mA minimum load, so it is **220 Ω / 100 Ω** (as built; 274/124 was the draft value, see §12.1 N1). See §9.1.
 - SIM800C GSM antenna interface **read** (§4.9, Figures 37–38): pi network with
   R101 = 0 Ω series and C101/C102 shunts unpopulated, a bidirectional TVS, 50 Ω
   controlled impedance, connector as close to pin 32 as possible. See §9.6.
@@ -443,7 +443,7 @@ this section is the board-specific consequence. Rule ids below are that file's.
 
 | Was | Is | Rule |
 |---|---|---|
-| GSM LDO feedback divider ≈ 22.1 k / 10 k | **274 Ω / 124 Ω (E96 1 %)** | `MIC29302-MIN-LOAD-DIVIDER` |
+| GSM LDO feedback divider ≈ 22.1 k / 10 k | **220 Ω / 100 Ω (E96 1 %; draft said 274/124, corrected §12.1 N1)** | `MIC29302-MIN-LOAD-DIVIDER` |
 | LDO output bulk "≥ 1000 µF", type unspecified | **Tantalum or aluminium electrolytic — never an all-ceramic/polymer bank** | `MIC29302-COUT-NEEDS-ESR` |
 | LDO dissipation 2 W | **2.5 W** (ground current adds 5 % of I_OUT) | `MIC29302-PD-EQUATION` |
 | LDO dropout ≈ 450 mV | **560 mV typical at full load** | `MIC29302-DROPOUT` |
@@ -455,8 +455,8 @@ this section is the board-specific consequence. Rule ids below are that file's.
 is textbook-correct for almost any modern LDO and draws 124 µA. The MIC29302A
 needs **10 mA of minimum load or its output rises**, and the datasheet explicitly
 says to size the feedback divider to carry it. The SIM800C sleeps at about 1 mA,
-so nothing else on that rail guarantees the load. 274 Ω / 124 Ω draws 10.0 mA and
-sets V_OUT = 1.240 × (1 + 274/124) = **3.98 V**.
+so nothing else on that rail guarantees the load. 220 Ω / 100 Ω draws 12.4 mA and
+sets V_OUT = 1.240 × (1 + 220/100) = **3.968 V** (worst case 3.81–4.14 V with V_ref 1.215–1.267 and ±2 % resistors, inside the SIM800C 3.4–4.4 V window).
 
 ### 9.2 The GSM power chain, sized against both datasheets
 
@@ -616,7 +616,7 @@ AOTA-B201610S3R3 inductor, USB-C + USBLC6, AMS1117-3.3, WS2812B, microSD socket,
 PESD1CAN, AO3400A, C35165 stack header. The MLT-8530 buzzer and the SMN-305-ARP7
 SIM holder have no layout-critical content beyond what §6.9 records.
 
-### 9.9 The SIM800C footprint — measured, deviates, NOT changed (your call)
+### 9.9 The SIM800C footprint — measured, deviated, and CORRECTED to the vendor land on 2026-09-16 (§21; the table below is the pre-correction measurement)
 
 Same check as §9.5, on the other module. Manufacturer land pattern is
 SIM800C_Hardware_Design_V1.05 Figure 4 (p16):
@@ -656,9 +656,9 @@ If you want it, the geometry is already worked out — a one-command change:
 
 ### 9.10 A keep-out nobody would have caught
 
-Figure 4 also declares a **KEEP-OUT AREA under the SIM800C: 1.05 × 4.95 mm,
-2.15 mm from the vertical centreline, upper-right quadrant.** No board copper
-there.
+Figure 4 also declares a **KEEP-OUT AREA under the SIM800C: a 2.15 × 4.95 mm rectangle whose outer edge is 1.05 mm inboard of the right-hand pad column's centreline (pad centre at 18.70/2 − 0.80 = 8.55 from the module axis, so x 5.35..7.50; y −7.93..−2.98, spanning pins 30–33 beside GSM_ANT).** No board copper
+there. (The first reading, "1.05 × 4.95, 2.15 from the centreline", mis-read the dimension chain; the coppergen zone applied on 2026-09-16 was 1.0 mm too far inboard until the board-verifier re-read the figure — §21.)
+
 
 **The fetched JLC footprint declares no keep-out at all**, so a ground pour will
 flood straight through it and no gate in this toolchain will say a word. Recorded
@@ -1584,3 +1584,56 @@ annotation, not the connector.
    This pass gives it a second consumer: the two USB-C ports are now vertically in line, so a
    plug's overmould seating in the LOWER board has to clear the board above it. Settle it with
    the dry stack of real C35165 samples that was already required before layout freeze.
+
+
+---
+
+## 21. Pre-routing verification — schematic and placement against the datasheets (2026-09-16)
+
+Owner ask: be certain the schematic and the placement follow every datasheet before routing starts.
+Two independent passes: the agent's own (every net checked pin-by-pin against the library symbols,
+every divider/RC computed, every RP2350 pin function checked against the GPIO table, dsrules /
+placescore / placereview / servescheck / xtalcheck / fanout / DRC / ERC / parity), and the
+read-only `board-verifier` agent re-reading the PDFs (page cited per claim). Verdicts agree.
+
+### 21.1 Schematic: correct against every datasheet read — no electrical change
+
+RP2350A supplies and decoupling (rp2350a p1328/1332, hwdesign p10), VREG (hwdesign p9), USON-8
+flash pinout (w25q32 p6), crystal (hwdesign p14, abm8 p1), USB 27 R + USBLC6 + CC 5.1 k, RUN/BOOT,
+Ra-01SH pins (p10–11) with SPI0 in the RP2350's fixed RX/CSn/SCK/TX order, SIM800C Fig 6 VBAT set,
+PWRKEY/STATUS/VRTC/UART (p14, p19, p24), SIM Fig 31, antenna Fig 37, TXS0108E direction and OE
+(p4/p6), SN65HVD230 (p5/p20/p27), MIC29302 (p11–13: 3.968 V, 12.4 mA min load, EN 2.93 V),
+AMS1117, WS2812B V5 (p2: V_IH 2.7 V at 5 V — closes LED-WS2812-VIH), TMB12A05, AO3400A, the
+J1 contract (§2), diode polarity (SS54 1 = A, BZT52 1 = K). Rails in both source modes and every
+absolute maximum checked; cross-domain levels all inside spec. Boot/timing contract unchanged (§9.7).
+
+### 21.2 Placement: real defects found, all placement, all fixed
+
+| # | Found by | Was | Now |
+|---|---|---|---|
+| 1 | verifier, Fig 4 re-read | SIM800C keep-out zone at x 4.35..6.50 (pad centre taken as 7.55) — 1.0 mm too far inboard, leaving the strip beside pins 30–33 unprotected | x 5.35..7.50, y −7.95..−2.45 (covers both vertical readings), re-applied on both boards |
+| 2 | verifier + new servescheck rule | C37/R18 (reset RC) 31–33 mm from Q3.1; `pcbplan` had them serving J1.3/J1.4 (GND), so servescheck passed them | at Q3.1: 3.6 / 4.1 mm |
+| 3 | verifier | R28/R29 (USB 27 R) 15–17 mm from U1.51/52, at the connector end | 7.7 / 8.5 mm — the floor: the ring north of pins 51/52 is the three datasheet-mandated decaps |
+| 4 | new servescheck rule | R17 (PWRKEY gate pull-down) 15.5 mm from Q2.1, "serving" U5.8 (GND); C55 (VSENSE filter) 13.3 mm from the divider, "serving" U6.6 (GND); SW1 "serving" SW2.4; R31 "serving" U6.3 | R17 1.75 mm from Q2.1; C55 6.4 mm from R31.1 (floor beside the divider); SW1 → R8.2, R31 → R30.2 |
+
+`servescheck` now refuses a `serves` entry that targets a plane-net pin: a satellite's own GND pad
+is always near some GND pin, so such an entry passes anything.
+
+### 21.3 Still open — none blocks routing
+
+- **LORA_NRESET drive contention (agent finding, owner decision):** GP8 drives the node push-pull
+  while Q5 holds it low whenever the stack is safed. Safety holds (Q5 wins), but a firmware that
+  keeps GP8 high while safed shorts the pad through Q5. Proposed: 1 k series between GP8 and the
+  node (same pattern as R_EN_S on LDO_EN), or a firmware rule to drive GP8 open-drain.
+- L1 polarity dot: the AOTA footprint carries no pin-1 mark; confirm at CPL that the dot lands on
+  the +1V1 (C1) side, as on the fabricated avionics board.
+- D1 (PESD1CAN) 13.8–17.6 mm from the J1 CAN pins; the GSM 50 Ω trace must detour round C45;
+  R16 14.7 mm from Q1 (DC). JP1/JP2 ship open until bridged at stage H (bring-up: ~60 Ω).
+- Bench-only: +3V3 ≈ 2.95–3.05 V (SN65HVD230 3.0 V min); +5V ≈ 4.65 V so the GSM burst cannot
+  be exercised from USB power alone.
+- Stage E/F rows from dsrules (MIC29302 tab copper ≥ 100 mm² at 2 oz vs JLC 1 oz, VBAT 60 mil,
+  RP2350 LX cut-out, HVD230 two vias), the QFN-60 escape (41/51 straight stubs, 10 inner pins by
+  hand: QSPI SD2/SD3/SCLK, USB pair, supply pads), silk (stage H), SRV05-4 pinout (image-only PDF).
+
+State: tracked board == lab board (138 parts, 0 pose diffs); DRC 0 errors other than the 350
+unrouted connections; parity 0; ERC 0; 84/84 nets; dsrules 12/12; overlapfix 0/0/0.

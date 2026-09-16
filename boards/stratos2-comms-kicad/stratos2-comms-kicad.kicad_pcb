@@ -13233,7 +13233,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "05d9733d-45f0-463e-bf35-8d4a004f327a")
-		(at 115.91 173.32 0)
+		(at 143.09 164.98 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/ddd88329-f3a1-5d95-adc4-e68eeb18bd83")
 		(sheetname "/")
@@ -13498,14 +13498,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0)
+			(at -0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "RST_ASSERT")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0)
+			(at 0.432817 0 180)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -13527,7 +13527,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "de1c043d-d97a-498d-aa94-b5d4ce79e4ef")
-		(at 115.91 165.23 270)
+		(at 143.34 163.48 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/352bd9d8-2bd9-5dd1-abd6-e429e73a6997")
 		(sheetname "/")
@@ -13812,14 +13812,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0 270)
+			(at -0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "RST_ASSERT")
 			(uuid "ae7e9205-090b-4505-b46a-dd34028e0531")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0 270)
+			(at 0.420117 0 180)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -24586,7 +24586,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "590c7398-0680-4311-997e-6e4552d5e68f")
-		(at 118.75 154.71 270)
+		(at 133.68 157.36 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/cc44beee-d347-5102-bd0b-cbd961ea96de")
 		(sheetname "/")
@@ -24871,14 +24871,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.420117 0 270)
+			(at -0.420117 0)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "VSENSE_4V0")
 			(uuid "ae7e9205-090b-4505-b46a-dd34028e0531")
 		)
 		(pad "2" smd rect
-			(at 0.420117 0 270)
+			(at 0.420117 0)
 			(size 0.5 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "GND")
@@ -26612,7 +26612,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "9441e992-6961-40bb-88d9-69ab5f3b8406")
-		(at 136.57 131.76 90)
+		(at 137.12 147.11 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/92b6a4a7-5af4-51ab-8bf5-1337bb27333e")
 		(sheetname "/")
@@ -36307,7 +36307,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "082eca11-9d42-4f14-b12a-51b31e26ceca")
-		(at 140.85 114.25 90)
+		(at 148.08 113.1 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1cadb557-1b74-5a89-a98f-29dec40ef25f")
 		(sheetname "/")
@@ -36572,14 +36572,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0 90)
+			(at -0.432817 0)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DP_R")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0 90)
+			(at 0.432817 0)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DP")
@@ -36601,7 +36601,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "39d092b8-d664-49f5-a658-4a9dc10a2131")
-		(at 139.2 114.25 90)
+		(at 148.08 111.45 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c52f5cb1-8b04-5ed3-925f-f8a9bf92ddab")
 		(sheetname "/")
@@ -36866,14 +36866,14 @@
 			)
 		)
 		(pad "1" smd rect
-			(at -0.432817 0 90)
+			(at -0.432817 0)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DN_R")
 			(uuid "71eb5909-a926-4a48-aaae-f69fdc8b28c7")
 		)
 		(pad "2" smd rect
-			(at 0.432817 0 90)
+			(at 0.432817 0)
 			(size 0.565659 0.540005)
 			(layers "F.Cu" "F.Mask" "F.Paste")
 			(net "USB_DM")
@@ -45354,7 +45354,7 @@
 		(net 0)
 		(net_name "")
 		(layer "F.Cu")
-		(uuid "a1ebdd10-5e11-4f26-9e92-20b895d23a91")
+		(uuid "d6b0cd17-2dca-42c8-b96e-bcb4cc3f939e")
 		(name "coppergen:sim800c-keepout:1:rf-corner")
 		(hatch edge 0.5)
 		(connect_pads
@@ -45374,7 +45374,7 @@
 		)
 		(polygon
 			(pts
-				(xy 121.67 141.34) (xy 119.52 141.34) (xy 119.52 136.39) (xy 121.67 136.39)
+				(xy 120.67 141.86) (xy 118.52 141.86) (xy 118.52 136.36) (xy 120.67 136.36)
 			)
 		)
 	)

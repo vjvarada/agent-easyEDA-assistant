@@ -131,7 +131,7 @@
    "parts": [
     {
      "id": "SW1",
-     "serves": "SW2.4"
+     "serves": "R8.2"
     },
     {
      "id": "R8"
@@ -158,11 +158,11 @@
     },
     {
      "id": "R18",
-     "serves": "J1.3"
+     "serves": "Q3.1"
     },
     {
      "id": "C37",
-     "serves": "J1.4"
+     "serves": "Q3.1"
     },
     {
      "id": "R35",
@@ -196,9 +196,16 @@
   {
    "name": "stack_bulk",
    "anchor": "C7",
-   "parts": [],
+   "parts": [
+    {
+     "id": "C6",
+     "serves": "J1.5",
+     "_serves_why": "C_5VB 470uF SLOW bulk at the J1 +5V entry (stack_bulk note) -- not at the LDO"
+    }
+   ],
    "group": "stack",
-   "flow": 1.0
+   "flow": 1.0,
+   "_note": "Slow bulk at the J1 +5V entry: C6 470 uF (serves J1.5) beside the 100 nF C7. Membership corrected 2026-09-16 so placereview measures it against the pin it serves."
   },
   {
    "name": "can_xcvr",
@@ -278,11 +285,11 @@
     },
     {
      "id": "R31",
-     "serves": "U6.3"
+     "serves": "R30.2"
     },
     {
      "id": "C55",
-     "serves": "U6.6"
+     "serves": "R31.1"
     }
    ],
    "group": "gsm",
@@ -302,7 +309,7 @@
     },
     {
      "id": "R17",
-     "serves": "U5.8"
+     "serves": "Q2.1"
     },
     {
      "id": "R25",
@@ -448,10 +455,12 @@
      "serves": "J4.A4B9"
     },
     {
-     "id": "R29"
+     "id": "R29",
+     "serves": "U1.52"
     },
     {
-     "id": "R28"
+     "id": "R28",
+     "serves": "U1.51"
     },
     {
      "id": "C43",
@@ -619,14 +628,8 @@
    "flow": 1.0,
    "group": "gsm",
    "anchor": "C29",
-   "parts": [
-    {
-     "id": "C6",
-     "serves": "J1.5",
-     "_serves_why": "C_5VB 470uF SLOW bulk at the J1 +5V entry (stack_bulk note) -- not at the LDO"
-    }
-   ],
-   "_note": "+5V bulk, half B (1210 + the 6.3 mm electrolytic), attached to the same regulator input"
+   "parts": [],
+   "_note": "+5V bulk, half B (the 1210 ceramic), attached to the regulator input. C6 (470 uF electrolytic) moved to stack_bulk 2026-09-16: it is the SLOW bulk at the J1 +5V entry (plan.json stack_bulk note) and serves J1.5, not U6.2."
   },
   {
    "name": "gsm_pwr_bulk_4v0",

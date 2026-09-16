@@ -379,7 +379,7 @@
      "search_query": "capacitor 100nF 0402 16V X7R",
      "side": "left",
      "serves": "Q3.1",
-     "_note": "Sets the SYS_RST_N pulse WIDTH. Without it the assertion self-terminates: GP18 high -> Q3 on -> SYS_RST_N low -> RUN low -> the RP2350 resets -> GP18 goes back to input-with-pull-down -> Q3 releases. The pulse was then whatever this chip's reset propagation happens to be, which is not a specified quantity. With 100nF against R_Q3G's 100k the gate decays from 3.3 V to the AO3400A's ~1.4 V V_GS(th) in R*C*ln(3.3/1.4) = 8.6 ms, so the stack sees a defined pulse. Added in review 2026-09-13 (finding M5). If the ICD ever states a minimum SYS_RST_N width, size C_RSTP from it: t = 100k * C * 0.858."
+     "_note": "Sets the SYS_RST_N pulse WIDTH. Without it the assertion self-terminates: GP18 high -> Q3 on -> SYS_RST_N low -> RUN low -> the RP2350 resets -> GP18 goes back to input-with-pull-down -> Q3 releases. The pulse was then whatever this chip's reset propagation happens to be, which is not a specified quantity. With 100nF against R_Q3G's 4.7k the gate decays from 3.3 V to the AO3400A's V_GS(th) (0.65-1.45 V, ao3400a.pdf p2) in R*C*ln(3.3/Vth) = 0.39-0.76 ms, so the stack sees a defined pulse. Added in review 2026-09-13 (finding M5); the note said 100k / 8.6 ms until 2026-09-16 -- R_Q3G was cut to 4.7k on 2026-09-13 for the RP2350 pad erratum and this note was not updated (board-verifier). The ICD states no minimum SYS_RST_N width; if it ever does, size C_RSTP from it: t = 4.7k * C * ln(3.3/Vth)."
     },
     {
      "id": "R_PPSS",

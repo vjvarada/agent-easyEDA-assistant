@@ -414,3 +414,15 @@ A part that keeps its pose because no seat within 0.5 mm is better must ALSO sta
 **Skill:** schematic-generation · **Status:** OPEN · **2026-09-16**
 
 After adding three parts, the sheet carried C56/C57/D7 but `annotation.json` said `None` until `schannotate_k --apply` ran; `pcbupdate_k` then added the parts with no `Plan ID`/`Description`/`LCSC` field and parity read 3-8 for ever. Actioned: the sync writes all fields. OPEN: `schgen_k` should refuse to draw a part whose designator is not yet in `annotation.json`, or persist it.
+
+### Observation 46: A figure dimension is not a number until its datum is named
+
+**Skill:** datasheet-layout · **Status:** ACTIONED · **2026-09-16**
+
+SIM800C Fig 4 "1.05" was read as "inboard of the pad column" with the column assumed at 7.55; the column is at 8.55 (18.70 overall minus half a 1.60 pad), so the keep-out zone went on the board 1.0 mm too far inboard and dsrules called it resolved. The board-verifier caught it by re-deriving the datum from a second dimension chain. Actioned: zone corrected on both boards, rule text carries the derivation. Rule for the skill: every dimension taken off a drawing is recorded WITH its datum feature, and the datum is cross-checked against an independent chain (here the footprint's own pad coordinates) before the number is applied.
+
+### Observation 47: A `serves` entry on a plane-net pin passes anything
+
+**Skill:** pcb-placement-pipeline · **Status:** ACTIONED · **2026-09-16**
+
+`pcbplan.json` had C37/R18 serving J1.3/J1.4 (GND), R17 serving U5.8 (GND), C55 serving U6.6 (GND), SW1 serving SW2.4 (GND): servescheck measured each part's own GND pad to the nearest GND pin and printed 1.8-2.8 mm PASS while the parts sat 13-33 mm from the pins they exist for. Actioned: servescheck refuses a plane-net target as an unresolved reference and says why; the six entries were re-pointed and the four far parts re-seated. OPEN: pcbplan_k should never DRAFT a serves on a plane-net pin.
