@@ -1740,3 +1740,9 @@ the locked boot/reset switches; crystal group bottom 139.5, 4.2 mm over the LoRa
 further 2.8 mm with Q1 this time (D3 0.56 mm over the module). overlapfix 0, hole clash 0, dsrules 0
 failing, DRC 0 errors beyond the 351 unconnected; HPWL 2170 mm (2268 at the start of the day),
 crossings 440 (445).**
+
+**Fourth pass (owner): the six test points as a 2x3 grid in the free corner NE of the MCU block
+(x 166.5/169.0/171.5, y 111.5/114.0; between the H2 keep-out and the regulator caps), rails in
+descending voltage on the top row (+5V, +4V0, +3V3), +1V1, VDD_EXT and GND below, GND at the outer
+corner. Frees the east edge beside the LoRa. overlapfix 0, hole clash 0; HPWL 2132 mm,
+crossings 418.**

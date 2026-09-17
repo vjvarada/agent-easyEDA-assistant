@@ -209,7 +209,7 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "0260d4cb-d6d8-46f4-9f13-623cfbecbbb0")
-		(at 173.4 159 0)
+		(at 171.5 111.5 0)
 		(attr exclude_from_bom dnp)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/9a690e97-08c1-5fef-9a72-6842a7256dab")
 		(sheetname "/")
@@ -8413,7 +8413,7 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "22e0c71e-585d-4a11-b70e-9a3d72d5fe5c")
-		(at 173.4 157.1 0)
+		(at 169 111.5 0)
 		(attr exclude_from_bom dnp)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/92b40e59-1520-5cd3-8de9-3c9c3c6e8b3a")
 		(sheetname "/")
@@ -12799,7 +12799,7 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "36da779c-0daa-45ab-8417-6c717ca08423")
-		(at 173.4 155.2 0)
+		(at 166.5 111.5 0)
 		(attr exclude_from_bom dnp)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/495e6efe-1f9c-5c87-b59c-5b40a3c779a0")
 		(sheetname "/")
@@ -16670,7 +16670,7 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "55e498a4-c4ca-4b3f-ae7f-089c83f3753c")
-		(at 173.4 162.8 0)
+		(at 166.5 114 0)
 		(attr exclude_from_bom dnp)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/de99121a-0f69-51d8-afd8-20a14a257274")
 		(sheetname "/")
@@ -23092,7 +23092,7 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "6ea98324-c432-4471-b815-5476280503a4")
-		(at 173.4 164.7 0)
+		(at 171.5 114 0)
 		(attr exclude_from_bom dnp)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/3e112f85-cb75-5c79-bbfe-fc74aa398b5f")
 		(sheetname "/")
@@ -36707,7 +36707,7 @@
 	(footprint "jlc:Test-Point-0.5mm"
 		(layer "F.Cu")
 		(uuid "c795dc48-3d26-4f30-8d06-46c750896753")
-		(at 173.4 160.9 0)
+		(at 169 114 0)
 		(attr exclude_from_bom dnp)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/9c48d029-55fa-57ac-aab4-d8ab93d458ed")
 		(sheetname "/")
