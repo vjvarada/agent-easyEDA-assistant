@@ -202,7 +202,13 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
             "  let dev;"
             "  if (s.lcsc.startsWith('SYS:')) {"
             "    const [u, l] = s.lcsc.slice(4).split('@');"
-            "    dev = await eda.lib_Device.get(u, l);"
+            # lib_Device.get THROWS for a PERSONAL-library device on V3.2.149 (the
+            # fracktal_library solder jumper, 2026-09-17) while search() in that library
+            # lists it and create() accepts the search item (verified: SJ? created, pins
+            # at +-20, deleted). Same fallback as schplan.check_devices_live.
+            "    try { dev = await eda.lib_Device.get(u, l); } catch(e) { dev = null; }"
+            "    if (!dev) { try { const sr = await eda.lib_Device.search('', l, undefined, undefined, 500);"
+            "      dev = (sr||[]).find(x => x.uuid === u) || null; } catch(e) { dev = null; } }"
             "  } else {"
             "    const devs = await eda.lib_Device.getByLcscIds([s.lcsc]);"
             "    dev = devs && devs[0];"
@@ -2776,6 +2782,13 @@ def main(argv: list[str]) -> int:
                 drift = len(ch)
                 if not ch:
                     print("  none -- sheet is exactly as we last wrote it")
+            elif not (live.get("parts") or live.get("wires")):
+                # A sheet with NOTHING on it and no baseline is a fresh document, not 135
+                # deleted parts: the IR diff read the empty stratos2-comms sheet as "135 live
+                # edits not in the plan" and refused the very first draw (2026-09-17). There
+                # is nothing to fold in and nothing to lose.
+                print("live sheet is EMPTY and there is no baseline -- first draw, nothing to guard")
+                drift = 0
             else:
                 print("live vs IR (no baseline yet):")
                 drift = schsync.report(schsync.diff(ir, live))
