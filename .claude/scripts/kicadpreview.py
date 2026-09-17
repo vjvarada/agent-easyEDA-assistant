@@ -21,12 +21,23 @@ THE PAPER TRAP (why the schematic is not just exported straight). schgen_k tags 
 notices, but EVERY kicad-cli export clips to that A3 frame and yields a near-empty page. So the
 sheet is copied to .tmp, the paper is re-tagged to the measured content extent, and the copy is
 exported. The board's own file is never touched.
+
+EASYEDA BOARDS (2026-09-17). A `boards/<b>/` with `plan.json` and no `.kicad_sch`/`.kicad_pcb` is
+an EasyEDA Pro board, and the panel serves it with the same features from the files the EasyEDA
+chain already writes -- never the bridge, so it keeps working with no EasyEDA open. Schematic:
+`live.json` (schwatch/schsync's mirror of the sheet) rendered by `schlive.py` when it exists, else
+the PLAN -- `layout-preview.svg` from schpreview, re-rendered from `ir.json` when the svg is older
+than it. Board: `<b>.snapshot.json` (placescore --save) drawn by `boardview_k.py --snapshot`
+(pads from the EasyEDA footprint cache, the same `pcbblocks.json` frames). Search index: IR parts +
+frames + the svg's own <text>. Watched files: live.json, changes.json, ir.json, layout-preview.svg,
+<b>.snapshot.json. The status strip says LIVE or PLAN.
 """
 from __future__ import annotations
 
 import argparse
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -70,20 +81,37 @@ def sig(p: Path) -> str:
         return ""
 
 
+def board_kind(board: str) -> str | None:
+    """'kicad' (a sheet or a pcb file), 'easyeda' (a plan.json and neither), else None."""
+    d = BOARDS / board
+    if (d / f"{board}.kicad_sch").exists() or (d / f"{board}.kicad_pcb").exists():
+        return "kicad"
+    if (d / "plan.json").exists():
+        return "easyeda"
+    return None
+
+
 def discover() -> list[str]:
     if not BOARDS.is_dir():
         return []
     out = []
+    # `is_dir()`, not a real-directory scan: `boards/stratos2-comms` (and stratos2-avionics) are
+    # directory JUNCTIONS into the product repo, and a scan that matched real directories only
+    # hid a junctioned board once (CLAUDE.md, "The running server is a snapshot").
     for d in sorted(BOARDS.iterdir()):
         if not d.is_dir():
             continue
-        if (d / f"{d.name}.kicad_sch").exists() or (d / f"{d.name}.kicad_pcb").exists():
+        if board_kind(d.name):
             out.append(d.name)
     return out
 
 
 def sources(board: str) -> dict[str, Path]:
+    """The files whose mtime+size the watcher polls for this board."""
     d = BOARDS / board
+    if board_kind(board) == "easyeda":
+        return {"live": d / "live.json", "changes": d / "changes.json", "ir": d / "ir.json",
+                "plan_svg": d / "layout-preview.svg", "snap": d / f"{board}.snapshot.json"}
     return {"sch": d / f"{board}.kicad_sch", "pcb": d / f"{board}.kicad_pcb"}
 
 
@@ -113,7 +141,79 @@ def content_extent(sch: Path) -> tuple[float, float]:
     return min(max(w, 210.0), PAPER_MAX), min(max(h, 148.0), PAPER_MAX)
 
 
+def _hhmm(p: Path) -> str:
+    try:
+        return time.strftime("%H:%M", time.localtime(p.stat().st_mtime))
+    except OSError:
+        return "?"
+
+
+SVG_BOX_ANY = re.compile(r'viewBox="(-?[\d.]+)\s+(-?[\d.]+)\s+([\d.]+)\s+([\d.]+)"')
+SCH_SRC: dict[str, str] = {}      # board -> "live" | "plan": which sheet the served svg shows
+
+
+def build_sch_easyeda(board: str, dest: Path) -> tuple[bool, str]:
+    """The EasyEDA sheet as the chain's own renderers draw it -- no bridge, files only.
+
+    LIVE wins when `live.json` exists: it is the sheet as EasyEDA actually has it (schwatch/
+    schsync), and `schlive.py` draws it with every detected edit ringed. Otherwise the PLAN:
+    `layout-preview.svg` (schpreview's output) when it is at least as new as `ir.json`, else
+    schpreview is re-run on the IR into .tmp (25 s on a 300-part sheet -- the wiring solver, not
+    the drawing -- which is why the svg on disk is preferred while it is current). The renderers
+    are run as subprocesses so an import that reaches for the bridge can never take the panel
+    down with it.
+    """
+    src = sources(board)
+    work = dest / "_sheet"
+    work.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    env.pop("AGENT_CACHE_DIR", None)          # the EasyEDA symbol cache, whatever the shell inherited
+    svg_txt, tag, notes = None, "", []
+    if src["live"].exists():
+        out = work / "live.svg"
+        cmd = [sys.executable, str(HERE / "schlive.py"), str(src["live"]), "-o", str(out)]
+        if src["changes"].exists():
+            cmd += ["--changes", str(src["changes"])]
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(ROOT), env=env)
+        if r.returncode == 0 and out.exists():
+            svg_txt = out.read_text(encoding="utf-8", errors="replace")
+            tag = f"LIVE sheet (live.json {_hhmm(src['live'])})"
+            SCH_SRC[board] = "live"
+        else:
+            notes.append("schlive failed: " + (r.stderr or r.stdout or "?").strip()[-160:])
+    if svg_txt is None:
+        ir, plan_svg = src["ir"], src["plan_svg"]
+        fresh = plan_svg.exists() and (not ir.exists() or plan_svg.stat().st_mtime >= ir.stat().st_mtime)
+        if ir.exists() and not fresh:
+            out = work / "plan.svg"
+            r = subprocess.run([sys.executable, str(HERE / "schpreview.py"), str(ir), "-o", str(out)],
+                               capture_output=True, text=True, cwd=str(ROOT), env=env)
+            if r.returncode == 0 and out.exists():
+                svg_txt = out.read_text(encoding="utf-8", errors="replace")
+                tag = f"PLAN (rendered from ir.json {_hhmm(ir)})"
+            else:
+                notes.append("schpreview failed: " + (r.stderr or r.stdout or "?").strip()[-160:])
+        if svg_txt is None and plan_svg.exists():
+            svg_txt = plan_svg.read_text(encoding="utf-8", errors="replace")
+            tag = f"PLAN (layout-preview.svg {_hhmm(plan_svg)})" + ("" if fresh else " -- OLDER than ir.json")
+        if svg_txt is not None:
+            SCH_SRC[board] = "plan"
+    if svg_txt is None:
+        return False, "no live.json / ir.json / layout-preview.svg yet" + (" -- " + "; ".join(notes) if notes else "")
+    # An explicit size on the root, so the <img>'s natural size IS the viewBox and one sheet
+    # unit is one pixel; the index then points at the picture without guessing the browser's
+    # intrinsic-size rule for a size-less svg.
+    m = SVG_BOX_ANY.search(svg_txt[:2000])
+    if m and not re.search(r'<svg[^>]*\swidth=', svg_txt[:2000]):
+        w, h = float(m.group(3)), float(m.group(4))
+        svg_txt = svg_txt.replace("<svg ", f'<svg width="{w:.0f}" height="{h:.0f}" ', 1)
+    (dest / "sch.svg").write_text(svg_txt, encoding="utf-8")
+    return True, tag + (" · " + "; ".join(notes) if notes else "")
+
+
 def build_sch(board: str, dest: Path) -> tuple[bool, str]:
+    if board_kind(board) == "easyeda":
+        return build_sch_easyeda(board, dest)
     sch = sources(board)["sch"]
     if not sch.exists():
         return False, "no .kicad_sch yet"
@@ -251,9 +351,12 @@ def slim_svg(dest: Path) -> str:
     finest feature is 0.1 mm. Two decimals is still 100x finer than anything drawn.
 
     Run AFTER build_index, never before: the index is built from exactly what this removes.
+
+    NOT for an EasyEDA sheet: there the <text> elements ARE the visible labels (schpreview and
+    schlive draw text as text, not as stroked paths), and the file is a few hundred KB.
     """
     svg = dest / "sch.svg"
-    if not svg.exists():
+    if not svg.exists() or board_kind(dest.name) == "easyeda":
         return ""
     raw = svg.read_text(encoding="utf-8", errors="replace")
     out = fold_svg(SVG_LONG.sub(r"\1", SVG_DATE.sub("", SVG_DROP.sub("", raw))))
@@ -262,9 +365,110 @@ def slim_svg(dest: Path) -> str:
     return f"{len(raw) // 1024} KB -> {len(out) // 1024} KB"
 
 
+def build_index_easyeda(board: str, dest: Path) -> tuple[bool, str]:
+    """The same index.json for an EasyEDA sheet, in SHEET UNITS relative to the picture's
+    top-left corner.
+
+    The IR and live.json are y-UP; schpreview/schlive emit svg y = -sheet_y (schpreview.py,
+    "sheet extents"), and their viewBox starts at a negative corner. So every coordinate here is
+    `x - vx`, `-y - vy` -- the viewBox origin subtracted -- which is what the front end expects
+    (it treats (0, 0) as the picture's corner, as kicad-cli's exports have it). Frames: the IR's
+    `frames` (name, title, bbox) for the plan; live.json's real rectangles (top-left x/y, w, h)
+    for the live sheet, named by the title text sitting inside them (else the IR frame they
+    overlap most). Labels: the svg's own <text>, exactly as for KiCad.
+    """
+    svg = dest / "sch.svg"
+    if not svg.exists():
+        return False, "no schematic"
+    txt = svg.read_text(encoding="utf-8", errors="replace")
+    mb = SVG_BOX_ANY.search(txt[:2000])
+    if not mb:
+        return False, "svg has no viewBox"
+    vx, vy, w, h = (float(mb.group(i)) for i in range(1, 5))
+    src = sources(board)
+    ir = {}
+    if src["ir"].exists():
+        try:
+            ir = json.loads(src["ir"].read_text(encoding="utf-8"))
+        except ValueError:
+            ir = {}
+    ir_frames = []
+    for f in ir.get("frames") or []:
+        b = f.get("bbox")
+        if not b or len(b) < 4:
+            continue
+        ir_frames.append({"n": f.get("title") or f.get("name") or "?",
+                          "x1": b[0] - vx, "y1": -b[3] - vy, "x2": b[2] - vx, "y2": -b[1] - vy})
+    frames: list[dict] = []
+    if SCH_SRC.get(board) == "live" and src["live"].exists():
+        try:
+            live = json.loads(src["live"].read_text(encoding="utf-8"))
+        except ValueError:
+            live = {}
+        texts = [t for t in (live.get("texts") or []) if t.get("x") is not None and t.get("text")]
+        for i, f in enumerate(live.get("frames") or []):
+            if f.get("x") is None:
+                continue
+            fw, fh = abs(float(f["w"])), abs(float(f["h"]))
+            top, left = float(f["y"]), float(f["x"])              # top-left, y-up
+            r = {"x1": left - vx, "y1": -top - vy, "x2": left + fw - vx, "y2": -top + fh - vy}
+            # the title is the text nearest the top-left corner, inside the frame
+            inside = [t for t in texts if left <= t["x"] <= left + fw and top - fh <= t["y"] <= top]
+            name = ""
+            if inside:
+                t = min(inside, key=lambda t: (t["x"] - left) ** 2 + (t["y"] - top) ** 2)
+                name = str(t["text"])
+            if not name:
+                best, area = None, 0.0
+                for g in ir_frames:
+                    ov = (max(0.0, min(r["x2"], g["x2"]) - max(r["x1"], g["x1"])) *
+                          max(0.0, min(r["y2"], g["y2"]) - max(r["y1"], g["y1"])))
+                    if ov > area:
+                        best, area = g, ov
+                name = best["n"] if best else f"block {i + 1}"
+            frames.append({"n": name, **r})
+    else:
+        frames = ir_frames
+    frames.sort(key=lambda f: (f["y1"], f["x1"]))
+
+    def frame_of(x: float, y: float) -> int:
+        for i, f in enumerate(frames):
+            if f["x1"] <= x <= f["x2"] and f["y1"] <= y <= f["y2"]:
+                return i
+        return -1
+
+    seen: set[tuple] = set()
+    labels: list[list] = []
+    for m in SVG_TEXT.finditer(txt):
+        s = html.unescape(re.sub(r"<[^>]+>|\s+", " ", m.group(3))).strip()
+        if not s:
+            continue
+        x, y = round(float(m.group(1)) - vx, 2), round(float(m.group(2)) - vy, 2)
+        key = (s, x, y)
+        if key in seen:
+            continue
+        seen.add(key)
+        labels.append([s, x, y, frame_of(x, y)])
+    # the IR's parts by id, for a part the svg names only by a label that is not exactly its id
+    for p in ir.get("parts") or []:
+        if p.get("x") is None or not p.get("id"):
+            continue
+        x, y = round(float(p["x"]) - vx, 2), round(-float(p["y"]) - vy, 2)
+        key = (str(p["id"]), x, y)
+        if key not in seen and not any(L[0] == p["id"] for L in labels):
+            seen.add(key)
+            labels.append([str(p["id"]), x, y, frame_of(x, y)])
+    (dest / "index.json").write_text(
+        json.dumps({"w": w, "h": h, "frames": frames, "labels": labels, "units": "units",
+                    "src": SCH_SRC.get(board, "plan")}), encoding="utf-8")
+    return True, f"{len(labels)} labels, {len(frames)} blocks"
+
+
 def build_index(board: str, dest: Path) -> tuple[bool, str]:
     """Everything the front end needs to NAVIGATE the sheet: page size in mm, the block
     frames, and every drawn string with its position."""
+    if board_kind(board) == "easyeda":
+        return build_index_easyeda(board, dest)
     svg = dest / "sch.svg"
     if not svg.exists():
         return False, "no schematic"
@@ -302,24 +506,37 @@ def build_index(board: str, dest: Path) -> tuple[bool, str]:
         labels.append([s, x, y, frame_of(x, y)])
 
     (dest / "index.json").write_text(
-        json.dumps({"w": w, "h": h, "frames": frames, "labels": labels}),
+        json.dumps({"w": w, "h": h, "frames": frames, "labels": labels, "units": "mm"}),
         encoding="utf-8")
     return True, f"{len(labels)} labels, {len(frames)} blocks"
 
 
 def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
-    pcb = sources(board)["pcb"]
-    if not pcb.exists():
-        return False, "no .kicad_pcb yet -- board starts at stage B"
+    easyeda = board_kind(board) == "easyeda"
+    env = None
+    if easyeda:
+        snap = sources(board)["snap"]
+        if not snap.exists():
+            rel = snap.relative_to(ROOT).as_posix() if snap.is_relative_to(ROOT) else snap.as_posix()
+            return False, (f"no {snap.name} yet -- `placescore.py --board {board} --save {rel}` "
+                           "captures the live PCB (needs the bridge; the panel never calls it)")
+        source = ["--snapshot", str(snap)]
+        # the EasyEDA footprint cache, whatever AGENT_CACHE_DIR the shell inherited
+        env = dict(os.environ, AGENT_CACHE_DIR=str(HERE / "cache"), PYTHONIOENCODING="utf-8")
+    else:
+        pcb = sources(board)["pcb"]
+        if not pcb.exists():
+            return False, "no .kicad_pcb yet -- board starts at stage B"
+        source = []
     # `--fit near` and 2000 px: the board and the staging area beside it, sharp enough to read
     # a 0402's designator when zoomed. `--fit all` at 960 px drew a 75 mm board as a 90 px dot
     # whenever one part was left far away, and the picture was unreadable at any zoom.
     # The block boxes are NOT baked into the picture: they ship as frames (mm) plus the mm->px
     # map, and the panel draws them over the raster so any of them can be switched off.
-    r = subprocess.run([sys.executable, str(HERE / "boardview_k.py"), "--board", board,
+    r = subprocess.run([sys.executable, str(HERE / "boardview_k.py"), "--board", board, *source,
                         "--ratsnest", "--fit", "near", "--size", "2000", "-o", str(dest / "pcb.png"),
                         "--frames-json", str(dest / "pcbblocks.json")],
-                       capture_output=True, text=True, cwd=str(ROOT))
+                       capture_output=True, text=True, cwd=str(ROOT), env=env)
     if r.returncode != 0:
         return False, (r.stderr or r.stdout or "boardview_k failed").strip()[-300:]
     # Match the phrase, not the substring: a board called "st-RAT-os2" lives under a path
@@ -335,6 +552,12 @@ def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
         # the panel says it in words too.
         elif "outside the board outline" in low:
             note.append(line.strip().split(" and are drawn")[0])
+        # snapshot mode says which parts it could NOT draw from the cache; that is a fact about
+        # the picture the picture cannot show
+        elif "drawn from the snapshot's own pads" in low or "not in the cache" in low:
+            note.append(line.strip()[:160])
+        elif low.startswith("snapshot:"):
+            note.append("snapshot " + line.strip().split(";")[-1].strip())
     return True, "   ·   ".join(note) or "ok"
 
 
@@ -411,6 +634,7 @@ def refresh(board: str, force: bool = False) -> dict:
         st["sch"] = {"ok": ok_s, "msg": msg_s, "index": msg_i if ok_i else "",
                      "slim": slim}
         st["pcb"] = {"ok": ok_p, "msg": msg_p}
+        st["kind"] = board_kind(board) or "kicad"
         # CONTENT, not a count. See the note on artifact_token().
         st["rev"] = artifact_token(dest)
         st["built"] = time.strftime("%H:%M:%S")
@@ -418,7 +642,7 @@ def refresh(board: str, force: bool = False) -> dict:
 
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
-<title>KiCad live preview</title><style>
+<title>Board live preview</title><style>
 :root{
   --bg:#14161a; --panel:#1a1d23; --fg:#e8eaed; --dim:#9aa3ad; --line:#2a2f37;
   --ok:#4ec9a4; --bad:#e06c75; --acc:#5aa9e6; --warn:#e5c07b;
@@ -622,7 +846,10 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
     <tr><td><kbd>Esc</kbd></td><td>close this / clear the search</td></tr>
   </table>
   <p>The panel watches the files. Save in eeschema or let an agent write, and the view
-     follows on its own — the dot turns blue while a rebuild is in flight.</p>
+     follows on its own — the dot turns blue while a rebuild is in flight. An EasyEDA board
+     (a <code>plan.json</code> with no KiCad files) is drawn from <code>live.json</code> /
+     <code>ir.json</code> and <code>&lt;b&gt;.snapshot.json</code>: refresh those (schwatch,
+     placescore --save) and the panel follows; it never talks to the bridge itself.</p>
 </div></div>
 
 <script>
@@ -929,8 +1156,11 @@ class Viewer {
       this.emptyEl.hidden = true; this.loaded = true; this.rev = rev;
       this.buildMinimap();
       this.mini.classList.toggle('off', !ui.minimapOn);
+      // an EasyEDA sheet is measured in its own units, not mm -- the index says which
+      const units = (this.idx && this.idx.units) || 'mm';
       this.tag.textContent = this.kind === 'sch'
-        ? (this.mm[0] ? Math.round(this.mm[0]) + ' x ' + Math.round(this.mm[1]) + ' mm' : '')
+        ? (this.mm[0] ? Math.round(this.mm[0]) + ' x ' + Math.round(this.mm[1]) + ' ' + units +
+           (this.idx && this.idx.src ? ' · ' + this.idx.src.toUpperCase() : '') : '')
         : 'board';
       if (first && !this.restore()) this.fit(); else this.apply();
     };
@@ -1246,7 +1476,9 @@ function go(i) {
   if (state.mode === 'pcb') setMode('sch');
   setFocus(views.sch);
   if (h.box) views.sch.goToBoxMm(h.box.x1, h.box.y1, h.box.x2, h.box.y2);
-  else views.sch.goToMm(h.x, h.y, 55);
+  // 55 mm across the pane on a KiCad sheet; an EasyEDA sheet is in its own units (a passive is
+  // ~40 of them, a block frame hundreds), so the same view is ~220 of those
+  else views.sch.goToMm(h.x, h.y, (state.index && state.index.units === 'units') ? 220 : 55);
   $('#hits').hidden = true; $('#q').blur();
 }
 function moveSel(d) {
@@ -1270,8 +1502,10 @@ async function pull(force) {
   }
   $('#when').textContent = st.built || '—';
   const s = st.sch || {}, p = st.pcb || {};
-  $('#note').textContent = [s.ok ? s.msg : ('schematic: ' + (s.msg || '—')),
+  $('#note').textContent = [st.kind === 'easyeda' ? 'EasyEDA' : null,
+                            s.ok ? s.msg : ('schematic: ' + (s.msg || '—')),
                             p.ok ? p.msg : null].filter(Boolean).join('   ·   ');
+  $('#note').title = $('#note').textContent;
   $('#dot').className = 'dot' + ((s.ok || p.ok) ? '' : ' bad');
   if (st.rev === state.rev) return st;
   state.rev = st.rev;
@@ -1542,7 +1776,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--board", help="restrict to one board (default: every board with a sheet or a pcb)")
+    ap.add_argument("--board", help="restrict to one board (default: every board with a KiCad sheet/pcb "
+                                    "or an EasyEDA plan.json)")
     ap.add_argument("--port", type=int, default=3838)
     ap.add_argument("--once", action="store_true", help="build artifacts and exit; do not serve")
     a = ap.parse_args()
@@ -1554,7 +1789,8 @@ def main() -> int:
             return 2
         boards = [a.board]
     if not boards:
-        print("kicadpreview: no KiCad boards found under boards/")
+        print("kicadpreview: no boards found under boards/ (a KiCad board has <b>.kicad_sch / "
+              "<b>.kicad_pcb, an EasyEDA one plan.json)")
         return 2
 
     if a.once:

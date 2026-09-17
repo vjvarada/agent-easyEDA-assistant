@@ -2,6 +2,7 @@
 """boardview_k.py -- a pcbnew-canvas-style 2D raster of a `.kicad_pcb`, without pcbnew or kicad-cli.
 
     python boardview_k.py --board <b> [--source x.kicad_pcb] [-o .tmp/<b>-view.png] [--size 960] [--ratsnest]
+    python boardview_k.py --board <b> --snapshot [boards/<b>/<b>.snapshot.json] [--geom live-geom.json] ...
 
 KiCad's default colour theme (F.Cu red, In1 green, In2 orange, B.Cu blue, TH pads yellow, vias
 grey, dark-blue background), zones as translucent fills, silk lines + designators, Edge.Cuts,
@@ -9,6 +10,18 @@ and a rat's nest (white, dimmed) for the pads still unconnected -- the same view
 GPT-6 Astra clip shows on its left, drawn from the file so it can be redrawn per frame in
 milliseconds. `Connectivity` is the union-find over pads/tracks/vias/zone fills that decides
 which rat's-nest lines remain; the film adds copper one item at a time and asks it.
+
+SNAPSHOT MODE (`--snapshot`) draws the same picture from a placement SNAPSHOT instead of a
+`.kicad_pcb`: the JSON `kicadsnap.snapshot()` writes for a KiCad board and `placescore.read_live()`
+captures from the live EasyEDA Pro board (components: des / footprint / at_mm / rot / layer + the
+pads the tool saw; outline_segments_mm; mounting_holes_mm). Pad SHAPES come from the footprint
+cache (`$AGENT_CACHE_DIR/footprint-metrics.json`, the EasyEDA cache by default, `cache-kicad` for a
+KiCad board) placed with `pcbmetrics.apply_transform`, and every cache-placed pad is CHECKED against
+the snapshot's own absolute pad centre: a part whose cache placement lands > 0.05 mm off, or whose
+footprint the cache does not know, is drawn from the snapshot's pads instead and named in the
+report. An EasyEDA snapshot is Y-UP (the API frame; `placescore` records no `frame` key) and is
+flipped onto this y-down canvas; a kicadsnap one says `"frame": "y-down"` and is not. No silk
+exists in a snapshot, so the cache's measured package outline (`body_poly_mm`) stands in for it.
 """
 from __future__ import annotations
 
@@ -179,6 +192,226 @@ def board_items(pcb: kd.Pcb, copper: list[str] | None = None) -> list[dict]:
                           and kd.tag(n) in ("segment", "arc", "via", "zone")) if it]
 
 
+def part_points(pcb) -> list[tuple[str, float, float]]:
+    """(ref, x, y) of every part, from a `.kicad_pcb` or a SnapBoard -- the one place the
+    framing/report code asks where the parts are."""
+    if isinstance(pcb, SnapBoard):
+        return [(p["ref"], p["x"], p["y"]) for p in pcb.parts]
+    return [(kd.prop(fp, "Reference") or "?", kd.at(fp)[0], kd.at(fp)[1]) for fp in pcb.footprints()]
+
+
+# --------------------------------------------------------------------------- snapshot mode
+
+SNAP_LAYER = {1: "F.Cu", 2: "B.Cu", 15: "In1.Cu", 16: "In2.Cu", 17: "In3.Cu", 18: "In4.Cu"}   # kicadsnap.LAYER_ID
+SNAP_BOTTOM = 2
+SNAP_TOL_MM = 0.05      # a cache-placed pad must land this close to the snapshot's own centre
+
+
+def _snap_shape(token: str, w: float, h: float) -> str:
+    """EasyEDA/kicadsnap pad token -> the KiCad shape `viaclear_k.pad_shape` draws."""
+    t = (token or "RECT").upper()
+    if t == "ELLIPSE":
+        return "circle" if abs(w - h) < 1e-6 else "oval"
+    if t == "OVAL":
+        return "oval"
+    return "rect"          # RECT, POLYGON (the cache carries no polygon points), anything else
+
+
+class SnapBoard:
+    """A board read from a SNAPSHOT instead of a `.kicad_pcb`.
+
+    Quacks like the parts of `kicaddoc.Pcb` the renderer touches (`root`, `footprints()`,
+    `graphics()` -- all empty, a snapshot has no s-expression nodes) and carries what the
+    snapshot DOES have: `parts`, `edges` (outline segments), `holes` (standalone mounting
+    holes), `bodies` (measured package outlines from the cache), `copper`. `pads()` and
+    `items()` return exactly what `board_pads`/`board_items` return for a file, so
+    `draw`, `Connectivity`, `full_ratsnest` and `block_frames` run unchanged.
+
+    FRAME. Everything is converted to this renderer's y-DOWN board mm on the way in: a
+    kicadsnap snapshot (`frame: "y-down"`, or `doc.type == "kicad_pcb"`) is taken as is; an
+    EasyEDA one (`placescore.read_live()`, y-UP -- the BOARD record measures its rectangle
+    DOWNWARD from a corner at +y, so +y is the top) has every y negated. The footprint transform
+    (`pcbmetrics.apply_transform`, the PROBED one for whichever cache is selected) is applied in
+    the snapshot's native frame FIRST, then the flip; a pad angle is visual-CCW in both tools,
+    which the flip preserves, so `pad_shape` gets the same angle either way.
+
+    PAD SIZES differ between the two caches and the code says so rather than guessing: a
+    kicadsnap cache pad (`kind` present) carries w/h in the PAD's own frame plus its library
+    angle, so the drawn angle is that plus the part's; an EasyEDA cache pad has w/h ALREADY
+    SWAPPED into the footprint frame for a 90-degree pad (pcbmetrics.cmd_measure), so only the
+    part's rotation applies. Its `hole_mm_unverified` is the 10x-too-small API number, so a
+    through-hole pad is coloured as one but no drill is drawn from it.
+    """
+
+    def __init__(self, path, geom=None):
+        import json as _json
+        p = Path(path)
+        snap = _json.loads(p.read_text(encoding="utf-8"))
+        self.path = p
+        self.snap = snap
+        self.root: list = []
+        doc = snap.get("doc") or {}
+        self.ydown = snap.get("frame") == "y-down" or doc.get("type") == "kicad_pcb"
+        Y = (lambda y: float(y)) if self.ydown else (lambda y: -float(y))
+        self._Y = Y
+        self.edges = [(float(s[0]), Y(s[1]), float(s[2]), Y(s[3])) for s in (snap.get("outline_segments_mm") or [])
+                      if len(s) >= 4]
+        self.holes = [(float(h[0]), Y(h[1]), float(h[2])) for h in (snap.get("mounting_holes_mm") or []) if len(h) >= 3]
+        self.parts = [{"ref": c["des"], "x": float(c["at_mm"][0]), "y": Y(c["at_mm"][1]),
+                       "rot": float(c.get("rot") or 0.0), "bottom": c.get("layer") == SNAP_BOTTOM}
+                      for c in (snap.get("components") or [])]
+        # tracks / vias, in the `.tmp/live-geom.json` shape (kicadsnap.live_geom / routecheck):
+        # inside the snapshot as `segs` / `vias`, or from a separate --geom file
+        g = snap
+        if geom:
+            g = _json.loads(Path(geom).read_text(encoding="utf-8"))
+        self.segs = list(g.get("segs") or [])
+        self.vias = list(g.get("vias") or [])
+        # copper layers: a snapshot does not say; take `copper_layers` (an int) when it carries
+        # one, else whatever the tracks use, else two
+        ids = {int(s.get("layer") or 1) for s in self.segs}
+        n = snap.get("copper_layers")
+        want = max(0, int(n) - 2) if isinstance(n, int) else 0
+        inner = [SNAP_LAYER[i] for k, i in enumerate((15, 16, 17, 18)) if i in ids or k < want]
+        self.copper = ["F.Cu"] + inner + ["B.Cu"]
+        self.fallback: list[tuple[str, str]] = []     # (ref, why) drawn from the snapshot's own pads
+        self.unknown: list[str] = []                  # footprints the cache does not know
+        self.bodies: list[tuple[str, list[list[tuple[float, float]]], bool]] = []
+        self._pads: list[dict] | None = None
+
+    # ---- the Pcb surface the renderer reads
+    def footprints(self) -> list:
+        return []
+
+    def graphics(self, layer: str) -> list:
+        return []
+
+    def layers(self) -> list:
+        return []
+
+    # ---- geometry
+    def pads(self) -> list[dict]:
+        if self._pads is not None:
+            return self._pads
+        import json as _json
+        import pcbmetrics as pm
+        cache, by_name = {}, {}
+        if pm.CACHE.exists():
+            cache = _json.loads(pm.CACHE.read_text(encoding="utf-8")).get("footprints") or {}
+            for k, e in cache.items():
+                by_name.setdefault(e.get("name") or k.split(":")[-1], e)
+        try:
+            cand = pm.fitted_transform()
+        except SystemExit:
+            cand = None
+        Y = self._Y
+        out: list[dict] = []
+        for c in self.snap.get("components") or []:
+            ref = c["des"]
+            at = (float(c["at_mm"][0]), float(c["at_mm"][1]))
+            rot = float(c.get("rot") or 0.0)
+            bottom = c.get("layer") == SNAP_BOTTOM
+            spads = c.get("pads") or []
+            nets = {str(q["n"]): q.get("net") or "" for q in spads}
+            entry = cache.get(c.get("footprint") or "") or by_name.get(c.get("footprint_name") or "")
+            built = None
+            if entry and cand and entry.get("pads"):
+                cand_pads = []
+                for q in entry["pads"]:
+                    rx, ry = pm.apply_transform((float(q["at_mm"][0]), float(q["at_mm"][1])), rot, bottom, cand)
+                    w, h = float(q.get("w_mm") or 0.0), float(q.get("h_mm") or 0.0)
+                    if "kind" in q:                                   # kicadsnap cache: pad-frame w/h + library angle
+                        ang = float(q.get("rot_deg") or 0.0) + (-rot if bottom else rot)
+                        kind = q["kind"]
+                        drill = float(q.get("hole_mm") or 0.0)
+                    else:                                             # EasyEDA cache: footprint-frame w/h already
+                        ang = -rot if bottom else rot
+                        kind = "thru_hole" if q.get("hole_mm_unverified") else "smd"
+                        drill = 0.0
+                    cand_pads.append({"n": str(q["n"]), "x": at[0] + rx, "y": at[1] + ry, "w": w, "h": h,
+                                      "rot": ang, "shape": _snap_shape(q.get("shape"), w, h), "kind": kind, "drill": drill})
+                # CHECK the placement against the snapshot's own absolute centres: same numbers, same
+                # count, every one within SNAP_TOL_MM -- or the cache entry is not this part.
+                sp = {str(q["n"]): (float(q["at_mm"][0]), float(q["at_mm"][1])) for q in spads}
+                if spads:
+                    cp = {q["n"]: (q["x"], q["y"]) for q in cand_pads}
+                    if set(cp) != set(sp):
+                        self.fallback.append((ref, f"cache has pads {sorted(cp)[:4]}.. vs snapshot {sorted(sp)[:4]}.."))
+                    else:
+                        dev = max(math.dist(cp[k], sp[k]) for k in sp)
+                        if dev > SNAP_TOL_MM:
+                            self.fallback.append((ref, f"cache placement {dev:.3f} mm off the snapshot pads"))
+                        else:
+                            built = cand_pads
+                else:
+                    built = cand_pads
+            elif not entry:
+                self.unknown.append(ref)
+            if built is None:
+                built = []
+                for q in spads:
+                    w, h = float(q.get("w_mm") or 0.0), float(q.get("h_mm") or 0.0)
+                    ang = float(q["rot_deg"]) if q.get("rot_deg") is not None else rot      # kicadsnap: absolute; EasyEDA: unknown
+                    hole = bool(q.get("hole"))
+                    built.append({"n": str(q["n"]), "x": float(q["at_mm"][0]), "y": float(q["at_mm"][1]), "w": w, "h": h,
+                                  "rot": ang, "shape": _snap_shape(q.get("shape"), w, h),
+                                  "kind": "thru_hole" if hole else "smd", "drill": 0.0})
+            for q in built:
+                th = q["kind"] != "smd"
+                wq = {"w": q["w"], "h": q["h"], "wx": q["x"], "wy": Y(q["y"]), "rot": q["rot"], "shape": q["shape"],
+                      "kind": q["kind"]}
+                geom = pad_shape(wq) if q["w"] > 0 and q["h"] > 0 else Point(wq["wx"], wq["wy"]).buffer(0.25, 8)
+                out.append({"ref": ref, "number": q["n"], "net": nets.get(q["n"], ""),
+                            "layers": list(self.copper) if th else (["B.Cu"] if bottom else ["F.Cu"]),
+                            "geom": geom, "x": wq["wx"], "y": wq["wy"], "th": th, "drill": q["drill"], "kind": q["kind"]})
+            # the measured package outline stands in for the silk the snapshot never had
+            if entry and cand and entry.get("body_poly_mm") and entry.get("body_source") == "shape":
+                rings = []
+                poly = entry["body_poly_mm"]
+                # EasyEDA cache: a LIST of rings; kicadsnap cache: ONE ring of [x, y] pairs
+                if poly and len(poly[0]) == 2 and not isinstance(poly[0][0], (list, tuple)):
+                    poly = [poly]
+                for ring in poly:
+                    pts = []
+                    for lx, ly in ring:
+                        rx, ry = pm.apply_transform((float(lx), float(ly)), rot, bottom, cand)
+                        pts.append((at[0] + rx, Y(at[1] + ry)))
+                    if len(pts) >= 3:
+                        rings.append(pts)
+                if rings:
+                    self.bodies.append((ref, rings, bottom))
+        self._pads = out
+        return out
+
+    def items(self) -> list[dict]:
+        """Tracks and vias in `board_items` shape (no zones: a snapshot carries no fills)."""
+        Y = self._Y
+        out = []
+        for s in self.segs:
+            a = (float(s["a"][0]), Y(s["a"][1])); b = (float(s["b"][0]), Y(s["b"][1]))
+            w = 2.0 * float(s.get("hw") or 0.1)
+            lay = SNAP_LAYER.get(int(s.get("layer") or 1), "F.Cu")
+            out.append({"tag": "segment", "net": s.get("net") or "", "layers": [lay],
+                        "geoms": [LineString([a, b]).buffer(w / 2, 6)], "w": w, "pts": [a, b]})
+        for v in self.vias:
+            at = (float(v["x"]), Y(v["y"]))
+            sz = 2.0 * float(v.get("r") or 0.3)
+            out.append({"tag": "via", "net": v.get("net") or "", "layers": list(self.copper),
+                        "geoms": [Point(at).buffer(sz / 2, 8)] * len(self.copper), "size": sz,
+                        "drill": float(v.get("drill") or sz / 2), "at": at})
+        return out
+
+    def report(self) -> str:
+        lines = []
+        if self.fallback:
+            lines.append(f"{len(self.fallback)} part(s) drawn from the snapshot's own pads, not the cache: "
+                         + "; ".join(f"{r} ({why})" for r, why in self.fallback[:6]) + (" ..." if len(self.fallback) > 6 else ""))
+        if self.unknown:
+            lines.append(f"{len(self.unknown)} footprint(s) not in the cache (pads as the snapshot reports them): "
+                         + ", ".join(sorted(self.unknown)[:10]) + (" ..." if len(self.unknown) > 10 else ""))
+        return "\n".join(lines)
+
+
 # --------------------------------------------------------------------------- connectivity
 
 class Connectivity:
@@ -338,11 +571,12 @@ def silk_texts(pcb: kd.Pcb):
 def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layers=(), show_ref=True,
          free_gfx=None):
     from PIL import Image, ImageDraw, ImageFont
-    copper = kb.copper_layers(pcb)
+    snap = isinstance(pcb, SnapBoard)
+    copper = pcb.copper if snap else kb.copper_layers(pcb)
     if pads is None:
-        pads = board_pads(pcb, copper)
+        pads = pcb.pads() if snap else board_pads(pcb, copper)
     if items is None:
-        items = board_items(pcb, copper)
+        items = pcb.items() if snap else board_items(pcb, copper)
     img = Image.new("RGBA", (view.w, view.h), BG + (255,))
     layers_present = [l for l in COPPER_ORDER if l in copper]
     s = view.s
@@ -409,6 +643,13 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
         r2 = it["drill"] / 2 * s
         d.ellipse([x - r2, y - r2, x + r2, y + r2], fill=HOLE + (255,),
                   outline=HOLE_RIM + (200,), width=1)
+    # standalone mounting holes (a snapshot lists them apart from the parts; in a file they are
+    # MountingHole footprints and were drawn as NPTH pads above)
+    for hx, hy, hd in (pcb.holes if snap else []):
+        r = hd / 2 * s
+        x, y = view.px(hx, hy)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=HOLE + (255,),
+                  outline=HOLE_RIM + (255,), width=max(1, int(round(0.12 * s))))
     img.alpha_composite(ov)
     # silk: the board's OWN graphics first (logos as filled polygons, hand-placed text), then the
     # footprints'. A logo is a group of gr_poly FILLS, not an outline -- stroking it draws a wireframe
@@ -487,6 +728,20 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
                 x, y = view.px(fx, fy)
             tw = d.textlength(ref, font=font)
             d.text((x - tw / 2, y - font.size / 2), ref, fill=col, font=font)
+    if snap:
+        # no silk in a snapshot: the cache's measured package outline, then the designator at
+        # the part's origin (a snapshot records no reference-text position)
+        w = max(1, int(round(0.12 * s)))
+        for ref, rings, bottom in pcb.bodies:
+            col = (SILK_B if bottom else SILK_F) + (220,)
+            for ring in rings:
+                d.line(view.poly(ring + ring[:1]), fill=col, width=w)
+        if show_ref and s >= 6:
+            for part in pcb.parts:
+                col = (SILK_B if part["bottom"] else SILK_F) + (220,)
+                x, y = view.px(part["x"], part["y"])
+                tw = d.textlength(part["ref"], font=font)
+                d.text((x - tw / 2, y - font.size / 2), part["ref"], fill=col, font=font)
     img.alpha_composite(ov)
     # Silk TEXT -- legends, polarity marks, pin-1 marks. Composited after the silk graphics so a
     # legend sits on top of the outline it labels, and stamped rotated: `BRIDGE=BUS END` beside a
@@ -515,6 +770,8 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
             c, e = _xy(g, "center"), _xy(g, "end")
             r = math.dist(c, e) * s; x, y = view.px(*c)
             d.ellipse([x - r, y - r, x + r, y + r], outline=EDGE + (255,), width=w)
+    for x0, y0, x1, y1 in (pcb.edges if snap else []):
+        d.line([view.px(x0, y0), view.px(x1, y1)], fill=EDGE + (255,), width=w)
     img.alpha_composite(ov)
     # rat's nest
     if rats:
@@ -527,6 +784,12 @@ def draw(pcb: kd.Pcb, view: View, *, pads=None, items=None, rats=None, dim_layer
 
 def outline_bbox(pcb: kd.Pcb):
     """The Edge.Cuts extent, or None when the board has no closed outline yet."""
+    if isinstance(pcb, SnapBoard):
+        if not pcb.edges:
+            return None
+        xs = [v for e in pcb.edges for v in (e[0], e[2])]
+        ys = [v for e in pcb.edges for v in (e[1], e[3])]
+        return (min(xs), min(ys), max(xs), max(ys))
     try:
         ring = chain(outline_segments(pcb))
     except SystemExit:
@@ -537,11 +800,12 @@ def outline_bbox(pcb: kd.Pcb):
 
 def content_bbox(pcb: kd.Pcb, pads=None, items=None):
     """Everything the renderer will actually DRAW."""
-    copper = kb.copper_layers(pcb)
+    snap = isinstance(pcb, SnapBoard)
+    copper = pcb.copper if snap else kb.copper_layers(pcb)
     if pads is None:
-        pads = board_pads(pcb, copper)
+        pads = pcb.pads() if snap else board_pads(pcb, copper)
     if items is None:
-        items = board_items(pcb, copper)
+        items = pcb.items() if snap else board_items(pcb, copper)
     xs, ys = [], []
 
     def take(x0, y0, x1, y1):
@@ -567,6 +831,11 @@ def content_bbox(pcb: kd.Pcb, pads=None, items=None):
                 q = _xy(g, tag)
                 if q:
                     take(q[0], q[1], q[0], q[1])
+    if snap:
+        for x0, y0, x1, y1 in pcb.edges:
+            take(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+        for hx, hy, hd in pcb.holes:
+            take(hx - hd / 2, hy - hd / 2, hx + hd / 2, hy + hd / 2)
     if not xs:
         return None
     return (min(xs), min(ys), max(xs), max(ys))
@@ -598,7 +867,7 @@ def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
         # So the window GROWS while any footprint sits within NEAR_MM of what it already holds:
         # a chain of staged blocks comes in whole, and one part left a metre away on its own
         # still cannot turn the board into a dot.
-        pts = [(kd.at(fp)[0], kd.at(fp)[1]) for fp in pcb.footprints()]
+        pts = [(x, y) for _r, x, y in part_points(pcb)]
         win = [ob[0], ob[1], ob[2], ob[3]]
         left = list(pts)
         grew = True
@@ -619,7 +888,8 @@ def board_bbox(pcb: kd.Pcb, fit: str = "all", pads=None, items=None):
         return (min(ob[0], cb[0]), min(ob[1], cb[1]), max(ob[2], cb[2]), max(ob[3], cb[3]))
     if ob or cb:
         return ob or cb
-    xs = [kd.at(fp)[0] for fp in pcb.footprints()]; ys = [kd.at(fp)[1] for fp in pcb.footprints()]
+    pts = part_points(pcb)
+    xs = [x for _r, x, _y in pts]; ys = [y for _r, _x, y in pts]
     return (min(xs) - 5, min(ys) - 5, max(xs) + 5, max(ys) + 5)
 
 
@@ -742,10 +1012,9 @@ def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0
 def cropped_report(pcb: kd.Pcb, bbox) -> str:
     """What the FRAME leaves out, because a render cannot report its own missing content."""
     gone = []
-    for fp in pcb.footprints():
-        x, y = kd.at(fp)[0], kd.at(fp)[1]
+    for ref, x, y in part_points(pcb):
         if not (bbox[0] <= x <= bbox[2] and bbox[1] <= y <= bbox[3]):
-            gone.append(kd.prop(fp, "Reference") or "?")
+            gone.append(ref)
     if not gone:
         return ""
     return (f"{len(gone)} footprint(s) are OUTSIDE this frame and are NOT drawn: "
@@ -758,10 +1027,9 @@ def outside_report(pcb: kd.Pcb, pads=None, items=None) -> str:
     if not ob:
         return "no board outline yet"
     stray = []
-    for fp in pcb.footprints():
-        x, y = kd.at(fp)[0], kd.at(fp)[1]
+    for ref, x, y in part_points(pcb):
         if not (ob[0] <= x <= ob[2] and ob[1] <= y <= ob[3]):
-            stray.append(kd.prop(fp, "Reference") or "?")
+            stray.append(ref)
     if not stray:
         return ""
     return (f"{len(stray)} footprint(s) sit OUTSIDE the board outline and are drawn beyond it: "
@@ -772,6 +1040,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--board", required=True)
     ap.add_argument("--source")
+    ap.add_argument("--snapshot", nargs="?", const="auto", metavar="SNAPSHOT.json",
+                    help="draw from a placement snapshot (kicadsnap / placescore --save JSON) instead of the "
+                         ".kicad_pcb; bare = boards/<b>/<b>.snapshot.json. Pad shapes from the footprint cache "
+                         "($AGENT_CACHE_DIR), checked against the snapshot's own pad centres")
+    ap.add_argument("--geom", help="with --snapshot: a live-geom.json (segs/vias) to draw as tracks and vias")
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
@@ -787,11 +1060,25 @@ def main() -> int:
                          "area), farther strays reported in words only")
     a = ap.parse_args()
     p = kb.paths(a.board)
-    src = Path(a.source) if a.source else p["pcb"]
-    pcb = kd.Pcb(src)
-    copper = kb.copper_layers(pcb)
-    pads = board_pads(pcb, copper)
-    items = board_items(pcb, copper)
+    if a.snapshot:
+        snap_p = p["dir"] / f"{a.board}.snapshot.json" if a.snapshot == "auto" else Path(a.snapshot)
+        if not snap_p.exists():
+            print(f"no snapshot at {snap_p}")
+            return 2
+        pcb = SnapBoard(snap_p, geom=a.geom)
+        pads = pcb.pads()
+        items = pcb.items()
+        rep = pcb.report()
+        if rep:
+            print(rep)
+        print(f"snapshot: {len(pcb.parts)} part(s), {len(pads)} pad(s), {len(pcb.edges)} outline segment(s), "
+              f"{len(pcb.holes)} hole(s), {len(items)} track/via item(s); frame {'y-down' if pcb.ydown else 'y-up, flipped'}")
+    else:
+        src = Path(a.source) if a.source else p["pcb"]
+        pcb = kd.Pcb(src)
+        copper = kb.copper_layers(pcb)
+        pads = board_pads(pcb, copper)
+        items = board_items(pcb, copper)
     if a.window:
         frame = tuple(float(v) for v in a.window.split(","))
     else:
