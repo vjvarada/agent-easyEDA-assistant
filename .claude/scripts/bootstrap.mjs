@@ -161,6 +161,44 @@ if (wantKicadPreview) {
 	}
 }
 
+// ---- 7: the EasyEDA change watcher for the board being worked on -------------
+// `watchBoard` in bootstrap.config.json names the EasyEDA board whose live documents the
+// session mirrors: schwatch polls the bridge's fingerprint of whatever tab is active
+// and, when it moves and settles, rewrites live.json (schematic) or the placement
+// snapshot (PCB) -- the two files the :3838 hub watches. Without it a hand edit in
+// EasyEDA reaches the hub only when someone runs `schwatch once` (user, 2026-09-17).
+// The daemon itself survives a closed EasyEDA (it just reports "disconnected").
+let watchBoard = null;
+try {
+	const cfg = JSON.parse(readFileSync(join(ROOT, '.claude', 'bootstrap.config.json'), 'utf8'));
+	if (typeof cfg.watchBoard === 'string' && cfg.watchBoard)
+		watchBoard = cfg.watchBoard;
+}
+catch { /* no config, no watcher */ }
+if (process.env.AGENT_WATCH_BOARD !== undefined)
+	watchBoard = process.env.AGENT_WATCH_BOARD || null;
+if (watchBoard) {
+	// one daemon per machine: a second one would double every pull. The state file's
+	// mtime is the liveness signal (the loop touches it every poll).
+	let alive = false;
+	try {
+		const { statSync } = await import('node:fs');
+		const st = statSync(join(ROOT, '.tmp', 'schwatch', 'state.json'));
+		alive = (Date.now() - st.mtimeMs) < 30_000;
+	}
+	catch { /* never ran */ }
+	if (!alive) {
+		const child = spawn(`python .claude/scripts/schwatch.py watch --board ${watchBoard}`, {
+			cwd: ROOT,
+			shell: true,
+			detached: true,
+			stdio: 'ignore',
+		});
+		child.unref();
+		did.push(`started EasyEDA change watcher for ${watchBoard} (schwatch watch)`);
+	}
+}
+
 // ---- annealing backlog (the loop only works if someone reads the log) ---------
 try {
 	const { readFileSync } = await import('node:fs');
