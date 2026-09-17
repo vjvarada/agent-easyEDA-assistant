@@ -136,6 +136,9 @@ translation offset — identical internal layout, IEC-style channel repetition.
 ### 1.5 Sheet composition
 
 - One functional block per region; delimit with a graphic rectangle + title text.
+- A plan `groups` entry says which blocks are ONE circuit: its members stay contiguous
+  and get one titled MASTER frame round their block frames (two-level boxes) — see the
+  2026-09 additions at the end of this file.
 - Block frames placed on a coarse grid in signal order: power entry top-left,
   connectors at edges, MCU center, comms near its connector, one channel per row/column.
 - >3 sheets → hierarchical with a top block-diagram sheet; small designs stay flat
@@ -430,7 +433,8 @@ Solver stages, in order:
    committed wire segment, all pin points. The candidate's WIRE is scored
    against existing glyph boxes too (wire-under-port-text reads as connected).
 5. **MST routing** for signal nets with elbow/Z/U candidates; cost =
-   MERGE 100000 / ESCAPE 400 / BOX 300 / CROSS 40 / LEN 1. Marker glyph boxes
+   MERGE 100000 / BOX = MERGE (a constraint since 2026-09-14, see the additions
+   below) / ESCAPE 400 / CROSS 40 / LEN 1. Marker glyph boxes
    are router obstacles. Unroutable edges stay name-connected + captioned.
 6. **Rip-up repair** (`repair_markers`): allocation runs before routing, so
    markers re-score against the fully drawn sheet when their glyph landed on
@@ -461,3 +465,35 @@ Iteration law learned the hard way: every clash class got a SOLVER rule, not
 a hand-nudge — the same plan re-compiles clean from scratch. When a new clash
 class appears, extend the model (obstacle, cost term, or geometry rule), never
 patch coordinates.
+
+### Additions from the Stratos 2 comms sheet (2026-09-13 → 09-17)
+
+- **Plan `groups` — a MASTER frame round member block frames.** `plan.json` `groups:
+  [{name, title, blocks: […]}]` declares which blocks are ONE circuit (comms: `mcu` = core +
+  vreg + xtal + flash + boot; `gsm` = pwr + mod + sim + rf + level-shift; `stack` = if + bulk +
+  can_xcvr + can_term; spec §13, user directive 2026-09-13). `schlayout` keeps members
+  contiguous on one shelf band — a group straddling pages, naming a missing block, or a block in
+  two groups is a hard error — and `schgen.group_frames` draws the heavier titled box round the
+  FITTED member frames, computed off what was drawn rather than the predicted bbox, because a
+  frame sized from the plan's parts left the stack header's GND rail 6.35 mm outside it (spec
+  §18.1 B). The same declaration feeds the PCB side (`pcbplan` `group` → rigid tiles): a
+  declaration only one tool reads decays (the `placement_groups` precedent). Ported to the
+  EasyEDA writer and the preview on 2026-09-17 after the user judged the two-level boxes on the
+  KiCad sheet better than the flat ones (commit a3f3e9c).
+- **BOX is a constraint, not a cost.** `BOX_COST` was 300 — a weight the MST router could
+  out-vote with enough length saving, which is why 9 `WIRE-THROUGH-BODY` wires still crossed
+  symbol bodies on comms after every other gate passed (spec §13). It is now `MERGE_COST`: the
+  router DROPS the edge and the net stays label-connected (schgen.py, commit 14238c7,
+  2026-09-14). A wire that needs contortions becomes ports; readability outranks wiring (memory
+  `ports-over-convoluted-wires`; the same lesson as `a-constraint-cannot-be-expressed-as-a-cost`).
+- **A spur end is a connection point, so it snaps to the drawing GRID** (`schgen._snap_in`,
+  strictly inside its segment). Rounding to the nearest IR unit put one comms spur 0.6 of a grid
+  unit off: an off-grid endpoint no hand-drawn wire can actually land on.
+- **Designators come from `annotation.json` when the plan uses semantic ids.** The EasyEDA writer
+  stamps designator = IR id at create and never annotates afterwards, so a plan written as
+  `C_RSTP` / `R_LRS` puts those on the silkscreen and in the BOM. `schlayout --designators
+  <annotation.json>` renames every IR id to the permanent ref (`R_LRS → R39`, plan id kept as
+  `plan_id`) and refuses a missing or duplicated ref, so schgen, schlint's `expected.json`,
+  `pcbplan.json` and the placement export all speak the refs the fabricated-side files use.
+  Choose the style before the board exists: a ref is the key of the lock list, the CPL and any
+  hardware in hand (spec §17.1).

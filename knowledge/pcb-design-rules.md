@@ -132,6 +132,39 @@ Region rule with a large clearance. Programmatic: `pcb_Drc.createNetClass()`, `o
 **Global DRC floor (1 oz / 2-layer):** clearance 0.15 mm, track 0.15 mm, via drill 0.3 / dia 0.45 mm,
 annular 0.15 mm, silk ≥0.15 mm line / ≥1 mm text. **If ordering 2 oz, raise clearance/track to 0.20 mm.**
 
+**Numbers measured on a 0.40 mm-pitch QFN-60 board (stratos2-comms, JLC 4-layer 1 oz, 2026-09-17;
+spec §22.3, observations 51–52).** The template above is the 2-layer economic floor; a fine-pitch
+part moves four of its rows, and each move below was forced by a counted failure:
+
+| rule | value | why (measured) |
+|---|---|---|
+| Signal-class clearance wherever a 0.40 mm-pitch part's pins live (default, qspi, xtal, analog-sense, stack-bus, usb-fs) | **0.152 mm (5.9843 mil)** — the JLC track/pad floor | 8 mil (0.2032) is geometrically impossible between 0.20 mm pads on a 0.40 mm pitch: **262 errors** on run 1 (the avionics conclusion, re-learned). The 12–60 mil classes keep 8 mil on their full-width tracks; a pad-entry neck is judged at the floor |
+| Rail tier for a supply that crosses a decap ring (+3V3, +1V1) | **16 mil** default, 8 mil neck-down min | a router routes at the class DEFAULT and necks only at a pad; 24 mil could not thread the ring (+3V3 18 open, three runs). 24 was there for IR drop — restate the budget in the class note when you drop it |
+| RF 50 Ω class (GSM_ANT, GSM_ANT_FEED) | **14 mil width / 12 mil clearance, NO router tier** | width IS the impedance on the JLC 4-layer 1.6 mm stackup (the avionics value; confirm in the JLC calculator at order time); a tier would let the router neck it, and the hand route keeps the 12 mil from every foreign pad |
+| Board minimum track, and every fan-out stub ≥ it | 8 mil (0.2032) | 0.18 mm stubs on 0.20 mm pads: **91** `track_width` errors |
+| Thermal spokes on plane-net pads | **min resolved spokes 1**, only where every plane-net SMD pad also carries its own via | 23 `starved_thermal` errors were single-spoke 0402 GND pads a via already connected twice |
+
+**Two traps in handing those numbers to a router:**
+
+- **Give the router a clearance strictly ABOVE the DRC floor.** Equal numbers fail on rounding:
+  run 2 produced 16 router violations at 0.151 against the 0.152 rule and the router stalled on
+  every net near one (`dsngen_k.py`, the comment at its default-rule block). Comms keeps the
+  router at 6.3 mil (0.160) over the 0.152 floor. Same family as the avionics finding (`netclasses.json`
+  `_fr_clearance_why`) that 8 mil of router clearance makes every fine-pitch pad entry a violation and 4.5 mil produced
+  464 pad-track violations: the router's clearance is ONE number set against JLC's TYPED matrix
+  (track-track 4 mil, track-pad 6 mil), so it must clear the largest row that applies — and no
+  more.
+- **A same-net via beside its own pad is legal to DRC and a violation to the router.** A dog-bone
+  via 0.05 mm off its pad's end froze every net through the QFN ring (obs 51); a via array inside
+  a tab counts one violation per via (`kicad-semantics.md` E10.3). Keep via radius + clearance
+  from the via's own pad, or export the via to the router as a keep-out disc. Whatever DRC allows
+  and the router refuses must be moved or masked, never left as a via.
+
+EasyEDA carriers: `netrules.py` (tiers + the router's own config record), `netclass.py` (classes /
+per-net rules — `createNetClass` no-ops, memory `easyeda-netclass-create-noop`), `routecheck.py`
+(a proposed route against live copper at the DRC matrix), `gridroute.py` (finishes at the true
+matrix clearance where the router used the looser class one).
+
 ### Sources
 [JLCPCB capabilities](https://jlcpcb.com/capabilities/pcb-capabilities) ·
 [JLCPCB impedance](https://jlcpcb.com/impedance) ·

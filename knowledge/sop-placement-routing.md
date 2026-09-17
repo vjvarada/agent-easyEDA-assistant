@@ -252,3 +252,42 @@ its source. These extend, and in two places refine, the sections above.
   Protection places SECOND, with the connectors — pin connector+protection
   as one rigid edge assembly before arranging blocks, rather than letting a
   TVS ride as an interior block member.
+
+## Addendum 2026-09-17 — owner placement corrections on Stratos 2 comms (spec §22.5)
+
+After the first routed 3D views the owner re-seated six things by hand in four passes; HPWL went
+2268 → 2132 mm and crossings 445 → 418 with 0 courtyard overlaps and 0 dsrules failures at every
+pass. Each move is a rule the gates could not produce — they had scored the starting placement
+PASS. Method: `pcb-placement-pipeline.md` §8.6–8.7. EasyEDA carriers: read the human placement
+back with `learnplace.py`, apply with `pcbplace.py`, re-gate with placescore / servescheck /
+placereview / dsrules (the overlap and row-tidy passes are being ported).
+
+- **A bus block is a vertical SPINE up from the connector, in pin order: ESD → jumpers → split
+  termination (the cap between its two resistors, on their row) → transceiver, TX/RX facing the
+  MCU.** Comms CAN: U9 turned 180 because the connector is south, C12/R19 at its pins, the row
+  R27 | C42 | R26 at 2.4 mm pitch (1206/0805 — the avionics slots were 0402 and had to be
+  spread), each jumper directly under its own resistor, D1 nearest J1's CANH/CANL pins (x 133.7 /
+  138.8), the whole spine in the lane between the SIM800C satellites and the LoRa. §6 above says
+  "transceiver adjacent to connector"; the spine is what adjacent means for a pair. Memory
+  `a-bus-block-is-a-spine-not-a-cluster` holds the avionics measurement (every tap inside a
+  2.29 mm lane) and the failure (a datasheet connection figure read as a placement).
+- **The MCU cluster keeps a clear CHANNEL under the locked boot/reset switches**, so the signals
+  from the top edge come in without crossing the boot pins: 3.6 mm was the first ask, 7.6 mm the
+  final. The whole cluster (U1 + 13 decaps, the regulator, crystal and flash groups, the USB
+  series Rs) moved as ONE group, twice.
+- **A module sits directly above the row that serves it.** The ARM chain (Q6, Q4, R6, Q5) is ONE
+  row above the header's east end, 0.38 mm to its courtyard, Q5 nearest the NRESET side, and the
+  LoRa it resets sits 1.3 mm over that row. The row spans 11 mm on ARM_N_INV and servescheck
+  reports it FAR — the owner's choice; the report stays, it is not tuned away.
+- **Test points as a 2×3 grid in free corner space, rails in descending voltage on the top row**
+  (+5V, +4V0, +3V3), +1V1 / VDD_EXT / GND below, GND at the outer corner, 2.5 mm pitch. An earlier pass
+  had them as a column along the east edge (pad edge 1.1 mm from the edge); a column south of the
+  satellites overlapped the M3 screw-head courtyard — **the screw head is a keep-out the hole's
+  own pad does not show.**
+- **Power-section satellites at 0.5–0.8 mm gaps, not 0.2–0.3.** Fourteen GSM regulator and bulk
+  parts moved 0.4–1.4 mm outward from U6 so a trace can pass between them. §1's 0.5 mm is a
+  rework number; this one is a routing number, and a tighter gap is only a defect where the
+  rat's nest crosses it (pipeline §1.3).
+- **A protection block moves WITH the part it protects**: Q1/R16/D3 followed the buzzer (D3 kept
+  0.56–0.86 mm to the LoRa module), and Q1 stayed on the pass where it would have touched the
+  buzzer's courtyard.

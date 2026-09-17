@@ -699,3 +699,80 @@ live on V3.2.149, each learned the expensive way (details: observations 62–70)
   `pcb_Drc.check(strict, ui, verbose)` works and is the DRC gate;
   `deleteDifferentialPair` works. Via `modify({x,y})` leaves a corrupt state —
   delete + recreate vias instead.
+
+## Routing order learned on Stratos 2 comms (2026-09)
+
+Stage E on `stratos2-comms-kicad` (139 parts, 85 nets, 4 layers, a 0.40 mm-pitch QFN-60) took
+five router runs to reach 0 DRC errors / 315 of 339 connections, after which the owner re-seated
+six blocks and every piece of copper came off again (spec §22, observations 48–53). §2.1's loop
+survives intact; this is the ORDER inside it, each step with the run that taught it. Tool-agnostic
+except where a fact is one router's; the EasyEDA-side carrier of each step is named.
+
+1. **Strip every trace, via, pour, stub and locked leg before a re-placement.** The owner's
+   re-seat on 2026-09-17 moved the MCU cluster 7 mm, the LoRa 8 mm and the CAN block across the
+   board; the twelve locked critical legs, the power polygons and `route-score.json` all
+   described the PREVIOUS placement, and no placement gate can see copper (memory
+   `placement-gates-are-blind-to-existing-copper`: a part in a legal gap can sit on a routed
+   trace). The board went back to stage B at 0 copper; the critical legs are regenerated only
+   after the placement is signed off (spec §22.5). EasyEDA: no rip-up script yet — take a
+   checkpoint (`POST /api/checkpoint`), then delete by primitive type in a LOOP
+   (`getAllPrimitiveId` is a snapshot: one enumerate-then-delete left 172/1843 traces, memory
+   `easyeda-getallprimitiveid-is-a-snapshot`).
+2. **Fan-out stubs + dog-bone vias on every fine-pitch part BEFORE any router, cleared on real
+   pad shapes, never below the board minimum width.** A router escapes a QFN in arrival order —
+   the first traces off a side bend across the lanes of the pins between them and the middle
+   pins stay open on an EMPTY board (kicad-semantics E9, n600 U1, three runs). The 0.40 mm
+   QFN-60 escape is the scarcest resource on the board (§0.1): comms gave 41/51 straight stubs
+   and left 10 inner pins to the hand (spec §21.3), and the ceiling is arithmetic — two 0.6/0.3
+   vias need 0.752 mm against a 0.40 pitch, so about half the pins is the most any placement
+   buys; measure against the BARE part before blaming the ring (pipeline §8.6). Three defects
+   in one week: stubs at 0.18 mm on 0.20 mm pads → 91 `track_width` errors (obs 52); a dog-bone
+   via 0.05 mm off its OWN pad — legal to DRC, a violation to the router, which then froze every
+   net through the ring, +3V3 18 open (obs 51); a custom pad modelled as its 0.1 mm anchor, so a
+   VBUS stub ran through the USB-C shell pad (obs 50). EasyEDA: no fan-out port yet —
+   `tracegen.py` draws stubs + vias from a plan with `lock`, `routecheck.py` clears them against
+   the live pads (via lock is `create()`'s 9th argument, §2.1).
+3. **Power copper is DRAWN, not routed — terminals, bars, via arrays — and handed to the router
+   as obstacles.** A router routes a net at ONE width and necks to the narrowest pin for the
+   whole run (E10.1). On comms +4V0 (60 mil class, the 2.1 A / 577 µs GSM burst) and +5V went
+   down as polygons from the tantalum bank to the SIM800C VBAT pads and the MIC29302 leads, with
+   the terminals DECLARED (`polygon_terminals`) because the pad-area rule saw 1.28 mm² VBAT pads
+   and would have left the one 60 mil net to the router (spec §22.1). Two export traps: a
+   polygon handed over as a PLANE marks every pin of the net connected, so the thin branches
+   were never routed — "0 unrouted" with +5V 9 / +4V0 4 open (obs 49); export it as protected
+   WIRING of the net instead. And a same-net via beside its pad is a violation to the router
+   even where DRC allows it (E10.3): export via arrays as keep-out discs. EasyEDA:
+   `coppergen.py` (pours / fills / via arrays; §5 and the 2026-08-21 addendum's fill traps),
+   `dsngen.py` injecting `(wiring … (type protect))` + keepout circles for the headless flow.
+4. **Critical nets hand-routed and LOCKED before the first router pass.** The comms list, each
+   entry carrying its reason in `netclasses.json` `hand_route_first`: GSM_ANT, GSM_ANT_FEED
+   (50 Ω — width IS the impedance), +4V0, +5V (the burst loop, drawn as polygon), VREG_LX (loop
+   area, zero vias), +1V1 (carries VREG_FB from COUT's output, never under LX), VREG_AVDD
+   (CFILT's own GND path), XIN / XOUT / XTAL_X2 (one layer, zero vias), CAN_TERM_MID (a proper
+   TEE at the midpoint), VSENSE_4V0 (high-Z tap kept off the burst copper). As drawn: crystal
+   5.7 / 6.7 / 2.9 mm with zero vias, LX 4.8 mm, the +1V1 COUT leg 2.5 mm at 0.41 mm, the GSM
+   feed 16.1 mm at 0.3556 mm keeping the 12 mil RF clearance from every foreign pad (spec
+   §22.1). The failure: the DSN exporter put `hand_route_first` on its ignore list
+   unconditionally, so the "critical" and "power" passes exported ZERO routable nets and the
+   router reported "0 unrouted" for three runs while all of them stayed open (obs 48). **A pass
+   that routes 0 nets and reports success is a broken pass** — the importer prints "N segments
+   on M nets" and a zero fails the step. EasyEDA: `tracegen.py` + `plancheck.py` /
+   `routecheck.py`, then `netrules.py --install` writes the list into `ignoreNets` and takes the
+   checkpoint (§2.1).
+5. **Then the classes, widest first**, each pass keeping the previous one's copper. The width a
+   router uses is the class DEFAULT; it necks only at a pad. 24 mil on +3V3 / +1V1 could not
+   thread the QFN decap ring — +3V3 18 open on three runs — until the tier went to 16 mil with
+   the IR budget restated in the class note (spec §22.3; numbers in `pcb-design-rules.md` §7).
+   EasyEDA: `netrules.py --install --apply` writes the tiers and the router's own config; the
+   user runs the dialog per §0.2, one class selected at a time.
+6. **What is left is the owner's hand work, named per net — never a count.** Comms after run 5:
+   24 open — +3V3 ×4 at the QFN ring (the pins 11/20/54 side), GND ×3 (U1.47 PGND wants a stub
+   into the exposed pad; U6.3; R15.2 — no via spot within 2 mm), QSPI_SCLK / SD2 / SD3 (inner-
+   ring pins the fan-out refused), ten one-leg signals at the RP2350 escape, and USB_CC1 /
+   USB_DM / +5V / +1V1 in the USB-C corner (spec §22.2). Two routers and a grid finisher all
+   stopped on the same set: they ARE the escape, and the escape wants a human on the layer view.
+   The 27 `track_dangling` warnings are the stubs of those legs, not defects.
+
+Before the first run, stage D checks the three numbers that decided whether this board could
+route at all (obs 52): tightest pitch vs class clearance, finest pad vs board-minimum width,
+densest ring vs the DEFAULT width of every rail that crosses it.
