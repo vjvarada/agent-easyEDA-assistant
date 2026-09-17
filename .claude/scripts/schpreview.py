@@ -85,6 +85,9 @@ def render(ir: dict, cache: dict, pin_names: dict) -> str:
     by_id = {p["id"]: p for p in placed}
     frames = schgen.fit_frames(ir.get("frames") or [], parts, placed,
                                wires, ports, flags, labels)
+    # the MASTER frames (plan `groups`) round the fitted block frames -- the same two-level
+    # boxes schgen draws live, so the preview shows what the sheet will show
+    gframes = schgen.group_frames(ir.get("groups") or [], frames)
 
     # sheet extents (schematic +y up -> svg y down: emit with y negated)
     xs, ys = [], []
@@ -96,7 +99,7 @@ def render(ir: dict, cache: dict, pin_names: dict) -> str:
         line = w["line"]
         xs += line[0::2]
         ys += [-v for v in line[1::2]]
-    for f in frames:
+    for f in frames + gframes:
         xs += [f["bbox"][0], f["bbox"][2]]
         ys += [-f["bbox"][1], -f["bbox"][3]]
     pad = 120
@@ -109,7 +112,15 @@ def render(ir: dict, cache: dict, pin_names: dict) -> str:
            f'<rect x="{x0:.0f}" y="{y0:.0f}" width="{w_:.0f}" '
            f'height="{h_:.0f}" fill="#fffdf5"/>']
 
-    # block frames first, so everything else draws on top of them
+    # master frames under the block frames, block frames under everything else
+    for f in gframes:
+        fx0, fy0, fx1, fy1 = f["bbox"]
+        out.append(f'<rect x="{fx0:.0f}" y="{-fy1:.0f}" '
+                   f'width="{fx1-fx0:.0f}" height="{fy1-fy0:.0f}" rx="10" '
+                   f'fill="#eef2fa" stroke="#3b4d75" stroke-width="2.2"/>')
+        out.append(f'<text x="{fx0+12:.0f}" y="{-fy1+30:.0f}" '
+                   f'font-size="{FRAME_FONT * 1.6:.0f}" font-weight="bold" '
+                   f'fill="#2f3f63">{esc(f["title"])}</text>')
     for f in frames:
         fx0, fy0, fx1, fy1 = f["bbox"]
         out.append(f'<rect x="{fx0:.0f}" y="{-fy1:.0f}" '

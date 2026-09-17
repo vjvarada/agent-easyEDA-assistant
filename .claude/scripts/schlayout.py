@@ -1760,6 +1760,34 @@ def main(argv: list[str]) -> int:
 
     ir = compile_plan(plan, cache)
 
+    # --designators boards/<b>/annotation.json: the EasyEDA writer stamps designator = IR id at
+    # create (schgen has no later annotation pass; on KiCad schannotate_k does it AFTER the draw),
+    # so a plan written with semantic ids (C_RSTP, R_LRS) would put those on the silkscreen and
+    # in the BOM. The annotation file is the PERMANENT id -> ref record of the KiCad build
+    # (R_LRS -> R39); renaming the IR here keeps every downstream consumer -- schgen, schlint's
+    # expected.json, pcbplan.json, the placement export -- speaking the same designators the
+    # fabricated-side files already use. Opt-in: the KiCad chain must keep plan ids in its IR.
+    if "--designators" in argv:
+        ann_p = pathlib.Path(argv[argv.index("--designators") + 1])
+        ann = json.loads(ann_p.read_text(encoding="utf-8"))
+        refmap = {pid: rec["ref"] for pid, rec in (ann.get("parts") or {}).items() if rec.get("ref")}
+        missing = [p["id"] for p in ir["parts"] if p["id"] not in refmap]
+        if missing:
+            print(f"SELF-CHECK FAIL: --designators has no ref for {len(missing)} part(s): "
+                  f"{', '.join(missing[:12])}")
+            return 1
+        dup = collections.Counter(refmap[p["id"]] for p in ir["parts"])
+        dup = [r for r, n in dup.items() if n > 1]
+        if dup:
+            print(f"SELF-CHECK FAIL: --designators maps two parts to one ref: {', '.join(dup)}")
+            return 1
+        for p in ir["parts"]:
+            p["plan_id"] = p["id"]
+            p["id"] = refmap[p["id"]]
+        ir["designators_from"] = str(ann_p)
+        print(f"  designators: {len(ir['parts'])} IR id(s) renamed from {ann_p.name} "
+              f"(plan id kept as plan_id)")
+
     out_path = None
     if "-o" in argv:
         out_path = pathlib.Path(argv[argv.index("-o") + 1])

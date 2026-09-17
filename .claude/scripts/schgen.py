@@ -1995,35 +1995,70 @@ def caption_xy(lb: dict) -> tuple[float, float, int, int]:
     return x, y, (2 if dx > 0 else 8), 0
 
 
-def draw_frames(frames: list[dict]) -> list[str]:
+GROUP_PAD = 45        # sheet units between a MASTER (group) frame and its member block frames
+GROUP_TITLE = 40      # headroom for the group's larger caption
+
+
+def group_frames(groups: list[dict], frames: list[dict]) -> list[dict]:
+    """The MASTER frames: one box round each schematic group's FITTED member frames.
+
+    A plan `groups` entry says which blocks are ONE circuit (the RP2350 and its four support
+    blocks; the SIM800C and its power, SIM, RF and level-shift blocks). schlayout draws the
+    same union off its PREDICTED frames; this one is computed off the fitted frames so it
+    encloses what was actually drawn, the way the block frames do. Ported from the KiCad
+    writer (schgen_k) on 2026-09-17: the user judged the two-level frames on the KiCad
+    sheet -- block boxes inside a titled master box -- better than the flat boxes the
+    EasyEDA sheet had, and asked for them here."""
+    by = {f["name"]: f for f in frames}
+    out = []
+    for g in groups or []:
+        boxes = [by[b]["bbox"] for b in g.get("blocks", []) if b in by]
+        if not boxes:
+            continue
+        out.append({"name": g["name"], "title": g.get("title") or g["name"], "group": True,
+                    "bbox": [min(b[0] for b in boxes) - GROUP_PAD,
+                             min(b[1] for b in boxes) - GROUP_PAD,
+                             max(b[2] for b in boxes) + GROUP_PAD,
+                             max(b[3] for b in boxes) + GROUP_PAD + GROUP_TITLE]})
+    return out
+
+
+def draw_frames(frames: list[dict], group: bool = False) -> list[str]:
     """Draw one titled rectangle per block (user request 2026-08-02: group a
     submodule and its support parts in a named box).
+
+    `group=True` draws the MASTER frames (group_frames): a heavier, darker box with a
+    larger caption, drawn BEFORE the block frames so the blocks sit on top.
 
     Cosmetic only -- a rectangle and a text carry no connectivity, so this
     cannot affect the netlist. Both primitive classes are wiped by
     wipe_sheet() before a regeneration."""
     errs: list[str] = []
+    stroke, fill_col, width, font = (("#3b4d75", "#2f3f63", 2, 18) if group
+                                     else ("#7a8fb8", "#4a5f8a", 1, 12))
     for k in range(0, len(frames), 8):
         payload = []
         for f in frames[k:k + 8]:
             x0, y0, x1, y1 = f["bbox"]
             payload.append({"x": x0, "y": y1, "w": x1 - x0, "h": y1 - y0,
-                            "t": f["title"], "tx": x0 + 10, "ty": y1 - 8})
+                            "t": f["title"], "tx": x0 + 10,
+                            "ty": y1 - (12 if group else 8)})
         code = (
             "const F = " + json.dumps(payload) + "; const errs = [];"
+            f"const S = '{stroke}', C = '{fill_col}', W = {width}, FS = {font};"
             "for (const f of F) {"
             "  try { const r = await eda.sch_PrimitiveRectangle.create("
-            "          f.x, f.y, f.w, f.h, 0, 0, '#7a8fb8', 'none', 1, 1);"
+            "          f.x, f.y, f.w, f.h, 0, 0, S, 'none', W, 1);"
             "        if (!r) errs.push('frame '+f.t+' null'); }"
             "  catch(e){ errs.push('frame '+f.t+': '+e); }"
             "  try { const t = await eda.sch_PrimitiveText.create("
-            "          f.tx, f.ty, f.t, 0, '#4a5f8a', null, 12, true,"
+            "          f.tx, f.ty, f.t, 0, C, null, FS, true,"
             "          false, false, 1);"
             "        if (!t) errs.push('title '+f.t+' null'); }"
             "  catch(e){ errs.push('title '+f.t+': '+e); } }"
             "return JSON.stringify(errs);"
         )
-        errs += json.loads(ex_retry(code, "frames"))
+        errs += json.loads(ex_retry(code, "group frames" if group else "frames"))
     return errs
 
 
@@ -2613,8 +2648,10 @@ def _draw_pass(ir: dict, parts: list[dict], frames: list[dict],
     if frames:
         fr = fit_frames(frames, parts, placed, wires,
                         extra_ports, flags, labels)
+        gf = group_frames(ir.get("groups") or [], fr)
+        errs += draw_frames(gf, group=True)
         errs += draw_frames(fr)
-        print(f"drew {len(fr)} block frames")
+        print(f"drew {len(fr)} block frames" + (f" in {len(gf)} master frames" if gf else ""))
     if errs:
         raise SystemExit(f"DRAW ERRORS: {errs}")
     marks = ([{"kind": "Port", "net": p["net"], "x": p["x"], "y": p["y"],
@@ -2783,8 +2820,10 @@ def main(argv: list[str]) -> int:
     if frames:
         frames = fit_frames(frames, parts, placed, wires,
                             extra_ports, flags, labels)
+        gf = group_frames(ir.get("groups") or [], frames)
+        errs += draw_frames(gf, group=True)
         errs += draw_frames(frames)
-        print(f"drew {len(frames)} block frames")
+        print(f"drew {len(frames)} block frames" + (f" in {len(gf)} master frames" if gf else ""))
     if errs:
         print("DRAW ERRORS:", errs)
         return 1
