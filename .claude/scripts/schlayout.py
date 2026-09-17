@@ -424,10 +424,80 @@ def _rail_orient(parts, cache, netinfo):
     return out
 
 
+def _flag_side_orient(parts, cache, netinfo):
+    """Vertical FLIP for a part whose horizontal-exit RAIL pin is on the wrong side of a
+    sibling: a supply pin with another same-side pin ABOVE it, or a ground pin with one
+    BELOW it.
+
+    The flag of such a pin cannot stand where it belongs -- its glyph direction runs into
+    the neighbouring pin -- so side_plan escalates it to a 1-tap rail that escapes past the
+    outermost row, and that escape has to cross whatever stands beside the part. On
+    stratos2-comms (2026-09-17) the buzzer BZ1, turned 180 to face Q1, had +5V UNDER
+    BUZZ_DRV: its rail ran straight through Q1's body and parked the flag on Q1's GND stub.
+
+    A vertical flip is rotate-by-180 with mirror toggled (mirror is an x-negation in the
+    local frame, `mirrored()`): every pin keeps its EXIT direction, so nothing the partner
+    vote decided changes, only the vertical order of the pins. New evidence, its own pass,
+    after the partner and rail votes (sop-schematic-style 5b). An author-set `mirror` is
+    a deliberate choice and is left alone; only the count of wrongly-ordered rail pins
+    decides, and the flip must strictly reduce it."""
+    if not netinfo:
+        return parts
+    pin_nets, flag_nets = netinfo[0], netinfo[1]
+    distributed = netinfo[3] if len(netinfo) > 3 else set(flag_nets)
+
+    def wrong(q, mine):
+        e = sym(cache, q)
+        rot = q.get("rot", 0)
+        dirs = e.get("pindirs") or {}
+        pos, ex = {}, {}
+        for pin, pv in e["pins"].items():
+            pos[pin] = rot_point(pv[0], pv[1], rot)
+            d = dirs.get(pin)
+            ex[pin] = rot_dir_cw(_PIN_DIR[d], rot) if d in _PIN_DIR else None
+        n = 0
+        for pin, net in mine.items():
+            pin = str(pin)
+            if net not in distributed or pin not in pos:
+                continue
+            d = ex.get(pin)
+            if not d or d[1] != 0:
+                continue                    # only horizontal exits: vertical ones stand up
+            y = pos[pin][1]
+            sibs = [pos[k][1] for k in pos if k != pin and ex.get(k) == d]
+            if not sibs:
+                continue
+            if net_is_gnd(net, flag_nets):
+                n += int(any(oy < y for oy in sibs))
+            else:
+                n += int(any(oy > y for oy in sibs))
+        return n
+
+    out = []
+    for p in parts:
+        mine = pin_nets.get(p["id"], {})
+        if not mine or "mirror" in p:
+            out.append(p)
+            continue
+        cur = wrong(p, mine)
+        if not cur:
+            out.append(p)
+            continue
+        flipped = {**p, "rot": (p.get("rot", 0) + 180) % 360, "mirror": True}
+        if wrong(flipped, mine) < cur:
+            print(f"  note - {p['id']}: vertical flip (rot {p.get('rot', 0)} -> "
+                  f"{flipped['rot']} + mirror) so its rail pin escapes past no sibling")
+            out.append(flipped)
+        else:
+            out.append(p)
+    return out
+
+
 def _lay_row(parts, cache, default_rot: int = 0, netinfo=None):
     """L->R row; bbox vertical centres aligned on y=0. Returns local coords."""
     parts = _neighbour_orient(parts, cache, netinfo, axis="h")
     parts = _rail_orient(parts, cache, netinfo)
+    parts = _flag_side_orient(parts, cache, netinfo)
     out, cursor = [], 0.0
     top, bot = 0.0, 0.0
     for p in parts:

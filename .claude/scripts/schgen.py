@@ -396,8 +396,12 @@ def _route_cost(line: list[float], net: str, boxes: list[list[float]],
             if (lo_x < bounds[0] or hi_x > bounds[2]
                     or lo_y < bounds[1] or hi_y > bounds[3]):
                 cost += ESCAPE_COST
+        # The SAME test schcheck runs (WIRE-THROUGH-BODY inflates the segment by 0.5 via
+        # _fat_seg): with strict inequalities on the bare segment a wire running exactly along
+        # a body's edge scored 0 here and failed the gate -- LORA_NRESET skimmed the top of U4
+        # on stratos2-comms (2026-09-17). A placer and its checker must run the same test.
         for bx0, by0, bx1, by1 in boxes:
-            if lo_x < bx1 and hi_x > bx0 and lo_y < by1 and hi_y > by0:
+            if lo_x - 0.5 < bx1 and hi_x + 0.5 > bx0 and lo_y - 0.5 < by1 and hi_y + 0.5 > by0:
                 cost += BOX_COST
         for other_net, other_seg in drawn:
             if other_net == net:
@@ -459,7 +463,7 @@ TRUNK_EXT = 20         # rail extension past its last tap, where the marker sits
 
 def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                       buses, xflags, xports, seg_obst, taken, trunk_pins,
-                      local_rail=frozenset()):
+                      local_rail=frozenset(), bodies=()):
     """Collector rails (channel routing / left-edge, J1 fix 2026-08-02).
 
     EVERY same-net power/port pin on one side -- adjacent or not -- taps into
@@ -571,6 +575,15 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                     clash = sum(_overlap_area(b, t) for t in taken)
                     bad = sum(1 for on, os in seg_obst
                               if on != net and _seg_conflict(ln2, os))
+                    # the rail through another part's BODY, or its glyph on a
+                    # body or a foreign wire, is what schcheck rejects
+                    # (WIRE-THROUGH-BODY / MARKER-ON-BODY / MARKER-ON-WIRE):
+                    # the +5V rail of BZ1 ran straight through Q1 and parked its
+                    # flag on Q1's GND stub (stratos2-comms, 2026-09-17)
+                    bad += sum(1 for bb in bodies
+                               if _seg_hits_box(ln2, bb) or _box_hit(b, bb))
+                    bad += sum(1 for on, os in seg_obst
+                               if on != net and _box_hit(b, _fat_seg(os, 1)))
                     sc = bad * 1e6 + clash * 1000 + extra + eext
                     if best is None or sc < best[0]:
                         best = (sc, rc2, m, b, knd, list(ln2))
@@ -605,6 +618,12 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                     b = marker_box(m, "port")
                     k = "port"
                 clash = sum(_overlap_area(b, t) for t in taken)
+                line0 = ([lo, rc, end, rc] if sign > 0 else [end, rc, hi, rc])
+                # same body / foreign-wire test as the vertical branch
+                clash += 1e6 * (sum(1 for bb in bodies
+                                    if _seg_hits_box(line0, bb) or _box_hit(b, bb))
+                                + sum(1 for on, os in seg_obst
+                                      if on != net and _box_hit(b, _fat_seg(os, 1))))
                 if best is None or clash < best[0]:
                     best = (clash, sign, m, b, k, end)
             _c, sign, mk, box, k, end = best
@@ -613,6 +632,32 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
         buses.append({"net": net, "pid": pid, "line": line})
         seg_obst += [(net, s) for s in _segs_of(line)]
         taken.append(box)
+
+
+def _part_box(pl: dict) -> tuple:
+    """A placed part as ONE obstacle box: its pin cloud + 10 UNIONED with its symbol body.
+
+    The pin cloud alone is what every placer stage used to see, and schcheck judges
+    against the body (schpreview.body_corners): a SOT-23 body runs 24.5 units past its
+    drain/source pins, so a collector rail and a junction-spur port both landed in that
+    gap on stratos2-comms (2026-09-17) -- placer clean, gate red, both right about their
+    own test. `body` is attached by schpreview.synth_placed; live-read pins without it
+    degrade to the pin cloud, as before."""
+    xs = [c[0] for c in pl["pins"].values()]
+    ys = [c[1] for c in pl["pins"].values()]
+    x0, y0, x1, y1 = min(xs) - 10, min(ys) - 10, max(xs) + 10, max(ys) + 10
+    b = pl.get("body")
+    if b:
+        x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[2]), max(y1, b[3])
+    return (x0, y0, x1, y1)
+
+
+def _seg_hits_box(seg, box, pad=0.5) -> bool:
+    """Does a wire segment (inflated by `pad`, the checker's WIRE-THROUGH-BODY test) enter a box?"""
+    lo_x, hi_x = sorted((seg[0], seg[2]))
+    lo_y, hi_y = sorted((seg[1], seg[3]))
+    return (lo_x - pad < box[2] and hi_x + pad > box[0]
+            and lo_y - pad < box[3] and hi_y + pad > box[1])
 
 
 def _fat_seg(s, pad=3):
@@ -730,10 +775,13 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
             lst.sort()
             sides.append((pid, pdir, lst))
 
+    # every OTHER part's obstacle box (pin cloud + symbol body) for the rail planner
+    pboxes = {q: _part_box(pl) for q, pl in by_id.items() if pl.get("pins")}
     for pid, pdir, lst in sides:                       # rule 1
         _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                           buses, xflags, xports, seg_obst, taken,
-                          trunk_pins, local_rail)
+                          trunk_pins, local_rail,
+                          bodies=[b for q, b in pboxes.items() if q != pid])
 
     pending: list[tuple] = []
     all_reps: list[tuple] = []
@@ -1158,8 +1206,7 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
         _xs = [c[0] for c in _pl["pins"].values()]
         _ys = [c[1] for c in _pl["pins"].values()]
         if _xs:
-            part_boxes.append((min(_xs) - 10, min(_ys) - 10,
-                               max(_xs) + 10, max(_ys) + 10))
+            part_boxes.append(_part_box(_pl))
 
     def all_segs():
         return [(w["net"], s, id(w))
@@ -1462,10 +1509,8 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
     boxes = []
     for pl in placed:
         xs = [c[0] for c in pl["pins"].values()]
-        ys = [c[1] for c in pl["pins"].values()]
         if xs:
-            boxes.append([min(xs) - 10, min(ys) - 10,
-                          max(xs) + 10, max(ys) + 10])
+            boxes.append(list(_part_box(pl)))
     # marker glyphs are obstacles too: a routed wire passing under a port's
     # text or a ground symbol reads as connected to it (2026-08-02)
     boxes += [list(marker_box(p, "port")) for p in ports]

@@ -58,8 +58,16 @@ def synth_placed(parts: list[dict], cache: dict) -> list[dict]:
                 pins[num] = (p["x"] + rx, p["y"] + ry, (pd - rot) % 360)
             else:
                 pins[num] = (p["x"] + rx, p["y"] + ry)
+        # the symbol BODY as an absolute axis-aligned box, next to the pins: every placer
+        # stage in schgen (route cost, marker repair, collector rails, junction spurs) used
+        # to model a part as its pin cloud + 10, while schcheck judges against this body --
+        # a SOT-23 body runs 24.5 units past its drain/source pins, so a rail and a spur
+        # port landed in that gap on stratos2-comms (2026-09-17) with the placer saying clean
+        bc = body_corners(p, cache)
+        body = (min(x for x, _ in bc), min(y for _, y in bc),
+                max(x for x, _ in bc), max(y for _, y in bc))
         placed.append({"id": p["id"], "pins": pins,
-                       "cx": p["x"], "cy": p["y"]})
+                       "cx": p["x"], "cy": p["y"], "body": body})
     return placed
 
 

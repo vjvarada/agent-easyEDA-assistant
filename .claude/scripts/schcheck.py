@@ -116,7 +116,10 @@ def _plan_flags_survive(ir_path: pathlib.Path, ir: dict) -> list[str]:
     if not declared:
         return []
 
+    # an IR compiled with `schlayout --designators` carries the plan id as `plan_id` and the
+    # ref as `id`; the plan's flags are keyed by plan id, so index both
     by_id = {p.get("id"): p for p in ir.get("parts", [])}
+    by_id.update({p["plan_id"]: p for p in ir.get("parts", []) if p.get("plan_id")})
     out = []
     for flag, ids in declared.items():
         lost = [i for i in ids if not by_id.get(i, {}).get(flag)]
