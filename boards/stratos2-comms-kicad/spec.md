@@ -1696,3 +1696,25 @@ pin so the thin branches were never routed; custom pads were their 0.1 mm anchor
 shell); fanout's dog-bone via 0.05 mm off its own pad was a Freerouting violation that froze the QFN
 ring; sesimport re-imported obstacle-pad wiring as 12 phantom nets; fanout stubs below the board minimum
 width. Open: plancheck's outline is the EasyEDA frame (`--no-plancheck`, DRC judges).
+
+### 22.5 Owner re-seat after the first routing (2026-09-17) — routing REMOVED, back to stage B
+
+The owner reviewed the routed 3D views and re-seated six things; every trace, via, pour, fanout stub
+and the twelve locked critical legs were stripped first (`ripup_k --zones --auto-locked`, then the
+90 tracegen-locked segments), so the board is at stage B again with 0 copper. Moves, in board mm:
+
+| what | move | why (owner) |
+|---|---|---|
+| MCU cluster (U1 + 13 decaps, L1 regulator group, Y1 group, U8 flash group, C3/C4, R28/R29) | +3.0 mm south | a 3.6 mm channel between the locked boot/reset switches and the flash/MCU, so signals from the top edge route in without crossing the boot pins |
+| LoRa U4 + C33/C34/R14/R39 | +3.0 mm south | makes room for the MCU and puts the ARM row under the module |
+| Buzzer BZ1, Q1, R16, D3 | +2.5 mm south | follows the LoRa; D3 keeps 0.86 mm to the module |
+| ARM Q6/Q4/R6/Q5 | 2x2 under the LoRa at (162..166, 159.6/163.6) | ARM_N_INV node within 4 mm, Q5 nearest the NRESET side |
+| CAN U9 (rot 180), C12, R19, R26/R27/C42, JP1/JP2, D1 | mid-board over J1 pins 17/18 and 21/22 (x 131..149, y 154..166) | CANH/CANL enter J1 at x 133.7/138.8; the transceiver's TX/RX face the MCU |
+| GSM power satellites (C44/C45/C46/R1/R2/C27, C26/R12/R13/R31/C28/C55, C29/C30) | 0.4–1.4 mm outward from U6 | gaps of 0.5–0.8 mm instead of 0.2–0.3 for routing |
+
+Gates after: overlapfix 0, tidyrows 0, dsrules 0 failing, placescore courtyard grazes 26 → 22
+(all clear at the 0.10 mm class; the same 0402 pairs as before), HPWL 2268 → 2227 mm, crossings
+445 → 431, servescheck FAR list unchanged apart from the ARM ring (now close). The 2026-09-17-routing
+artefacts (`route-score.json`, `route-feedback.json`, `powerpoly.plan.json`, `critical-routes.json`)
+describe the PREVIOUS placement; the critical legs must be regenerated from `critroute.py` after the
+owner signs off this placement. Placement export: `placement-2026-09-17b.place.json`.
