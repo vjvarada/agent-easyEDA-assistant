@@ -3946,7 +3946,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/TO-252-5_L6.6-W6.2-P1.27-LS9.9-BR.step"
 			(offset
-				(xyz -0.875005 0 0)
+				(xyz -1.441 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -8904,7 +8904,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -10176,7 +10176,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step"
 			(offset
-				(xyz -861.567987 843.279987 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -12226,7 +12226,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL.step"
 			(offset
-				(xyz 0.8382 -0.9652 0)
+				(xyz 0.0077 -0.0147 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -13996,7 +13996,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step"
 			(offset
-				(xyz -861.567987 843.279987 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -15242,7 +15242,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -17551,7 +17551,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -20737,7 +20737,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL.step"
 			(offset
-				(xyz 0.8382 -0.9652 0)
+				(xyz 0.0077 -0.0147 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -21057,7 +21057,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -22357,7 +22357,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -24798,7 +24798,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR.step"
 			(offset
-				(xyz -3.986225 2.921 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -29286,7 +29286,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -30457,7 +30457,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/TSSOP-20_L6.5-W4.4-P0.65-LS6.4-BL.step"
 			(offset
-				(xyz -911.474922 683.720873 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -31121,7 +31121,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -31773,7 +31773,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step"
 			(offset
-				(xyz -861.567987 843.279987 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -32902,7 +32902,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0805.step"
 			(offset
-				(xyz -1.413002 0 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -35724,7 +35724,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -37829,7 +37829,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step"
 			(offset
-				(xyz -861.567987 843.279987 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -41946,7 +41946,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step"
 			(offset
-				(xyz -861.567987 843.279987 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -42524,7 +42524,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -44562,7 +44562,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -45822,7 +45822,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -47382,7 +47382,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/C0603.step"
 			(offset
-				(xyz -0.496951 -0.127 0)
+				(xyz 0.006 0.0034 0)
 			)
 			(scale
 				(xyz 1 1 1)
@@ -48034,7 +48034,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step"
 			(offset
-				(xyz -861.567987 843.279987 0)
+				(xyz 0 0 0)
 			)
 			(scale
 				(xyz 1 1 1)

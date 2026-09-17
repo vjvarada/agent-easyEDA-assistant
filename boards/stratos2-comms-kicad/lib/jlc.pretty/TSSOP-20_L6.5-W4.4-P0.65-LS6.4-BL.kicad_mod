@@ -801,7 +801,7 @@
 	(embedded_fonts no)
 	(model "${KIPRJMOD}/lib/3d/TSSOP-20_L6.5-W4.4-P0.65-LS6.4-BL.step"
 		(offset
-			(xyz -911.474922 683.720873 0)
+			(xyz 0 0 0)
 		)
 		(scale
 			(xyz 1 1 1)
