@@ -621,7 +621,7 @@
 	(footprint "jlc:BUZ-TH_BD12.0-P7.60-D0.6-FD"
 		(layer "F.Cu")
 		(uuid "0427301a-5dc1-4775-bd98-29633f72b93d")
-		(at 168 130.5 0)
+		(at 168 133.3 0)
 		(attr through_hole)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c1a54b3e-7353-5765-898a-aed9e5d48bad")
 		(sheetname "/")
@@ -2911,7 +2911,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "08192d07-74b1-4b17-9c32-cea56a5c1732")
-		(at 161.485 118.423 0)
+		(at 161.485 122.423 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/37d36250-683a-5d6d-b7a6-e5386703260b")
 		(sheetname "/")
@@ -3225,7 +3225,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "082eca11-9d42-4f14-b12a-51b31e26ceca")
-		(at 148.08 116.1 0)
+		(at 148.08 120.1 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1cadb557-1b74-5a89-a98f-29dec40ef25f")
 		(sheetname "/")
@@ -6277,7 +6277,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "1c320e15-08f1-46a7-9b4a-8d3ef7e0d98c")
-		(at 149.865 120.023 180)
+		(at 149.865 124.023 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c410b0df-7a41-5753-8219-d7ba43853f16")
 		(sheetname "/")
@@ -6591,7 +6591,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "1efe5e73-385e-4d98-9f24-3dd58017253f")
-		(at 149.975 123.823 180)
+		(at 149.975 127.823 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/63bd50d9-d052-58f5-a2ba-f5ca0182d510")
 		(sheetname "/")
@@ -7972,7 +7972,7 @@
 	(footprint "jlc:SMA_L4.4-W2.8-LS5.4-R-RD"
 		(layer "F.Cu")
 		(uuid "20bf76bf-869d-42d2-9a0c-242720a7e0fd")
-		(at 168 138.75 0)
+		(at 168 141.55 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/173692b7-5ffc-5dbf-bc68-20fd46cb4483")
 		(sheetname "/")
@@ -9145,7 +9145,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "287800ad-8777-4b4b-a34e-87607d573f63")
-		(at 161.405 121.023 0)
+		(at 161.405 125.023 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8ebf69fd-f335-52d2-bbbb-6daf1314c662")
 		(sheetname "/")
@@ -9459,7 +9459,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "29c838bf-c18d-4cd7-b959-9b6741d2dc65")
-		(at 155.275 111.863 90)
+		(at 155.275 115.863 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f7c0fa8a-55be-5c7f-a76b-bcb660633a5d")
 		(sheetname "/")
@@ -13243,7 +13243,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "37b4ed4e-6232-4731-b08a-af66e715fdfe")
-		(at 156.775 127.113 270)
+		(at 156.775 131.113 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8ee2b984-4f46-5de8-8112-56133834c74b")
 		(sheetname "/")
@@ -13889,7 +13889,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "39d092b8-d664-49f5-a658-4a9dc10a2131")
-		(at 148.08 114.45 0)
+		(at 148.08 118.45 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/c52f5cb1-8b04-5ed3-925f-f8a9bf92ddab")
 		(sheetname "/")
@@ -14803,7 +14803,7 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "4697a67f-4cd8-4d33-bc09-b1c2dbdae692")
-		(at 157.975 114.983 90)
+		(at 157.975 118.983 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7c38b598-d9f8-5e03-b41f-28df802884ad")
 		(sheetname "/")
@@ -15757,7 +15757,7 @@
 	(footprint "jlc:CRYSTAL-SMD_4P-L3.2-W2.5-BL"
 		(layer "F.Cu")
 		(uuid "4b59bab9-57d8-4520-b9dd-20c1b3f8e080")
-		(at 155.075 131.023 270)
+		(at 155.075 135.023 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/bc08c493-0cf8-5b95-95c8-48779de2e789")
 		(sheetname "/")
@@ -17408,7 +17408,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "58ab88e0-0312-44d0-9d3a-a253b717ab72")
-		(at 154.775 115.194 90)
+		(at 154.775 119.194 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a691a82b-f44d-5c55-9f63-9573d6f7a358")
 		(sheetname "/")
@@ -21484,7 +21484,7 @@
 	(footprint "jlc:USON-8_L3.0-W2.0-P0.50-BL-EP"
 		(layer "F.Cu")
 		(uuid "698abeb1-ab9d-46ce-bce7-06f8ef1b7812")
-		(at 150.68 112.12 270)
+		(at 150.68 116.12 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f1cbc2d2-8364-55a0-b170-4dcb5e92a4f2")
 		(sheetname "/")
@@ -23210,7 +23210,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "6fb4826c-bf88-4338-91a0-de4a557d3342")
-		(at 158.275 130.423 270)
+		(at 158.275 134.423 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7b79294f-c62e-506a-8a08-4e5d9b2a2e10")
 		(sheetname "/")
@@ -24609,7 +24609,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "7d4eb7f2-7591-4d5c-a7a5-1946bd607729")
-		(at 164.875 113.723 0)
+		(at 164.875 117.723 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7134732c-6949-58b3-aaef-83692aa8bda1")
 		(sheetname "/")
@@ -24923,7 +24923,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "7fb5fc45-a465-43dd-a06b-731673805aa7")
-		(at 161 130.5 90)
+		(at 161 133.3 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/7c6ee375-01d9-5eb8-962c-9c82872cfcde")
 		(sheetname "/")
@@ -25217,7 +25217,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "83dffacd-1382-4dad-89ed-c463c7a92bc0")
-		(at 163.975 119.023 180)
+		(at 163.975 123.023 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/1f327ca8-61f1-5249-9b2d-b7466c1c166f")
 		(sheetname "/")
@@ -26105,7 +26105,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "8d87842e-d791-492d-8eae-8fa749560e7b")
-		(at 164.275 117.323 0)
+		(at 164.275 121.323 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/5dfa9b17-fc7a-554c-87ce-e0f4795c5f1b")
 		(sheetname "/")
@@ -31536,7 +31536,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "aaa4a193-d525-4d4b-9a6f-238a761fc2cd")
-		(at 153.69 111.87 270)
+		(at 153.69 115.87 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a0f4b92e-dcc7-5432-9c06-959e08305bd8")
 		(sheetname "/")
@@ -32653,7 +32653,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "b4c57e94-be0c-4526-bba2-52d72fd8b4b6")
-		(at 151.675 129.623 180)
+		(at 151.675 133.623 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/4f92d685-9d59-5c85-aabf-fac0bd9fe6db")
 		(sheetname "/")
@@ -32967,7 +32967,7 @@
 	(footprint "jlc:R0402"
 		(layer "F.Cu")
 		(uuid "b56c091d-414a-4828-864c-b5d280a7b7ac")
-		(at 147.42 111.87 270)
+		(at 147.42 115.87 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/d47e045d-15df-5291-b60a-b9f2558372fc")
 		(sheetname "/")
@@ -35445,7 +35445,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c37ff7cd-d83f-49ed-82f8-6051813c643e")
-		(at 161.425 117.123 0)
+		(at 161.425 121.123 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/99d5f1ae-d19e-5215-9eb8-956e894f862f")
 		(sheetname "/")
@@ -36079,7 +36079,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c4b689a8-daef-49de-ac59-4348b022c94e")
-		(at 149.735 117.623 180)
+		(at 149.735 121.623 180)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/17e48795-19ac-5855-b886-0b4274e8c193")
 		(sheetname "/")
@@ -36393,7 +36393,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "c5bdc6ba-5098-4df3-a601-38c8c4bcf782")
-		(at 155.925 134.423 270)
+		(at 155.925 138.423 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/41fa0ad0-e8d7-5f13-96d4-1f6c788182e3")
 		(sheetname "/")
@@ -37520,7 +37520,7 @@
 	(footprint "jlc:QFN-60_L7.0-W7.0-P0.40-TL-EP3.4"
 		(layer "F.Cu")
 		(uuid "d4e46d6e-ce39-45aa-b991-8f20638721c6")
-		(at 155.675 120.923 0)
+		(at 155.675 124.923 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/ae1b3a36-d000-5a5a-ae88-a847bae99c65")
 		(sheetname "/")
@@ -40353,7 +40353,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "dd86f80b-2238-435a-882d-71a90358d15d")
-		(at 168.375 113.923 0)
+		(at 168.375 117.923 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/8e4e8a93-3beb-5062-90b1-2cf6c3348385")
 		(sheetname "/")
@@ -41287,7 +41287,7 @@
 	(footprint "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR"
 		(layer "F.Cu")
 		(uuid "e8109214-0ea8-4dc9-8a1a-b668f02cb8b6")
-		(at 171.8 120.25 90)
+		(at 171.8 123.05 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/f8c819e9-d0ba-5c65-aec8-42bc9258c23b")
 		(sheetname "/")
@@ -41613,7 +41613,7 @@
 	(footprint "jlc:IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T"
 		(layer "F.Cu")
 		(uuid "ead69566-0fa7-465e-8bce-4122a0e4ab52")
-		(at 161.075 113.723 0)
+		(at 161.075 117.723 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/e279c9ea-5fc5-5b9a-8af7-0cca3a9ba8ab")
 		(sheetname "/")
@@ -43577,7 +43577,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f10a5731-86e1-4972-8bf9-0bcee9d46ce3")
-		(at 156.175 115.194 90)
+		(at 156.175 119.194 90)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/afe771c3-042d-5959-a7ca-4157a6716a30")
 		(sheetname "/")
@@ -44211,7 +44211,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f209b3f7-699d-46fb-a5ef-4340caef2487")
-		(at 152.775 126.333 270)
+		(at 152.775 130.333 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a14aa0bf-e91c-5ae3-a9d8-d218dab812da")
 		(sheetname "/")
@@ -45145,7 +45145,7 @@
 	(footprint "jlc:C0603"
 		(layer "F.Cu")
 		(uuid "f5373bb3-41f4-4287-868c-feb939a9ded2")
-		(at 166.275 115.423 0)
+		(at 166.275 119.423 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/921eff56-1aaf-5677-be95-49bb1b2c646d")
 		(sheetname "/")
@@ -45773,7 +45773,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "f8defb2c-a143-499f-95f7-9e5854d78416")
-		(at 159.375 126.713 270)
+		(at 159.375 130.713 270)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/6660d4a9-c541-50bf-a721-e047cf89a8bc")
 		(sheetname "/")
@@ -46995,7 +46995,7 @@
 	(footprint "jlc:C0402"
 		(layer "F.Cu")
 		(uuid "fe530899-464c-4617-946c-963450a02340")
-		(at 161.285 119.723 0)
+		(at 161.285 123.723 0)
 		(attr smd)
 		(path "/6be3cd05-bc04-5c85-8290-51275462d542/a3302305-5134-597b-bd3d-807a9fadce81")
 		(sheetname "/")

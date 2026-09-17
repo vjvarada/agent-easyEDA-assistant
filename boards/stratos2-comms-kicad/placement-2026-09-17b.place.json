@@ -5,7 +5,7 @@
       "designator": "BZ1",
       "at": [
         168.0,
-        130.5
+        133.3
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -14,7 +14,7 @@
       "designator": "C1",
       "at": [
         164.875,
-        113.723
+        117.723
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -23,7 +23,7 @@
       "designator": "C10",
       "at": [
         156.175,
-        115.194
+        119.194
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -32,7 +32,7 @@
       "designator": "C11",
       "at": [
         164.275,
-        117.323
+        121.323
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -50,7 +50,7 @@
       "designator": "C13",
       "at": [
         149.865,
-        120.023
+        124.023
       ],
       "rotation": 180.0,
       "layer": "TOP"
@@ -59,7 +59,7 @@
       "designator": "C14",
       "at": [
         161.405,
-        121.023
+        125.023
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -68,7 +68,7 @@
       "designator": "C15",
       "at": [
         156.775,
-        127.113
+        131.113
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -77,7 +77,7 @@
       "designator": "C16",
       "at": [
         153.69,
-        111.87
+        115.87
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -95,7 +95,7 @@
       "designator": "C18",
       "at": [
         149.735,
-        117.623
+        121.623
       ],
       "rotation": 180.0,
       "layer": "TOP"
@@ -104,7 +104,7 @@
       "designator": "C19",
       "at": [
         149.975,
-        123.823
+        127.823
       ],
       "rotation": 180.0,
       "layer": "TOP"
@@ -113,7 +113,7 @@
       "designator": "C2",
       "at": [
         155.275,
-        111.863
+        115.863
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -122,7 +122,7 @@
       "designator": "C20",
       "at": [
         152.775,
-        126.333
+        130.333
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -131,7 +131,7 @@
       "designator": "C21",
       "at": [
         159.375,
-        126.713
+        130.713
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -140,7 +140,7 @@
       "designator": "C22",
       "at": [
         161.285,
-        119.723
+        123.723
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -149,7 +149,7 @@
       "designator": "C23",
       "at": [
         161.485,
-        118.423
+        122.423
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -212,7 +212,7 @@
       "designator": "C3",
       "at": [
         168.375,
-        113.923
+        117.923
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -266,7 +266,7 @@
       "designator": "C35",
       "at": [
         154.775,
-        115.194
+        119.194
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -275,7 +275,7 @@
       "designator": "C36",
       "at": [
         161.425,
-        117.123
+        121.123
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -311,7 +311,7 @@
       "designator": "C4",
       "at": [
         166.275,
-        115.423
+        119.423
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -419,7 +419,7 @@
       "designator": "C50",
       "at": [
         157.975,
-        114.983
+        118.983
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -446,7 +446,7 @@
       "designator": "C53",
       "at": [
         151.675,
-        129.623
+        133.623
       ],
       "rotation": 180.0,
       "layer": "TOP"
@@ -455,7 +455,7 @@
       "designator": "C54",
       "at": [
         155.925,
-        134.423
+        138.423
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -545,7 +545,7 @@
       "designator": "D3",
       "at": [
         168.0,
-        138.75
+        141.55
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -687,7 +687,7 @@
       "designator": "L1",
       "at": [
         161.075,
-        113.723
+        117.723
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -696,7 +696,7 @@
       "designator": "Q1",
       "at": [
         171.8,
-        120.25
+        123.05
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -768,7 +768,7 @@
       "designator": "R11",
       "at": [
         147.42,
-        111.87
+        115.87
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -813,7 +813,7 @@
       "designator": "R16",
       "at": [
         161.0,
-        130.5
+        133.3
       ],
       "rotation": 90.0,
       "layer": "TOP"
@@ -930,7 +930,7 @@
       "designator": "R28",
       "at": [
         148.08,
-        114.45
+        118.45
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -939,7 +939,7 @@
       "designator": "R29",
       "at": [
         148.08,
-        116.1
+        120.1
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -975,7 +975,7 @@
       "designator": "R32",
       "at": [
         158.275,
-        130.423
+        134.423
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -1074,7 +1074,7 @@
       "designator": "R7",
       "at": [
         163.975,
-        119.023
+        123.023
       ],
       "rotation": 180.0,
       "layer": "TOP"
@@ -1175,7 +1175,7 @@
       "designator": "U1",
       "at": [
         155.675,
-        120.923
+        124.923
       ],
       "rotation": 0.0,
       "layer": "TOP"
@@ -1238,7 +1238,7 @@
       "designator": "U8",
       "at": [
         150.68,
-        112.12
+        116.12
       ],
       "rotation": 270.0,
       "layer": "TOP"
@@ -1256,7 +1256,7 @@
       "designator": "Y1",
       "at": [
         155.075,
-        131.023
+        135.023
       ],
       "rotation": 270.0,
       "layer": "TOP"

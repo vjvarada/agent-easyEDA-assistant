@@ -1734,3 +1734,9 @@ Gates: overlapfix 0, hole clash 0, dsrules 0 failing, DRC 0 errors beyond the 35
 courtyard grazes 21; HPWL 2252 mm (2268 before the day), crossings 449 (445) — the LoRa is now
 10 mm further from the MCU, and the flat ARM row spans 11 mm on the ARM_N_INV node (servescheck
 FAR, by the owner's choice).
+
+**Third pass (owner): MCU cluster a further 4 mm south (U1 at y 124.9, 7.6 mm clear channel under
+the locked boot/reset switches; crystal group bottom 139.5, 4.2 mm over the LoRa), buzzer block a
+further 2.8 mm with Q1 this time (D3 0.56 mm over the module). overlapfix 0, hole clash 0, dsrules 0
+failing, DRC 0 errors beyond the 351 unconnected; HPWL 2170 mm (2268 at the start of the day),
+crossings 440 (445).**
