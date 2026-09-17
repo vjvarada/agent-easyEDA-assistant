@@ -1718,3 +1718,19 @@ Gates after: overlapfix 0, tidyrows 0, dsrules 0 failing, placescore courtyard g
 artefacts (`route-score.json`, `route-feedback.json`, `powerpoly.plan.json`, `critical-routes.json`)
 describe the PREVIOUS placement; the critical legs must be regenerated from `critroute.py` after the
 owner signs off this placement. Placement export: `placement-2026-09-17b.place.json`.
+
+**Second pass, same day (owner corrections).** The CAN block is a vertical SPINE going UP from J1,
+as on the avionics board, in the lane between the SIM800C's satellites (x ≤ 140.4) and the LoRa
+(x ≥ 150.9): slots from `block-templates.json` `can`/`can_term` with the transceiver frame turned
+180 because the connector is south here — U9 (144.5, 147.0) rot 180, C12/R19 at their pins, the
+termination row R27 | C42 | R26 at y 153.4 (spread to 2.4 mm pitch: these are 1206/0805, not the
+avionics' 0402), the jumpers under their own resistor at y 156.9, D1 at y 160.3 above the Q3 group.
+ARM flattened to ONE row above J1's east end (Q6 155.5, Q4 159.5, R6 163.0, Q5 166.5 at y 164.3,
+0.38 mm to the header courtyard), the LoRa a further 5 mm south (U4 y 152.25, bottom 161.1, 1.3 mm
+over the ARM row), the buzzer a further 2 mm (Q1 stays: it would touch the buzzer courtyard). The
+test-point column moved 0.8 mm east (x 173.4, pad edge 1.1 mm from the board edge) because R14
+followed the LoRa onto TP3; a column south of the satellites overlapped H4's screw-head courtyard.
+Gates: overlapfix 0, hole clash 0, dsrules 0 failing, DRC 0 errors beyond the 351 unconnected;
+courtyard grazes 21; HPWL 2252 mm (2268 before the day), crossings 449 (445) — the LoRa is now
+10 mm further from the MCU, and the flat ARM row spans 11 mm on the ARM_N_INV node (servescheck
+FAR, by the owner's choice).
