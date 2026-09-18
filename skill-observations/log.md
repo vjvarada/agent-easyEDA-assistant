@@ -462,3 +462,15 @@ fanout_k's dog-bone via sat 0.05 mm off its own pad's end (legal in KiCad, same 
 **Skill:** datasheet-layout · **Status:** OPEN · **2026-09-17**
 
 `plancheck.py` models the board as 75 x 75 mm centred on the origin (BOARD_HALF); a KiCad plan in absolute mm reads every segment as ~117 mm off-board (74 "edge" violations on a clean plan). tracegen_k had to run `--no-plancheck` with KiCad DRC as the judge. OPEN: plancheck must read the board's own outline (kicadsnap `outline_segments_mm`).
+
+### Observation 54: The built-in router wants a POLYLINE outline, not the line ring outlinegen draws
+
+**Skill:** board-creation · **Status:** OPEN · **2026-09-18**
+
+`outlinegen.py` draws the outline as 36 locked LINE segments on layer 11 (arcs as 8-segment polylines because `pcb_PrimitiveArc.create` lies). Every offline gate reads that, `zoomToBoardOutline()` returns true, DRC's outline rule works -- and the Auto Routing dialog closes with "Please draw a board outline first!" and routes nothing. Adding the same closed ring as ONE locked `pcb_PrimitivePolyline` (via `pcb_MathPolygon.createComplexPolygon([x0,y0,'L',...,x0,y0]).toPolygon()[0]`) satisfied it and the run went through. OPEN: outlinegen must draw the polyline as well as (or instead of) the lines, and `placescore`/`kicadsnap` outline readers must accept a polyline ring. On stratos2-comms both now exist (`outline-polyline.json`).
+
+### Observation 55: The Auto Routing dialog can be driven from the bridge, and forgets everything on every open
+
+**Skill:** easyeda-ui-dom · **Status:** ACTIONED · **2026-09-18**
+
+Route -> Auto Routing... opened by `clickEl` on the menu labels; Routing Nets radio (value 1 = Selected Nets), Existing tracks radio (1 = Keep), and the layer table's `i[class*=checkbox]` toggles all respond to `clickEl`; `Run` starts the router (progress element, then an "Auto routing completed!" toast, 2 s for 10 nets). The dialog resets to All Nets + all four layers on EVERY open and never reads the `AUTO_ROUTER` record, so the drive sets every control after opening and reads them back before Run. A single ticked layer forbids vias. Actioned: recipe in memory `easyeda-autorouter-config-is-a-doc-record` and pcb-layout-methodology 0.2; stage E of the ladder can now be run by the agent one tier at a time with the owner reviewing each.

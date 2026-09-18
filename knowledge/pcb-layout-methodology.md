@@ -126,6 +126,16 @@ So the handoff is a **briefing**, not a config push. State these before step 6:
 | **Ignore net** | add every `hand_route_first` net | belt to `Selected Nets`' braces; this is the list the dialog actually reads |
 | **Routing layer** | per the board's layer policy | ships as all copper layers; on a SIG-GND-GND-SIG stackup that buries signals in the reference planes |
 
+**The agent can drive this dialog itself (verified 2026-09-18, stratos2-comms tier 1):**
+select the tier's pads over the API, open Route -> Auto Routing... through the DOM, set
+Selected Nets / Keep / the layer ticks, read the state back, click Run, poll the line and via
+counts. Three facts: the dialog resets to All Nets and all four layers on every open (nothing
+persists, the document record is not read); **a single routing layer is how you forbid vias**
+(the router cannot change layer, so it places none -- tier 1 came out 88 segments / 0 vias);
+and the router refuses a board whose outline is only LINE segments ("Please draw a board
+outline first!") -- it wants a closed `pcb_PrimitivePolyline` on layer 11, which outlinegen's
+36-line ring did not give it. Recipe in memory `easyeda-autorouter-config-is-a-doc-record`.
+
 **Locking is not a substitute for exclusion, and vice versa.** A lock stops the
 router *deleting* copper. It does not stop it *adding* copper: the 2026-08-25 run
 laid a complete second path beside correct USB_DP/USB_DM routing and removed
