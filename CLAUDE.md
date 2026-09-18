@@ -216,6 +216,7 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `gridroute.py` | Clearance-exact residual finisher for trapped pins — the last-resort router for nets an autorouter refuses. |
 | `netclass.py` | Net classes / diff pairs / per-net rule bindings. |
 | `netrules.py` | Configures the BUILT-IN EasyEDA autorouter end-to-end — `--install` writes the width tiers + the router's own config into the live document, `--apply` binds every net to... |
+| `routeorder.py` | THE ROUTING LADDER — every net ranked most-critical-first (plane / shape / fine-pitch bus / rail / bus / control / leftover); `--write` at the end of stage D, `--check` gates D and E, stage E walks it tier by tier. |
 | `schreview.py` | Per-SUBSYSTEM schematic review — crop, rasterise, score. |
 | `schcheck.py` | Offline solver regression test — run after ANY edit to schgen/schlayout/schpreview. |
 | `schlayout.py` | Plan → IR compiler. `--absorb <live.json>` reads a hand-repacked sheet back into the plan and now... |

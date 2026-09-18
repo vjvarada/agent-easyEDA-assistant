@@ -145,7 +145,7 @@ STAGES_KICAD = [
                    "(powerpoly_k) + plane pours, routes class by class widest first (the first class "
                    "LOCKED), Freeroutes polygon nets the fill missed, gridroutes trapped pins, stitches, "
                    "scores and writes route-feedback.json. The human takes only what is left.",
-        "chain": "autolayout_k --route-only --apply  (= powerpoly_k -> coppergen_k --gnd-pours -> freeroute_k --ignore <others> --import [--lock] per class -> gridroute -> stitchvias_k -> silkname_k -> drc); leftovers: tracegen_k plan --lock / kicadroute --classes ... --apply",
+        "chain": "kicadrun routeorder.py --write (the ladder, most critical first; USER DIRECTIVE 2026-09-18) -> autolayout_k --route-only --apply  (= powerpoly_k -> coppergen_k --gnd-pours -> freeroute_k --ignore <others> --import [--lock] per class IN LADDER ORDER -> gridroute -> stitchvias_k -> silkname_k -> drc); leftovers: tracegen_k plan --lock / kicadroute --classes ... --apply",
         "traps": [
             "Pour-only nets (a 15 A rail) are EXCLUDED from the router (--ignore-classes) and become "
             "copper in stage F; routing them at 3 mm through 0805s is how a seed run failed.",

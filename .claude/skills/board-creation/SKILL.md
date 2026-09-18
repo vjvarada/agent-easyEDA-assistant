@@ -108,8 +108,8 @@ through a decision that was not its to make.
 | **A** | Schematic v1 | author a coordinate-free `plan.json`, run the compiler chain | — |
 | **B** | Placement | solve, floorplan, score, present | **fine-tunes by hand and locks** |
 | **C** | Feedback | propose pin moves, **priced in mm** | approves each one |
-| **D** | Widths + rules | measure per-net width ceilings, install, verify | — |
-| **E** | Routing | brief the autoroute dialog, finish leftovers | **hand-routes the dense part first, locks** |
+| **D** | Widths + rules | measure per-net width ceilings, install, verify, **write the routing ladder** (`routeorder.py --write`) | — |
+| **E** | Routing | walk the ladder: tier 1 by hand, then **one router pass per tier**, brief the dialog each time, finish leftovers | **hand-routes tier 1 (the dense part's critical nets) first, locks** |
 | **F** | Copper | pours → verify fill → stitch → orphan audit | — |
 | **G** | Pre-fab review | run every gate, triage every finding | accepts or defers each |
 | **H** | Silkscreen ×2 → ship | designators, then **connector legends** | places legends, confirms the order |

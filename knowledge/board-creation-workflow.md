@@ -175,6 +175,30 @@ package first takes the ring, and everyone later pays.
 Spend it deliberately, first, by hand.** The board was never too dense — a
 cut-line analysis showed 6× spare capacity. It was *tangled*.
 
+### Pass 0 — the routing ladder (USER DIRECTIVE 2026-09-18)
+
+Before any copper, rank **every** net from the most to the least critical from a
+routing point of view and route in that order, tier by tier, hand and router
+alike. `routeorder.py --board <b> --write` derives the ladder from
+`netclasses.json` + `plan.json` + the placement snapshot and writes
+`boards/<b>/routing-order.{json,md}`; `--check` is a blocking gate of stages D
+and E (stale or incomplete ladder = no routing). The tiers:
+
+| tier | what | method |
+|---|---|---|
+| 0 plane | the pour nets (GND) | poured at stage F, a via at every plane pad |
+| 1 shape | `hand_route_first` — RF, burst-power polygons, switch node, its feedback, crystal, sense taps, terminations | by hand, LOCKED, before any router |
+| 2 fine-pitch bus | multi-net buses on the finest-pitch part (QSPI flash, USB pair) | hand or one router pass per bus, escapes first |
+| 3 rail | the remaining power classes, widest first | one router pass per class |
+| 4 bus | sense nodes, then clocked buses (SPI, SIM, I2C), then the named classes (CAN, stack receivers), then UART/GPIO buses | one pass per bus |
+| 5 control | single control lines | one pass, everything left |
+| 6 leftover | dead single-pad nets | left visibly unrouted |
+
+Why: the ring of the finest-pitch part is spent by whoever is routed first
+(below), and a router given `All Nets` spends it on whatever arrives first.
+The ladder makes the order a decision. On stratos2-comms the first ladder was
+85 nets in 1 / 12 / 12 / 6 / 32 / 22.
+
 ### Pass 1 — the densest component, by hand
 
 1. Identify it: finest pitch × pin count. Here, U1 (QFN-60, 0.4 mm).

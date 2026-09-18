@@ -152,8 +152,13 @@ STAGES = [
         "id": "D", "name": "Widths and rules", "owner": "agent",
         "summary": "Width is decided by measured pad geometry, PER NET not per "
                    "class -- the ceiling is a function of pitch, not pad size.",
-        "chain": "netclasses.json -> netrules --install --apply --verify",
+        "chain": "netclasses.json -> netrules --install --apply --verify -> routeorder --write (the routing ladder)",
         "traps": [
+            "The ROUTING LADDER is part of this stage's output (user directive "
+            "2026-09-18): routeorder.py ranks every net most-critical-first from "
+            "netclasses.json + plan.json + the snapshot and writes "
+            "boards/<b>/routing-order.{json,md}. Stage E walks it tier by tier; "
+            "a net not on the ladder is a net nobody decided about.",
             "A Track rule is a {min, default, max} TRIPLE in MIL, and min<default "
             "is the neck-down mechanism -- it does NOT make the router taper.",
             "The router's `layers` ships as ALL copper layers, which is exactly "
@@ -165,15 +170,24 @@ STAGES = [
             {"label": "live ruleset / router config / diff pairs vs declaration",
              "cmd": ["python", "{S}/netrules.py", "--board", "{board}", "--verify"],
              "doc": "pcb", "blocking": True},
+            {"label": "routing ladder written and current (routeorder --check)",
+             "cmd": ["python", "{S}/routeorder.py", "--board", "{board}", "--check"],
+             "doc": None, "blocking": True},
         ],
         "handoff": None,
     },
     {
         "id": "E", "name": "Routing -- densest component first", "owner": "both",
-        "summary": "Three passes: hand-route the densest part's critical nets and "
-                   "LOCK, autoroute the rest, finish the leftovers by hand.",
-        "chain": "USER hand-routes + locks -> checkpoint -> autoroute (UI) -> gridroute -> plancheck",
+        "summary": "Walk the routing ladder (routing-order.md) top down: tier 1 by "
+                   "hand and LOCKED, tier 2 bus by bus, then one router pass per "
+                   "tier (Selected Nets, Existing = Keep), finish the leftovers by hand.",
+        "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
         "traps": [
+            "ROUTE IN LADDER ORDER, never 'All Nets'. Each router run is ONE tier "
+            "(or one bus) with Routing Nets = Selected Nets and Existing tracks = "
+            "Keep; the earlier tiers' copper is the obstacle set of the later ones. "
+            "The ladder is boards/<b>/routing-order.md; regenerate it with "
+            "routeorder.py --write whenever netclasses.json or plan.json change.",
             "DELETE EVERY DIFFERENTIAL-PAIR DECLARATION before the autoroute. A "
             "declared pair is routed by a separate path that does not credit "
             "existing copper -- it laid a second complete path beside correct USB "
@@ -188,6 +202,9 @@ STAGES = [
             "the SCHEMATIC active and silently checkpoint the wrong document.",
         ],
         "gates": [
+            {"label": "routing ladder current (routeorder --check)",
+             "cmd": ["python", "{S}/routeorder.py", "--board", "{board}", "--check"],
+             "doc": None, "blocking": True},
             {"label": "DRC (run pcb_Drc.check(false,true,true) -- all three args)",
              "cmd": None, "doc": "pcb", "blocking": True,
              "manual": "DRC must be 0 before leaving this stage."},

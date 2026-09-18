@@ -246,8 +246,13 @@ encoding intent in tiers alone means hoping the router happens to agree.
 The loop, in order:
 
 ```
+0. Rank       -> routeorder.py --board <b> --write: EVERY net on one ladder,
+                 most critical first (plane / shape / fine-pitch bus / rail /
+                 bus / control / leftover), boards/<b>/routing-order.md.
+                 USER DIRECTIVE 2026-09-18; --check gates stages D and E.
 1. Classify   -> boards/<b>/netclasses.json `hand_route_first.nets`,
                  one entry per net, each carrying WHY (not just "critical")
+                 (= the ladder's tier 1)
 2. Hand-route each listed net
 3. LOCK each one as it is finished
 4. plancheck.py / routecheck.py — prove them clean against live copper
