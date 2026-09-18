@@ -185,7 +185,7 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `coppergen.py` | Copper plan JSON → live pours/fills/vias/thermal-via arrays, component-anchored (mm, rotation-aware, bottom-side auto-mirrored). |
 | `stitchvias.py` | Board-wide GND stitching vias — WRITTEN, NEVER RUN (no `--apply` has executed yet; treat every number in it as unvalidated). |
 | `pcbplace.py` | Placement plan JSON → move/rotate PCB components (`relative_to` a reference part for datasheet-style "cap ≤2 mm from pin" offsets), with read-back verify; `--dump` export... |
-| `outlinegen.py` | Board outline + mounting holes from a spec (`--rect 100x80 --radius 3 --holes-in-corners 3.2 --apply`), drawn LOCKED on BOARD_OUTLINE; `--status`/`--clear`. |
+| `outlinegen.py` | Board outline + mounting holes from a spec (`--rect 100x80 --radius 3 --holes-in-corners 3.2 --apply`), drawn LOCKED as ONE closed polyline (the form the Auto Routing dialog demands); `--convert` turns an old line ring into it; `--status`/`--clear`. |
 | `blockframes.py` | Mirrors the subsystem block frames INTO EasyEDA (DOCUMENT layer rectangles + name labels) so the human sees block identity while hand-placing. |
 | `pcbmetrics.py` | Footprint ground truth for all placement math. |
 | `placescore.py` | Placement scorer — HARD gates (courtyard overlap, mounting-hole clash, containment, edge, locked, INTENT) vs COST ranks (HPWL, MST, crossings, NS-Place net-separation mar... |
@@ -210,6 +210,7 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `tryplace.py` | Apply a pcbplace plan to a SNAPSHOT, offline — the loop that makes placement iteration free. |
 | `dsngen.py` | Specctra DSN of the live PCB for the Freerouting oracle — `getDsnFile()` is a silent no-op on V3.2.149, so this builds the file from one chunked pad scan + BOARD_OUTLINE... |
 | `silkname.py` | Designator silkscreen pass — the standing step AFTER placement finalization, BEFORE routing (pipeline stage P10). |
+| `tracewiden.py` | Different widths within one net: widen a routed net segment by segment where clearance allows (`--net X --width 16 --apply`), the taper the router never draws. |
 | `tracegen.py` | Routing plan JSON → deliberate traces + vias for named nets (power feeds, kelvin sense, hot loops — the nets the SOPs say to route with intent). |
 | `plancheck.py` | Offline gate for any tracegen plan — run BEFORE --apply, every time. |
 | `routecheck.py` | Clearance-check a proposed route against the LIVE board — the companion `plancheck.py` cannot do. |

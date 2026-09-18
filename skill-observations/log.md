@@ -465,9 +465,9 @@ fanout_k's dog-bone via sat 0.05 mm off its own pad's end (legal in KiCad, same 
 
 ### Observation 54: The built-in router wants a POLYLINE outline, not the line ring outlinegen draws
 
-**Skill:** board-creation · **Status:** OPEN · **2026-09-18**
+**Skill:** board-creation · **Status:** ACTIONED · **2026-09-18**
 
-`outlinegen.py` draws the outline as 36 locked LINE segments on layer 11 (arcs as 8-segment polylines because `pcb_PrimitiveArc.create` lies). Every offline gate reads that, `zoomToBoardOutline()` returns true, DRC's outline rule works -- and the Auto Routing dialog closes with "Please draw a board outline first!" and routes nothing. Adding the same closed ring as ONE locked `pcb_PrimitivePolyline` (via `pcb_MathPolygon.createComplexPolygon([x0,y0,'L',...,x0,y0]).toPolygon()[0]`) satisfied it and the run went through. OPEN: outlinegen must draw the polyline as well as (or instead of) the lines, and `placescore`/`kicadsnap` outline readers must accept a polyline ring. On stratos2-comms both now exist (`outline-polyline.json`).
+`outlinegen.py` draws the outline as 36 locked LINE segments on layer 11 (arcs as 8-segment polylines because `pcb_PrimitiveArc.create` lies). Every offline gate reads that, `zoomToBoardOutline()` returns true, DRC's outline rule works -- and the Auto Routing dialog closes with "Please draw a board outline first!" and routes nothing. Adding the same closed ring as ONE locked `pcb_PrimitivePolyline` (via `pcb_MathPolygon.createComplexPolygon([x0,y0,'L',...,x0,y0]).toPolygon()[0]`) satisfied it and the run went through. Actioned the same day: outlinegen draws ONE closed locked polyline (`--convert --apply` turns an old line ring into one and deletes the lines; `--status` names both forms; `--clear` deletes both), `placescore.read_outline_live()` reads polyline -> line chain -> BOARD record and dsngen imports it, so the three never disagree. stratos2-comms converted: 1 polyline, 0 lines, snapshot outline identical (36 segments, +/-37.5 mm).
 
 ### Observation 55: The Auto Routing dialog can be driven from the bridge, and forgets everything on every open
 
