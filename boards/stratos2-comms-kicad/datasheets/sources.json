@@ -230,6 +230,36 @@
       "sys-385eb2954f5c4ecd87463074eb7477ee-0819f05c4ee",
       "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
       null
+    ],
+    "C15525": [
+      "cl05a106mq5nunc",
+      "CL05A106MQ5NUNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707190011494400"
+    ],
+    "C2932473": [
+      "cl05a475kq5nrnc",
+      "CL05A475KQ5NRNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589836669915324416"
+    ],
+    "C32246052": [
+      "w25q32rv",
+      "W25Q32RVXHJQ TR",
+      "https://datasheet.lcsc.com/datasheet/pdf/437bcb74b39b2db67474cd766de518cd.pdf?productCode=C32246052"
+    ],
+    "C1562": [
+      "0402cg330j500nt",
+      "0402CG330J500NT",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8757265627071557632"
+    ],
+    "C32949": [
+      "cl05b104ko5nnnc",
+      "CL05C100JB5NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707322534723585"
+    ],
+    "C2903912": [
+      "bzt52c5v1",
+      "BZT52C5V1",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8616266583593398272"
     ]
   },
   "reference_docs": {},
@@ -263,6 +293,11 @@
     "u.fl-r-smt-1-80": "3e7b368a3ae1167260baf0352c70629776490ea65e1e860824dac32a26db430a",
     "usblc6-2sc6": "8ba7ab4ec1781b7f6052f5999a2304bd611c0ed2b5e8f36ffa5092552932a42e",
     "w25q32jvsniq": "edccaf8f0b02c4c49d7a3fff5e684592164c8ab0483e1627b4621c421551bb85",
-    "ws2812b-b-t": "70b853f11ea50ddd12c655e556e4132d5ba4c517902d2550a4e51a7219fe3721"
+    "ws2812b-b-t": "70b853f11ea50ddd12c655e556e4132d5ba4c517902d2550a4e51a7219fe3721",
+    "0402cg330j500nt": "2b372c098104e1917e18f2c5bafd7a0392880634d1369af3f4792ccbaf368900",
+    "bzt52c5v1": "c85208f6bb6ad560cd14cd28867b549bfc2629719c87419221d592c1fbd404ae",
+    "cl05a106mq5nunc": "c3e8a2af305ff206db0bee8ba3f5b47d7e8aa33627d1684083e88ca5fc23bdb1",
+    "cl05a475kq5nrnc": "8ac8f446ca778bc89c4dc329dd0c3c06afbe600a3e8ba6b69e343d1c81895394",
+    "w25q32rv": "a863fb8b34fa72d70eb9ee0fa8ffe5ad911b57383e17b0cf8a1eef4118061d2a"
   }
 }
