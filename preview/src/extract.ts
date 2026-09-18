@@ -436,7 +436,7 @@ return out;`;
  * winner must contain most pads — otherwise we return undefined and the
  * renderer draws without a board clip.
  */
-function resolveOutline(
+export function resolveOutline(
     sources: PolygonSource[],
     tracks: RawPcbTrack[],
     arcs: RawPcbArc[],
@@ -451,11 +451,28 @@ function resolveOutline(
 
     // Polyline sources (mil -> mm). A chain that already closes on itself is a
     // direct candidate; open chains go to the chainer.
+    // parsePolygonSource TRIMS a ring's closing point (trimClosingPoint), so a
+    // closed polyline -- the form outlinegen draws and the Auto Router demands
+    // -- came back here with first != last and fell through to the chainer,
+    // which had nothing to chain it to: 'outline: false' on a board whose
+    // outline was one perfect ring (2026-09-19). Closure is judged on the
+    // SOURCE: its first and last numeric pair.
+    const sourceClosed = (src: PolygonSource): boolean => {
+        const nums: number[] = [];
+        for (const v of src) if (typeof v === 'number') nums.push(v);
+        if (nums.length < 8) return false;
+        const [x0, y0] = [nums[0], nums[1]];
+        const [xn, yn] = [nums[nums.length - 2], nums[nums.length - 1]];
+        return Math.abs(x0 - xn) < 1 && Math.abs(y0 - yn) < 1; // mil
+    };
     for (const src of sources) {
+        const closedSrc = sourceClosed(src);
         for (const ring of parsePolygonSource(src)) {
             const pts = ring.map(p => ({ x: milToMm(p.x), y: milToMm(p.y) }));
             if (pts.length >= 3 && same(pts[0], pts[pts.length - 1])) {
                 candidates.push(pts.slice(0, -1));
+            } else if (pts.length >= 3 && closedSrc) {
+                candidates.push(pts);
             } else if (pts.length >= 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.5) {
                 candidates.push(pts);
             } else if (pts.length >= 2) {

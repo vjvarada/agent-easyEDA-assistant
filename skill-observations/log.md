@@ -474,3 +474,39 @@ fanout_k's dog-bone via sat 0.05 mm off its own pad's end (legal in KiCad, same 
 **Skill:** easyeda-ui-dom · **Status:** ACTIONED · **2026-09-18**
 
 Route -> Auto Routing... opened by `clickEl` on the menu labels; Routing Nets radio (value 1 = Selected Nets), Existing tracks radio (1 = Keep), and the layer table's `i[class*=checkbox]` toggles all respond to `clickEl`; `Run` starts the router (progress element, then an "Auto routing completed!" toast, 2 s for 10 nets). The dialog resets to All Nets + all four layers on EVERY open and never reads the `AUTO_ROUTER` record, so the drive sets every control after opening and reads them back before Run. A single ticked layer forbids vias. Actioned: recipe in memory `easyeda-autorouter-config-is-a-doc-record` and pcb-layout-methodology 0.2; stage E of the ladder can now be run by the agent one tier at a time with the owner reviewing each.
+
+### Observation 56: EasyEDA pours -- priority is not a tool, a hole ring breaks the rebuild, a refused create can still create, and a via must exist before the copper that meets it
+
+**Skill:** datasheet-layout (coppergen / powervias / tracegen) · **Status:** ACTIONED · **2026-09-19**
+
+While redoing stratos2-comms' Inner2 power regions as seven non-overlapping pours: (1) a
+priority-1 +1V1 island created after the priority-2 +3V3 rail poured NOTHING (getCopperRegion:
+no region) and the +3V3 fill kept the +1V1 vias inside it; readback priorities do not follow the
+created value (created 2 read 1, 3 or 6 on different runs) -- the isolated test that showed
+"created-1 cuts created-2" did not transfer to the real board. (2) createComplexPolygon with an
+outer ring plus a hole ring creates a pour whose rebuild throws "reading 'length'"; a KEYHOLE
+ring (the hole opened to the outer edge by a 0.3 mm slit) pours correctly. (3) create() refuses
+with the Chinese "cannot create pour, parameters may be wrong" while the app is still rebuilding
+the previous pour, and the refused call can still have created the pour; a naive retry made a
+twin the app renamed IN2 -> IN3, and same-net twins never fill. (4) preserveSilos=false deletes a
+fill that holds no same-net pad or via, which is why every test pour on an empty area read "no
+region". (5) rebuildCopperRegion() returned the +3V3 poured object for every pour asked; the only
+real rebuild is Tools -> Copper Manager -> Rebuild All through the DOM (~15 s). (6) A via created
+after the tracks that meet it stays open in the DRC ledger (the track into it and the stub out of
+it listed, the via not) until deleted and recreated; a via created inside an existing pour is not
+wrapped until that pour is recreated. Actioned: regioncheck.py (new offline gate: non-overlap by
+geometry, vias inside their own region, pads reached); coppergen waits, looks for the pour by
+name, then retries; tracegen creates vias before traces; AGENTS rows for coppergen, powervias,
+tracegen carry the six facts; the region plan documents the keyhole.
+
+### Observation 57: The preview dropped a closed-polyline outline because its parser trims the closing point
+
+**Skill:** easyeda-ui-dom / preview · **Status:** ACTIONED · **2026-09-19**
+
+After outlinegen converted the board outline to ONE closed polyline (observation 54), the panel
+reported `outline: false` and drew no board edge. `parsePolygonSource` trims a ring's closing
+point (`trimClosingPoint`), so `resolveOutline` saw first != last, filed the ring with the open
+fragments, found nothing to chain it to, and returned undefined. Fixed by judging closure on the
+SOURCE (first and last numeric pair) in `preview/src/extract.ts`; the server was restarted (tsx
+does not hot-reload). Also: the user's "cannot see the updated design" was partly a stale
+extraction cache -- `POST /api/refresh` after any mutation run, every time.
