@@ -241,6 +241,21 @@ The rules that each cost a wrong board or a wrong verdict:
 | **Fine-pitch pins are fed by their decap** | A 0.4 mm QFN pin has no room for a via beside it; the decap's pad carries the drop and the router's tier-3 pass only draws the pin-to-decap stub. |
 | **The pad-to-plane hop is part of the power budget** | A 0.3 mm barrel plated 25 µm is 0.024 mm² — about a 20 mil trace, ~0.9 A at ΔT 10 °C — so a 2 A terminal on one via is a 0.9 A connection behind a 5 A pad. Nothing else sees it: not DRC, not an area measurement, not a picture. `powervias --budget --top-up --factor 2.0` sizes every drop (vias = A_rms × factor ÷ 0.9 A) and widens the stub to 80 % of the pad; `planecheck` re-measures each terminal. The same question applies to a pour's **thermal spokes** into a same-net pad: n spokes of the pour's line width *is* the connection. |
 | **Over-engineer by 20-30 %, not 100 %** | The margin on a drop is `--factor` 1.25. Where a whole number of vias overshoots it (0.74 A RMS x 1.25 = 0.93 A against 0.90 A per via, so two), that is granularity, not margin -- say so rather than quietly banking it. A 0.4 A terminal given two vias is 4x its current and reads as over-engineering, which is how it looked. |
+**Corner and pour conventions** (checked against industry practice 2026-09-19, sources
+in `spec.md` 23.17 of the comms board):
+
+| convention | what we do | why |
+|---|---|---|
+| **Outer (convex) corners: 45 degree chamfer** | 0.5 mm, scaled to a third of the shorter adjacent edge, shrunk where it would come within 0.45 mm of a via | The industry default; Altium and KiCad both ship 45 and 45-arc polygon corner modes. Costs nothing and buys margin against process variation. |
+| **Re-entrant corners: leave square** | deliberately not chamfered | Chamfering one ADDS copper into the gap to the neighbouring region, and that gap is the thing being protected. |
+| **No ACUTE copper, ever** | `regioncheck` errors below 45 degrees; `planecheck` does the same for tabs | This is the real acid trap: a narrow copper wedge holds etchant and over-etches. A 90 degree corner is harmless. |
+| **Gap between regions >= 0.4 mm** | enforced by `regioncheck` | Guidance puts trouble around 6 mil (0.15 mm); 0.4 mm is 2.6x that. |
+| **Rounded (arc) corners: no** | not used | No electrical benefit at these frequencies, more Gerber data, harder to edit. Arcs earn their place on a controlled-impedance TRACE, not on a plane. |
+| **Thermal relief on soldered through-holes in a plane** | kept: the stack connector's power pins reach the plane through spokes | IPC-2221 requires relief for holes subject to soldering in a large conductor area. Measure the spokes: ours give 3.8 A on +3V3 and 5.4 A on +5V against 0.5 A and 0.26 A needed. |
+| **Direct connect for high-current SMD terminals** | the tabs: solid copper, no spokes | Spokes limit current and raise thermal resistance; an SMD pad in a tab is not a hand-soldering problem. |
+| **Remove dead copper / isolated islands** | `preserve_silos=false` on every pour, and `netconnect` proves each net is one piece | An isolated island is an unpredictable floating conductor. |
+| **Minimum neck** | `planecheck` measures the real neck against the class floor | Fabricator floor here is 0.127 mm; every measured neck is >= 0.6 mm. |
+
 **The terminal tab profile** (`padfield.py`, and the shape to reproduce anywhere
 else copper leaves a pad in quantity):
 

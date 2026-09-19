@@ -14,7 +14,10 @@ It answers, from the snapshot + the copper record + the plan alone:
      pads outside are the outer-layer leftovers the router must close;
   5. foreign-net THROUGH-HOLE pads inside a region (informational: they get an
      anti-pad, but a row of them can cut a corridor);
-  6. area per region, and a warning when a region contains no same-net object
+  6. the SHAPE: every corner's interior angle, erroring on anything below 45
+     degrees (acute copper is the real acid trap; 45 is the convention for the
+     outer corners and 90 is harmless);
+  7. area per region, and a warning when a region contains no same-net object
      at all (a pour with preserve_silos=false deletes such a fill entirely).
 
   python regioncheck.py --board stratos2-comms \
@@ -26,6 +29,7 @@ Exit 1 on any error row. Needs shapely.
 """
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -125,9 +129,31 @@ def main():
     nets = sorted({r["net"] for r in regions})
     print(f"regioncheck {a.board}: {len(regions)} regions on {sorted({r['layer'] for r in regions})}, nets {nets}")
 
-    # 1. outline inset
+    # 1. outline inset, and the SHAPE of the region itself
     for r in regions:
-        print(f"  {r['name']:<16} {r['net']:<10} area {r['poly'].area:7.1f} mm2  priority {r['priority']}")
+        pts = list(r["poly"].exterior.coords)[:-1]
+        angs, sharp = [], []
+        for i in range(len(pts)):
+            a_, b_, c_ = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+            v1 = (a_[0] - b_[0], a_[1] - b_[1]); v2 = (c_[0] - b_[0], c_[1] - b_[1])
+            n1 = math.hypot(*v1); n2 = math.hypot(*v2)
+            if n1 < 1e-9 or n2 < 1e-9:
+                continue
+            ang = math.degrees(math.acos(max(-1.0, min(1.0,
+                  (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2)))))
+            angs.append(ang)
+            if ang < 44.0:
+                sharp.append((round(ang), b_))
+        mn = min(angs) if angs else 180.0
+        print(f"  {r['name']:<16} {r['net']:<10} area {r['poly'].area:7.1f} mm2  "
+              f"{len(pts):3} corners, min {mn:5.1f} deg")
+        for ang, b_ in sharp:
+            # ACUTE COPPER IS THE REAL ACID TRAP -- a narrow wedge holds etchant
+            # and over-etches. 90 degrees is fine and 45 is the convention for
+            # the outer corners; below 45 is a defect.
+            print(f"    ERROR a {ang} degree corner at ({b_[0]:.2f},{b_[1]:.2f}) -- "
+                  f"acute copper traps etchant; chamfer it")
+            errors += 1
         if outline is not None:
             inner = outline.buffer(-a.inset)
             if not inner.contains(r["poly"]):
