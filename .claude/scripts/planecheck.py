@@ -29,7 +29,11 @@ and measures the things a DRC cannot see:
   5. TERMINAL TABS as SHAPES -- each must leave its pad FLUSH (the full pad
      width across the exit), carry no corner tighter than 45 degrees, and lie
      across no other pad. All three were defects a person saw before any gate.
-  6. SLIVERS AND SPIKES -- copper narrower than --sliver anywhere (a fab and
+  6. CONNECTIONS -- how every power pad reaches its plane (through-hole, a tab,
+     a stub and n vias, or its decap on a fine-pitch part), and whether any
+     outer-layer power copper reaches nothing: a stub going nowhere, an orphan
+     via. Both of those survived a pass here before this check existed.
+  7. SLIVERS AND SPIKES -- copper narrower than --sliver anywhere (a fab and
      aesthetic defect: an acid trap and an antenna), reported with its area and
      location, plus the fraction of the region that is sliver.
 
@@ -383,6 +387,7 @@ return out;""", timeout=120)
                 net_pads.setdefault(p["net"], []).append(
                     (f"{c['des']}.{p['n']}", tuple(p["at_mm"])))
 
+    LNAME_PRE = {1: "TOP", 2: "BOTTOM", 15: "INNER1", 16: "INNER2"}
     want = set(a.nets.split(",")) if a.nets else None
     report, errors, warns = [], 0, 0
     unserved, served = {}, set()
@@ -414,6 +419,22 @@ return out;""", timeout=120)
             elif w > 0:
                 groups[(net, layer)]["spokes"].append(
                     ([(x * COPPER_GRID, y * COPPER_GRID) for x, y in parse_source(src)][:2], w))
+
+    poured_nets = {net for (net, layer) in groups
+                   if LNAME_PRE.get(layer, "").startswith("INNER")}
+    pad_fp = {}
+    for c in snap["components"]:
+        for q in c["pads"]:
+            pad_fp[f"{c['des']}.{q['n']}"] = c.get("footprint_name", "")
+    outer_pours = {}
+    for pour in raw:
+        if pour["layer"] not in (1, 2) or not pour["fills"]:
+            continue
+        for f in pour["fills"]:
+            src = f["s"] if isinstance(f, dict) else f
+            pg = fill_polygon(src)
+            if pg is not None and pg.area > 0.05:
+                outer_pours.setdefault(pour["net"], []).append(pg)
 
     LNAME = {1: "TOP", 2: "BOTTOM", 15: "INNER1", 16: "INNER2"}
     print(f"planecheck {a.board}: {len(groups)} poured net/layer regions, "
@@ -821,6 +842,121 @@ return out;""", timeout=120)
                 print(f"    ok  {nm:>8} tab flush across {full:.2f} mm, "
                       f"min corner {mn:.0f} deg, {poly.area:.2f} mm2")
         print(f"    {len(tab_fills)} tab(s), {nbad} bad\n")
+
+    # ------------------------------------------------------- connections
+    # HOW DOES EVERY POWER PAD REACH ITS PLANE, and is there any power copper
+    # on the outer layers that reaches nothing? A pad with no drop is an open
+    # circuit the ladder will not notice; a stub whose via was replaced is
+    # copper going nowhere. Both happened here before this ran (2026-09-19).
+    if poured_nets and geom_pads:
+        from shapely.geometry import Point as _Pt, box as _Bx
+        print("connections into the plane")
+        pitch_of, count_of = {}, {}
+        for c in snap["components"]:
+            pts_ = [tuple(q["at_mm"]) for q in c["pads"]]
+            pit = None
+            for i in range(len(pts_)):
+                for j in range(i + 1, len(pts_)):
+                    dd = math.dist(pts_[i], pts_[j])
+                    if dd > 0.05 and (pit is None or dd < pit):
+                        pit = dd
+            for q in c["pads"]:
+                pitch_of[f"{c['des']}.{q['n']}"] = pit
+                count_of[f"{c['des']}.{q['n']}"] = len(c["pads"])
+
+        def near(a_, b_, t=0.12):
+            return math.hypot(a_[0] - b_[0], a_[1] - b_[1]) < t
+
+        tabpolys = []
+        for f in tab_fills:
+            if f.get("pts"):
+                pp = Polygon(f["pts"])
+                tabpolys.append((f["net"], pp if pp.is_valid else pp.buffer(0)))
+        classes, nbad, notes = {}, 0, []
+        for netname in sorted(poured_nets):
+            for padname, xy in net_pads.get(netname, []):
+                g = next((q for q in geom_pads
+                          if math.hypot(q["x"] - xy[0], q["y"] - xy[1]) < 0.05), None)
+                if g is None:
+                    continue
+                if g.get("hole"):
+                    classes.setdefault("through-hole (the barrel is the drop)", []).append(padname)
+                    continue
+                prect = _Bx(g["x"] - g["hx"], g["y"] - g["hy"], g["x"] + g["hx"], g["y"] + g["hy"])
+                in_tab = [pp for n_, pp in tabpolys if n_ == netname and pp.intersects(prect)]
+                seen, frontier = [xy], [xy]
+                for _ in range(4):
+                    nxt = []
+                    for pt in frontier:
+                        for sg in geom_segs:
+                            if sg.get("net") != netname:
+                                continue
+                            a_, b_ = tuple(sg["a"]), tuple(sg["b"])
+                            for e1, e2 in ((a_, b_), (b_, a_)):
+                                if near(e1, pt) and all(not near(e2, q2) for q2 in seen):
+                                    seen.append(e2); nxt.append(e2)
+                    frontier = nxt
+                    if not frontier:
+                        break
+                nv = sum(1 for v in live_vias if v["net"] == netname
+                         and (any(near((v["x"], v["y"]), q2) for q2 in seen)
+                              or any(pp.contains(_Pt(v["x"], v["y"])) for pp in in_tab)))
+                fine = (pitch_of.get(padname) is not None
+                        and pitch_of[padname] <= 0.65 and count_of.get(padname, 0) >= 8)
+                if in_tab and nv:
+                    classes.setdefault(f"a tab with vias", []).append(padname)
+                elif nv:
+                    classes.setdefault(f"a stub and {nv} via" + ("s" if nv > 1 else ""), []).append(padname)
+                elif fine:
+                    classes.setdefault("fine pitch: through its own decap", []).append(padname)
+                else:
+                    tp = "test-point" in (pad_fp.get(padname) or "").lower()
+                    if tp:
+                        notes.append(f"{padname} ({netname}) is a test point: wired last, by rule")
+                    else:
+                        print(f"    ERROR {padname} ({netname}) reaches the plane by NOTHING "
+                              f"-- no tab, no stub, no via")
+                        errors += 1
+                        nbad += 1
+        for k in sorted(classes):
+            v = classes[k]
+            print(f"    ok  {len(v):>3} pad(s) by {k}")
+        for n_ in notes:
+            print(f"    note  {n_}")
+
+        # copper on an outer layer that reaches nothing
+        dang = orph = 0
+        for sg in geom_segs:
+            netname = sg.get("net")
+            if netname not in poured_nets or sg.get("layer") not in (1, 2):
+                continue
+            for e in (tuple(sg["a"]), tuple(sg["b"])):
+                if (any(q.get("net") == netname and abs(q["x"] - e[0]) <= q["hx"] + 0.05
+                        and abs(q["y"] - e[1]) <= q["hy"] + 0.05 for q in geom_pads)
+                        or any(near((v["x"], v["y"]), e) for v in live_vias if v["net"] == netname)
+                        or any(near(tuple(o["a"]), e) or near(tuple(o["b"]), e)
+                               for o in geom_segs if o is not sg and o.get("net") == netname)
+                        or any(pp.contains(_Pt(e)) for n_, pp in tabpolys if n_ == netname)):
+                    continue
+                dang += 1
+                print(f"    ERROR {netname} copper ends at ({e[0]:.2f},{e[1]:.2f}) "
+                      f"touching nothing -- a stub going nowhere")
+                errors += 1
+        for v in live_vias:
+            if v["net"] not in poured_nets:
+                continue
+            if (any(near(tuple(sg["a"]), (v["x"], v["y"])) or near(tuple(sg["b"]), (v["x"], v["y"]))
+                    for sg in geom_segs if sg.get("net") == v["net"])
+                    or any(pp.contains(_Pt(v["x"], v["y"])) for n_, pp in tabpolys if n_ == v["net"])
+                    or any(q.get("net") == v["net"] and abs(q["x"] - v["x"]) <= q["hx"] + 0.05
+                           and abs(q["y"] - v["y"]) <= q["hy"] + 0.05 for q in geom_pads)
+                    or any(pg.contains(_Pt(v["x"], v["y"])) for pg in outer_pours.get(v["net"], []))):
+                continue
+            orph += 1
+            print(f"    ERROR {v['net']} via at ({v['x']:.2f},{v['y']:.2f}) is reached by "
+                  f"nothing on an outer layer")
+            errors += 1
+        print(f"    {dang} stub(s) going nowhere, {orph} orphan via(s)\n")
 
     really_unserved = {k: v for k, v in unserved.items() if k not in served}
     if really_unserved:
