@@ -122,6 +122,15 @@ every proposal in millimetres. `netmove.py` makes this surgical; `schgen` would
 wipe the sheet for a two-character change. **Measure before committing**: a full
 MCU remap once bought only 9 % of wirelength and was correctly rejected.
 
+**Pass P (power) runs inside stage E, between tier 1 and tier 2.** Every power
+net is a poured region on one inner layer with a locked via at each rail pin --
+`power-budget.json` -> `regioncheck` -> `powervias --apply` -> `coppergen --apply`
+-> Copper Manager **Rebuild All** -> `planecheck`. Power is never given to the
+router. Two things that look like details and are not: regions must not overlap
+(pour priority does not work -- an island created after a rail poured nothing),
+and the **vias**, not the copper, are almost always the bottleneck (a 0.3 mm
+barrel is about a 20 mil trace). Rate heating on RMS and IR drop on the peak.
+
 **Stage E exists because routing resource is not uniform and is consumed
 irreversibly.** Mid-route on the reference board, Top was **89 % consumed within
 6 mm of the QFN while the board was 74 % free overall** — it was never too

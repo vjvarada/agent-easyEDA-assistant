@@ -195,6 +195,47 @@ and E (stale or incomplete ladder = no routing). The tiers:
 | 6 leftover | dead single-pad nets | left visibly unrouted |
 | last: test points | probe pads on any net (`Test-Point*`) | after everything above, on whatever layer is still free; never in a power pass (`powervias` skips them) -- USER, 2026-09-19 |
 
+### Pass P — power distribution, between tier 1 and tier 2 (USER DIRECTIVE 2026-09-18/19)
+
+**Power is not routed. It is poured, and then measured.** After the tier-1 shape
+nets are hand-routed and locked, and *before* the router is given a single bus,
+every power net becomes a poured region on one inner layer with a locked via at
+each of its rail pins. The router then never sees a power net, and the outer
+layers stay free for the buses that actually need them.
+
+```bash
+S=.claude/scripts; B=boards/<b>
+#   0. author the INTENT: what each net carries, between which pads
+$EDITOR $B/power-budget.json         # peak_A + A_rms + paths[{from,to,A,A_rms,why}]
+#   1. author the regions, prove them on paper
+$EDITOR $B/power-regions-<layer>.plan.json
+python $S/regioncheck.py --board <b> --regions $B/power-regions-<layer>.plan.json \
+       --vias $B/copper-<date>.json
+#   2. vias FIRST, then the pours, then the only real rebuild
+python $S/powervias.py --board <b> --regions $B/power-regions-<layer>.plan.json --apply
+python $S/coppergen.py $B/power-regions-<layer>.plan.json --apply
+#      Tools -> Copper Manager -> Rebuild All   (through the DOM; ~15 s)
+#   3. MEASURE what was actually poured
+python $S/planecheck.py --board <b>
+```
+
+The rules that each cost a wrong board or a wrong verdict:
+
+| Rule | Why |
+|---|---|
+| **One region per power net, none overlapping** | Pour priority is not a usable mechanism on V3.2.149: a priority-1 island created after a priority-2 rail poured *nothing*, and readback priorities do not follow the created value. Non-overlap by geometry is the only thing that held. |
+| **An island inside a rail is a KEYHOLE, not a hole** | A polygon carrying a hole ring breaks the app's rebuild. Offset the island by the gap and open it to the rail's outer edge with a 0.3 mm slit. |
+| **Vias, then pours, then Rebuild All** | A via added after a pour is not wrapped by it (DRC: Copper Region to Via); a via added after the tracks that meet it is not credited by the DRC ledger until recreated. `rebuildCopperRegion()` returns another pour's fills and rebuilds nothing. |
+| **A region must contain a same-net object before it is poured** | `preserveSilos=false` deletes a fill that holds no pad and no via. |
+| **Fine-pitch pins are fed by their decap** | A 0.4 mm QFN pin has no room for a via beside it; the decap's pad carries the drop and the router's tier-3 pass only draws the pin-to-decap stub. |
+| **The vias are the bottleneck, not the copper** | A 0.3 mm barrel plated 25 µm is 0.024 mm² — about a 20 mil trace, ~0.9 A at ΔT 10 °C. A 2 A terminal on one via is a defect no DRC reports and no area measurement sees. |
+| **Rate heating on RMS; rate IR drop on the peak** | A 2.1 A / 577 µs pulse at 12.5 % duty heats copper like 0.74 A. Gating thermals on the peak condemns correct copper; gating IR drop on the RMS passes a rail that sags. |
+| **The escape is not the neck** | Copper leaving a 1.27 mm-pitch pin cannot be 60 mil wide. Judge the *field* against the class floor and the *escape* against its own current — and when the escape is short, widen it with a top-side polygon terminal or more via drops, never by stretching the plane. |
+| **Test points come last** | A probe pad is not a load. Three test-point runs took two bottom-layer corridors before the flash bus was routed (2026-09-19). |
+
+Stage E will not advance until `planecheck` is clean, and stage F re-runs it,
+because the GND pours re-cut every power region.
+
 Why: the ring of the finest-pitch part is spent by whoever is routed first
 (below), and a router given `All Nets` spends it on whatever arrives first.
 The ladder makes the order a decision. On stratos2-comms the first ladder was

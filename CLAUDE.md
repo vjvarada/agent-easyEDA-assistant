@@ -211,6 +211,7 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `dsngen.py` | Specctra DSN of the live PCB for the Freerouting oracle — `getDsnFile()` is a silent no-op on V3.2.149, so this builds the file from one chunked pad scan + BOARD_OUTLINE... |
 | `silkname.py` | Designator silkscreen pass — the standing step AFTER placement finalization, BEFORE routing (pipeline stage P10). |
 | `powervias.py` | A locked via drop (+ stub) at every rail pin an inner power region serves, placed where the live board has clearance; create BEFORE the pours (coppergen), fine-pitch pins are fed by their decap. |
+| `planecheck.py` | Is the POURED power copper good enough: fragments, the neck (widest-path over the distance transform) vs the class floor, ampacity on RMS, IR drop in mOhm, vias and thermal spokes per terminal, slivers -- measured on the live fill against `boards/<b>/power-budget.json`. Run after any pour change. |
 | `regioncheck.py` | Offline gate for an inner-layer power-region plan (outline inset, foreign-region gaps, every existing via inside its own region, every rail pad reached or listed as an outer-layer leftover) -- run BEFORE powervias/coppergen, needs no bridge. |
 | `tracewiden.py` | Different widths within one net: widen a routed net segment by segment where clearance allows (`--net X --width 16 --apply`), the taper the router never draws. |
 | `tracegen.py` | Routing plan JSON → deliberate traces + vias for named nets (power feeds, kelvin sense, hot loops — the nets the SOPs say to route with intent). |

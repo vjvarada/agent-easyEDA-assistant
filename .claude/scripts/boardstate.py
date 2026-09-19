@@ -181,7 +181,10 @@ STAGES = [
         "summary": "Walk the routing ladder (routing-order.md) top down: tier 1 by "
                    "hand and LOCKED, tier 2 bus by bus, then one router pass per "
                    "tier (Selected Nets, Existing = Keep), finish the leftovers by hand.",
-        "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
+        "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> "
+                 "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --apply -> "
+                 "coppergen --apply -> Copper Manager Rebuild All -> planecheck -> "
+                 "tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
         "traps": [
             "ROUTE IN LADDER ORDER, never 'All Nets'. Each router run is ONE tier "
             "(or one bus) with Routing Nets = Selected Nets and Existing tracks = "
@@ -200,11 +203,38 @@ STAGES = [
             "Checkpoint first, and verify the checkpoint's -<docUuid8> suffix "
             "against board.json pcbUuid: reading the UI over the bridge can leave "
             "the SCHEMATIC active and silently checkpoint the wrong document.",
+            "PASS P COMES BEFORE TIER 2, not at stage F. Every power net becomes a "
+            "poured region on ONE inner layer with a locked via at each rail pin, "
+            "so the router never sees a power net and the outer layers stay free "
+            "for the buses. Author boards/<b>/power-budget.json FIRST (what each "
+            "net carries, between which pads) -- it is design intent, not geometry.",
+            "REGIONS MUST NOT OVERLAP. Pour priority is not a usable mechanism "
+            "(a priority-1 island created after a priority-2 rail poured NOTHING, "
+            "and readback priorities do not follow the created value), and a "
+            "polygon with a HOLE ring breaks the app's rebuild. An island inside a "
+            "rail is a KEYHOLE: the island offset by the gap, opened to the rail's "
+            "outer edge by a 0.3 mm slit. regioncheck.py enforces non-overlap.",
+            "ORDER: vias, then pours, then Tools > Copper Manager > Rebuild All "
+            "(the DOM; rebuildCopperRegion() returns another pour's fills and "
+            "rebuilds nothing). A via added AFTER a pour is not wrapped by it and "
+            "a via added after the tracks that meet it is not credited by the DRC "
+            "ledger -- recreate the pour, and create vias before traces.",
+            "THE VIAS ARE THE BOTTLENECK, NOT THE COPPER. A 0.3 mm barrel plated "
+            "25 um is 0.024 mm2 -- about a 20 mil trace, ~0.9 A at 10 C. A 2 A "
+            "terminal on one via is a defect no DRC reports and no area "
+            "measurement sees. planecheck counts them per terminal.",
+            "RATE HEATING ON RMS, NOT THE PEAK. A 2.1 A / 577 us pulse at 12.5 % "
+            "duty heats copper like 0.74 A. The peak sets the IR DROP, a different "
+            "test against a different budget. Gating thermals on the peak condemns "
+            "correct copper; gating IR drop on the RMS passes a rail that sags.",
         ],
         "gates": [
             {"label": "routing ladder current (routeorder --check)",
              "cmd": ["python", "{S}/routeorder.py", "--board", "{board}", "--check"],
              "doc": None, "blocking": True},
+            {"label": "power planes: neck, ampacity, IR drop, via count per terminal",
+             "cmd": ["python", "{S}/planecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
             {"label": "DRC (run pcb_Drc.check(false,true,true) -- all three args)",
              "cmd": None, "doc": "pcb", "blocking": True,
              "manual": "DRC must be 0 before leaving this stage."},
@@ -231,6 +261,9 @@ STAGES = [
             "is a short no placement gate can see.",
             "A two-layer spreader is two ISLANDS until vias bond them -- "
             "spreadergen sizes copper and knows nothing about bonding.",
+            "The GND pours RE-CUT every power region (a plane pour claims the "
+            "space between them, and its own vias anti-pad through them), so "
+            "re-run planecheck AFTER this stage, not only in E.",
         ],
         "gates": [
             {"label": "no foreign-net pad on a fill",
@@ -239,6 +272,9 @@ STAGES = [
             {"label": "orphan-island audit",
              "cmd": ["python", "{S}/stitchvias.py", "--board", "{board}", "--audit-only"],
              "doc": "pcb", "blocking": False},
+            {"label": "power planes still good after the GND pours (planecheck)",
+             "cmd": ["python", "{S}/planecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
         ],
         "handoff": None,
     },

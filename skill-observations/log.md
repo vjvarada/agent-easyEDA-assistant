@@ -510,3 +510,35 @@ fragments, found nothing to chain it to, and returned undefined. Fixed by judgin
 SOURCE (first and last numeric pair) in `preview/src/extract.ts`; the server was restarted (tsx
 does not hot-reload). Also: the user's "cannot see the updated design" was partly a stale
 extraction cache -- `POST /api/refresh` after any mutation run, every time.
+
+### Observation 58: A plane review is three measurements, and my first two verdicts were both the tool's fault
+
+**Skill:** board-creation / datasheet-layout · **Status:** ACTIONED · **2026-09-19**
+
+Asked to prove the stratos2-comms power polygons had no bottlenecks, "looking at it" was not an
+answer, so `planecheck.py` measures the FILLED copper: fragments, the neck (maximin widest path
+over a distance transform), ampacity, IR drop in mOhm along that path, via and thermal-spoke
+count per terminal, slivers. Its first two runs produced confident, wrong verdicts, and both
+failures are general:
+
+1. **A bottleneck search seeded on the pad inherits the pad's width as its ceiling.** Maximin
+   Dijkstra from a pixel 0.5 mm from a region edge can never report more than 1.0 mm, so every
+   route ties, the queue's pop order picks the winner, and a 5.5 mm plane was reported as a
+   1.0 mm plane hugging an edge for 10 mm. Free the escape zone, search the field.
+2. **The escape is not the neck.** Copper leaving a 1.27 mm-pitch TO-252 pin or a 1.1 mm-pitch
+   module pad CANNOT be 60 mil wide; judging it by the run's floor condemns every correct board.
+   Field and escape are separate measurements with separate verdicts.
+3. And when two terminals are closer than twice the escape radius there is no field at all --
+   the search has no gradient and wanders. Report those as escape-bound, give no neck verdict.
+
+Two more semantics worth keeping: **rate heating on RMS, not the peak** (a 2.1 A / 577 us pulse
+at 12.5 % duty heats like 0.74 A; the peak sets IR drop, a different test against a different
+budget), and **the vias are the bottleneck, not the copper** (a 0.3 mm barrel plated 25 um is
+0.024 mm2, about a 20 mil trace -- a 2 A terminal on one via is a defect nothing else reports).
+
+With the tool honest it found two real defects on a board I had just declared good: a +5V region
+edge running along the bench regulator's own input pad (0.10 mm of copper beside it) and a 1.00
+mm escape at the MIC29302 output carrying 0.72 A against 0.74 A rms. Actioned: planecheck.py,
+power-budget.json as an authored artifact, pass P in the stage-E chain with planecheck a blocking
+gate of E and F, "Pass P" in the workflow doc, AGENTS/CLAUDE rows, the board-creation skill.
+
