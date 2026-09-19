@@ -203,6 +203,13 @@ STAGES = [
             "Checkpoint first, and verify the checkpoint's -<docUuid8> suffix "
             "against board.json pcbUuid: reading the UI over the bridge can leave "
             "the SCHEMATIC active and silently checkpoint the wrong document.",
+            "FINISH POWER BEFORE TIER 2 -- every power net in ONE PIECE, proved "
+            "by netconnect (which unions the real copper: pads, vias, tracks, "
+            "fills and every poured piece per layer) and not by reading the DRC's "
+            "rat's-nest ledger, which names endpoints and cannot tell you which "
+            "pad is stranded. That includes the fine-pitch pins' stubs to their "
+            "own decaps, any local power net with no plane of its own (a USB VBUS "
+            "input), and the test points last, on whatever layer is still free.",
             "PASS P COMES BEFORE TIER 2, not at stage F. Every power net becomes a "
             "poured region on ONE inner layer with a locked via at each rail pin, "
             "so the router never sees a power net and the outer layers stay free "
@@ -254,6 +261,9 @@ STAGES = [
              "doc": None, "blocking": True},
             {"label": "power planes: neck, ampacity, IR drop, via count per terminal",
              "cmd": ["python", "{S}/planecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
+            {"label": "every power net in ONE piece (netconnect, from the copper)",
+             "cmd": ["python", "{S}/netconnect.py", "--board", "{board}"],
              "doc": "pcb", "blocking": True},
             {"label": "DRC (run pcb_Drc.check(false,true,true) -- all three args)",
              "cmd": None, "doc": "pcb", "blocking": True,
