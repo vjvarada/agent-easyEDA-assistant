@@ -299,13 +299,10 @@ def sync_pcb(board: str, panel: str) -> dict:
     # parts and the outline; a routed board is invisible in the hub without
     # this, and "the hub is not updating" is what that looks like from outside
     # (user, 2026-09-20). boardview_k reads it through --geom.
-    ok_cu = False
+    ok_cu, cu_counts = False, {}
     try:
-        import routecheck                                   # noqa: PLC0415
-        g = routecheck.snapshot()
-        (bd / f"{board}.copper.json").write_text(
-            json.dumps({"pads": g["pads"], "segs": g["segs"], "vias": g["vias"]}),
-            encoding="utf-8")
+        import coppersnap                                   # noqa: PLC0415
+        cu_counts = coppersnap.capture(board)
         ok_cu = True
     except Exception as e:                                  # noqa: BLE001
         cu_err = str(e)[:160]
@@ -324,9 +321,9 @@ def sync_pcb(board: str, panel: str) -> dict:
             s = json.loads(snap.read_text(encoding="utf-8"))
             counts = {"parts": len(s.get("components") or [])}
             if ok_cu:
-                cu = json.loads((bd / f"{board}.copper.json").read_text(encoding="utf-8"))
-                counts["tracks"] = len(cu.get("segs") or [])
-                counts["vias"] = len(cu.get("vias") or [])
+                counts["tracks"] = cu_counts.get("segs", 0)
+                counts["vias"] = cu_counts.get("vias", 0)
+                counts["pours"] = cu_counts.get("pours", 0)
         except Exception:                                  # noqa: BLE001
             pass
     return {"ok": ok_snap, "counts": counts, "changes": [], "note": "; ".join(note)}

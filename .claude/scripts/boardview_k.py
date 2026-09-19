@@ -267,6 +267,10 @@ class SnapBoard:
             g = _json.loads(Path(geom).read_text(encoding="utf-8"))
         self.segs = list(g.get("segs") or [])
         self.vias = list(g.get("vias") or [])
+        # poured/filled copper (coppersnap.py). A snapshot alone has none, which
+        # is why a board's power PLANES were invisible in the hub even after the
+        # tracks arrived (user, 2026-09-20: "I don't see the polygons").
+        self.pours = list(g.get("pours") or [])
         # copper layers: a snapshot does not say; take `copper_layers` (an int) when it carries
         # one, else whatever the tracks use, else two
         ids = {int(s.get("layer") or 1) for s in self.segs}
@@ -384,7 +388,10 @@ class SnapBoard:
         return out
 
     def items(self) -> list[dict]:
-        """Tracks and vias in `board_items` shape (no zones: a snapshot carries no fills)."""
+        """Tracks, vias and poured copper in `board_items` shape. A bare placement
+        snapshot carries no fills; a copper file from `coppersnap.py` does, and
+        they arrive here as `zone` items so the renderer's existing translucent
+        per-layer zone pass draws them."""
         Y = self._Y
         out = []
         for s in self.segs:
@@ -399,6 +406,20 @@ class SnapBoard:
             out.append({"tag": "via", "net": v.get("net") or "", "layers": list(self.copper),
                         "geoms": [Point(at).buffer(sz / 2, 8)] * len(self.copper), "size": sz,
                         "drill": float(v.get("drill") or sz / 2), "at": at})
+        for z in self.pours:
+            rings = z.get("rings") or []
+            if not rings or len(rings[0]) < 3:
+                continue
+            shell = [(float(x), Y(y)) for x, y in rings[0]]
+            holes = [[(float(x), Y(y)) for x, y in r] for r in rings[1:] if len(r) >= 3]
+            pg = Polygon(shell, holes or None)
+            if not pg.is_valid:
+                pg = pg.buffer(0)
+            if pg.is_empty:
+                continue
+            lay = SNAP_LAYER.get(int(z.get("layer") or 1), "F.Cu")
+            out.append({"tag": "zone", "net": z.get("net") or "", "layers": [lay],
+                        "geoms": [pg]})
         return out
 
     def report(self) -> str:
@@ -1045,6 +1066,7 @@ def main() -> int:
                          ".kicad_pcb; bare = boards/<b>/<b>.snapshot.json. Pad shapes from the footprint cache "
                          "($AGENT_CACHE_DIR), checked against the snapshot's own pad centres")
     ap.add_argument("--geom", help="with --snapshot: a live-geom.json (segs/vias) to draw as tracks and vias")
+    ap.add_argument("--layers", help="comma list of copper layers to draw (F.Cu,In1.Cu,In2.Cu,B.Cu); default all. Pads, the outline, holes and silk are always drawn -- hiding a layer hides its COPPER, not the board.")
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", type=int, default=960)
     ap.add_argument("--ratsnest", action="store_true", help="draw the rat's nest of what the copper leaves unconnected")
@@ -1079,6 +1101,17 @@ def main() -> int:
         copper = kb.copper_layers(pcb)
         pads = board_pads(pcb, copper)
         items = board_items(pcb, copper)
+    if a.layers:
+        # Hide a layer's COPPER, never the board: pads, outline, holes and silk
+        # stay, or "show me In2 only" returns a picture nobody can place.
+        want = {w.strip() for w in a.layers.split(",") if w.strip()}
+        items = [it for it in items if set(it.get("layers") or []) & want]
+        keep = [l for l in getattr(pcb, "copper", []) if l in want]
+        if keep:
+            try:
+                pcb.copper = keep
+            except Exception:                                # noqa: BLE001, S110
+                pass
     if a.window:
         frame = tuple(float(v) for v in a.window.split(","))
     else:

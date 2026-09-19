@@ -622,6 +622,58 @@ def artifact_token(dest: Path) -> str:
     return h.hexdigest()[:12]
 
 
+SNAP_L = {1: "F.Cu", 2: "B.Cu", 15: "In1.Cu", 16: "In2.Cu"}
+
+
+def copper_layers_of(board: str) -> list[str]:
+    """The copper layers this board actually has something on, top-down. Read
+    from the copper file so the UI offers the four that are real rather than the
+    thirty the format allows."""
+    cop = sources(board).get("copper")
+    if not cop or not cop.exists():
+        return []
+    try:
+        d = json.loads(cop.read_text(encoding="utf-8"))
+    except Exception:                                        # noqa: BLE001
+        return []
+    ids = {int(x.get("layer") or 1) for x in (d.get("segs") or [])}
+    ids |= {int(x.get("layer") or 1) for x in (d.get("pours") or [])}
+    if d.get("vias"):
+        ids |= {1, 2}
+    order = [1, 15, 16, 2]
+    return [SNAP_L[i] for i in order if i in ids and i in SNAP_L]
+
+
+def pcb_variant(board: str, layers: str, rev: str) -> Path | None:
+    """`pcb.png` restricted to a set of copper layers, built on demand and cached
+    under the rev token, so toggling a layer costs one render and then nothing."""
+    dest = OUT / board
+    key = hashlib.sha1((layers + "|" + rev).encode()).hexdigest()[:10]
+    out = dest / f"pcb-{key}.png"
+    if out.exists():
+        return out
+    easyeda = board_kind(board) == "easyeda"
+    env = None
+    if easyeda:
+        snap = sources(board)["snap"]
+        if not snap.exists():
+            return None
+        source = ["--snapshot", str(snap)]
+        cop = sources(board)["copper"]
+        if cop.exists():
+            source += ["--geom", str(cop)]
+        env = dict(os.environ, AGENT_CACHE_DIR=str(HERE / "cache"), PYTHONIOENCODING="utf-8")
+    else:
+        if not sources(board)["pcb"].exists():
+            return None
+        source = []
+    r = subprocess.run([sys.executable, str(HERE / "boardview_k.py"), "--board", board, *source,
+                        "--ratsnest", "--fit", "near", "--size", "2000", "--layers", layers,
+                        "-o", str(out)],
+                       capture_output=True, text=True, cwd=str(ROOT), env=env)
+    return out if r.returncode == 0 and out.exists() else None
+
+
 def refresh(board: str, force: bool = False) -> dict:
     dest = OUT / board
     dest.mkdir(parents=True, exist_ok=True)
@@ -651,6 +703,14 @@ def refresh(board: str, force: bool = False) -> dict:
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
 <title>Board live preview</title><style>
+#layers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);font-size:11px}
+#layers .lab{color:var(--dim);margin-right:2px}
+#layers button{font-size:11px;padding:2px 8px;border-radius:12px;display:inline-flex;
+  align-items:center;gap:5px}
+#layers button.off{opacity:.4;text-decoration:line-through}
+#layers i{width:10px;height:10px;border-radius:3px;display:inline-block;font-style:normal}
+
 :root{
   --bg:#14161a; --panel:#1a1d23; --fg:#e8eaed; --dim:#9aa3ad; --line:#2a2f37;
   --ok:#4ec9a4; --bad:#e06c75; --acc:#5aa9e6; --warn:#e5c07b;
@@ -817,11 +877,14 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
   <button id="fitw" title="Fit width  ( w )">Fit&nbsp;W</button>
   <button id="invert" title="Invert colours  ( i )">&#9686;</button>
   <button id="boxbtn" class="on" title="Show/hide the block boxes on the board  ( x )">Boxes</button>
+  <button id="layerbtn" class="on" title="Copper layers  ( l )">Layers</button>
   <button id="sidebtn" class="on" title="Block list  ( b )">Blocks</button>
   <button id="refresh" title="Rebuild now  ( r )">&#8635;</button>
   <button id="helpbtn" title="Shortcuts  ( ? )">?</button>
   <span id="status"><span id="note"></span><span class="dot" id="dot"></span><span id="when">—</span></span>
 </header>
+
+<div id="layers" hidden></div>
 
 <div id="agent">
   <span class="adot" id="adot"></span>
@@ -1240,6 +1303,7 @@ function setMode(m) {
     if (v.needFit || !v.restore()) v.fit();
   }));
   try { sessionStorage.setItem('kmode', m); } catch (e) {}
+  renderLayers();
 }
 
 let sideWanted = true;
@@ -1435,6 +1499,79 @@ async function pullActivity(first) {
   const live = state.act.last && (Date.now() / 1000 - state.act.last.ts) < 120;
   $('#agent').classList.toggle('live', !!live);
 }
+// ---------------------------------------------------------------- layers
+// Which copper layers the board has, and which of them are hidden. The picture
+// is a server-side raster, so hiding a layer is a re-render, not a CSS toggle
+// -- the variant is cached under the same rev token, so the second visit to a
+// layer set costs nothing.
+const LCOL = { 'F.Cu': '#c83232', 'In1.Cu': '#3c8c3c', 'In2.Cu': '#a08040', 'B.Cu': '#4a7ad0' };
+state.layers = [];        // present on this board
+state.lhidden = [];       // hidden by the user
+state.lshow = true;       // is the strip open
+
+function toggleLayers() {
+  state.lshow = !state.lshow;
+  const b = document.getElementById('layerbtn');
+  if (b) b.classList.toggle('on', state.lshow);
+  renderLayers();
+}
+
+function layerParam() {
+  if (!state.layers.length || !state.lhidden.length) return '';
+  const on = state.layers.filter(l => state.lhidden.indexOf(l) < 0);
+  return on.length ? '&layers=' + encodeURIComponent(on.join(',')) : '';
+}
+
+function saveLayers() {
+  try { localStorage.setItem('lay:' + qb(), JSON.stringify(state.lhidden)); } catch (e) {}
+}
+function loadLayers() {
+  try {
+    const v = JSON.parse(localStorage.getItem('lay:' + qb()) || '[]');
+    state.lhidden = Array.isArray(v) ? v : [];
+  } catch (e) { state.lhidden = []; }
+}
+
+function renderLayers() {
+  const box = document.getElementById('layers');
+  if (!box) return;
+  const show = state.lshow && state.mode !== 'sch' && state.layers.length > 0;
+  box.hidden = !show;
+  if (!show) return;
+  const parts = ['<span class="lab">copper</span>'];
+  state.layers.forEach(l => {
+    const off = state.lhidden.indexOf(l) >= 0;
+    parts.push('<button data-l="' + l + '" class="' + (off ? 'off' : 'on') + '">'
+      + '<i style="background:' + (LCOL[l] || '#888') + '"></i>' + l + '</button>');
+  });
+  parts.push('<span style="flex:1"></span>');
+  parts.push('<button data-all="1">All</button>');
+  box.innerHTML = parts.join('');
+  box.querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.all) state.lhidden = [];
+      else {
+        const l = b.dataset.l, i = state.lhidden.indexOf(l);
+        if (i < 0) state.lhidden.push(l); else state.lhidden.splice(i, 1);
+      }
+      saveLayers(); renderLayers(); reloadBoard();
+    };
+  });
+}
+
+function reloadBoard() {
+  if (!state.rev || state.rev === -1) return;
+  views.pcb.load('/pcb.png?board=' + qb() + '&r=' + state.rev + layerParam(),
+                 state.rev + ':' + state.lhidden.join(','), null);
+}
+
+async function loadCopperLayers() {
+  const r = await jget('/api/copperlayers?board=' + qb());
+  state.layers = (r && r.layers) || [];
+  loadLayers();
+  renderLayers();
+}
+
 function renderActivity() {
   const ev = state.act.last;
   if (!ev) return;
@@ -1522,7 +1659,9 @@ async function pull(force) {
   if (s.ok) views.sch.load('/sch.svg?board=' + qb() + '&r=' + st.rev, st.rev, state.index);
   else views.sch.setEmpty('No schematic yet\n\n' + (s.msg || ''));
   if (p.ok) {
-    views.pcb.load('/pcb.png?board=' + qb() + '&r=' + st.rev, st.rev, null);
+    views.pcb.load('/pcb.png?board=' + qb() + '&r=' + st.rev + layerParam(),
+                   st.rev + ':' + state.lhidden.join(','), null);
+    loadCopperLayers();
     jget('/api/pcbblocks?board=' + qb() + '&r=' + st.rev)
       .then(fr => { views.pcb.setFrames(fr); renderBlocks(); })
       .catch(() => { views.pcb.setFrames(null); renderBlocks(); });
@@ -1565,6 +1704,7 @@ document.addEventListener('keydown', e => {
     case 'p': setMode('pcb'); break;
     case 'd': setMode('split'); break;
     case 'b': toggleSide(); break;
+    case 'l': toggleLayers(); break;
     case 'i': v.el.classList.toggle('invert'); break;
     case 'x': ui.boxesOn = !ui.boxesOn; ui.redrawBoxes(); break;
     case 'm': ui.minimapOn = !ui.minimapOn;
@@ -1591,6 +1731,7 @@ $('#fit').onclick = () => focused().fit();
 $('#fitw').onclick = () => focused().fitWidth();
 $('#invert').onclick = () => focused().el.classList.toggle('invert');
 $('#sidebtn').onclick = toggleSide;
+$('#layerbtn').onclick = toggleLayers;
 $('#boxbtn').onclick = () => { ui.boxesOn = !ui.boxesOn; ui.redrawBoxes(); };
 $('#refresh').onclick = () => pull(true);
 function showHelp(on) {
@@ -1735,6 +1876,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"boards": self.boards, "selected": self.selected}),
                               "application/json")
 
+        if u.path == "/api/copperlayers":
+            return self._send(200, json.dumps({"layers": copper_layers_of(board)}),
+                              "application/json")
+
         if u.path == "/api/state":
             if board not in self.boards:
                 type(self).boards = discover()
@@ -1748,6 +1893,11 @@ class Handler(BaseHTTPRequestHandler):
             name = {"/sch.svg": "sch.svg", "/pcb.png": "pcb.png", "/api/pcbblocks": "pcbblocks.json",
                     "/api/index": "index.json"}[u.path]
             p = OUT / board / name
+            want = (q.get("layers") or [""])[0]
+            if name == "pcb.png" and want:
+                v = pcb_variant(board, want, (q.get("r") or [""])[0] or "0")
+                if v is not None:
+                    p = v
             if not p.exists():
                 if u.path == "/api/index":
                     return self._send(200, json.dumps({"w": 0, "h": 0, "frames": [],
