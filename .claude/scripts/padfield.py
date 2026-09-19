@@ -113,18 +113,26 @@ def poly_ok(pts, net, geom, skip_vias, layer=LAYER_TOP, own=None):
     """A FILL has no auto-clearance: prove the SHAPE against everything. Any
     polygon, not just a box, so the tab can be the shape the terminal needs.
 
-    `own` is this terminal's own pad (x, y): the tab overlaps THAT by design and
-    nothing else. A SAME-NET neighbour is still an obstacle -- it is not a short,
-    so no rule objects, but a tab that runs sideways across the pad next door is
-    wrong twice over: it reads as a mistake, and it spends its copper going
-    nowhere instead of out into free space. U5.35's tab did exactly that, lying
-    across U5.34's pad (2026-09-19)."""
+    `own` is this TERMINAL's pads -- one (x, y) or a list of them: the tab
+    overlaps those by design and nothing else. A SAME-NET neighbour outside the
+    terminal is still an obstacle: it is not a short, so no rule objects, but a
+    tab that wanders sideways across the pad next door reads as a mistake and
+    spends its copper going nowhere instead of out into free space (U5.35's tab
+    did exactly that across U5.34's pad, 2026-09-19).
+
+    Two ADJACENT pads of the same net on the same part are not neighbours,
+    though -- they are one terminal, and the copper joining them is the point.
+    The GSM module's VBAT pair (U5.34/35, 2.1 A burst) was left as three
+    diagonal stubs fanning out of ONE of the two pads because this rule could
+    not tell those cases apart (user, 2026-09-20). Pass both centres as `own`
+    and the tab spans them."""
     poly = Polygon(pts)
     if not poly.is_valid:
         poly = poly.buffer(0)
+    owns = [] if own is None else ([own] if isinstance(own[0], (int, float)) else list(own))
     for p in geom["pads"]:
         if p.get("net") == net:
-            if own is not None and math.hypot(p["x"] - own[0], p["y"] - own[1]) < 0.05:
+            if any(math.hypot(p["x"] - o[0], p["y"] - o[1]) < 0.05 for o in owns):
                 continue                      # our own pad: overlap is the bond
             if not p.get("hole") and p.get("layer") not in (layer, 12, None):
                 continue
@@ -163,6 +171,9 @@ def main(argv=None):
     ap.add_argument("--regions", required=True)
     ap.add_argument("--budget")
     ap.add_argument("--only", action="append", default=[], help="DES.PIN; repeatable")
+    ap.add_argument("--group", action="append", default=[],
+                    help="DES.PIN+DES.PIN: adjacent same-net pads of one part that are ONE "
+                         "terminal, given one tab spanning both. Repeatable.")
     ap.add_argument("--all", action="store_true",
                     help="every HIGH-CURRENT terminal in the budget (see --min-amps)")
     ap.add_argument("--min-amps", type=float, default=0.2,
@@ -228,6 +239,26 @@ return out;""", timeout=120)
             # and would have been given a copper tab (2026-09-19).
             if need.get(key, 0.0) / max(a.factor, 1e-9) >= a.min_amps:
                 targets.append(key)
+    # terminal GROUPS: adjacent same-net pads of one part are one terminal, and
+    # the copper joining them is the point -- a 2.1 A VBAT pair wants one tab,
+    # not a stub off each pad (user, 2026-09-20).
+    grp = {}
+    for spec in a.group:
+        members = [m.strip() for m in spec.split("+") if m.strip()]
+        members = [m for m in members if m in pad_of]
+        if len(members) < 2:
+            print(f"  group {spec}: needs two known pads -- ignored")
+            continue
+        nets = {pad_of[m][0].get("net") for m in members}
+        if len(nets) != 1:
+            print(f"  group {spec}: pads are on different nets {sorted(nets)} -- ignored")
+            continue
+        grp[members[0]] = members
+        for m in members[1:]:
+            if m in targets:
+                targets.remove(m)
+        if members[0] not in targets:
+            targets.append(members[0])
     targets = [t for t in targets if t in pad_of]
 
     plan = {"name": f"padfield {a.board}", "fills": [], "vias": [], "delete": []}
@@ -245,6 +276,32 @@ return out;""", timeout=120)
         g = min(geom["pads"], key=lambda q: math.hypot(q["x"] - px, q["y"] - py))
         hx, hy = ((g["hx"], g["hy"]) if math.hypot(g["x"] - px, g["y"] - py) < 0.05
                   else (p["w_mm"] / 2, p["h_mm"] / 2))
+        owns = [(px, py)]
+        seeds = None
+        members = grp.get(key)
+        if members:
+            # the terminal is the UNION of its pads: root extent, centre and
+            # current all come from the whole group
+            boxes = []
+            for m in members:
+                mp = pad_of[m][0]
+                mx, my = mp["at_mm"]
+                mg = min(geom["pads"], key=lambda q: math.hypot(q["x"] - mx, q["y"] - my))
+                if math.hypot(mg["x"] - mx, mg["y"] - my) < 0.05:
+                    boxes.append((mg["x"] - mg["hx"], mg["y"] - mg["hy"],
+                                  mg["x"] + mg["hx"], mg["y"] + mg["hy"]))
+                else:
+                    boxes.append((mx - mp["w_mm"] / 2, my - mp["h_mm"] / 2,
+                                  mx + mp["w_mm"] / 2, my + mp["h_mm"] / 2))
+                owns.append((mx, my))
+            x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
+            x1 = max(b[2] for b in boxes); y1 = max(b[3] for b in boxes)
+            px, py = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            hx, hy = (x1 - x0) / 2.0, (y1 - y0) / 2.0
+            seeds = [(pad_of[m][0]["at_mm"][0], pad_of[m][0]["at_mm"][1]) for m in members]
+            owns = list({(round(o[0], 3), round(o[1], 3)) for o in owns})
+            print(f"  {key:<8} grouped with {', '.join(members[1:])}: one terminal "
+                  f"{2*hx:.2f} x {2*hy:.2f} mm")
         # THE BUDGET DECIDES THE VIA COUNT -- there is no floor of two. A pad
         # that needs 0.4 A gets ONE 0.9 A via; giving it two is 4x its actual
         # current and reads as over-engineering, which is exactly how it looked
@@ -261,7 +318,11 @@ return out;""", timeout=120)
         # THIS TERMINAL'S OWN DROPS, by the stub CHAIN and not by a radius: the
         # cap next door can have its via 1.36 mm away, and a radius sweep would
         # delete it and orphan that pad (C26 sat that close to C29).
-        chain_pts, frontier = [(px, py)], [(px, py)]
+        # Seed the stub chain from EVERY pad of the terminal. Seeded from the
+        # group's centroid alone it found U5.34's tab and missed the three
+        # diagonals hanging off U5.35, which are the copper being replaced.
+        start = list(seeds) if seeds else [(px, py)]
+        chain_pts, frontier = list(start), list(start)
         chain_segs = []
         # A DROP STUB ENDS AT A VIA. Following every short same-net segment
         # instead walked the RP2350's real +1V1 feed -- five chained 2.4 mm
@@ -319,7 +380,13 @@ return out;""", timeout=120)
         # U3.4's 9 and would have re-laid the regulator's thermal array as a row.
         in_pad = [v for v in geom["vias"] if v["net"] == net
                   and abs(v["x"] - px) <= hx + 0.3 and abs(v["y"] - py) <= hy + 0.3]
-        if len(mine) > 4 or len(in_pad) > 4:
+        # The "already has many vias, leave it" half of this guard counts along
+        # the STUBS, and across a two-pad terminal those add up on their own --
+        # U5's VBAT pair reached 5 between them and was mistaken for an array.
+        # An explicit --group is a statement of intent, so there only the true
+        # array signature counts: vias INSIDE the pad.
+        many = len(in_pad) > 4 if members else (len(mine) > 4 or len(in_pad) > 4)
+        if many:
             print(f"  {key:<8} {net:<10} {max(len(mine), len(in_pad))} vias: "
                   f"a deliberate array, left alone")
             continue
@@ -402,7 +469,18 @@ return out;""", timeout=120)
             far = d0 + (ranks - 1) * pitch + r + a.edge
             half_field = min(across, span / 2 + r + a.edge)
             pts = tab_profile(px, py, ux, uy, near, ext, far, across, half_field, a.chamfer)
-            ok, why = poly_ok(pts, net, gsub, skip, own=(px, py))
+            if members:
+                # A GROUPED terminal must also BOND its pads: the profile grows
+                # outward from the terminal's edge and would otherwise leave the
+                # gap between the two pads bare, which is the whole complaint.
+                from shapely.geometry import box as _bx                # noqa: PLC0415
+                merged = Polygon(pts).union(_bx(px - hx, py - hy, px + hx, py + hy))
+                if merged.geom_type != "Polygon" or not merged.is_valid:
+                    merged = merged.buffer(0)
+                if merged.geom_type == "Polygon":
+                    pts = [(round(x, 4), round(y, 4))
+                           for x, y in merged.exterior.coords[:-1]]
+            ok, why = poly_ok(pts, net, gsub, skip, own=owns)
             if not ok:
                 bad = "tab: " + why
                 continue

@@ -800,6 +800,22 @@ return out;""", timeout=120)
                 r_ = _B(q["x"] - q["hx"], q["y"] - q["hy"], q["x"] + q["hx"], q["y"] + q["hy"])
                 if poly.intersects(r_):
                     hit.append(q)
+            # Adjacent same-net pads of ONE PART are one terminal, and a tab
+            # bonding them is the correct drawing, not a crossing -- the GSM
+            # module's VBAT pair is exactly that (user, 2026-09-20). Count a
+            # crossing only across parts, or across pads too far apart to be
+            # one terminal.
+            if len(hit) > 1:
+                owner = {}
+                for c_ in snap["components"]:
+                    for q_ in c_["pads"]:
+                        owner[(round(q_["at_mm"][0], 2), round(q_["at_mm"][1], 2))] = c_["des"]
+                des = [owner.get((round(q["x"], 2), round(q["y"], 2))) for q in hit]
+                if len(set(d for d in des if d)) == 1 and all(des):
+                    span = max(math.hypot(a_["x"] - b_["x"], a_["y"] - b_["y"])
+                               for a_ in hit for b_ in hit)
+                    if span <= 3.0:
+                        hit = hit[:1]           # one terminal, spanned by design
             if not hit:
                 continue
             cx, cy = poly.centroid.x, poly.centroid.y
