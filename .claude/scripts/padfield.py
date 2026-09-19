@@ -54,7 +54,7 @@ def rect_corners(cx, cy, hx, hy):
     return [(cx - hx, cy - hy), (cx + hx, cy - hy), (cx + hx, cy + hy), (cx - hx, cy + hy)]
 
 
-def tab_profile(px, py, ux, uy, u0, u_end, half_root, half_field, chamfer):
+def tab_profile(px, py, ux, uy, u0, u_hold, u_end, half_root, half_field, chamfer):
     """The TAB as a shape, not a box: full pad width at the root, a 45 degree
     taper down to the width the via field actually needs, and chamfered outer
     corners. A rectangle grown to the widest point is over-engineering you can
@@ -64,9 +64,17 @@ def tab_profile(px, py, ux, uy, u0, u_end, half_root, half_field, chamfer):
     """
     sx, sy = -uy, ux
     taper = max(0.0, half_root - half_field)
-    u1 = min(u0 + taper, u_end - 0.05)
+    # HOLD THE PAD'S FULL WIDTH UNTIL THE PAD'S EDGE, then taper. Tapering from
+    # inside the pad leaves the pad's own corners standing proud of the copper
+    # that is narrowing away from them -- two little wedges either side of the
+    # root that read as a mistake, because they are one (user, 2026-09-19).
+    # Flush at the edge, flare outside it.
+    u_hold = max(u0, min(u_hold, u_end - 0.05))
+    u1 = min(u_hold + taper, u_end - 0.05)
     c = max(0.0, min(chamfer, half_field * 0.6, (u_end - u1) * 0.45))
     loc = [(u0, -half_root)]
+    if u_hold > u0 + 1e-6:
+        loc.append((u_hold, -half_root))
     if taper > 1e-6:
         loc.append((u1, -half_field))
     if c > 1e-6:
@@ -76,6 +84,8 @@ def tab_profile(px, py, ux, uy, u0, u_end, half_root, half_field, chamfer):
         loc += [(u_end, -half_field), (u_end, half_field)]
     if taper > 1e-6:
         loc.append((u1, half_field))
+    if u_hold > u0 + 1e-6:
+        loc.append((u_hold, half_root))
     loc.append((u0, half_root))
     out, seen = [], set()
     for u, v in loc:
@@ -376,7 +386,7 @@ return out;""", timeout=120)
             near = ext - 0.15                      # overlap the pad so it bonds
             far = d0 + (ranks - 1) * pitch + r + a.edge
             half_field = min(across, span / 2 + r + a.edge)
-            pts = tab_profile(px, py, ux, uy, near, far, across, half_field, a.chamfer)
+            pts = tab_profile(px, py, ux, uy, near, ext, far, across, half_field, a.chamfer)
             ok, why = poly_ok(pts, net, gsub, skip)
             if not ok:
                 bad = "tab: " + why
