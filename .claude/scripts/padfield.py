@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""padfield.py -- make a high-current terminal LOOK like one: replace the pile of
+stubs at a pad with ONE rectangular copper tab holding a neat row of vias.
+
+`powervias.py` sizes a pad-to-plane drop correctly but draws it as one stub per
+via, and a topped-up terminal ends up with a 12 mil stub at one angle and a
+1.3 mm stub at another -- electrically fine, visibly accidental (user, 2026-09-19:
+"the way you're connecting the diode with the two wires seems a little weird,
+why not make it look a bit neater"). A real board draws a high-current terminal
+as a copper TAB off the pad with its vias in a row inside it.
+
+  python padfield.py --board <b> --regions <plan> [--budget <budget.json>]
+                     [--only D5.2 --only D2.1] [--all] [--apply]
+
+For each terminal it:
+  1. sizes the via count from the power budget (same rule as powervias:
+     vias = A_rms x factor / the per-via rating), minimum 2 for a field;
+  2. picks the exit direction away from the part's centre, then tries the rest;
+  3. lays the vias in a ROW perpendicular to that exit, centred on the pad;
+  4. draws a rectangle from just inside the pad out past the vias, wide enough
+     to hold the row -- and CLEARANCE-CHECKS it against every foreign pad, track
+     and via, because a Fill has no auto-clearance (that is the whole reason a
+     spreader must be a Fill and not a pour: the pour clears around it);
+  5. deletes the terminal's old stubs and drop vias and creates the new ones
+     LOCKED plus the fill.
+
+Nothing is created unless the rectangle and every via clear the board. A
+terminal that cannot fit a field keeps its stubs and says so.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from edabridge import exj, preflight  # noqa: E402
+import routecheck  # noqa: E402
+from plancheck import R_TT, R_TP, R_VP, R_VT, R_VV, EPS_QUANT, pt_rect_dist  # noqa: E402
+from powervias import (load_regions, point_in_poly, dist_to_poly_edge,  # noqa: E402
+                       via_ok, via_amp, budget_amps, MIL, DIRS)
+
+LAYER_TOP, LAYER_BOT = 1, 2
+
+
+def rect_corners(cx, cy, hx, hy):
+    return [(cx - hx, cy - hy), (cx + hx, cy - hy), (cx + hx, cy + hy), (cx - hx, cy + hy)]
+
+
+def seg_rect_gap(a, b, cx, cy, hx, hy):
+    """Distance from segment a-b to an axis-aligned rectangle (0 if it hits)."""
+    best = min(pt_rect_dist(a[0], a[1], cx, cy, hx, hy),
+               pt_rect_dist(b[0], b[1], cx, cy, hx, hy))
+    # sample along the segment: enough for the sizes involved here
+    n = max(2, int(math.dist(a, b) / 0.1))
+    for i in range(n + 1):
+        t = i / n
+        px, py = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        best = min(best, pt_rect_dist(px, py, cx, cy, hx, hy))
+    return best
+
+
+def rect_ok(cx, cy, hx, hy, net, geom, skip_vias, layer=LAYER_TOP):
+    """A FILL has no auto-clearance: prove the rectangle against everything."""
+    for p in geom["pads"]:
+        if p.get("net") == net:
+            continue
+        if not p.get("hole") and p.get("layer") not in (layer, 12, None):
+            continue
+        # pad rect vs our rect: nearest point of theirs to ours
+        gap = 1e9
+        for (qx, qy) in rect_corners(p["x"], p["y"], p["hx"], p["hy"]):
+            gap = min(gap, pt_rect_dist(qx, qy, cx, cy, hx, hy))
+        for (qx, qy) in rect_corners(cx, cy, hx, hy):
+            gap = min(gap, pt_rect_dist(qx, qy, p["x"], p["y"], p["hx"], p["hy"]))
+        if gap < R_TP - EPS_QUANT:
+            return False, f"pad {p.get('net') or 'nc'} at ({p['x']:.2f},{p['y']:.2f}) gap {gap:.3f}"
+    for s in geom["segs"]:
+        if s.get("net") == net or s.get("layer") != layer:
+            continue
+        gap = seg_rect_gap(tuple(s["a"]), tuple(s["b"]), cx, cy, hx, hy) - s.get("hw", 0.1)
+        if gap < R_TT - EPS_QUANT:
+            return False, f"track {s.get('net')} gap {gap:.3f}"
+    for v in geom["vias"]:
+        if v["net"] == net or (v["x"], v["y"]) in skip_vias:
+            continue
+        gap = pt_rect_dist(v["x"], v["y"], cx, cy, hx, hy) - v["r"]
+        if gap < R_VT - EPS_QUANT:
+            return False, f"via {v['net']} at ({v['x']:.2f},{v['y']:.2f}) gap {gap:.3f}"
+    return True, ""
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--board", required=True)
+    ap.add_argument("--regions", required=True)
+    ap.add_argument("--budget")
+    ap.add_argument("--only", action="append", default=[], help="DES.PIN; repeatable")
+    ap.add_argument("--all", action="store_true",
+                    help="every HIGH-CURRENT terminal in the budget (see --min-amps)")
+    ap.add_argument("--min-amps", type=float, default=0.2,
+                    help="with --all: only terminals whose budget current (RMS) is "
+                         "at least this. A copper tab is for a terminal that carries "
+                         "current; a pull-up's pad keeps its stub (default 0.2 A)")
+    ap.add_argument("--factor", type=float, default=2.0)
+    ap.add_argument("--via", default="0.6/0.3", help="diameter/drill mm")
+    ap.add_argument("--gap", type=float, default=0.35, help="between vias in the row, mm")
+    ap.add_argument("--edge", type=float, default=0.25,
+                    help="copper around a via inside the tab, mm")
+    ap.add_argument("--margin", type=float, default=0.05)
+    ap.add_argument("--inset", type=float, default=0.5, help="via this far inside the region, mm")
+    ap.add_argument("--apply", action="store_true")
+    a = ap.parse_args(argv)
+
+    dia, drill = (float(v) for v in a.via.split("/"))
+    r = dia / 2
+    regions = load_regions(a.regions)
+    snap = json.load(open(os.path.join(ROOT, "boards", a.board,
+                                       f"{a.board}.snapshot.json"), encoding="utf-8"))
+    preflight()
+    geom = routecheck.snapshot()
+    need = budget_amps(a.budget or os.path.join(ROOT, "boards", a.board,
+                                                "power-budget.json"), a.factor)
+    per_via = via_amp(dia)
+
+    # every pad, with its component centre
+    pad_of = {}
+    for c in snap["components"]:
+        pts = [tuple(p["at_mm"]) for p in c["pads"]]
+        cx = sum(q[0] for q in pts) / len(pts)
+        cy = sum(q[1] for q in pts) / len(pts)
+        for p in c["pads"]:
+            pad_of[f"{c['des']}.{p['n']}"] = (p, (cx, cy), c)
+
+    # which terminals to field
+    targets = list(a.only)
+    if a.all:
+        for key, (p, _, c) in pad_of.items():
+            if p.get("net") not in regions or key in targets:
+                continue
+            # a tab is for a terminal that CARRIES something. Every pad with two
+            # vias is not that: a 12 mA divider leg had picked up a second drop
+            # and would have been given a copper tab (2026-09-19).
+            if need.get(key, 0.0) / max(a.factor, 1e-9) >= a.min_amps:
+                targets.append(key)
+    targets = [t for t in targets if t in pad_of]
+
+    plan = {"name": f"padfield {a.board}", "fills": [], "vias": [], "delete": []}
+    print(f"padfield {a.board}: {len(targets)} terminal(s), one {dia} mm via = "
+          f"{per_via:.2f} A, factor {a.factor}\n")
+
+    for key in sorted(targets):
+        p, (ccx, ccy), comp = pad_of[key]
+        net = p.get("net")
+        px, py = p["at_mm"]
+        if net not in regions:
+            print(f"  {key:<8} {net}: no region on this net -- skipped")
+            continue
+        polys = regions[net]
+        g = min(geom["pads"], key=lambda q: math.hypot(q["x"] - px, q["y"] - py))
+        hx, hy = ((g["hx"], g["hy"]) if math.hypot(g["x"] - px, g["y"] - py) < 0.05
+                  else (p["w_mm"] / 2, p["h_mm"] / 2))
+        want_a = need.get(key, 0.0)
+        n = max(2, math.ceil(want_a / per_via)) if want_a else 2
+        # a THROUGH-HOLE pad is already in the plane: its barrel is the drop.
+        if any(q.get("hole") and math.hypot(q["x"] - px, q["y"] - py) < 0.05
+               for q in geom["pads"]):
+            print(f"  {key:<8} {net:<10} through-hole: the barrel IS the drop -- skipped")
+            continue
+
+        # THIS TERMINAL'S OWN DROPS, by the stub CHAIN and not by a radius: the
+        # cap next door can have its via 1.36 mm away, and a radius sweep would
+        # delete it and orphan that pad (C26 sat that close to C29).
+        chain_pts, frontier = [(px, py)], [(px, py)]
+        chain_segs = []
+        # A DROP STUB ENDS AT A VIA. Following every short same-net segment
+        # instead walked the RP2350's real +1V1 feed -- five chained 2.4 mm
+        # segments from L1.2 back to the DVDD pin -- and deleted it (2026-09-19).
+        # A segment whose far end is not a via is a route, and routes are not ours.
+        via_pts = [(v["x"], v["y"]) for v in geom["vias"] if v["net"] == net]
+        at_via = lambda q: any(math.hypot(q[0] - w[0], q[1] - w[1]) < 0.12 for w in via_pts)
+        stubs = [sg for sg in geom["segs"]
+                 if sg.get("net") == net and sg.get("layer") == LAYER_TOP
+                 and math.dist(tuple(sg["a"]), tuple(sg["b"])) <= 3.0
+                 and (at_via(tuple(sg["a"])) or at_via(tuple(sg["b"])))]
+        for _ in range(4):
+            nxt = []
+            for pt in frontier:
+                for sg in stubs:
+                    a_, b_ = tuple(sg["a"]), tuple(sg["b"])
+                    for e1, e2 in ((a_, b_), (b_, a_)):
+                        if (math.dist(e1, pt) < 0.12 and at_via(e2)
+                                and all(math.dist(e2, q) >= 0.12 for q in chain_pts)):
+                            chain_pts.append(e2)
+                            nxt.append(e2)
+                            if sg not in chain_segs:
+                                chain_segs.append(sg)
+            frontier = nxt
+            if not frontier:
+                break
+        mine = [v for v in geom["vias"] if v["net"] == net
+                and any(math.hypot(v["x"] - q[0], v["y"] - q[1]) < 0.12 for q in chain_pts)]
+        skip = {(v["x"], v["y"]) for v in mine}
+        reach = max(2.0, math.hypot(hx, hy) + 1.5)
+        gsub = {"pads": geom["pads"],
+                "segs": [s for s in geom["segs"] if s not in chain_segs],
+                "vias": [v for v in geom["vias"] if (v["x"], v["y"]) not in skip]}
+        empty = {"segs": [], "vias": []}
+
+        # NEVER take copper away -- but DO tidy the drawing. A terminal that
+        # already has enough vias keeps that many; they are simply re-laid in a
+        # row under one tab, which is the whole point (the pads the user objected
+        # to were exactly the ones that already had two vias, drawn as two stubs
+        # at two angles and two widths).
+        # An ARRAY is counted IN THE PAD, not along the stubs: a thermal array
+        # is bonded by the copper, not by stubs, so the chain walk saw 2 of
+        # U3.4's 9 and would have re-laid the regulator's thermal array as a row.
+        in_pad = [v for v in geom["vias"] if v["net"] == net
+                  and abs(v["x"] - px) <= hx + 0.3 and abs(v["y"] - py) <= hy + 0.3]
+        if len(mine) > 4 or len(in_pad) > 4:
+            print(f"  {key:<8} {net:<10} {max(len(mine), len(in_pad))} vias: "
+                  f"a deliberate array, left alone")
+            continue
+        n = max(n, len(mine))
+
+        best = None
+        ax, ay = px - ccx, py - ccy
+        dirs = sorted(DIRS, key=lambda d: -(d[0] * ax + d[1] * ay) / (math.hypot(*d) or 1))
+        for dx, dy in dirs:
+            if dx and dy:                    # a tab is orthogonal, never diagonal
+                continue
+            L = math.hypot(dx, dy)
+            ux, uy = dx / L, dy / L
+            sx, sy = -uy, ux
+            ext = abs(ux) * hx + abs(uy) * hy       # pad half-extent along the exit
+            across = abs(sx) * hx + abs(sy) * hy    # pad half-extent across it
+            d = ext + r + R_VP + a.margin
+            span = (n - 1) * (dia + a.gap)
+            vias, bad = [], None
+            for i in range(n):
+                off = -span / 2 + i * (dia + a.gap)
+                vx, vy = px + ux * d + sx * off, py + uy * d + sy * off
+                if not any(point_in_poly(vx, vy, pp)
+                           and dist_to_poly_edge(vx, vy, pp) >= a.inset for pp in polys):
+                    bad = "a via falls outside the region"
+                    break
+                ok, why = via_ok(vx, vy, r, net, gsub, empty)
+                if not ok:
+                    bad = why
+                    break
+                # via_ok judges FOREIGN copper only; hole-to-hole is net-blind,
+                # so a same-net via 0.3 mm away is still a DRC error (it was).
+                clash = next((w for w in gsub["vias"]
+                              if math.hypot(vx - w["x"], vy - w["y"]) - r - w["r"]
+                              < R_VV - EPS_QUANT), None)
+                if clash:
+                    bad = f"hole-to-hole with a same-net via at ({clash['x']:.2f},{clash['y']:.2f})"
+                    break
+                vias.append((vx, vy))
+            if bad:
+                continue
+            # the tab: from just inside the pad, out past the row
+            near = ext - 0.15                      # overlap the pad so it bonds
+            far = d + r + a.edge
+            half_len = (far + near) / 2
+            ccx2, ccy2 = px + ux * half_len, py + uy * half_len
+            hx2 = abs(ux) * (far - near) / 2 + abs(sx) * max(across, span / 2 + r + a.edge)
+            hy2 = abs(uy) * (far - near) / 2 + abs(sy) * max(across, span / 2 + r + a.edge)
+            ok, why = rect_ok(ccx2, ccy2, hx2, hy2, net, gsub, skip)
+            if not ok:
+                bad = "tab: " + why
+                continue
+            best = (vias, (ccx2, ccy2, hx2, hy2), (ux, uy))
+            break
+
+        if not best:
+            print(f"  {key:<8} {net:<10} NO FIELD FITS ({bad}); keeping its stubs")
+            continue
+        vias, (bx, by, bhx, bhy), _ = best
+        print(f"  {key:<8} {net:<10} tab {2 * bhx:.2f} x {2 * bhy:.2f} mm at "
+              f"({bx:.2f},{by:.2f}) with {len(vias)} via(s) in a row = "
+              f"{len(vias) * per_via:.2f} A"
+              + (f" vs {want_a:.2f} A needed" if want_a else "")
+              + (f"; replaces {len(mine)} via(s)" if mine else ""))
+        plan["delete"].append({
+            "pad": key, "net": net,
+            "vias": [[round(v["x"], 4), round(v["y"], 4)] for v in mine],
+            "segs": [[[round(sg["a"][0], 4), round(sg["a"][1], 4)],
+                      [round(sg["b"][0], 4), round(sg["b"][1], 4)]] for sg in chain_segs]})
+        for vx, vy in vias:
+            plan["vias"].append({"net": net, "at": [round(vx, 4), round(vy, 4)],
+                                 "drill": drill, "diameter": dia})
+        plan["fills"].append({"net": net, "layer": "TOP", "pad": key,
+                              "points": [[round(q[0], 4), round(q[1], 4)]
+                                         for q in rect_corners(bx, by, bhx, bhy)]})
+        # keep the running geometry honest for the next terminal
+        geom["vias"] = [v for v in geom["vias"] if (v["x"], v["y"]) not in skip]
+        for vx, vy in vias:
+            geom["vias"].append({"net": net, "x": vx, "y": vy, "r": r})
+
+    out = os.path.join(ROOT, ".tmp", f"padfield-{a.board}.plan.json")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    json.dump(plan, open(out, "w", encoding="utf-8"), indent=1)
+    print(f"\n{len(plan['fills'])} tab(s), {len(plan['vias'])} via(s) -> {out}")
+    if not a.apply or not plan["fills"]:
+        print("dry run -- add --apply to draw" if not a.apply else "nothing to do")
+        return 0
+
+    from coppergen import checkpoint, mil
+    ck = checkpoint(f"padfield {a.board}")
+    print(f"checkpoint {ck}")
+
+    js = f"""
+const dels = {json.dumps(plan['delete'])};
+const vias = {json.dumps(plan['vias'])};
+const fills = {json.dumps(plan['fills'])};
+const M = 0.0254;
+let killedV = 0, killedS = 0, madeV = 0, madeF = 0;
+const hit = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.12;
+for (const d of dels) {{
+  for (const pass of [0, 1]) {{
+    for (const l of await eda.pcb_PrimitiveLine.getAll(d.net)) {{
+      if (l.getState_Layer() !== 1) continue;
+      const a1 = [l.getState_StartX() * M, l.getState_StartY() * M];
+      const b1 = [l.getState_EndX() * M, l.getState_EndY() * M];
+      const match = d.segs.some(sg => (hit(a1, sg[0]) && hit(b1, sg[1]))
+                                   || (hit(a1, sg[1]) && hit(b1, sg[0])));
+      if (!match) continue;
+      if (pass === 0) {{ try {{ await eda.pcb_PrimitiveLine.modify(l.getState_PrimitiveId(), {{primitiveLock: false}}); }} catch (e) {{}} }}
+      else {{ await eda.pcb_PrimitiveLine.delete(l.getState_PrimitiveId()); killedS++; }}
+    }}
+    for (const v of await eda.pcb_PrimitiveVia.getAll()) {{
+      if ((v.getState_Net() || '') !== d.net) continue;
+      const at = [v.getState_X() * M, v.getState_Y() * M];
+      if (!d.vias.some(q => hit(at, q))) continue;
+      if (pass === 0) {{ try {{ await eda.pcb_PrimitiveVia.modify(v.getState_PrimitiveId(), {{primitiveLock: false}}); }} catch (e) {{}} }}
+      else {{ await eda.pcb_PrimitiveVia.delete(v.getState_PrimitiveId()); killedV++; }}
+    }}
+  }}
+}}
+for (const v of vias) {{
+  const p = await eda.pcb_PrimitiveVia.create(v.net, v.at[0] / M, v.at[1] / M,
+      v.drill / M, v.diameter / M, undefined, null, null, true);
+  if (p) madeV++;
+}}
+for (const f of fills) {{
+  const src = [];
+  for (let i = 0; i < f.points.length; i++) {{
+    const [x, y] = f.points[i];
+    if (i === 0) {{ src.push(x / M, y / M, 'L'); }} else {{ src.push(x / M, y / M); }}
+  }}
+  src.push(f.points[0][0] / M, f.points[0][1] / M);
+  const poly = eda.pcb_MathPolygon.createComplexPolygon(src);
+  if (!poly) continue;
+  const prim = await eda.pcb_PrimitiveFill.create(1, poly, f.net);
+  if (prim) madeF++;
+}}
+return {{killedV, killedS, madeV, madeF}};"""
+    res = exj(js, timeout=300)
+    print(f"deleted {res.get('killedV')} via(s) and {res.get('killedS')} stub(s); "
+          f"created {res.get('madeV')} via(s) and {res.get('madeF')} tab(s)")
+    print("now: Tools > Copper Manager > Rebuild All, then planecheck and DRC")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

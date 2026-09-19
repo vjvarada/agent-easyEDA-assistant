@@ -182,7 +182,7 @@ STAGES = [
                    "hand and LOCKED, tier 2 bus by bus, then one router pass per "
                    "tier (Selected Nets, Existing = Keep), finish the leftovers by hand.",
         "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> "
-                 "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --budget --top-up --apply -> "
+                 "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --budget --top-up --apply -> padfield --all --apply -> "
                  "coppergen --apply -> Copper Manager Rebuild All -> planecheck -> "
                  "tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
         "traps": [
@@ -230,6 +230,12 @@ STAGES = [
             "and by a pad-sized radius. The same applies to a pour's THERMAL "
             "SPOKES into a same-net pad: n spokes of the pour's line width IS "
             "the connection.",
+            "A HIGH-CURRENT TERMINAL IS A COPPER TAB, NOT A PILE OF STUBS. Sizing "
+            "a drop adds vias, and one stub per via leaves a 12 mil wire at one "
+            "angle beside a 1.3 mm wire at another -- correct and visibly "
+            "accidental. padfield.py redraws it as one rectangle holding the vias "
+            "in a row. It is a FILL, so it has no auto-clearance: it is checked "
+            "against every foreign pad, track and via before it is drawn.",
             "RATE HEATING ON RMS, NOT THE PEAK. A 2.1 A / 577 us pulse at 12.5 % "
             "duty heats copper like 0.74 A. The peak sets the IR DROP, a different "
             "test against a different budget. Gating thermals on the peak condemns "

@@ -215,6 +215,9 @@ python $S/regioncheck.py --board <b> --regions $B/power-regions-<layer>.plan.jso
 python $S/powervias.py --board <b> --regions $B/power-regions-<layer>.plan.json \
        --budget $B/power-budget.json --top-up --factor 2.0 --apply
 python $S/coppergen.py $B/power-regions-<layer>.plan.json --apply
+#   2b. draw the high-current terminals as TABS, not piles of stubs
+python $S/padfield.py --board <b> --regions $B/power-regions-<layer>.plan.json \
+       --budget $B/power-budget.json --all --apply
 #      Tools -> Copper Manager -> Rebuild All   (through the DOM; ~15 s)
 #   3. MEASURE what was actually poured
 python $S/planecheck.py --board <b>
@@ -230,6 +233,8 @@ The rules that each cost a wrong board or a wrong verdict:
 | **A region must contain a same-net object before it is poured** | `preserveSilos=false` deletes a fill that holds no pad and no via. |
 | **Fine-pitch pins are fed by their decap** | A 0.4 mm QFN pin has no room for a via beside it; the decap's pad carries the drop and the router's tier-3 pass only draws the pin-to-decap stub. |
 | **The pad-to-plane hop is part of the power budget** | A 0.3 mm barrel plated 25 µm is 0.024 mm² — about a 20 mil trace, ~0.9 A at ΔT 10 °C — so a 2 A terminal on one via is a 0.9 A connection behind a 5 A pad. Nothing else sees it: not DRC, not an area measurement, not a picture. `powervias --budget --top-up --factor 2.0` sizes every drop (vias = A_rms × factor ÷ 0.9 A) and widens the stub to 80 % of the pad; `planecheck` re-measures each terminal. The same question applies to a pour's **thermal spokes** into a same-net pad: n spokes of the pour's line width *is* the connection. |
+| **A high-current terminal is a copper TAB** | Sizing a drop adds vias, and one stub per via leaves a 12 mil wire at one angle beside a 1.3 mm wire at another — right, and visibly accidental. `padfield.py` redraws it as one rectangle with the vias in a row. It is a Fill, so it has no auto-clearance and every foreign pad, track and via must be checked before it is drawn. Leave a through-hole pad alone (its barrel is the drop) and a thermal via array alone (>4 vias inside the pad). |
+| **"This pad's drop" is a chain that ends at vias** | Following every short same-net segment instead walked five chained 2.4 mm segments from an inductor back to the MCU and deleted a real supply feed. A stub goes pad → via or via → via; anything else is a route, and routes are not yours to delete. |
 | **Count drops by the stub, not by a radius** | A fixed 2 mm search misses the via beside a 6.3 mm electrolytic (2.24 mm out) and the second via on a long TO-252 pin (2.43 mm out), and a one-hop test misses a chained drop (pad → via1 → via2, which is what you get when the pad's own flank is taken). Scale the radius with the pad *and* walk the stub chain. |
 | **Rate heating on RMS; rate IR drop on the peak** | A 2.1 A / 577 µs pulse at 12.5 % duty heats copper like 0.74 A. Gating thermals on the peak condemns correct copper; gating IR drop on the RMS passes a rail that sags. |
 | **The escape is not the neck** | Copper leaving a 1.27 mm-pitch pin cannot be 60 mil wide. Judge the *field* against the class floor and the *escape* against its own current — and when the escape is short, widen it with a top-side polygon terminal or more via drops, never by stretching the plane. |

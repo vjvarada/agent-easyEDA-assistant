@@ -542,3 +542,29 @@ mm escape at the MIC29302 output carrying 0.72 A against 0.74 A rms. Actioned: p
 power-budget.json as an authored artifact, pass P in the stage-E chain with planecheck a blocking
 gate of E and F, "Pass P" in the workflow doc, AGENTS/CLAUDE rows, the board-creation skill.
 
+### Observation 59: "Delete this pad's drop" is a graph question, and I answered it with a radius twice
+
+**Skill:** board-creation / datasheet-layout · **Status:** ACTIONED · **2026-09-19**
+
+The user objected to how a topped-up terminal LOOKED -- "connecting the diode with the two wires
+like that seems a little weird" -- which was fair: sizing a drop adds vias, and powervias draws
+one stub per via, so the pad ended up with a 12 mil stub at one angle and a 1.3 mm stub at
+another. The fix is a copper TAB (padfield.py): one rectangle off the pad holding the vias in a
+row. Getting there needed four guards, and I shipped two defects before them:
+
+1. **Deleting "this pad's old drop" by RADIUS deleted a neighbour's via.** A cap 1.36 mm away had
+   its own drop inside the sweep. Fixed by walking the stub graph instead.
+2. **Then the graph walk followed a real ROUTE.** Any short same-net segment counted, so from the
+   inductor it walked five chained 2.4 mm segments back to the MCU and deleted the +1V1 feed I
+   had deliberately preserved. A drop stub ENDS AT A VIA; a segment whose far end is not a via is
+   a route. Restored from the copper record, which is why that record exists.
+3. `via_ok` judges FOREIGN copper only, so two same-net vias 0.27 mm apart passed it and the DRC
+   reported hole-to-hole. Hole-to-hole is net-blind; check it explicitly.
+4. A thermal via ARRAY is bonded by copper, not stubs, so the chain walk saw 2 of a regulator
+   tab's 9 and would have re-laid the array as a row. Count vias inside the pad, not along stubs.
+
+The general lesson is one sentence: **"which copper belongs to this pad" is a connectivity
+question, and every proximity answer to it is wrong in a different direction.** Actioned:
+padfield.py with all four guards, the chain rule and the hole-to-hole check; Pass P in the
+workflow gains the tab step; AGENTS, CLAUDE and boardstate carry it.
+
