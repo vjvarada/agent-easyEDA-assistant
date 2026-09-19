@@ -230,12 +230,19 @@ STAGES = [
             "and by a pad-sized radius. The same applies to a pour's THERMAL "
             "SPOKES into a same-net pad: n spokes of the pour's line width IS "
             "the connection.",
+            "OVER-ENGINEER BY 20-30 %, NOT 100 % (user, 2026-09-19). The margin "
+            "on a drop is factor 1.25. Where a whole number of vias overshoots "
+            "it, that is granularity, not margin -- say so. A 0.4 A terminal on "
+            "two vias is 4x its current and looks like what it is.",
             "A HIGH-CURRENT TERMINAL IS A COPPER TAB, NOT A PILE OF STUBS. Sizing "
             "a drop adds vias, and one stub per via leaves a 12 mil wire at one "
             "angle beside a 1.3 mm wire at another -- correct and visibly "
             "accidental. padfield.py redraws it as one rectangle holding the vias "
-            "in a row. It is a FILL, so it has no auto-clearance: it is checked "
-            "against every foreign pad, track and via before it is drawn.",
+            "in a row -- SHAPED: full pad width at the root, a 45 degree taper to "
+            "the width the field needs, chamfered corners, never wider than the "
+            "pad. It is a FILL, so it has no auto-clearance: it is checked "
+            "against every foreign pad, track and via before it is drawn. A "
+            "terminal needing ONE via keeps a single pad-width stub.",
             "RATE HEATING ON RMS, NOT THE PEAK. A 2.1 A / 577 us pulse at 12.5 % "
             "duty heats copper like 0.74 A. The peak sets the IR DROP, a different "
             "test against a different budget. Gating thermals on the peak condemns "

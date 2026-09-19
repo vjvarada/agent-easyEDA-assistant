@@ -315,6 +315,27 @@ def main():
         vcache.write_text(json.dumps(live_vias_raw), encoding="utf-8")
     live_vias = [{"net": v[0], "x": v[1], "y": v[2], "d": v[3], "hole": v[4]}
                  for v in live_vias_raw]
+    tab_fills = []
+    if not a.cached:
+        from edabridge import exj as _exj
+        tab_fills = _exj("""const M = 0.0254; const out = [];
+for (const f of await eda.pcb_PrimitiveFill.getAll()) {
+  let src = null; try { src = f.getState_ComplexPolygon().getSource(); } catch (e) { continue; }
+  const xs = [], ys = [];
+  for (let i = 0; i < src.length - 1; i++) {
+    if (typeof src[i] === 'number' && typeof src[i + 1] === 'number') { xs.push(src[i] * M); ys.push(src[i + 1] * M); i++; }
+  }
+  if (!xs.length) continue;
+  out.push({net: f.getState_Net() || '', cx: (Math.max(...xs) + Math.min(...xs)) / 2,
+            cy: (Math.max(...ys) + Math.min(...ys)) / 2,
+            hx: (Math.max(...xs) - Math.min(...xs)) / 2, hy: (Math.max(...ys) - Math.min(...ys)) / 2});
+}
+return out;""", timeout=120)
+        (ROOT / ".tmp" / f"plane-tabs-{a.board}.json").write_text(json.dumps(tab_fills), encoding="utf-8")
+    else:
+        tp = ROOT / ".tmp" / f"plane-tabs-{a.board}.json"
+        if tp.exists():
+            tab_fills = json.loads(tp.read_text(encoding="utf-8"))
     # The pad/segment geometry must be as fresh as the fills, or a drop created
     # after the last snapshot reads as absent (U6.2's second via did).
     if not a.cached:
@@ -629,7 +650,15 @@ def main():
             # electrolytic sits further than 2 mm from the pad centre and was
             # not counted, so a correctly doubled terminal read as single-via
             # (2026-09-19). powervias sizes drops with the same rule.
-            pw, ph = pad_size.get(nm, (0.5, 0.5))
+            # Pad extents from the LIVE geometry, which has the part's rotation
+            # applied. The snapshot's w/h are footprint-LOCAL, so on a 90-degree
+            # part they are swapped and a tab 2.0 mm below a pin reads as out of
+            # range -- U6.2 and U6.4 each showed 1 via while carrying 2.
+            gq = min(geom_pads, key=lambda q: math.hypot(q["x"] - xy[0], q["y"] - xy[1]))                 if geom_pads else None
+            if gq and math.hypot(gq["x"] - xy[0], gq["y"] - xy[1]) < 0.05:
+                pw, ph = 2 * gq["hx"], 2 * gq["hy"]
+            else:
+                pw, ph = pad_size.get(nm, (0.5, 0.5))
             reach_v = max(via_reach, math.hypot(pw, ph) / 2 + 1.0)
             # PROXIMITY IS THE FALLBACK; the STUB is the truth. A drop is a via
             # joined to the pad by a same-net segment -- powervias draws exactly
@@ -655,9 +684,24 @@ def main():
                 frontier = nxt
                 if not frontier:
                     break
+            # ...and the vias inside a TAB that touches this pad: they hang off
+            # no stub and the far rank sits outside any sane radius, so a
+            # 2-via terminal reads as 1 (U6.2 and U6.4 did, 2026-09-19).
+            in_tab = []
+            for f in tab_fills:
+                if f["net"] != net:
+                    continue
+                if (abs(f["cx"] - xy[0]) > f["hx"] + pw / 2 + 0.4
+                        or abs(f["cy"] - xy[1]) > f["hy"] + ph / 2 + 0.4):
+                    continue
+                for v in vias:
+                    if (abs(v["x"] - f["cx"]) <= f["hx"] + 0.1
+                            and abs(v["y"] - f["cy"]) <= f["hy"] + 0.1):
+                        in_tab.append((v["x"], v["y"]))
             near = [v for v in vias
                     if math.hypot(v["x"] - xy[0], v["y"] - xy[1]) <= reach_v
-                    or any(math.hypot(v["x"] - q[0], v["y"] - q[1]) < 0.12 for q in reached)]
+                    or any(math.hypot(v["x"] - q[0], v["y"] - q[1]) < 0.12 for q in reached)
+                    or (v["x"], v["y"]) in in_tab]
             th = any(g["hole"] and abs(g["x"] - xy[0]) < 0.05 and abs(g["y"] - xy[1]) < 0.05
                      for g in geom_pads)
             if th:

@@ -168,9 +168,11 @@ def main(argv=None):
                                      "current that terminal actually carries")
     ap.add_argument("--margin", dest="margin", type=float, default=0.05,
                     help=argparse.SUPPRESS) if False else None
-    ap.add_argument("--factor", type=float, default=2.0,
-                    help="safety factor on the budget current when sizing a drop "
-                         "(default 2.0: a power entry should not run at its rating)")
+    ap.add_argument("--factor", type=float, default=1.25,
+                    help="margin on the budget current when sizing a drop. USER "
+                         "DIRECTIVE 2026-09-19: 20-30 %% is the budget, not 100 %% "
+                         "-- a terminal should not run at its rating, and it should "
+                         "not carry four times what it needs either")
     ap.add_argument("--top-up", action="store_true",
                     help="with --budget: ADD vias at terminals whose existing drop "
                          "is below the sized requirement, instead of skipping them")
@@ -184,6 +186,19 @@ def main(argv=None):
     snap = json.load(open(os.path.join(ROOT, "boards", a.board, f"{a.board}.snapshot.json"), encoding="utf-8"))
     preflight()
     geom = routecheck.snapshot()
+    geom["fills"] = exj("""const M = 0.0254; const out = [];
+for (const f of await eda.pcb_PrimitiveFill.getAll()) {
+  let src = null; try { src = f.getState_ComplexPolygon().getSource(); } catch (e) { continue; }
+  const xs = [], ys = [];
+  for (let i = 0; i < src.length - 1; i++) {
+    if (typeof src[i] === 'number' && typeof src[i + 1] === 'number') { xs.push(src[i] * M); ys.push(src[i + 1] * M); i++; }
+  }
+  if (!xs.length) continue;
+  out.push({net: f.getState_Net() || '', cx: (Math.max(...xs) + Math.min(...xs)) / 2,
+            cy: (Math.max(...ys) + Math.min(...ys)) / 2,
+            hx: (Math.max(...xs) - Math.min(...xs)) / 2, hy: (Math.max(...ys) - Math.min(...ys)) / 2});
+}
+return out;""", timeout=120)
     extra = {"segs": [], "vias": []}
     hw = a.stub_mil * MIL / 2
     need = budget_amps(a.budget or os.path.join(ROOT, "boards", a.board,
@@ -231,8 +246,35 @@ def main(argv=None):
                         if math.hypot(gq["x"] - px, gq["y"] - py) < 0.05
                         else (p["w_mm"] / 2, p["h_mm"] / 2))
             reach = max(2.0, math.hypot(ghx, ghy) + 1.0)
+            # NEAR IS NOT CONNECTED. A neighbouring cap's drop 1.6 mm away made
+            # this pad read as "already sized" while it had no drop at all and
+            # the DRC listed it open (L1.2, 2026-09-19). Count a via only if a
+            # stub joins it to this pad, or it sits inside this pad's own tab.
+            def _joined(v):
+                return any(s["net"] == net
+                           and ((math.dist(s["a"], (px, py)) < 0.12
+                                 and math.hypot(s["b"][0] - v["x"], s["b"][1] - v["y"]) < 0.12)
+                                or (math.dist(s["b"], (px, py)) < 0.12
+                                    and math.hypot(s["a"][0] - v["x"], s["a"][1] - v["y"]) < 0.12))
+                           for s in geom["segs"])
             have = [v for v in geom["vias"]
-                    if v["net"] == net and math.hypot(v["x"] - px, v["y"] - py) < reach]
+                    if v["net"] == net and math.hypot(v["x"] - px, v["y"] - py) < reach
+                    and _joined(v)]
+            # A TAB's vias hang off no stub and the far one sits outside any
+            # sane radius: count every same-net via inside a same-net FILL that
+            # touches this pad, or the top-up adds a third 0.15 mm from the
+            # second and the DRC reports hole-to-hole (it did, twice).
+            for f in geom.get("fills", []):
+                if f["net"] != net:
+                    continue
+                if (abs(f["cx"] - px) > f["hx"] + ghx + 0.4
+                        or abs(f["cy"] - py) > f["hy"] + ghy + 0.4):
+                    continue
+                for v in geom["vias"]:
+                    if (v["net"] == net and v not in have
+                            and abs(v["x"] - f["cx"]) <= f["hx"] + 0.1
+                            and abs(v["y"] - f["cy"]) <= f["hy"] + 0.1):
+                        have.append(v)
             drops = [v for v in have
                      if any(s["net"] == net and math.dist(s["a"], (px, py)) < 0.05
                             and math.dist(s["b"], (v["x"], v["y"])) < 0.05
@@ -317,6 +359,11 @@ def main(argv=None):
                         ok, why = via_ok(vx, vy, r, net, geom, extra)
                         if not ok:
                             reasons.append(why)
+                            continue
+                        # via_ok judges FOREIGN copper; hole-to-hole is net-blind
+                        if any(math.hypot(vx - w["x"], vy - w["y"]) - r - w["r"]
+                               < R_VV - EPS_QUANT for w in geom["vias"]):
+                            reasons.append("hole-to-hole with a same-net via")
                             continue
                         w = stub_hw
                         ok2, why2 = stub_ok((px, py), (vx, vy), w, net, 1, geom, extra)
