@@ -29,6 +29,7 @@ Rules it applies:
 Emits a tracegen-shaped plan (.tmp/powervias-<board>.plan.json) for the record.
 """
 import argparse
+import re
 import json
 import math
 import os
@@ -131,6 +132,8 @@ def main(argv=None):
     ap.add_argument("--inset", type=float, default=0.5, help="via must be this far inside the region, mm")
     ap.add_argument("--only", action="append", default=[], help="DES.PIN -- only these pads; repeatable")
     ap.add_argument("--margin", type=float, default=0.05, help="extra clearance on top of the DRC matrix, mm")
+    ap.add_argument("--testpoints", action="store_true",
+                    help="also drop vias at Test-Point* pads (default: skipped -- test points are wired LAST, owner 2026-09-19)")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)
 
@@ -158,11 +161,17 @@ def main(argv=None):
         fine = pitch is not None and pitch <= a.fine_pitch and len(pads) >= 8
         cx = sum(p[0] for p in pts) / len(pts)
         cy = sum(p[1] for p in pts) / len(pts)
+        testpoint = bool(re.search(r"test.?point", comp.get("footprint_name") or "", re.I))
         for p in pads:
             net = p.get("net")
             if net not in nets or net not in regions:
                 continue
             if a.only and f"{comp['des']}.{p['n']}" not in a.only:
+                continue
+            if testpoint and not a.testpoints and not a.only:
+                # a probe pad is not a load: it is wired LAST, after every real
+                # net, never in a power pass (owner, 2026-09-19)
+                rows.append((comp["des"], p["n"], net, "test point: wired last (--testpoints to include)", None))
                 continue
             px, py = p["at_mm"]
             # a pad that already has a via drop (same-net via within 2 mm with a

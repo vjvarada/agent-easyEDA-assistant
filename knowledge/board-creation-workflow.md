@@ -193,6 +193,7 @@ and E (stale or incomplete ladder = no routing). The tiers:
 | 4 bus | sense nodes, then clocked buses (SPI, SIM, I2C), then the named classes (CAN, stack receivers), then UART/GPIO buses | one pass per bus |
 | 5 control | single control lines | one pass, everything left |
 | 6 leftover | dead single-pad nets | left visibly unrouted |
+| last: test points | probe pads on any net (`Test-Point*`) | after everything above, on whatever layer is still free; never in a power pass (`powervias` skips them) -- USER, 2026-09-19 |
 
 Why: the ring of the finest-pitch part is spent by whoever is routed first
 (below), and a router given `All Nets` spends it on whatever arrives first.
