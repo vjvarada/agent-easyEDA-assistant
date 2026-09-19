@@ -625,10 +625,11 @@ def artifact_token(dest: Path) -> str:
 SNAP_L = {1: "F.Cu", 2: "B.Cu", 15: "In1.Cu", 16: "In2.Cu"}
 
 
-def copper_layers_of(board: str) -> list[str]:
-    """The copper layers this board actually has something on, top-down. Read
-    from the copper file so the UI offers the four that are real rather than the
-    thirty the format allows."""
+def copper_layers_of(board: str) -> list[dict]:
+    """The copper layers this board actually has something on, top-down, each
+    with what is on it. Read from the copper file so the sidebar offers the
+    three or four that are real rather than the thirty the format allows, and
+    can say why a layer is worth looking at."""
     cop = sources(board).get("copper")
     if not cop or not cop.exists():
         return []
@@ -636,12 +637,23 @@ def copper_layers_of(board: str) -> list[str]:
         d = json.loads(cop.read_text(encoding="utf-8"))
     except Exception:                                        # noqa: BLE001
         return []
-    ids = {int(x.get("layer") or 1) for x in (d.get("segs") or [])}
-    ids |= {int(x.get("layer") or 1) for x in (d.get("pours") or [])}
-    if d.get("vias"):
+    tr, po = {}, {}
+    for x in d.get("segs") or []:
+        i = int(x.get("layer") or 1)
+        tr[i] = tr.get(i, 0) + 1
+    for x in d.get("pours") or []:
+        i = int(x.get("layer") or 1)
+        po[i] = po.get(i, 0) + 1
+    nv = len(d.get("vias") or [])
+    ids = set(tr) | set(po)
+    if nv:
         ids |= {1, 2}
-    order = [1, 15, 16, 2]
-    return [SNAP_L[i] for i in order if i in ids and i in SNAP_L]
+    out = []
+    for i in (1, 15, 16, 2):
+        if i in ids and i in SNAP_L:
+            out.append({"layer": SNAP_L[i], "tracks": tr.get(i, 0),
+                        "pours": po.get(i, 0), "vias": nv if i in (1, 2) else 0})
+    return out
 
 
 def pcb_variant(board: str, layers: str, rev: str) -> Path | None:
@@ -703,13 +715,21 @@ def refresh(board: str, force: bool = False) -> dict:
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
 <title>Board live preview</title><style>
-#layers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
-  padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);font-size:11px}
-#layers .lab{color:var(--dim);margin-right:2px}
-#layers button{font-size:11px;padding:2px 8px;border-radius:12px;display:inline-flex;
-  align-items:center;gap:5px}
-#layers button.off{opacity:.4;text-decoration:line-through}
-#layers i{width:10px;height:10px;border-radius:3px;display:inline-block;font-style:normal}
+#rside{border-right:none;border-left:1px solid var(--line);width:210px}
+#rside .row{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:5px;
+  cursor:pointer;user-select:none}
+#rside .row:hover{background:#ffffff0d}
+#rside .row.off{opacity:.42}
+#rside .sw{width:12px;height:12px;border-radius:3px;flex:0 0 auto;border:1px solid #0006}
+#rside .nm{flex:1 1 auto;font-size:12px}
+#rside .row.off .nm{text-decoration:line-through}
+#rside .ct{font-size:10px;color:var(--dim);white-space:nowrap}
+#rside .box{width:13px;height:13px;flex:0 0 auto;border:1px solid var(--line);border-radius:3px;
+  display:grid;place-items:center;font-size:10px;line-height:1;background:#0003}
+#rside .row.on .box{background:var(--acc);border-color:var(--acc);color:#06121c}
+#rside .btns{display:flex;gap:6px;margin:8px 6px 4px}
+#rside .btns button{flex:1;font-size:11px;padding:3px 0}
+#rside .none{color:var(--dim);font-size:11px;padding:6px}
 
 :root{
   --bg:#14161a; --panel:#1a1d23; --fg:#e8eaed; --dim:#9aa3ad; --line:#2a2f37;
@@ -884,8 +904,6 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
   <span id="status"><span id="note"></span><span class="dot" id="dot"></span><span id="when">—</span></span>
 </header>
 
-<div id="layers" hidden></div>
-
 <div id="agent">
   <span class="adot" id="adot"></span>
   <button id="follow" class="on" title="Follow the board the agent is working on  ( f )">Follow</button>
@@ -897,7 +915,7 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
   <div id="alogbox" hidden></div>
 </div>
 
-<div id="body"><aside id="side"></aside><main id="panes"></main></div>
+<div id="body"><aside id="side"></aside><main id="panes"></main><aside id="rside"></aside></div>
 
 <div id="help" hidden><div class="card">
   <button class="x" id="helpclose" title="Close  ( Esc )">&times;</button>
@@ -1505,9 +1523,9 @@ async function pullActivity(first) {
 // -- the variant is cached under the same rev token, so the second visit to a
 // layer set costs nothing.
 const LCOL = { 'F.Cu': '#c83232', 'In1.Cu': '#3c8c3c', 'In2.Cu': '#a08040', 'B.Cu': '#4a7ad0' };
-state.layers = [];        // present on this board
+state.layers = [];        // [{layer, tracks, pours, vias}] present on this board
 state.lhidden = [];       // hidden by the user
-state.lshow = true;       // is the strip open
+state.lshow = true;       // is the right sidebar open
 
 function toggleLayers() {
   state.lshow = !state.lshow;
@@ -1518,7 +1536,7 @@ function toggleLayers() {
 
 function layerParam() {
   if (!state.layers.length || !state.lhidden.length) return '';
-  const on = state.layers.filter(l => state.lhidden.indexOf(l) < 0);
+  const on = state.layers.map(l => l.layer).filter(l => state.lhidden.indexOf(l) < 0);
   return on.length ? '&layers=' + encodeURIComponent(on.join(',')) : '';
 }
 
@@ -1533,30 +1551,45 @@ function loadLayers() {
 }
 
 function renderLayers() {
-  const box = document.getElementById('layers');
+  const box = document.getElementById('rside');
   if (!box) return;
-  const show = state.lshow && state.mode !== 'sch' && state.layers.length > 0;
-  box.hidden = !show;
+  const show = state.lshow && state.mode !== 'sch';
+  box.classList.toggle('hide', !show);
   if (!show) return;
-  const parts = ['<span class="lab">copper</span>'];
-  state.layers.forEach(l => {
-    const off = state.lhidden.indexOf(l) >= 0;
-    parts.push('<button data-l="' + l + '" class="' + (off ? 'off' : 'on') + '">'
-      + '<i style="background:' + (LCOL[l] || '#888') + '"></i>' + l + '</button>');
-  });
-  parts.push('<span style="flex:1"></span>');
-  parts.push('<button data-all="1">All</button>');
-  box.innerHTML = parts.join('');
-  box.querySelectorAll('button').forEach(b => {
-    b.onclick = () => {
-      if (b.dataset.all) state.lhidden = [];
-      else {
-        const l = b.dataset.l, i = state.lhidden.indexOf(l);
-        if (i < 0) state.lhidden.push(l); else state.lhidden.splice(i, 1);
-      }
+  if (!state.layers.length) {
+    box.innerHTML = '<h4>Layers</h4><div class="none">no copper captured yet</div>';
+    return;
+  }
+  const rows = state.layers.map(L => {
+    const off = state.lhidden.indexOf(L.layer) >= 0;
+    const what = [];
+    if (L.tracks) what.push(L.tracks + ' tr');
+    if (L.pours) what.push(L.pours + ' pour');
+    if (L.vias) what.push(L.vias + ' via');
+    return '<div class="row ' + (off ? 'off' : 'on') + '" data-l="' + L.layer + '">'
+      + '<span class="box">' + (off ? '' : '&#10003;') + '</span>'
+      + '<span class="sw" style="background:' + (LCOL[L.layer] || '#888') + '"></span>'
+      + '<span class="nm">' + L.layer + '</span>'
+      + '<span class="ct">' + what.join(' &middot; ') + '</span></div>';
+  }).join('');
+  box.innerHTML = '<h4>Layers</h4>' + rows
+    + '<div class="btns"><button data-all="1">All</button>'
+    + '<button data-none="1">None</button></div>'
+    + '<div class="none">hiding a layer hides its copper only &mdash; '
+    + 'pads, outline and silk stay so the board is still readable</div>';
+  box.querySelectorAll('.row').forEach(r => {
+    r.onclick = () => {
+      const l = r.dataset.l, i = state.lhidden.indexOf(l);
+      if (i < 0) state.lhidden.push(l); else state.lhidden.splice(i, 1);
       saveLayers(); renderLayers(); reloadBoard();
     };
   });
+  const all = box.querySelector('[data-all]'), none = box.querySelector('[data-none]');
+  if (all) all.onclick = () => { state.lhidden = []; saveLayers(); renderLayers(); reloadBoard(); };
+  if (none) none.onclick = () => {
+    state.lhidden = state.layers.map(l => l.layer);
+    saveLayers(); renderLayers(); reloadBoard();
+  };
 }
 
 function reloadBoard() {
