@@ -111,7 +111,12 @@ def sources(board: str) -> dict[str, Path]:
     d = BOARDS / board
     if board_kind(board) == "easyeda":
         return {"live": d / "live.json", "changes": d / "changes.json", "ir": d / "ir.json",
-                "plan_svg": d / "layout-preview.svg", "snap": d / f"{board}.snapshot.json"}
+                "plan_svg": d / "layout-preview.svg", "snap": d / f"{board}.snapshot.json",
+                # the COPPER. A placement snapshot carries parts and the outline and
+                # nothing else, so without this the hub can only ever show an EasyEDA
+                # board unrouted -- which reads as "the hub is not updating" the moment
+                # anyone starts routing (user, 2026-09-20).
+                "copper": d / f"{board}.copper.json"}
     return {"sch": d / f"{board}.kicad_sch", "pcb": d / f"{board}.kicad_pcb"}
 
 
@@ -521,6 +526,9 @@ def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
             return False, (f"no {snap.name} yet -- `placescore.py --board {board} --save {rel}` "
                            "captures the live PCB (needs the bridge; the panel never calls it)")
         source = ["--snapshot", str(snap)]
+        cop = sources(board)["copper"]
+        if cop.exists():
+            source += ["--geom", str(cop)]
         # the EasyEDA footprint cache, whatever AGENT_CACHE_DIR the shell inherited
         env = dict(os.environ, AGENT_CACHE_DIR=str(HERE / "cache"), PYTHONIOENCODING="utf-8")
     else:

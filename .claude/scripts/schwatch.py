@@ -294,8 +294,26 @@ def sync_pcb(board: str, panel: str) -> dict:
                         "--save", str(snap)], capture_output=True, text=True,
                        cwd=str(HERE.parent.parent), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     ok_snap = r.returncode == 0 and snap.is_file()
+
+    # ...and the COPPER, which the snapshot does not carry. placescore records
+    # parts and the outline; a routed board is invisible in the hub without
+    # this, and "the hub is not updating" is what that looks like from outside
+    # (user, 2026-09-20). boardview_k reads it through --geom.
+    ok_cu = False
+    try:
+        import routecheck                                   # noqa: PLC0415
+        g = routecheck.snapshot()
+        (bd / f"{board}.copper.json").write_text(
+            json.dumps({"pads": g["pads"], "segs": g["segs"], "vias": g["vias"]}),
+            encoding="utf-8")
+        ok_cu = True
+    except Exception as e:                                  # noqa: BLE001
+        cu_err = str(e)[:160]
+
     ok_panel = panel_refresh(panel)
     note = []
+    if not ok_cu:
+        note.append("copper not written: " + locals().get("cu_err", "?"))
     if not ok_snap:
         note.append("snapshot not written: " + (r.stderr or r.stdout or "placescore failed").strip()[-200:])
     if not ok_panel:
@@ -305,6 +323,10 @@ def sync_pcb(board: str, panel: str) -> dict:
         try:
             s = json.loads(snap.read_text(encoding="utf-8"))
             counts = {"parts": len(s.get("components") or [])}
+            if ok_cu:
+                cu = json.loads((bd / f"{board}.copper.json").read_text(encoding="utf-8"))
+                counts["tracks"] = len(cu.get("segs") or [])
+                counts["vias"] = len(cu.get("vias") or [])
         except Exception:                                  # noqa: BLE001
             pass
     return {"ok": ok_snap, "counts": counts, "changes": [], "note": "; ".join(note)}
