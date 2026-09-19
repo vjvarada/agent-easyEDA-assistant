@@ -131,7 +131,10 @@ router. Two things that look like details and are not: regions must not overlap
 and the **pad-to-plane hop is part of the power budget** — a 0.3 mm barrel is
 about a 20 mil trace (~0.9 A), so a 2 A terminal on one via is a 0.9 A
 connection behind a 5 A pad, and nothing else reports it. Size every drop from
-the budget (`powervias --budget --top-up`) and re-measure. Rate heating on RMS
+the budget (`powervias --budget --top-up`, margin 1.25) and re-measure. A terminal
+needing 2+ vias gets a **tab** (`padfield`): full pad width to the pad's EDGE,
+45 degree taper outside it, chamfered corners, never wider than the pad and never
+laid across another pad. `planecheck` judges all of that on the live board. Rate heating on RMS
 and IR drop on the peak.
 
 **Stage E exists because routing resource is not uniform and is consumed

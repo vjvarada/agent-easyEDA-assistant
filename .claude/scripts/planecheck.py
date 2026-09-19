@@ -26,7 +26,10 @@ and measures the things a DRC cannot see:
      (N = sum ds/w(s) from the distance transform), times the sheet resistance,
      times the net's peak current. This is what a "< 150 mOhm source impedance"
      datasheet line actually asks for.
-  5. SLIVERS AND SPIKES -- copper narrower than --sliver anywhere (a fab and
+  5. TERMINAL TABS as SHAPES -- each must leave its pad FLUSH (the full pad
+     width across the exit), carry no corner tighter than 45 degrees, and lie
+     across no other pad. All three were defects a person saw before any gate.
+  6. SLIVERS AND SPIKES -- copper narrower than --sliver anywhere (a fab and
      aesthetic defect: an acid trap and an antenna), reported with its area and
      location, plus the fraction of the region that is sliver.
 
@@ -326,7 +329,8 @@ for (const f of await eda.pcb_PrimitiveFill.getAll()) {
     if (typeof src[i] === 'number' && typeof src[i + 1] === 'number') { xs.push(src[i] * M); ys.push(src[i + 1] * M); i++; }
   }
   if (!xs.length) continue;
-  out.push({net: f.getState_Net() || '', cx: (Math.max(...xs) + Math.min(...xs)) / 2,
+  const pts = []; for (let i = 0; i < xs.length; i++) pts.push([xs[i], ys[i]]);
+  out.push({net: f.getState_Net() || '', pts, cx: (Math.max(...xs) + Math.min(...xs)) / 2,
             cy: (Math.max(...ys) + Math.min(...ys)) / 2,
             hx: (Math.max(...xs) - Math.min(...xs)) / 2, hy: (Math.max(...ys) - Math.min(...ys)) / 2});
 }
@@ -370,10 +374,11 @@ return out;""", timeout=120)
         for p in c["pads"]:
             pad_xy[f"{c['des']}.{p['n']}"] = tuple(p["at_mm"])
             pad_xy.setdefault(f"{c['des']}.{p.get('net')}", tuple(p["at_mm"]))
-    net_pads, pad_size = {}, {}
+    net_pads, pad_size, pad_name = {}, {}, {}
     for c in snap["components"]:
         for p in c["pads"]:
             pad_size[f"{c['des']}.{p['n']}"] = (p.get("w_mm", 0.5), p.get("h_mm", 0.5))
+            pad_name[(round(p["at_mm"][0], 2), round(p["at_mm"][1], 2))] = f"{c['des']}.{p['n']}"
             if p.get("net"):
                 net_pads.setdefault(p["net"], []).append(
                     (f"{c['des']}.{p['n']}", tuple(p["at_mm"])))
@@ -751,6 +756,71 @@ return out;""", timeout=120)
         entry["pieces"] = len(pieces)
         report.append(entry)
         print()
+
+    # ---------------------------------------------------------------- tabs
+    # Every terminal TAB is judged as a shape, not just as copper: it must leave
+    # its pad FLUSH (the full pad width across the exit), carry no corner
+    # tighter than 45 degrees, and lie across no other pad. Each of those was a
+    # real defect the user saw before a gate did (2026-09-19).
+    if tab_fills and geom_pads:
+        from shapely.geometry import Polygon as _P, LineString as _L, box as _B
+        print("terminal tabs")
+        nbad = 0
+        for f in tab_fills:
+            if not f.get("pts"):
+                continue
+            poly = _P(f["pts"])
+            if not poly.is_valid:
+                poly = poly.buffer(0)
+            hit = []
+            for q in geom_pads:
+                if q.get("net") != f["net"]:
+                    continue
+                r_ = _B(q["x"] - q["hx"], q["y"] - q["hy"], q["x"] + q["hx"], q["y"] + q["hy"])
+                if poly.intersects(r_):
+                    hit.append(q)
+            if not hit:
+                continue
+            cx, cy = poly.centroid.x, poly.centroid.y
+            g = min(hit, key=lambda q: math.hypot(q["x"] - cx, q["y"] - cy))
+            nm = pad_name.get((round(g["x"], 2), round(g["y"], 2)), "?")
+            dx, dy = cx - g["x"], cy - g["y"]
+            if abs(dx) >= abs(dy):
+                ux, uy = (1 if dx > 0 else -1), 0
+            else:
+                ux, uy = 0, (1 if dy > 0 else -1)
+            if ux:
+                ex = g["x"] + ux * g["hx"]
+                edge = _L([(ex, g["y"] - g["hy"]), (ex, g["y"] + g["hy"])]); full = 2 * g["hy"]
+            else:
+                ey = g["y"] + uy * g["hy"]
+                edge = _L([(g["x"] - g["hx"], ey), (g["x"] + g["hx"], ey)]); full = 2 * g["hx"]
+            got = poly.intersection(edge).length
+            pts_ = list(poly.exterior.coords)[:-1]
+            mn = 180.0
+            for i in range(len(pts_)):
+                a_, b_, c_ = pts_[i - 1], pts_[i], pts_[(i + 1) % len(pts_)]
+                v1 = (a_[0] - b_[0], a_[1] - b_[1]); v2 = (c_[0] - b_[0], c_[1] - b_[1])
+                n1, n2 = math.hypot(*v1), math.hypot(*v2)
+                if n1 < 1e-9 or n2 < 1e-9:
+                    continue
+                mn = min(mn, math.degrees(math.acos(
+                    max(-1.0, min(1.0, (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2))))))
+            why = []
+            if got < full - 0.02:
+                why.append(f"root {full - got:.2f} mm short of the pad edge (a wedge)")
+            if mn < 44:
+                why.append(f"a {mn:.0f} degree corner")
+            if len(hit) > 1:
+                why.append(f"lies across {len(hit) - 1} other same-net pad(s)")
+            if why:
+                nbad += 1
+                errors += 1
+                print(f"    ERROR {nm:>8} tab: " + "; ".join(why))
+            else:
+                print(f"    ok  {nm:>8} tab flush across {full:.2f} mm, "
+                      f"min corner {mn:.0f} deg, {poly.area:.2f} mm2")
+        print(f"    {len(tab_fills)} tab(s), {nbad} bad\n")
 
     really_unserved = {k: v for k, v in unserved.items() if k not in served}
     if really_unserved:

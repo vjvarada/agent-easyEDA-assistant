@@ -109,14 +109,29 @@ def seg_rect_gap(a, b, cx, cy, hx, hy):
     return best
 
 
-def poly_ok(pts, net, geom, skip_vias, layer=LAYER_TOP):
+def poly_ok(pts, net, geom, skip_vias, layer=LAYER_TOP, own=None):
     """A FILL has no auto-clearance: prove the SHAPE against everything. Any
-    polygon, not just a box, so the tab can be the shape the terminal needs."""
+    polygon, not just a box, so the tab can be the shape the terminal needs.
+
+    `own` is this terminal's own pad (x, y): the tab overlaps THAT by design and
+    nothing else. A SAME-NET neighbour is still an obstacle -- it is not a short,
+    so no rule objects, but a tab that runs sideways across the pad next door is
+    wrong twice over: it reads as a mistake, and it spends its copper going
+    nowhere instead of out into free space. U5.35's tab did exactly that, lying
+    across U5.34's pad (2026-09-19)."""
     poly = Polygon(pts)
     if not poly.is_valid:
         poly = poly.buffer(0)
     for p in geom["pads"]:
         if p.get("net") == net:
+            if own is not None and math.hypot(p["x"] - own[0], p["y"] - own[1]) < 0.05:
+                continue                      # our own pad: overlap is the bond
+            if not p.get("hole") and p.get("layer") not in (layer, 12, None):
+                continue
+            if poly.intersects(shbox(p["x"] - p["hx"], p["y"] - p["hy"],
+                                     p["x"] + p["hx"], p["y"] + p["hy"])):
+                return False, (f"lies across the same-net pad at "
+                               f"({p['x']:.2f},{p['y']:.2f}) -- go the other way")
             continue
         if not p.get("hole") and p.get("layer") not in (layer, 12, None):
             continue
@@ -387,7 +402,7 @@ return out;""", timeout=120)
             far = d0 + (ranks - 1) * pitch + r + a.edge
             half_field = min(across, span / 2 + r + a.edge)
             pts = tab_profile(px, py, ux, uy, near, ext, far, across, half_field, a.chamfer)
-            ok, why = poly_ok(pts, net, gsub, skip)
+            ok, why = poly_ok(pts, net, gsub, skip, own=(px, py))
             if not ok:
                 bad = "tab: " + why
                 continue
