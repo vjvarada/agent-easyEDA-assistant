@@ -211,8 +211,9 @@ $EDITOR $B/power-budget.json         # peak_A + A_rms + paths[{from,to,A,A_rms,w
 $EDITOR $B/power-regions-<layer>.plan.json
 python $S/regioncheck.py --board <b> --regions $B/power-regions-<layer>.plan.json \
        --vias $B/copper-<date>.json
-#   2. vias FIRST, then the pours, then the only real rebuild
-python $S/powervias.py --board <b> --regions $B/power-regions-<layer>.plan.json --apply
+#   2. vias FIRST -- SIZED TO THE CURRENT -- then the pours, then the only real rebuild
+python $S/powervias.py --board <b> --regions $B/power-regions-<layer>.plan.json \
+       --budget $B/power-budget.json --top-up --factor 2.0 --apply
 python $S/coppergen.py $B/power-regions-<layer>.plan.json --apply
 #      Tools -> Copper Manager -> Rebuild All   (through the DOM; ~15 s)
 #   3. MEASURE what was actually poured
@@ -228,7 +229,8 @@ The rules that each cost a wrong board or a wrong verdict:
 | **Vias, then pours, then Rebuild All** | A via added after a pour is not wrapped by it (DRC: Copper Region to Via); a via added after the tracks that meet it is not credited by the DRC ledger until recreated. `rebuildCopperRegion()` returns another pour's fills and rebuilds nothing. |
 | **A region must contain a same-net object before it is poured** | `preserveSilos=false` deletes a fill that holds no pad and no via. |
 | **Fine-pitch pins are fed by their decap** | A 0.4 mm QFN pin has no room for a via beside it; the decap's pad carries the drop and the router's tier-3 pass only draws the pin-to-decap stub. |
-| **The vias are the bottleneck, not the copper** | A 0.3 mm barrel plated 25 µm is 0.024 mm² — about a 20 mil trace, ~0.9 A at ΔT 10 °C. A 2 A terminal on one via is a defect no DRC reports and no area measurement sees. |
+| **The pad-to-plane hop is part of the power budget** | A 0.3 mm barrel plated 25 µm is 0.024 mm² — about a 20 mil trace, ~0.9 A at ΔT 10 °C — so a 2 A terminal on one via is a 0.9 A connection behind a 5 A pad. Nothing else sees it: not DRC, not an area measurement, not a picture. `powervias --budget --top-up --factor 2.0` sizes every drop (vias = A_rms × factor ÷ 0.9 A) and widens the stub to 80 % of the pad; `planecheck` re-measures each terminal. The same question applies to a pour's **thermal spokes** into a same-net pad: n spokes of the pour's line width *is* the connection. |
+| **Count drops by the stub, not by a radius** | A fixed 2 mm search misses the via beside a 6.3 mm electrolytic (2.24 mm out) and the second via on a long TO-252 pin (2.43 mm out), and a one-hop test misses a chained drop (pad → via1 → via2, which is what you get when the pad's own flank is taken). Scale the radius with the pad *and* walk the stub chain. |
 | **Rate heating on RMS; rate IR drop on the peak** | A 2.1 A / 577 µs pulse at 12.5 % duty heats copper like 0.74 A. Gating thermals on the peak condemns correct copper; gating IR drop on the RMS passes a rail that sags. |
 | **The escape is not the neck** | Copper leaving a 1.27 mm-pitch pin cannot be 60 mil wide. Judge the *field* against the class floor and the *escape* against its own current — and when the escape is short, widen it with a top-side polygon terminal or more via drops, never by stretching the plane. |
 | **Test points come last** | A probe pad is not a load. Three test-point runs took two bottom-layer corridors before the flash bus was routed (2026-09-19). |

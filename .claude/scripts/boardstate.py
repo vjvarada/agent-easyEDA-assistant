@@ -182,7 +182,7 @@ STAGES = [
                    "hand and LOCKED, tier 2 bus by bus, then one router pass per "
                    "tier (Selected Nets, Existing = Keep), finish the leftovers by hand.",
         "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> "
-                 "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --apply -> "
+                 "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --budget --top-up --apply -> "
                  "coppergen --apply -> Copper Manager Rebuild All -> planecheck -> "
                  "tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
         "traps": [
@@ -219,10 +219,17 @@ STAGES = [
             "rebuilds nothing). A via added AFTER a pour is not wrapped by it and "
             "a via added after the tracks that meet it is not credited by the DRC "
             "ledger -- recreate the pour, and create vias before traces.",
-            "THE VIAS ARE THE BOTTLENECK, NOT THE COPPER. A 0.3 mm barrel plated "
-            "25 um is 0.024 mm2 -- about a 20 mil trace, ~0.9 A at 10 C. A 2 A "
-            "terminal on one via is a defect no DRC reports and no area "
-            "measurement sees. planecheck counts them per terminal.",
+            "THE PAD-TO-PLANE HOP IS PART OF THE POWER BUDGET, and it is where "
+            "power nets are actually thin. A 0.3 mm barrel plated 25 um is "
+            "0.024 mm2 -- about a 20 mil trace, ~0.9 A at 10 C -- so a 2 A "
+            "terminal on one via is a 0.9 A connection behind a 5 A pad, and no "
+            "DRC, no area measurement and no picture shows it. Size every drop "
+            "from the budget (powervias --budget --top-up --factor 2.0: vias = "
+            "A_rms x factor / 0.9 A, stub widened to 80 % of the pad) and "
+            "re-measure with planecheck, which counts drops along the stub CHAIN "
+            "and by a pad-sized radius. The same applies to a pour's THERMAL "
+            "SPOKES into a same-net pad: n spokes of the pour's line width IS "
+            "the connection.",
             "RATE HEATING ON RMS, NOT THE PEAK. A 2.1 A / 577 us pulse at 12.5 % "
             "duty heats copper like 0.74 A. The peak sets the IR DROP, a different "
             "test against a different budget. Gating thermals on the peak condemns "

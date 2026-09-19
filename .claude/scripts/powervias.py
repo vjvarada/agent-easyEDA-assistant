@@ -76,6 +76,36 @@ def load_regions(path):
     return out
 
 
+def via_amp(dia_mm, delta_t=10.0, plating_um=25.0):
+    """What ONE plated barrel carries. The conductor is the PLATING -- an annulus
+    of circumference pi*drill and thickness `plating_um` (JLC plates >= 18 um,
+    25 um typical) -- so a 0.3 mm drill is 0.024 mm2, about a 20 mil trace, and
+    IPC-2221's internal k gives ~0.9 A at dT 10 C. This is the conservative end
+    and it is the one to design to: the drop from a pad to a plane is almost
+    always the thinnest link on a power net, and nothing else measures it."""
+    drill = max(dia_mm - 0.3, 0.2)
+    area_mil2 = (math.pi * drill * (plating_um / 1000.0)) / (MIL ** 2)
+    return 0.024 * (delta_t ** 0.44) * (area_mil2 ** 0.725)
+
+
+def budget_amps(path, factor):
+    """pad -> the current its drop must carry, x the safety factor. RMS where the
+    budget gives one (heating is an RMS question), else the peak."""
+    if not path or not os.path.exists(path):
+        return {}
+    b = json.load(open(path, encoding="utf-8"))
+    need = {}
+    for net, spec in (b.get("nets") or {}).items():
+        for pth in spec.get("paths") or []:
+            amps = pth.get("A_rms", pth.get("A") or 0.0)
+            if pth.get("by") == "trace":
+                continue
+            for nm in (pth.get("from"), pth.get("to")):
+                if nm:
+                    need[nm] = max(need.get(nm, 0.0), amps * factor)
+    return need
+
+
 def via_ok(x, y, r, net, geom, extra):
     """Clearance of a via at (x,y) radius r against every foreign object."""
     for p in geom["pads"]:
@@ -134,6 +164,16 @@ def main(argv=None):
     ap.add_argument("--margin", type=float, default=0.05, help="extra clearance on top of the DRC matrix, mm")
     ap.add_argument("--testpoints", action="store_true",
                     help="also drop vias at Test-Point* pads (default: skipped -- test points are wired LAST, owner 2026-09-19)")
+    ap.add_argument("--budget", help="power-budget.json: size each drop to the "
+                                     "current that terminal actually carries")
+    ap.add_argument("--margin", dest="margin", type=float, default=0.05,
+                    help=argparse.SUPPRESS) if False else None
+    ap.add_argument("--factor", type=float, default=2.0,
+                    help="safety factor on the budget current when sizing a drop "
+                         "(default 2.0: a power entry should not run at its rating)")
+    ap.add_argument("--top-up", action="store_true",
+                    help="with --budget: ADD vias at terminals whose existing drop "
+                         "is below the sized requirement, instead of skipping them")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)
 
@@ -146,6 +186,12 @@ def main(argv=None):
     geom = routecheck.snapshot()
     extra = {"segs": [], "vias": []}
     hw = a.stub_mil * MIL / 2
+    need = budget_amps(a.budget or os.path.join(ROOT, "boards", a.board,
+                                                "power-budget.json"), a.factor)
+    per_via = via_amp(dia)
+    if need:
+        print(f"sizing drops from the power budget: one {dia} mm via carries "
+              f"{per_via:.2f} A, safety factor {a.factor}")
 
     plan = {"name": f"powervias {a.board}", "traces": [], "vias": []}
     rows = []
@@ -176,10 +222,36 @@ def main(argv=None):
             px, py = p["at_mm"]
             # a pad that already has a via drop (same-net via within 2 mm with a
             # stub from this pad) is done: re-runs must not double it
-            if any(v["net"] == net and math.hypot(v["x"] - px, v["y"] - py) < 2.0 and
-                   any(s["net"] == net and math.dist(s["a"], (px, py)) < 0.05 and math.dist(s["b"], (v["x"], v["y"])) < 0.05
-                       for s in geom["segs"]) for v in geom["vias"]):
-                rows.append((comp["des"], p["n"], net, "already has a via drop", None))
+            key = f"{comp['des']}.{p['n']}"
+            # "within 2 mm of the pad CENTRE" misses the drop beside a big pad:
+            # a 6.3 mm electrolytic's via sits 2.24 mm out and read as no drop,
+            # which proposed a second via on top of the first (2026-09-19).
+            gq = min(geom["pads"], key=lambda q: math.hypot(q["x"] - px, q["y"] - py))
+            ghx, ghy = ((gq["hx"], gq["hy"])
+                        if math.hypot(gq["x"] - px, gq["y"] - py) < 0.05
+                        else (p["w_mm"] / 2, p["h_mm"] / 2))
+            reach = max(2.0, math.hypot(ghx, ghy) + 1.0)
+            have = [v for v in geom["vias"]
+                    if v["net"] == net and math.hypot(v["x"] - px, v["y"] - py) < reach]
+            drops = [v for v in have
+                     if any(s["net"] == net and math.dist(s["a"], (px, py)) < 0.05
+                            and math.dist(s["b"], (v["x"], v["y"])) < 0.05
+                            for s in geom["segs"])]
+            want_a = need.get(key, 0.0)
+            # HOW MANY vias this terminal needs, not "one". The pad-to-plane hop
+            # is the thinnest link on a power net: a 2 mm SMA pad joined to the
+            # plane by ONE 0.3 mm via is a 0.9 A connection behind a 5 A pad
+            # (user, 2026-09-19, pointing at the USB ORing diode).
+            want_n = max(1, math.ceil(want_a / per_via)) if want_a else 1
+            if drops and (not a.top_up or len(have) >= want_n):
+                rows.append((comp["des"], p["n"], net,
+                             f"already has {len(have)} via(s)"
+                             + (f", {len(have) * per_via:.2f} A >= {want_a:.2f} A needed"
+                                if want_a else ""), None))
+                continue
+            add_n = max(0, want_n - len(have)) if a.top_up else want_n
+            if add_n <= 0:
+                rows.append((comp["des"], p["n"], net, "already sized", None))
                 continue
             polys = regions[net]
             # the VIA has to land in the region, not the pad: a pad 0.4 mm past
@@ -206,41 +278,80 @@ def main(argv=None):
             # direction preference: away from the part centre first
             ax, ay = px - cx, py - cy
             dirs = sorted(DIRS, key=lambda d: -(d[0] * ax + d[1] * ay) / (math.hypot(*d) or 1))
-            found = None
-            reasons = []
+            # A wide pad deserves a wide stub: a 12 mil neck out of a 2 mm pad is
+            # the same defect one size down. Use most of the pad's own width,
+            # bounded by what the clearance check will accept.
+            stub_hw = max(hw, min(hx, hy) * 0.8)
+            # via_ok only rejects FOREIGN copper -- a same-net via is not a
+            # clearance error, so without this the top-up cheerfully proposes a
+            # second via on top of the first (6 of 7 did, 2026-09-19).
+            placed, reasons = [(v["x"], v["y"]) for v in have], []
+            pre = len(placed)
+            # spread the extra vias along the pad, not stacked on one spot
+            offsets = [0.0]
+            if add_n > 1:
+                span = max(hx, hy)
+                offsets = [(-span + 2 * span * i / (add_n - 1)) * 0.75
+                           for i in range(add_n)] if add_n > 1 else [0.0]
             for dx, dy in dirs:
                 L = math.hypot(dx, dy)
                 ux, uy = dx / L, dy / L
-                # pad half-extent along the direction (rect), plus via radius, clearance, margin
+                sx, sy = -uy, ux                      # along the pad, across the exit
                 ext = abs(ux) * hx + abs(uy) * hy
-                for extra_d in (0.0, 0.15, 0.3, 0.5):
-                    d = ext + r + R_VP + a.margin + extra_d
-                    vx, vy = px + ux * d, py + uy * d
-                    if not any(point_in_poly(vx, vy, pp) and dist_to_poly_edge(vx, vy, pp) >= a.inset for pp in polys):
-                        reasons.append("outside region")
-                        continue
-                    ok, why = via_ok(vx, vy, r, net, geom, extra)
-                    if not ok:
-                        reasons.append(why)
-                        continue
-                    ok2, why2 = stub_ok((px, py), (vx, vy), hw, net, 1, geom, extra)
-                    if not ok2:
-                        reasons.append("stub: " + why2)
-                        continue
-                    found = (vx, vy)
+                for off in offsets:
+                    if len(placed) - pre >= add_n:
+                        break
+                    # reach further out too: on a top-up the natural spot is
+                    # taken by the FIRST via, and a second one stacked along
+                    # the same exit is better than none.
+                    for extra_d in (0.0, 0.15, 0.3, 0.5, 0.8, 1.2):
+                        d = ext + r + R_VP + a.margin + extra_d
+                        vx, vy = px + ux * d + sx * off, py + uy * d + sy * off
+                        if not any(point_in_poly(vx, vy, pp)
+                                   and dist_to_poly_edge(vx, vy, pp) >= a.inset for pp in polys):
+                            reasons.append("outside region")
+                            continue
+                        if any(math.hypot(vx - qx, vy - qy) < dia + R_VV
+                               for qx, qy in placed):
+                            continue
+                        ok, why = via_ok(vx, vy, r, net, geom, extra)
+                        if not ok:
+                            reasons.append(why)
+                            continue
+                        w = stub_hw
+                        ok2, why2 = stub_ok((px, py), (vx, vy), w, net, 1, geom, extra)
+                        if not ok2:
+                            w = hw                    # fall back to the thin stub
+                            ok2, why2 = stub_ok((px, py), (vx, vy), w, net, 1, geom, extra)
+                        if not ok2:
+                            reasons.append("stub: " + why2)
+                            continue
+                        placed.append((vx, vy))
+                        extra["vias"].append({"net": net, "x": vx, "y": vy, "r": r})
+                        extra["segs"].append({"net": net, "layer": 1, "a": (px, py),
+                                              "b": (vx, vy), "hw": w})
+                        plan["vias"].append({"net": net, "at": [round(vx, 4), round(vy, 4)],
+                                             "drill": drill, "diameter": dia})
+                        plan["traces"].append({"net": net, "layer": "TOP",
+                                               "width": round(w * 2, 4),
+                                               "points": [[round(px, 4), round(py, 4)],
+                                                          [round(vx, 4), round(vy, 4)]]})
+                        break
+                if len(placed) - pre >= add_n:
                     break
-                if found:
-                    break
-            if not found:
+            new_vias = placed[pre:]
+            if not new_vias:
                 rows.append((comp["des"], p["n"], net, "NO SPOT: " + ", ".join(sorted(set(reasons))[:3]), None))
                 continue
-            vx, vy = found
-            extra["vias"].append({"net": net, "x": vx, "y": vy, "r": r})
-            extra["segs"].append({"net": net, "layer": 1, "a": (px, py), "b": (vx, vy), "hw": hw})
-            plan["vias"].append({"net": net, "at": [round(vx, 4), round(vy, 4)], "drill": drill, "diameter": dia})
-            plan["traces"].append({"net": net, "layer": "TOP", "width": round(a.stub_mil * MIL, 4),
-                                   "points": [[round(px, 4), round(py, 4)], [round(vx, 4), round(vy, 4)]]})
-            rows.append((comp["des"], p["n"], net, f"via at ({vx:.2f},{vy:.2f}), stub {math.dist((px, py), (vx, vy)):.2f} mm", found))
+            total = len(placed) * per_via
+            note = (f"{len(new_vias)} new via(s) at " +
+                    ", ".join(f"({vx:.2f},{vy:.2f})" for vx, vy in new_vias[:3]) +
+                    (f" [+{pre} existing]" if pre else ""))
+            if want_a:
+                note += f" = {total:.2f} A vs {want_a:.2f} A needed"
+                if len(new_vias) < add_n:
+                    note += f"  <-- only {len(new_vias)} of {add_n} fitted"
+            rows.append((comp["des"], p["n"], net, note, new_vias[0]))
 
     by_net = {}
     for des, n, net, note, found in rows:

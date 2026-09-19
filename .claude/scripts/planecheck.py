@@ -315,10 +315,19 @@ def main():
         vcache.write_text(json.dumps(live_vias_raw), encoding="utf-8")
     live_vias = [{"net": v[0], "x": v[1], "y": v[2], "d": v[3], "hole": v[4]}
                  for v in live_vias_raw]
-    geom_pads = []
+    # The pad/segment geometry must be as fresh as the fills, or a drop created
+    # after the last snapshot reads as absent (U6.2's second via did).
+    if not a.cached:
+        try:
+            import routecheck
+            routecheck.snapshot()
+        except Exception as e:
+            print(f"note: could not refresh live geometry ({e}); using the cache")
+    geom_pads, geom_segs = [], []
     gp = ROOT / ".tmp" / "live-geom.json"
     if gp.exists():
-        geom_pads = json.loads(gp.read_text(encoding="utf-8")).get("pads", [])
+        _g = json.loads(gp.read_text(encoding="utf-8"))
+        geom_pads, geom_segs = _g.get("pads", []), _g.get("segs", [])
 
     nc = json.loads((bdir / "netclasses.json").read_text(encoding="utf-8"))
     cls_of, width_of = {}, {}
@@ -616,8 +625,39 @@ def main():
             xy = pad_xy.get(nm)
             if xy is None:
                 continue
+            # reach scales with the PAD: a drop beside a 1210 or a 6 mm
+            # electrolytic sits further than 2 mm from the pad centre and was
+            # not counted, so a correctly doubled terminal read as single-via
+            # (2026-09-19). powervias sizes drops with the same rule.
+            pw, ph = pad_size.get(nm, (0.5, 0.5))
+            reach_v = max(via_reach, math.hypot(pw, ph) / 2 + 1.0)
+            # PROXIMITY IS THE FALLBACK; the STUB is the truth. A drop is a via
+            # joined to the pad by a same-net segment -- powervias draws exactly
+            # that -- and no radius gets a long pin pad and a 1210 both right
+            # (U6.2's second via sat 2.43 mm out and read as absent).
+            # ...and the chain, not just the first hop: powervias stacks a second
+            # via off the first when the pad's own flank is taken, so the drop is
+            # pad -> via1 -> via2 and a one-hop test counts one (U6.2, 2026-09-19).
+            # Walk same-net STUBS (short segments) a few hops from the pad.
+            stubs = [sg for sg in geom_segs
+                     if sg.get("net") == net and math.dist(tuple(sg["a"]), tuple(sg["b"])) <= 3.0]
+            reached, frontier = [xy], [xy]
+            for _ in range(4):
+                nxt = []
+                for pt in frontier:
+                    for sg in stubs:
+                        a_, b_ = tuple(sg["a"]), tuple(sg["b"])
+                        for e1, e2 in ((a_, b_), (b_, a_)):
+                            if math.dist(e1, pt) < 0.12 and all(
+                                    math.dist(e2, q) >= 0.12 for q in reached):
+                                reached.append(e2)
+                                nxt.append(e2)
+                frontier = nxt
+                if not frontier:
+                    break
             near = [v for v in vias
-                    if math.hypot(v["x"] - xy[0], v["y"] - xy[1]) <= via_reach]
+                    if math.hypot(v["x"] - xy[0], v["y"] - xy[1]) <= reach_v
+                    or any(math.hypot(v["x"] - q[0], v["y"] - q[1]) < 0.12 for q in reached)]
             th = any(g["hole"] and abs(g["x"] - xy[0]) < 0.05 and abs(g["y"] - xy[1]) < 0.05
                      for g in geom_pads)
             if th:
@@ -625,7 +665,7 @@ def main():
                 continue
             ncap = sum(via_amp(v["d"], dt) for v in near)
             mark = "ok " if ncap >= amps else "LOW"
-            print(f"    {mark} {nm:>8} fed by {len(near)} via(s) within {via_reach} mm "
+            print(f"    {mark} {nm:>8} fed by {len(near)} via(s) within {reach_v:.1f} mm "
                   f"= {ncap:.2f} A vs {amps} A rms needed"
                   + ("" if ncap >= amps else
                      f"  <-- needs {math.ceil(amps / max(via_amp(0.6, dt), 1e-9))} of 0.3 mm drill, "

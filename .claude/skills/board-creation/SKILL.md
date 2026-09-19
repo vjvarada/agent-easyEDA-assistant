@@ -128,8 +128,11 @@ net is a poured region on one inner layer with a locked via at each rail pin --
 -> Copper Manager **Rebuild All** -> `planecheck`. Power is never given to the
 router. Two things that look like details and are not: regions must not overlap
 (pour priority does not work -- an island created after a rail poured nothing),
-and the **vias**, not the copper, are almost always the bottleneck (a 0.3 mm
-barrel is about a 20 mil trace). Rate heating on RMS and IR drop on the peak.
+and the **pad-to-plane hop is part of the power budget** — a 0.3 mm barrel is
+about a 20 mil trace (~0.9 A), so a 2 A terminal on one via is a 0.9 A
+connection behind a 5 A pad, and nothing else reports it. Size every drop from
+the budget (`powervias --budget --top-up`) and re-measure. Rate heating on RMS
+and IR drop on the peak.
 
 **Stage E exists because routing resource is not uniform and is consumed
 irreversibly.** Mid-route on the reference board, Top was **89 % consumed within
