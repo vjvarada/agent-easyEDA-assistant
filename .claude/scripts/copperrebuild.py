@@ -161,21 +161,66 @@ return {on: on, screen: [Math.round(cx * d), Math.round(cy * d)]};
 """
 
 
+# The Copper Manager's own Confirm, found by the dialog that CONTAINS the text
+# "Copper Manager" rather than by walking up from a button. Verified 2026-09-20:
+# a synthetic click on THIS element closes the panel.
+CM_CONFIRM_JS = """
+let box = null;
+for (const e of document.querySelectorAll('[class*="lc_modal_dialog_"]')) {
+  if ((e.textContent || '').indexOf('Copper Manager') >= 0
+      && e.getBoundingClientRect().width > 300) { box = e; break; }
+}
+if (!box) return 'no copper manager';
+const b = [...box.querySelectorAll('button')]
+    .find(x => (x.textContent || '').trim() === 'Confirm');
+if (!b) return 'no Confirm';
+clickEl(b);
+return 'clicked';
+"""
+
+
 def close_it(ex):
-    """Close whatever is blocking drawing, preferring a REAL click on the panel's
-    own Confirm. Returns a short description of what it did."""
+    """Close whatever is blocking drawing, and VERIFY it closed after every try.
+
+    History, because it cost the owner a whole routing session: the first
+    version clicked "the last Confirm on the page" (not necessarily this
+    dialog's), the second tested the modal MASK (the Copper Manager is a PANEL
+    and has none), and the third preferred an OS-level real click on the
+    grounds that "EasyEDA is React and ignores synthetic events".
+
+    That third conclusion was WRONG, and measuring it rather than believing it
+    is what finally closed the panel. On 2026-09-20 the cursor was proved to
+    land exactly on Confirm (SetCursorPos -> GetCursorPos returns the same
+    point, window at screen origin, dpr 2.25) and four real clicks changed
+    nothing, while ONE synthetic click on the same button closed the panel.
+
+    The defect was never which kind of click: it was that `real_click` reports
+    success when the PowerShell exits 0, which says the click was SENT, not that
+    it did anything -- and the loop therefore re-chose the real click every
+    round and never fell through. A dispatch is not an outcome.
+
+    So: synthetic first, real click only as a fallback, and the state is re-read
+    after each attempt.
+    """
     how = []
-    for _ in range(4):
+    for _ in range(5):
+        if not (ex(STILL_OPEN_JS) or {}).get("result"):
+            break
+        r = (ex(CM_CONFIRM_JS) or {}).get("result")
+        if r == "clicked":
+            how.append("synthetic-cm")
+            time.sleep(1.4)
+            if not (ex(STILL_OPEN_JS) or {}).get("result"):
+                break
+        ex(CLOSE_JS)                       # Tips prompt, or another dialog
+        how.append("synthetic")
+        time.sleep(1.2)
         if not (ex(STILL_OPEN_JS) or {}).get("result"):
             break
         pt = (ex(FIND_CONFIRM_JS) or {}).get("result")
         if pt and pt.get("on") and real_click(*pt["screen"]):
             how.append("real-click")
             time.sleep(1.4)
-            continue
-        ex(CLOSE_JS)                       # Tips prompt, or no panel to click
-        how.append("synthetic")
-        time.sleep(1.2)
     return "+".join(how) or "nothing to close"
 
 
