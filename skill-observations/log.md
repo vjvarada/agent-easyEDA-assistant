@@ -31,22 +31,26 @@ The same misreading nearly happened again with `LDO_EN`, which sits in the `gsm_
 
 ---
 
-### Observation 52: a pin pitch can be arithmetically unroutable, and nobody was checking
+### Observation 52: the pin-pitch arithmetic was right, the two numbers put into it were not
 
-**Status:** ACTIONED
+**Status:** ACTIONED (corrected 2026-09-20, same day)
 **Date:** 2026-09-20
-**Session context:** GSM_TX_3V3 refused to route twice; re-routing the pair together changed nothing.
-**Skill:** `.claude/scripts/pinaccess.py`, `knowledge/pcb-layout-methodology.md`
+**Session context:** GSM_TX_3V3 refused to route twice; re-routing the pair together changed nothing. The column was then declared geometrically impossible. It is not.
+**Skill:** `knowledge/pcb-layout-methodology.md`, `boards/*/netclasses.json`
 **Type:** internal
-**Phase/Area:** Stage E routing, stage B placement
+**Phase/Area:** Stage E routing
 
-**Issue:** U1's west column is **15 pins at 0.400 mm pitch**. Two neighbouring traces need `clearance + width` between centres = 0.2032 + 0.2032 = **0.4064 mm** at the board's 8 mil minimum. **Short by 6.4 microns.** Adjacent pins on that column physically cannot both escape on one layer, so every attempt to route into it walls in a neighbour, and three separate router runs were interpreted as congestion before the arithmetic was done.
+**Issue:** U1's west column, 15 pins at a measured 0.399-0.401 mm pitch, was reported to the owner as **arithmetically unroutable, "short by 6.4 microns"**, with three priced remedies (6 mil neck-down, move the plane drops, reassign pins). The division was `clearance + width`, which is correct. The clearance put into it was **0.2032 mm**, taken from `min_trace_mil: 8` — but that field is a **width floor**, not a clearance. The board's enforced track-track clearance is `drc_matrix_mm.track_track` = **0.152 mm**, and the router's own is `fr_clearance_mil` = 6.3 mil, lower still.
 
-Ten signal pins still have to leave that column, six of them the owner's LoRa nets. Dog-bone escapes were tested too: only **3 of 10** have a legal via spot within 1.5 mm, because a 0.6 mm via needs 0.81 mm between centres against a 0.40 mm pitch and the +3V3/+1V1 plane drops already occupy the escape band.
+Correct requirement: 0.152 + 0.2032 = **0.3552 mm**. The column clears it by ~0.044 mm.
 
-**Resolution:** Reported as a decision for the owner with three priced options (6 mil neck-down on the escape ring only -- 0.3556 mm, fits; move the plane drops out of the band; reassign pins). The check itself is one line of arithmetic and now sits in the methodology: **before routing into any part, compare its pin pitch against `clearance + min width`.**
+The three router failures had an ordinary cause visible in the same data: the +3V3/+1V1 plane drops sit in the escape band, and a GSM_RX_3V3 run had been laid broadside along the column, sealing GSM_TX_3V3's own pad. A blocked band was reported as impossible geometry.
 
-**Principle:** Before blaming a router, do the arithmetic the router is subject to. "It could not find a path" and "no path exists" look identical in the output and have completely different fixes.
+**Cost of the error:** a false "cannot" written into the methodology, a memory, and this log; and the owner asked three times to decide between three remedies for a problem that did not exist, while routing stayed stopped.
+
+**Resolution:** methodology section rewritten to name the two fields by their real keys and to say which is which; the memory rewritten; this entry corrected rather than deleted. The dog-bone half of the original finding stands unchanged — a 0.6 mm via does need 0.81 mm between centres, so vias at 0.40 mm pitch must stagger. That is a statement about vias, not about whether traces fit.
+
+**Principle:** A quantity that appears under several names in a config is the easiest thing in the file to substitute for itself. Clearance and width are different physical quantities; `min_trace_mil`, `fr_clearance_mil` and `drc_matrix_mm.track_track` are three different numbers and only one of them is the clearance. **Resolve each operand to the field that actually enforces it before dividing** — and when arithmetic says a board cannot be built, suspect the operands before reporting the impossibility, because a "cannot" is the one conclusion nobody re-tests.
 
 ---
 

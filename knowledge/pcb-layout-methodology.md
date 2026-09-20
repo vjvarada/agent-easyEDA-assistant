@@ -177,27 +177,40 @@ its answer rather than reasoning from a net's name.
 SIM and GSM pin rows cost 4.0 mm of copper and was correct. Chasing detour
 alone is how those rows got walled in.
 
-### Before routing into any part, check its pin pitch against the arithmetic
+### Before routing into any part, check its pin pitch — with the RIGHT two numbers
 
-Two neighbouring traces need `clearance + min width` between centres. At this
-board's 8 mil minimum that is 0.2032 + 0.2032 = **0.4064 mm**.
+Two neighbouring traces need `clearance + width` between centres. Both numbers
+have to be the ones the board actually enforces, and on 2026-09-20 they were
+not: the clearance was taken as **0.2032 mm** because `min_trace_mil` is 8, and
+8 mil is the open-field **width** target, not a clearance. The board's real
+track-track clearance is `drc_matrix_mm.track_track` = **0.152 mm** (the
+router's own is `fr_clearance_mil` 6.3, deliberately lower still).
 
-U1's west column is 15 pins at **0.400 mm** pitch — short by 6.4 µm. Adjacent
-pins there *cannot* both escape on one layer, so every net routed into it walls
-in a neighbour, and the router demonstrably walled in its own next net
-(GSM_RX_3V3 laid broadside along the column sealed U1.2, which is
-GSM_TX_3V3's pad; GSM_TX_3V3 then failed twice). Three runs were read as
-congestion before anyone did the division.
+So the requirement is 0.152 + 0.2032 = **0.3552 mm**, not 0.4064 mm.
 
-Dog-bone escapes have their own arithmetic: a 0.6 mm via needs 0.81 mm between
-centres, so at 0.40 mm pitch they must stagger, and on this board only 3 of the
-10 pins still needing to leave that column had a legal via spot within 1.5 mm —
-the plane drops already occupy the escape band.
+U1's west column — 15 pins, measured pitch 0.399–0.401 mm — was declared
+**unroutable, "short by 6.4 µm"** on the wrong figure. It clears by ~0.044 mm.
+Three router failures were attributed to impossible geometry when the real
+obstruction was what already sat in the escape band: the +3V3/+1V1 plane drops,
+and a GSM_RX_3V3 run laid broadside along the column that sealed GSM_TX_3V3's
+own pad. That misreading then cost three rounds of asking the owner to choose
+between a neck-down, moving the plane drops, and reassigning pins — none of
+which were needed.
 
-When the pitch fails, the fixes are, cheapest first: a **neck-down on the escape
-ring only** (6 mil gives 0.3556 mm and fits; `router_tiers.min_mil` exists for
-exactly this), **move the plane drops out of the band**, or **reassign pins**.
-Pick before routing, not after three failed runs.
+**A board states clearance and width separately, and states each more than
+once.** Read `drc_matrix_mm.track_track` for clearance and the class's width
+tier for width. Never substitute one for the other, and never use
+`min_trace_mil` as a clearance — it is a width floor.
+
+Dog-bone escapes are a separate question with their own arithmetic: a 0.6 mm
+via needs 0.81 mm between centres, so at 0.40 mm pitch vias must stagger. That
+finding stands; it is about vias, not about whether traces fit.
+
+When a pitch genuinely does fail the division, the fixes are, cheapest first: a
+**neck-down on the escape ring only** (`router_tiers.min_mil`), **move the plane
+drops out of the band**, or **reassign pins**. But do the division with the
+enforced numbers first, and prefer clearing the band over changing the rules —
+on this board the band was the whole problem.
 
 ### Rebuild copper after any checkpoint restore, before measuring
 
