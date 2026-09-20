@@ -308,6 +308,25 @@ return (ls || []).map(l => [l.startX, l.startY, l.endX, l.endY]);""",
 
 # snapshot: read the live board (P0) or load one from disk
 # --------------------------------------------------------------------------
+def _pad_mm(p, MM):
+    """One pad as the AXIS-ALIGNED box every gate downstream assumes.
+
+    `p["rot"]` is the pad's own absolute angle. At 90/270 the stored w/h are
+    swapped relative to the board axes; at any other angle the rotated
+    rectangle's bounding box is the honest over-estimate. Returning the raw
+    w/h made fillcheck report two phantom SHORTs on 2026-09-20.
+    """
+    import math
+    w = p["w"] * MM
+    h = p["h"] * MM
+    a = math.radians(float(p.get("rot") or 0.0))
+    ca, sa = abs(math.cos(a)), abs(math.sin(a))
+    return {"n": p["n"], "net": p["net"],
+            "at_mm": [round(p["x"] * MM, 4), round(p["y"] * MM, 4)],
+            "w_mm": round(w * ca + h * sa, 4),
+            "h_mm": round(w * sa + h * ca, 4),
+            "rot": round(float(p.get("rot") or 0.0), 3)}
+
 def read_live():
     # KiCad fork: with KICAD_PCB set, "the live board" is that file (kicadsnap builds the same
     # snapshot dict the bridge path builds), so every script that calls read_live() -- pcbfloor,
@@ -359,6 +378,15 @@ for (const id of ids) {{
     const a = Array.isArray(p.pad) ? p.pad : [];
     return {{n: p.padNumber, x: p.x, y: p.y, net: p.net || "",
              shape: a[0] ?? null,
+             // p.rotation is the pad's OWN absolute angle. Dropping it stores a
+             // 90-turned pad with its w/h swapped: U5.36 (SIM800C, OVAL 76.1 x
+             // 24.3 mil, rotation 90) came back 1.93 mm wide in X at a 1.1 mm
+             // pitch -- adjacent pad boxes overlapping each other by 0.83 mm,
+             // which no real footprint can be. fillcheck then reported it as a
+             // SHORT onto the +4V0 fill (2026-09-20). Every gate here models a
+             // pad as an axis-aligned box, so the extent is rotated ON THE WAY
+             // OUT and the angle kept for anything that can do better.
+             rot: typeof p.rotation === "number" ? p.rotation : 0,
              w: typeof a[1] === "number" ? a[1] : 0,
              h: typeof a[2] === "number" ? a[2] : 0}};
   }});
@@ -440,11 +468,7 @@ return out;""", timeout=180) or []
                                        round(c["y"] * MM, 4)],
             "rot": c["rot"], "layer": c["layer"], "lock": c["lock"],
             "footprint": c["fp"], "footprint_name": c["fpName"],
-            "pads": [{"n": p["n"], "net": p["net"],
-                      "at_mm": [round(p["x"] * MM, 4), round(p["y"] * MM, 4)],
-                      "w_mm": round(p["w"] * MM, 4),
-                      "h_mm": round(p["h"] * MM, 4)}
-                     for p in pads.get(c["id"], [])]})
+            "pads": [_pad_mm(p, MM) for p in pads.get(c["id"], [])]})
     return snap
 
 
