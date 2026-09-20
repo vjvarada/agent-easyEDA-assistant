@@ -153,15 +153,36 @@ const res = {rowCount: ys.length};
 res.routingNets = pick(0, __SEL__);
 res.existing    = pick(2, __KEEP__);
 await sleep(350);
-res.layers = [];
-for (const tr of d.querySelectorAll('tr')) {
-  const t = (tr.textContent||'').trim();
-  const ic = tr.querySelector('i[class*="checkbox"]');
-  if (!t || !ic || t === 'All Layers') continue;
-  const on = /active/.test(String(ic.className||''));
-  const should = WANT.has(t);
-  if (on !== should) { clickEl(ic); await sleep(150); }
-  res.layers.push([t, should]);
+
+function layerRows(){
+  const out = [];
+  for (const tr of d.querySelectorAll('tr')) {
+    const t = (tr.textContent||'').trim();
+    const ic = tr.querySelector('i[class*="checkbox"]');
+    if (!t || !ic) continue;
+    out.push({t, ic, on: /active/.test(String(ic.className||''))});
+  }
+  return out;
+}
+
+// "All Layers" is a MASTER toggle. Leaving it ON can re-assert every child
+// row, which is how a run went out with Inner1 and Inner2 ticked while this
+// code believed it had unticked them. Clear the master FIRST, then tick only
+// what is wanted, then re-read and repair -- up to three passes.
+for (let pass = 0; pass < 3; pass++) {
+  const all = layerRows().find(r => r.t === 'All Layers');
+  if (all && all.on) { clickEl(all.ic); await sleep(250); }
+  for (const r of layerRows()) {
+    if (r.t === 'All Layers') continue;
+    const should = WANT.has(r.t);
+    if (r.on !== should) { clickEl(r.ic); await sleep(180); }
+  }
+  await sleep(250);
+  const wrong = layerRows().filter(r =>
+      r.t !== 'All Layers' && r.on !== WANT.has(r.t));
+  res.layers = layerRows().map(r => [r.t, r.on]);
+  res.passes = pass + 1;
+  if (!wrong.length) break;
 }
 await sleep(350);
 return res;
@@ -381,6 +402,37 @@ def main(argv=None):
                 print(f"  radio y={rr['y']:<5} value={rr['value']:<3} {rr['label']}")
         for rr in back.get("rows", []):
             print(f"  layer {rr['text']:<14} {'ON' if rr['active'] else 'off'}")
+        # GATE on the read-back. Printing it is not enough: on 2026-09-20 a run
+        # against a dialog the owner had opened by hand read back All Layers /
+        # Inner1 / Inner2 all ON, this code printed that faithfully, pressed Run
+        # anyway, and EasyEDA put 27 signal segments across 10 nets into the
+        # solid GND reference and the power planes. The read-back existed
+        # precisely to catch that and was wired to nothing.
+        want_rows = {LAYER_ROW[x] for x in layers}
+        bad = []
+        for rr in back.get("rows", []):
+            t = rr["text"]
+            if t == "All Layers":
+                continue
+            if rr["active"] != (t in want_rows):
+                bad.append(f"{t} is {'ON' if rr['active'] else 'off'}, "
+                           f"wanted {'ON' if t in want_rows else 'off'}")
+        checked = {rr["y"]: rr["value"] for rr in back.get("radios", [])
+                   if rr.get("checked")}
+        ys = sorted(checked)
+        if len(ys) >= 3:
+            if checked[ys[0]] != "1":
+                bad.append("Routing Nets is not 'Selected Nets'")
+            if checked[ys[2]] != "1":
+                bad.append("Existing tracks/vias is not 'Keep'")
+        if bad:
+            print("\n!! THE DIALOG DID NOT TAKE THE SETTINGS -- refusing to Run:")
+            for b in bad:
+                print(f"     {b}")
+            print("   Set them by hand in the open dialog and re-run with "
+                  "--dialog-open, or re-open the dialog and try again.")
+            return 2
+
         if not a.run:
             print("\nDRY RUN -- cancelling. Re-run with --run to route.")
             return 0
