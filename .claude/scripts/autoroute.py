@@ -255,6 +255,27 @@ def open_dialog(ex, tries=3):
     return "dialog did not appear"
 
 
+def select_nets(exj, nets):
+    """Select the nets, and report how many primitives that actually got.
+
+    THIS MUST RUN AFTER THE DIALOG IS OPEN. Opening it goes through a menu, and
+    the menu-clearing step sends Escape -- which clears the CANVAS SELECTION.
+    With `Selected Nets` chosen and nothing selected the router routes nothing
+    and reports success: two runs came back +0 segments with every control read
+    back correct, and the layers were blamed before the selection was measured.
+
+    `pcb_Net.selectNet` also REPLACES rather than adds, so 28 nets in a loop
+    leave one net selected; doCrossProbeSelect takes the whole list.
+    """
+    js = ("const N=%s; await eda.pcb_SelectControl.clearSelected();"
+          "await eda.pcb_Net.unselectAllNets();"
+          "const ok = await eda.pcb_SelectControl.doCrossProbeSelect("
+          "  undefined, undefined, N, true, true);"
+          "return {ok: !!ok, picked:(await eda.pcb_SelectControl."
+          "getAllSelectedPrimitives_PrimitiveId()).length};" % json.dumps(nets))
+    return exj(js, timeout=300)
+
+
 def counts(exj):
     return exj("return {lines:(await eda.pcb_PrimitiveLine.getAllPrimitiveId()).length,"
                "vias:(await eda.pcb_PrimitiveVia.getAllPrimitiveId()).length};",
@@ -349,37 +370,6 @@ def main(argv=None):
             if not nets:
                 print("nothing to route in this tier.")
                 return 0
-    if nets and not a.probe:
-        # pcb_Net.selectNet REPLACES the selection, it does not add to it:
-        # calling it in a loop leaves only the LAST net selected. Measured
-        # 2026-09-20 -- three nets in sequence gave 3, then 3, then 4 primitives
-        # instead of 10. With a one-net tier the bug is invisible (tier 2 looked
-        # perfect), and on a 28-net tier it would have handed the router one net
-        # and reported success. doCrossProbeSelect takes the whole list and
-        # accumulates: the same three nets give 10.
-        js = ("const N=%s; await eda.pcb_SelectControl.clearSelected();"
-              "await eda.pcb_Net.unselectAllNets();"
-              "const ok = await eda.pcb_SelectControl.doCrossProbeSelect("
-              "  undefined, undefined, N, true, true);"
-              "return {ok: !!ok, picked:(await eda.pcb_SelectControl."
-              "getAllSelectedPrimitives_PrimitiveId()).length};"
-              % json.dumps(nets))
-        sel = exj(js, timeout=300)
-        print(f"selected {len(nets)} net(s) -> {sel['picked']} primitive(s)")
-        if not sel.get("ok"):
-            print("  !! doCrossProbeSelect refused the net list")
-            return 2
-        if not sel["picked"]:
-            print("  !! nothing selected -- Selected Nets would route nothing")
-            return 2
-        # A selection far smaller than the net count means the selector silently
-        # dropped nets. Every net here has at least 2 pads by definition.
-        if sel["picked"] < 2 * len(nets):
-            print(f"  !! only {sel['picked']} primitive(s) for {len(nets)} net(s) "
-                  f"-- expected at least {2*len(nets)} (2 pads each). "
-                  f"The selection is incomplete; refusing.")
-            return 2
-
     before = counts(exj)
     got = "opened" if a.dialog_open and (ex(MODAL_COUNT_JS) or {}).get("result")         else open_dialog(ex)
     if got != "opened":
@@ -390,6 +380,16 @@ def main(argv=None):
 
     rc = 0
     try:
+        if nets:
+            sel = select_nets(exj, nets)
+            print(f"selected {len(nets)} net(s) -> {sel['picked']} primitive(s)")
+            if not sel.get("ok") or not sel["picked"]:
+                print("  !! nothing selected -- Selected Nets would route nothing")
+                return 2
+            if sel["picked"] < 2 * len(nets):
+                print(f"  !! only {sel['picked']} primitive(s) for {len(nets)} "
+                      f"net(s); the selection is incomplete. Refusing.")
+                return 2
         if a.probe:
             print(json.dumps((ex(PROBE_JS) or {}).get("result"), indent=1))
             return 0
@@ -454,7 +454,10 @@ def main(argv=None):
                 last = busy
             if not busy:
                 quiet += 1
-                if quiet >= 2 and now != before:
+                # break on a settled idle even when NOTHING changed: a router
+                # that finds no route adds no copper, and waiting for a delta
+                # that will never come burned a full 600 s timeout.
+                if quiet >= 3:
                     break
             else:
                 quiet = 0
