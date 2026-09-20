@@ -49,16 +49,25 @@ sys.path.insert(0, str(ROOT / ".claude" / "skills" / "easyeda-ui-dom" / "scripts
 LAYER_ROW = {"TOP": "Top Layer", "BOTTOM": "Bottom Layer",
              "INNER1": "Inner1", "INNER2": "Inner2"}
 
+# clickEl on the Route menu THROWS while still opening the menu (one of the
+# events it dispatches lands in a handler that raises; measured 2026-09-20, the
+# bridge returns HTTP 500 and the dropdown is open anyway). An unguarded throw
+# aborts this whole snippet between opening the menu and clicking the item, so
+# the menu is left open and the caller sees a bare `None`. Each click is
+# therefore wrapped: the exception is noise, the click is not.
 OPEN_JS = """
 const r = findText('Route', 60);
 if (!r) return 'no Route menu';
-clickEl(r);
-await sleep(700);
-const a = findText('Auto Routing...') || findText('Auto Routing\\u2026') || findText('Auto Routing');
-if (!a) { closeOverlay(); return 'no Auto Routing item'; }
-clickEl(a.parentElement || a);
-await sleep(2200);
-return 'opened';
+try { clickEl(r); } catch (e) {}
+await sleep(900);
+const a = findText('Auto Routing...') || findText('Auto Routing\\u2026')
+       || findText('Auto Routing');
+if (!a) { try { closeOverlay(); } catch (e) {} return 'no Auto Routing item'; }
+try { clickEl(a.parentElement || a); } catch (e) {}
+await sleep(2400);
+const up = [...document.querySelectorAll('[class*="lc_modal"]')]
+    .filter(e => e.getBoundingClientRect().width > 200).length;
+return up ? 'opened' : 'dialog did not appear';
 """
 
 DLG = """
@@ -163,6 +172,68 @@ return res;
     return DLG + body
 
 
+MENU_CLICK_JS = """
+const r = findText('Route', 60);
+if (!r) return 'no Route menu';
+try { clickEl(r); } catch (e) {}
+return 'ok';
+"""
+
+ITEM_CLICK_JS = """
+const a = findText('Auto Routing...') || findText('Auto Routing\\u2026')
+       || findText('Auto Routing');
+if (!a) return 'no item';
+let n = a;
+while (n && !/eda-menu-item_/.test(String(n.className || ''))) n = n.parentElement;
+try { clickEl(n || a.parentElement || a); } catch (e) {}
+return 'clicked';
+"""
+
+CLEAR_MENU_JS = """
+try { closeOverlay(); } catch (e) {}
+for (const t of ['keydown', 'keyup'])
+  document.dispatchEvent(new KeyboardEvent(t, {key:'Escape', keyCode:27,
+                                               which:27, bubbles:true}));
+return [...document.querySelectorAll('[class*=eda-menu_]')]
+    .filter(e => e.getBoundingClientRect().width > 50).length;
+"""
+
+MODAL_COUNT_JS = """
+return [...document.querySelectorAll('[class*="lc_modal"]')]
+    .filter(e => e.getBoundingClientRect().width > 200).length;
+"""
+
+
+def open_dialog(ex, tries=3):
+    """Open Route > Auto Routing..., in SEPARATE bridge calls.
+
+    Issued as one snippet, `clickEl` on the Route menu can HANG the renderer:
+    the gateway then answers HTTP 500 and the caller sees a bare `None`, with
+    the menu left open and the item never clicked. Split into one call per
+    click the same sequence goes through -- so the hang is in holding the
+    renderer across the menu transition, not in the click itself.
+
+    The item must also be clicked on its `eda-menu-item_` ancestor. The text
+    node findText returns is two levels below it, and clicking the text (or its
+    immediate parent, which is `eda-menu-item-text_`) does nothing at all --
+    silently, with the menu still open and no dialog.
+    """
+    import time as _t                                        # noqa: PLC0415
+    for _ in range(tries):
+        ex(CLEAR_MENU_JS)
+        _t.sleep(0.4)
+        ex(MENU_CLICK_JS)
+        _t.sleep(1.4)
+        r = (ex(ITEM_CLICK_JS) or {}).get("result")
+        if r != "clicked":
+            continue
+        for _ in range(8):
+            _t.sleep(0.8)
+            if (ex(MODAL_COUNT_JS) or {}).get("result"):
+                return "opened"
+    return "dialog did not appear"
+
+
 def counts(exj):
     return exj("return {lines:(await eda.pcb_PrimitiveLine.getAllPrimitiveId()).length,"
                "vias:(await eda.pcb_PrimitiveVia.getAllPrimitiveId()).length};",
@@ -218,6 +289,9 @@ def main(argv=None):
                          "that.")
     ap.add_argument("--run", action="store_true", help="press Run (default: cancel)")
     ap.add_argument("--probe", action="store_true", help="just dump the dialog")
+    ap.add_argument("--dialog-open", action="store_true",
+                    help="the Auto Route dialog is ALREADY open (you opened it "
+                         "by hand): skip the menu drive and set the controls")
     ap.add_argument("--timeout", type=float, default=600.0)
     a = ap.parse_args(argv)
 
@@ -255,25 +329,42 @@ def main(argv=None):
                 print("nothing to route in this tier.")
                 return 0
     if nets and not a.probe:
+        # pcb_Net.selectNet REPLACES the selection, it does not add to it:
+        # calling it in a loop leaves only the LAST net selected. Measured
+        # 2026-09-20 -- three nets in sequence gave 3, then 3, then 4 primitives
+        # instead of 10. With a one-net tier the bug is invisible (tier 2 looked
+        # perfect), and on a 28-net tier it would have handed the router one net
+        # and reported success. doCrossProbeSelect takes the whole list and
+        # accumulates: the same three nets give 10.
         js = ("const N=%s; await eda.pcb_SelectControl.clearSelected();"
-              "await eda.pcb_Net.unselectAllNets(); const bad=[];"
-              "for (const n of N) { if(!(await eda.pcb_Net.selectNet(n))) bad.push(n); }"
-              "return {picked:(await eda.pcb_SelectControl."
-              "getAllSelectedPrimitives_PrimitiveId()).length, failed: bad};"
+              "await eda.pcb_Net.unselectAllNets();"
+              "const ok = await eda.pcb_SelectControl.doCrossProbeSelect("
+              "  undefined, undefined, N, true, true);"
+              "return {ok: !!ok, picked:(await eda.pcb_SelectControl."
+              "getAllSelectedPrimitives_PrimitiveId()).length};"
               % json.dumps(nets))
         sel = exj(js, timeout=300)
         print(f"selected {len(nets)} net(s) -> {sel['picked']} primitive(s)")
-        if sel.get("failed"):
-            print(f"  !! selectNet refused: {sel['failed']}")
+        if not sel.get("ok"):
+            print("  !! doCrossProbeSelect refused the net list")
             return 2
         if not sel["picked"]:
             print("  !! nothing selected -- Selected Nets would route nothing")
             return 2
+        # A selection far smaller than the net count means the selector silently
+        # dropped nets. Every net here has at least 2 pads by definition.
+        if sel["picked"] < 2 * len(nets):
+            print(f"  !! only {sel['picked']} primitive(s) for {len(nets)} net(s) "
+                  f"-- expected at least {2*len(nets)} (2 pads each). "
+                  f"The selection is incomplete; refusing.")
+            return 2
 
     before = counts(exj)
-    r = ex(OPEN_JS)
-    if (r or {}).get("result") != "opened":
-        print(f"could not open the dialog: {(r or {}).get('result')}")
+    got = "opened" if a.dialog_open and (ex(MODAL_COUNT_JS) or {}).get("result")         else open_dialog(ex)
+    if got != "opened":
+        print(f"could not open the dialog: {got}")
+        print("  Open Route > Auto Routing... by hand and re-run with "
+              "--dialog-open; everything after the open is scripted.")
         return 2
 
     rc = 0
