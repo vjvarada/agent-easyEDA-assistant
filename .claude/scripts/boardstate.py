@@ -183,7 +183,7 @@ STAGES = [
                    "tier (Selected Nets, Existing = Keep), finish the leftovers by hand.",
         "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> "
                  "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --budget --top-up --apply -> padfield --all --apply -> "
-                 "coppergen --apply -> Copper Manager Rebuild All -> planecheck -> "
+                 "coppergen --apply -> copperrebuild.py (rebuilds AND closes the modal) -> planecheck -> "
                  "tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
         "traps": [
             "ROUTE IN LADDER ORDER, never 'All Nets'. Each router run is ONE tier "
@@ -221,7 +221,7 @@ STAGES = [
             "polygon with a HOLE ring breaks the app's rebuild. An island inside a "
             "rail is a KEYHOLE: the island offset by the gap, opened to the rail's "
             "outer edge by a 0.3 mm slit. regioncheck.py enforces non-overlap.",
-            "ORDER: vias, then pours, then Tools > Copper Manager > Rebuild All "
+            "ORDER: vias, then pours, then copperrebuild.py (Rebuild All, and it CLOSES the dialog -- left open it blocks all drawing) "
             "(the DOM; rebuildCopperRegion() returns another pour's fills and "
             "rebuilds nothing). A via added AFTER a pour is not wrapped by it and "
             "a via added after the tracks that meet it is not credited by the DRC "

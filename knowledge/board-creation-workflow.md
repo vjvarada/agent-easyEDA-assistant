@@ -219,8 +219,11 @@ python $S/coppergen.py $B/power-regions-<layer>.plan.json --apply
 python $S/padfield.py --board <b> --regions $B/power-regions-<layer>.plan.json \
        --budget $B/power-budget.json --all --factor 1.25 --apply
 #      a via added after a pour is not bonded by it: recreate the pours it landed in
-python $S/coppergen.py <those pours> --apply    # then Rebuild All again
-#      Tools -> Copper Manager -> Rebuild All   (through the DOM; ~15 s)
+python $S/coppergen.py <those pours> --apply    # then copperrebuild.py again
+python $S/copperrebuild.py                     # Tools > Copper Manager > Rebuild All,
+#      through the DOM, ~15 s -- and CLOSES the dialog, which is modal over drawing:
+#      left open it answers every attempt to draw a track with "You need to close the
+#      copper manager before drawing" and the owner cannot route (2026-09-20).
 #   3. MEASURE what was actually poured, then FINISH every power net
 python $S/planecheck.py --board <b>
 python $S/netconnect.py --board <b>     # which pads are still not joined, by name

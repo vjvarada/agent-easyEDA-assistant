@@ -182,6 +182,7 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `schdatasheet.py` | Fills each component's `Datasheet` property on the live sheet from the board's datasheet database, so the vendor link is in EasyEDA's own property panel instead of a side... |
 | `refcite.py` | Makes every reference-circuit figure traceable. |
 | `datasheet.py` | Datasheet ingestion + extraction. |
+| `copperrebuild.py` | Copper Manager > Rebuild All through the DOM and **closes the dialog again** -- it is modal over drawing, and left open EasyEDA refuses every track with "You need to close the copper manager before drawing". |
 | `coppergen.py` | Copper plan JSON → live pours/fills/vias/thermal-via arrays, component-anchored (mm, rotation-aware, bottom-side auto-mirrored). |
 | `stitchvias.py` | Board-wide GND stitching vias — WRITTEN, NEVER RUN (no `--apply` has executed yet; treat every number in it as unvalidated). |
 | `pcbplace.py` | Placement plan JSON → move/rotate PCB components (`relative_to` a reference part for datasheet-style "cap ≤2 mm from pin" offsets), with read-back verify; `--dump` export... |
