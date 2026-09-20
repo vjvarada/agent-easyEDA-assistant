@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""autoroute.py -- drive EasyEDA Pro's built-in Auto Route dialog from a script.
+
+`pcb_Document.autoRouting()` DOES NOT EXIST on V3.2.149: the router is UI-only.
+But the bridge's /execute runs inside the renderer, so the dialog can be driven
+through the DOM -- verified 2026-09-18 on stratos2-comms tier 1 (10 nets, 37
+pads, 88 segments, 0 vias, DRC clean). That run was ad-hoc; this is the tool.
+
+THE THREE FACTS THAT EACH COST A RUN
+
+1. The dialog RESETS to `All Nets` + all four copper layers on EVERY open.
+   Nothing survives a Cancel or a completed run, and it does NOT read the
+   ['RULE','AUTO_ROUTER','Common'] document record -- it OVERWRITES that record
+   from its own widgets. So `netrules --install` configures the STORED settings
+   and is worthless as protection. Every control is set here AFTER opening and
+   read back BEFORE Run.
+2. `Selected Nets` is the only real protection. A lock stops the router
+   DELETING copper; it does not stop it ADDING a second path beside work that
+   is already correct (2026-08-25, a complete parallel path on USB_DP/USB_DM,
+   nothing deleted). Positive control beats an exclusion list -- the exclusion
+   list is precisely the thing the dialog resets.
+3. ONE routing layer forbids vias: the router cannot change layer, so it places
+   none.
+
+Also: the router refuses a board whose outline is a chain of LINEs ("Please draw
+a board outline first!", dialog closes, nothing routed). It wants a closed
+pcb_PrimitivePolyline on layer 11. That is checked here BEFORE the dialog opens,
+so the failure is named rather than arriving as a mysterious toast.
+
+  python autoroute.py --board B --probe            # open, dump controls, cancel
+  python autoroute.py --board B --tier 4           # set up, read back, CANCEL
+  python autoroute.py --board B --tier 4 --run     # ... and press Run
+  python autoroute.py --board B --nets A,B --layers TOP --run
+
+Default is a DRY RUN: every control is set, the state is read back, the dialog
+is cancelled. Nothing moves until --run.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / ".claude" / "skills" / "easyeda-ui-dom" / "scripts"))
+
+LAYER_ROW = {"TOP": "Top Layer", "BOTTOM": "Bottom Layer",
+             "INNER1": "Inner1", "INNER2": "Inner2"}
+
+OPEN_JS = """
+const r = findText('Route', 60);
+if (!r) return 'no Route menu';
+clickEl(r);
+await sleep(700);
+const a = findText('Auto Routing...') || findText('Auto Routing\\u2026') || findText('Auto Routing');
+if (!a) { closeOverlay(); return 'no Auto Routing item'; }
+clickEl(a.parentElement || a);
+await sleep(2200);
+return 'opened';
+"""
+
+DLG = """
+function dlg(){
+  const c = [...document.querySelectorAll('[class*="lc_modal"]')]
+      .filter(e => e.getBoundingClientRect().width > 200);
+  return c.length ? c[c.length-1] : null;
+}
+"""
+
+PROBE_JS = DLG + """
+const d = dlg();
+if (!d) return {err:'no dialog'};
+const out = {radios: [], rows: [], buttons: []};
+for (const i of d.querySelectorAll('input[type=radio]')) {
+  const r = i.getBoundingClientRect();
+  const p = i.closest('label') || i.parentElement;
+  out.radios.push({y: Math.round(r.y), value: String(i.value), checked: i.checked,
+                   label: p ? (p.textContent||'').trim().slice(0,40) : ''});
+}
+for (const tr of d.querySelectorAll('tr')) {
+  const t = (tr.textContent||'').trim();
+  const ic = tr.querySelector('i[class*="checkbox"]');
+  if (!t || !ic) continue;
+  out.rows.push({text: t.slice(0,30), active: /active/.test(String(ic.className||''))});
+}
+for (const b of d.querySelectorAll('button')) {
+  const t = (b.textContent||'').trim();
+  if (t) out.buttons.push(t);
+}
+return out;
+"""
+
+CANCEL_JS = DLG + """
+const d = dlg();
+if (!d) return 'no dialog';
+const b = [...d.querySelectorAll('button')].find(x => /^Cancel$/i.test((x.textContent||'').trim()));
+if (b) { clickEl(b); return 'cancelled'; }
+const x = d.querySelector('[class*="header_right_close"], [class*="close"]');
+if (x) { clickEl(x); return 'closed-x'; }
+return 'no Cancel button';
+"""
+
+RUN_JS = DLG + """
+const d = dlg();
+if (!d) return 'no dialog';
+const b = [...d.querySelectorAll('button')].find(x => (x.textContent||'').trim() === 'Run');
+if (!b) return 'no Run button';
+clickEl(b);
+return 'run';
+"""
+
+STILL_JS = """
+const c = [...document.querySelectorAll('[class*="lc_modal"]')]
+    .filter(e => e.getBoundingClientRect().width > 200);
+return c.length;
+"""
+
+
+def set_controls_js(layers, keep=True, selected=True):
+    """Set Routing Nets, Existing tracks/vias and the layer ticks."""
+    want = json.dumps([LAYER_ROW[x] for x in layers])
+    body = """
+const d = dlg();
+if (!d) return {err:'no dialog'};
+const WANT = new Set(__WANT__);
+const radios = [...d.querySelectorAll('input[type=radio]')];
+const rows = {};
+for (const i of radios) {
+  const y = Math.round(i.getBoundingClientRect().y / 6) * 6;
+  (rows[y] = rows[y] || []).push(i);
+}
+const ys = Object.keys(rows).map(Number).sort((a,b)=>a-b);
+function pick(rowIdx, value){
+  const g = rows[ys[rowIdx]];
+  if (!g) return 'no row ' + rowIdx;
+  const t = g.find(i => String(i.value) === String(value));
+  if (!t) return 'no value ' + value + ' in row ' + rowIdx;
+  clickEl(t.closest('label') || t.parentElement || t);
+  return 'ok';
+}
+const res = {rowCount: ys.length};
+res.routingNets = pick(0, __SEL__);
+res.existing    = pick(2, __KEEP__);
+await sleep(350);
+res.layers = [];
+for (const tr of d.querySelectorAll('tr')) {
+  const t = (tr.textContent||'').trim();
+  const ic = tr.querySelector('i[class*="checkbox"]');
+  if (!t || !ic || t === 'All Layers') continue;
+  const on = /active/.test(String(ic.className||''));
+  const should = WANT.has(t);
+  if (on !== should) { clickEl(ic); await sleep(150); }
+  res.layers.push([t, should]);
+}
+await sleep(350);
+return res;
+"""
+    body = (body.replace("__WANT__", want)
+                .replace("__SEL__", "1" if selected else "0")
+                .replace("__KEEP__", "1" if keep else "0"))
+    return DLG + body
+
+
+def counts(exj):
+    return exj("return {lines:(await eda.pcb_PrimitiveLine.getAllPrimitiveId()).length,"
+               "vias:(await eda.pcb_PrimitiveVia.getAllPrimitiveId()).length};",
+               timeout=300)
+
+
+def tier_nets(board, tier):
+    f = ROOT / "boards" / board / "routing-order.json"
+    ro = json.loads(f.read_text(encoding="utf-8"))
+    rows = ro["nets"]
+    if not isinstance(rows, list):
+        rows = [dict(net=k, **v) for k, v in rows.items()]
+    return sorted(r["net"] for r in rows if str(r.get("tier")) == str(tier))
+
+
+def unfinished(exj):
+    """Nets the app itself still reports a disconnected pad on.
+
+    A TIER is not a work list. On stratos2-comms tier 2 holds 12 nets and 11 of
+    them are finished, so `--tier 2` would hand the router 11 completed nets --
+    the exact thing `Selected Nets` exists to prevent, arriving through the
+    option meant to enforce it. The router's own failure mode is ADDING a second
+    path beside correct copper, and it does not need permission to do that to a
+    net you selected.
+
+    So the tier is intersected with the live Connection Error list, which is the
+    app's own answer to "what is still open" rather than ours.
+    """
+    js = """
+function flat(n, out){
+  if (Array.isArray(n)) { for (const x of n) flat(x, out); return out; }
+  if (n && n.list) { flat(n.list, out); return out; }
+  if (n && n.errorType === 'Connection Error' && n.net) out.push(n.net);
+  return out;
+}
+return [...new Set(flat(await eda.pcb_Drc.check(false, false, true), []))];
+"""
+    return set(exj(js, timeout=540) or [])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--board", required=True)
+    ap.add_argument("--tier", help="route this tier of routing-order.json")
+    ap.add_argument("--nets", help="comma list, instead of --tier")
+    ap.add_argument("--layers", default="TOP,BOTTOM",
+                    help="TOP,BOTTOM,INNER1,INNER2 -- ONE layer forbids vias")
+    ap.add_argument("--all-in-tier", action="store_true",
+                    help="with --tier: select the WHOLE tier, including nets "
+                         "already complete. Almost never right -- the router's "
+                         "failure mode is adding a second path beside correct "
+                         "copper, and selecting a finished net invites exactly "
+                         "that.")
+    ap.add_argument("--run", action="store_true", help="press Run (default: cancel)")
+    ap.add_argument("--probe", action="store_true", help="just dump the dialog")
+    ap.add_argument("--timeout", type=float, default=600.0)
+    a = ap.parse_args(argv)
+
+    from eda_ui import ex                                     # noqa: PLC0415
+    from edabridge import exj, preflight, DOC_PCB             # noqa: PLC0415
+    preflight(DOC_PCB)
+
+    layers = [x.strip().upper() for x in a.layers.split(",") if x.strip()]
+    for x in layers:
+        if x not in LAYER_ROW:
+            print(f"unknown layer {x}; use {','.join(LAYER_ROW)}")
+            return 2
+
+    n = exj("const p = await eda.pcb_PrimitivePolyline.getAll();"
+            "return (p||[]).filter(x=>x.getState_Layer()===11).length;", timeout=120)
+    if not n:
+        print("the board outline is not a closed polyline on layer 11 -- the router "
+              "answers 'Please draw a board outline first!' and routes nothing.")
+        return 2
+
+    nets = []
+    if a.nets:
+        nets = [x.strip() for x in a.nets.split(",") if x.strip()]
+    elif a.tier:
+        nets = tier_nets(a.board, a.tier)
+        if not a.all_in_tier:
+            open_nets = unfinished(exj)
+            done = [n for n in nets if n not in open_nets]
+            nets = [n for n in nets if n in open_nets]
+            print(f"tier {a.tier}: {len(nets)} net(s) still open, "
+                  f"{len(done)} already complete and NOT selected")
+            if done:
+                print("  complete: " + ", ".join(done))
+            if not nets:
+                print("nothing to route in this tier.")
+                return 0
+    if nets and not a.probe:
+        js = ("const N=%s; await eda.pcb_SelectControl.clearSelected();"
+              "await eda.pcb_Net.unselectAllNets(); const bad=[];"
+              "for (const n of N) { if(!(await eda.pcb_Net.selectNet(n))) bad.push(n); }"
+              "return {picked:(await eda.pcb_SelectControl."
+              "getAllSelectedPrimitives_PrimitiveId()).length, failed: bad};"
+              % json.dumps(nets))
+        sel = exj(js, timeout=300)
+        print(f"selected {len(nets)} net(s) -> {sel['picked']} primitive(s)")
+        if sel.get("failed"):
+            print(f"  !! selectNet refused: {sel['failed']}")
+            return 2
+        if not sel["picked"]:
+            print("  !! nothing selected -- Selected Nets would route nothing")
+            return 2
+
+    before = counts(exj)
+    r = ex(OPEN_JS)
+    if (r or {}).get("result") != "opened":
+        print(f"could not open the dialog: {(r or {}).get('result')}")
+        return 2
+
+    rc = 0
+    try:
+        if a.probe:
+            print(json.dumps((ex(PROBE_JS) or {}).get("result"), indent=1))
+            return 0
+        st = (ex(set_controls_js(layers)) or {}).get("result")
+        print("controls set:", json.dumps(st))
+        back = (ex(PROBE_JS) or {}).get("result") or {}
+        print("\nREAD BACK")
+        for rr in back.get("radios", []):
+            if rr.get("checked"):
+                print(f"  radio y={rr['y']:<5} value={rr['value']:<3} {rr['label']}")
+        for rr in back.get("rows", []):
+            print(f"  layer {rr['text']:<14} {'ON' if rr['active'] else 'off'}")
+        if not a.run:
+            print("\nDRY RUN -- cancelling. Re-run with --run to route.")
+            return 0
+        got = (ex(RUN_JS) or {}).get("result")
+        if got != "run":
+            print(f"could not press Run: {got}")
+            return 2
+        print("\nRun clicked; polling...")
+        deadline = time.time() + a.timeout
+        last, quiet = None, 0
+        while time.time() < deadline:
+            time.sleep(5)
+            busy = (ex("const p=document.querySelector('[class*=progress]');"
+                       "return p?(p.textContent||'').trim().slice(0,40):'';")
+                    or {}).get("result")
+            now = counts(exj)
+            if busy != last:
+                print(f"  {busy or '(idle)'}   lines {now['lines']} vias {now['vias']}")
+                last = busy
+            if not busy:
+                quiet += 1
+                if quiet >= 2 and now != before:
+                    break
+            else:
+                quiet = 0
+        after = counts(exj)
+        print(f"\nlines {before['lines']} -> {after['lines']} "
+              f"({after['lines']-before['lines']:+d})")
+        print(f"vias  {before['vias']} -> {after['vias']} "
+              f"({after['vias']-before['vias']:+d})")
+        if after["lines"] < before["lines"] or after["vias"] < before["vias"]:
+            print("  !! COPPER WAS DELETED -- 'Existing tracks/vias' was not Keep. "
+                  "Roll back to the pre-run checkpoint.")
+            rc = 1
+        return rc
+    finally:
+        # NEVER leave a modal open. That is exactly how the Copper Manager
+        # blocked the owner's drawing for a whole session (2026-09-20).
+        out = (ex(CANCEL_JS) or {}).get("result")
+        still = (ex(STILL_JS) or {}).get("result")
+        print(f"dialog: {out}; modals still up: {still}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
