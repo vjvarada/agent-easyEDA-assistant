@@ -104,6 +104,81 @@ return panelUp || tips > 0;
 """
 
 
+
+# --------------------------------------------------------------- real clicks
+# EasyEDA is React and IGNORES synthetic events on some widgets -- the skill doc
+# says so, and this dialog is one of them. A synthetic Confirm tore the panel's
+# DOM down while the app went on believing the Copper Manager was open, so every
+# attempt to draw got "You need to close the copper manager before drawing" and
+# every DOM check said closed. Three rounds of that (2026-09-20) before the cause
+# was measured rather than guessed.
+#
+# So the close is driven by the OS: SetCursorPos + mouse_event on the button's
+# real screen point. Page coordinates scale by devicePixelRatio, verified on this
+# machine (dpr 2.25: screen 300,300 -> page 133,133), and the target is confirmed
+# with elementFromPoint before the click so a bad mapping cannot land on the board.
+PS_CLICK = (
+    "Add-Type -Namespace W -Name U -MemberDefinition '"
+    "[DllImport(\"user32.dll\")] public static extern bool SetCursorPos(int X, int Y);"
+    "[DllImport(\"user32.dll\")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, System.IntPtr e);"
+    "[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();"
+    "'; [W.U]::SetProcessDPIAware() | Out-Null; [W.U]::SetCursorPos({x}, {y}) | Out-Null;"
+    " Start-Sleep -Milliseconds 220;"
+    " [W.U]::mouse_event(0x0002,0,0,0,[System.IntPtr]::Zero); Start-Sleep -Milliseconds 60;"
+    " [W.U]::mouse_event(0x0004,0,0,0,[System.IntPtr]::Zero)"
+)
+
+
+def real_click(sx, sy):
+    """One OS-level left click at a SCREEN point. Returns True if it ran."""
+    import subprocess                                       # noqa: PLC0415
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                            "-Command", PS_CLICK.format(x=int(sx), y=int(sy))],
+                           capture_output=True, text=True, timeout=30)
+        return r.returncode == 0
+    except Exception:                                        # noqa: BLE001
+        return False
+
+
+# Where the panel's own Confirm is, in SCREEN pixels, and whether that point
+# really lands on it.
+FIND_CONFIRM_JS = """
+const reb = findText('Rebuild All');
+if (!reb || reb.getBoundingClientRect().width < 2) return null;
+let n = reb, box = null;
+for (let i = 0; i < 14 && n; i++, n = n.parentElement)
+  if (/lc_modal_dialog/.test(String(n.className || ''))) { box = n; break; }
+if (!box) return null;
+const b = [...box.querySelectorAll('button')].find(x => (x.textContent||'').trim() === 'Confirm');
+if (!b) return null;
+const q = b.getBoundingClientRect();
+const cx = Math.round(q.x + q.width / 2), cy = Math.round(q.y + q.height / 2);
+const hit = document.elementFromPoint(cx, cy);
+const on = hit === b || b.contains(hit);
+const d = window.devicePixelRatio || 1;
+return {on: on, screen: [Math.round(cx * d), Math.round(cy * d)]};
+"""
+
+
+def close_it(ex):
+    """Close whatever is blocking drawing, preferring a REAL click on the panel's
+    own Confirm. Returns a short description of what it did."""
+    how = []
+    for _ in range(4):
+        if not (ex(STILL_OPEN_JS) or {}).get("result"):
+            break
+        pt = (ex(FIND_CONFIRM_JS) or {}).get("result")
+        if pt and pt.get("on") and real_click(*pt["screen"]):
+            how.append("real-click")
+            time.sleep(1.4)
+            continue
+        ex(CLOSE_JS)                       # Tips prompt, or no panel to click
+        how.append("synthetic")
+        time.sleep(1.2)
+    return "+".join(how) or "nothing to close"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--timeout", type=float, default=180.0,
@@ -119,13 +194,9 @@ def main(argv=None):
     from edabridge import exj, preflight                    # noqa: PLC0415
 
     if a.close_only:
-        for _ in range(4):
-            if not (ex(STILL_OPEN_JS) or {}).get("result"):
-                break
-            ex(CLOSE_JS)
-            time.sleep(1.0)
+        how = close_it(ex)
         still = bool((ex(STILL_OPEN_JS) or {}).get("result"))
-        print(f"blocking dialog still up: {still}")
+        print(f"closed via {how}; blocking dialog still up: {still}")
         return 1 if still else 0
 
     r = ex(OPEN_JS)
@@ -159,14 +230,9 @@ def main(argv=None):
 
     # ALWAYS close, even if the wait timed out: a dialog left open blocks the
     # owner from drawing and the message does not say which tool left it there.
-    c, still = None, True
-    for _ in range(5):
-        c = ex(CLOSE_JS)
-        time.sleep(1.2)
-        still = bool((ex(STILL_OPEN_JS) or {}).get("result"))
-        if not still:
-            break
-    print(f"closed via {(c or {}).get('result')}; blocking dialog still up: {still}")
+    how, still = close_it(ex), True
+    still = bool((ex(STILL_OPEN_JS) or {}).get("result"))
+    print(f"closed via {how}; blocking dialog still up: {still}")
     if fills:
         print("pours: " + ", ".join(f"{n}={k}" for n, k in fills))
     return 1 if still else 0
