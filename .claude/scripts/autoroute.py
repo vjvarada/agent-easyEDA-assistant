@@ -127,7 +127,7 @@ return c.length;
 """
 
 
-def set_controls_js(layers, keep=True, selected=True):
+def set_controls_js(layers, keep=True, selected=True, completion=True):
     """Set Routing Nets, Existing tracks/vias and the layer ticks."""
     want = json.dumps([LAYER_ROW[x] for x in layers])
     body = """
@@ -152,6 +152,7 @@ function pick(rowIdx, value){
 const res = {rowCount: ys.length};
 res.routingNets = pick(0, __SEL__);
 res.existing    = pick(2, __KEEP__);
+res.strategy    = pick(3, __COMP__);
 await sleep(350);
 
 function layerRows(){
@@ -189,7 +190,8 @@ return res;
 """
     body = (body.replace("__WANT__", want)
                 .replace("__SEL__", "1" if selected else "0")
-                .replace("__KEEP__", "1" if keep else "0"))
+                .replace("__KEEP__", "1" if keep else "0")
+                .replace("__COMP__", "1" if completion else "0"))
     return DLG + body
 
 
@@ -334,6 +336,11 @@ def main(argv=None):
     ap.add_argument("--dialog-open", action="store_true",
                     help="the Auto Route dialog is ALREADY open (you opened it "
                          "by hand): skip the menu drive and set the controls")
+    ap.add_argument("--speed-first", action="store_true",
+                    help="strategy = Speed first instead of Completion first. "
+                         "Completion first appears to be ALL-OR-NOTHING: on "
+                         "stratos2-comms it built 27 segments for 12 nets and "
+                         "then rolled the whole batch back to the byte.")
     ap.add_argument("--timeout", type=float, default=600.0)
     a = ap.parse_args(argv)
 
@@ -393,8 +400,16 @@ def main(argv=None):
         if a.probe:
             print(json.dumps((ex(PROBE_JS) or {}).get("result"), indent=1))
             return 0
-        st = (ex(set_controls_js(layers)) or {}).get("result")
+        raw = ex(set_controls_js(layers,
+                                 completion=not a.speed_first)) or {}
+        st = raw.get("result")
         print("controls set:", json.dumps(st))
+        # A bridge-level failure here used to arrive as a bare `null` and the
+        # run limped on to the gate, which then blamed the DIALOG for settings
+        # this code never managed to send. Say which it was.
+        if st is None:
+            print("  !! the control snippet did not complete:",
+                  raw.get("error") or raw)
         back = (ex(PROBE_JS) or {}).get("result") or {}
         print("\nREAD BACK")
         for rr in back.get("radios", []):
@@ -425,6 +440,12 @@ def main(argv=None):
                 bad.append("Routing Nets is not 'Selected Nets'")
             if checked[ys[2]] != "1":
                 bad.append("Existing tracks/vias is not 'Keep'")
+        if len(ys) >= 4:
+            want_s = "0" if a.speed_first else "1"
+            if checked[ys[3]] != want_s:
+                bad.append("Strategy is not '%s'"
+                           % ("Speed first" if a.speed_first
+                              else "Completion first"))
         if bad:
             print("\n!! THE DIALOG DID NOT TAKE THE SETTINGS -- refusing to Run:")
             for b in bad:
@@ -436,6 +457,18 @@ def main(argv=None):
         if not a.run:
             print("\nDRY RUN -- cancelling. Re-run with --run to route.")
             return 0
+        # The selection is what `Selected Nets` acts on, and setting the
+        # controls happens BETWEEN selecting and pressing Run. Measure it here,
+        # at the moment it is consumed -- a count taken any earlier is a claim
+        # about a different instant.
+        if nets:
+            live = exj("return (await eda.pcb_SelectControl."
+                       "getAllSelectedPrimitives_PrimitiveId()).length;",
+                       timeout=120)
+            print(f"selection at Run: {live} primitive(s)")
+            if not live:
+                print("  !! the selection was lost between select and Run")
+                return 2
         got = (ex(RUN_JS) or {}).get("result")
         if got != "run":
             print(f"could not press Run: {got}")
