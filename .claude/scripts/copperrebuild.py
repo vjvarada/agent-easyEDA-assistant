@@ -16,6 +16,7 @@ routing session (2026-09-20). Rebuilding copper is a normal step in the middle
 of someone else's work, so it has to put the UI back exactly as it found it.
 
   python copperrebuild.py [--timeout 180] [--no-wait]
+  python copperrebuild.py --close-only     # just clear a dialog that blocks drawing
 
 Exit 0 once every pour reports fills and the dialog is gone.
 """
@@ -46,25 +47,53 @@ clickEl(btn);
 return 'clicked';
 """
 
-# Close by the dialog's own Confirm -- the "save and close" the Tips prompt
-# offers. The header X is a second route, kept as a fallback for a build whose
-# button is labelled differently.
+# Close the Copper Manager by ITS OWN dialog, not by "the last Confirm button on
+# the page". The first version clicked whichever Confirm came last in the DOM,
+# which is not necessarily this dialog's, so the manager stayed open while the
+# Rebuild All text had already gone -- the check said closed and the owner still
+# could not draw (2026-09-20, twice).
 CLOSE_JS = """
-const hits = [];
-document.querySelectorAll('button').forEach(el => {
-  const t = (el.textContent || '').trim();
-  const r = el.getBoundingClientRect();
-  if (r.width > 4 && r.height > 4 && (t === 'Confirm' || t === 'OK')) hits.push(el);
-});
-if (hits.length) { clickEl(hits[hits.length - 1]); return 'confirm'; }
-const x = document.querySelector('[class*="header_right_close"]');
-if (x) { clickEl(x); return 'x'; }
-return 'nothing to close';
+function boxOf(el) {
+  let n = el;
+  for (let i = 0; i < 12 && n; i++, n = n.parentElement)
+    if (/lc_modal_dialog|lc_modal_dialog_box/.test(String(n.className || ''))) return n;
+  return null;
+}
+let closed = [];
+// 1. any Tips modal ("you need to close the copper manager") -- its Confirm IS
+//    the save-and-close the app is offering
+for (const t of document.querySelectorAll('[class*="lc-tips-modal"]')) {
+  const box = boxOf(t);
+  if (!box) continue;
+  const b = [...box.querySelectorAll('button')].find(x => /Confirm|OK/.test((x.textContent||'').trim()));
+  if (b) { clickEl(b); closed.push('tips'); }
+}
+// 2. the Copper Manager dialog itself, found by the button it contains
+const reb = findText('Rebuild All');
+if (reb) {
+  const box = boxOf(reb);
+  if (box) {
+    const b = [...box.querySelectorAll('button')].find(x => /Confirm|OK|Close/.test((x.textContent||'').trim()));
+    if (b) { clickEl(b); closed.push('manager'); }
+    else {
+      const x = box.querySelector('[class*="header_right_close"], [class*="close"]');
+      if (x) { clickEl(x); closed.push('manager-x'); }
+    }
+  }
+}
+return closed.length ? closed.join('+') : 'nothing to close';
 """
 
+# The honest test is the MODAL MASK, not the presence of the words "Rebuild All".
+# The mask is what makes the dialog modal over drawing in the first place.
 STILL_OPEN_JS = """
-const b = findText('Rebuild All');
-return !!(b && b.getBoundingClientRect().width > 2);
+const mask = document.querySelector('[class*="lc_modal_mask"]');
+const maskUp = !!(mask && mask.getBoundingClientRect().width > 2);
+const reb = findText('Rebuild All');
+const rebUp = !!(reb && reb.getBoundingClientRect().width > 2);
+const tips = [...document.querySelectorAll('[class*="lc-tips-modal"]')]
+  .filter(e => e.getBoundingClientRect().width > 2).length;
+return maskUp || rebUp || tips > 0;
 """
 
 
@@ -74,10 +103,23 @@ def main(argv=None):
                     help="seconds to wait for every pour to report fills")
     ap.add_argument("--no-wait", action="store_true",
                     help="close as soon as Rebuild All is clicked")
+    ap.add_argument("--close-only", action="store_true",
+                    help="do not rebuild: just clear a Copper Manager or Tips modal "
+                         "that is blocking drawing")
     a = ap.parse_args(argv)
 
     from eda_ui import ex                                   # noqa: PLC0415
     from edabridge import exj, preflight                    # noqa: PLC0415
+
+    if a.close_only:
+        for _ in range(4):
+            if not (ex(STILL_OPEN_JS) or {}).get("result"):
+                break
+            ex(CLOSE_JS)
+            time.sleep(1.0)
+        still = bool((ex(STILL_OPEN_JS) or {}).get("result"))
+        print(f"blocking dialog still up: {still}")
+        return 1 if still else 0
 
     r = ex(OPEN_JS)
     if (r or {}).get("result") != "opened":
@@ -110,14 +152,14 @@ def main(argv=None):
 
     # ALWAYS close, even if the wait timed out: a dialog left open blocks the
     # owner from drawing and the message does not say which tool left it there.
-    c = ex(CLOSE_JS)
-    time.sleep(1.2)
-    still = (ex(STILL_OPEN_JS) or {}).get("result")
-    if still:
-        ex(CLOSE_JS)
-        time.sleep(1.0)
-        still = (ex(STILL_OPEN_JS) or {}).get("result")
-    print(f"closed via {(c or {}).get('result')}; dialog still open: {bool(still)}")
+    c, still = None, True
+    for _ in range(5):
+        c = ex(CLOSE_JS)
+        time.sleep(1.2)
+        still = bool((ex(STILL_OPEN_JS) or {}).get("result"))
+        if not still:
+            break
+    print(f"closed via {(c or {}).get('result')}; blocking dialog still up: {still}")
     if fills:
         print("pours: " + ", ".join(f"{n}={k}" for n, k in fills))
     return 1 if still else 0
