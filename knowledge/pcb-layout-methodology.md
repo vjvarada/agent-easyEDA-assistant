@@ -212,6 +212,62 @@ drops out of the band**, or **reassign pins**. But do the division with the
 enforced numbers first, and prefer clearing the band over changing the rules —
 on this board the band was the whole problem.
 
+### Never write clearance geometry inline -- routecheck.py is the gate
+
+Any question of the form *"will this track/via fit here?"* goes through
+`routecheck.py`, which snapshots the live board and scores a proposed route
+against the board's real DRC matrix. Build the candidate as a route plan and
+run it:
+
+```json
+{"traces":[{"net":"GND","layer":"TOP","width":0.2032,"points":[[x1,y1],[x2,y2]]}],
+ "vias":[{"net":"GND","at":[x,y],"diameter":0.6,"drill":0.3}]}
+```
+
+On 2026-09-21 this rule cost a whole session to learn. Four inline clearance
+checks were written in one afternoon and each was wrong differently:
+
+- distance measured to the other track's **endpoints**, so two segments crossing
+  mid-span read as clear -- 5 of 6 proposed routes actually crossed something;
+- pads modelled as **circles of radius `max(w,h)/2`**, which under-measures at a
+  corner -- a stub clipped a pad and shipped a DRC error;
+- **no `layer` filter**, so a TOP stub was tested against BOTTOM traces;
+- same-net objects skipped for **hole** clearance as well as copper -- six vias
+  created on top of six existing ones.
+
+The third one did the damage. Three GND pads each sat ringed by traces at about
+0.25 mm; **every blocker was on the opposite layer.** On that false reading the
+board was declared over-constrained, the owner was told the crystal needed
+re-placing, and PPS_MCU and CAN_RX were RIPPED UP to clear a channel that was
+never blocked. PPS_MCU then would not route back and the whole excursion had to
+be undone from a checkpoint. With the layer filter added, all three pads took a
+0.90 mm stub at +0.39 mm clearance on the first attempt.
+
+`routecheck.py` had every one of those behaviours right already. A check written
+inline to answer one question has no tests, no history and no second reader: its
+false negatives look exactly like real physics. **If a shared gate exists for a
+measurement, using it is not optional; if a new question will not fit its plan
+schema, extend it rather than forking its geometry into a scratch script.**
+
+**And never rip up working copper to test a hypothesis.** Checkpoint, or model
+it offline. A net that routed once is not guaranteed to route again -- the space
+it occupied is taken the moment it is freed.
+
+### Establish the board's grounding PATTERN before diagnosing one pad
+
+Measure what fraction of same-net pads the pour actually bonds to before
+concluding anything about a single pad. On stratos2-comms the GND pour bonds
+**6 of 112** top-side GND SMD pads: it holds a clearance ring and every other
+pad is fed by an explicit stub + via (`powervias` placed 93). Under that
+contract a pad with no stub is open no matter how much copper surrounds it --
+and a render will look perfectly grounded.
+
+**A clean DRC is not a connectivity proof.** EasyEDA reported 0 connection rows
+while three pads were genuinely unconnected: its ratsnest credits a pad lying
+inside the pour's outline whether or not copper reaches it. `netconnect.py`
+unions real pads, vias, tracks and poured fill pieces and was right. When the
+two disagree, the one measuring copper wins.
+
 ### Rebuild copper after any checkpoint restore, before measuring
 
 `POST /api/checkpoint/restore` writes the document source back. It does **not**

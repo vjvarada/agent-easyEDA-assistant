@@ -774,3 +774,53 @@ question, and every proximity answer to it is wrong in a different direction.** 
 padfield.py with all four guards, the chain rule and the hole-to-hole check; Pass P in the
 workflow gains the tab step; AGENTS, CLAUDE and boardstate carry it.
 
+---
+
+### Observation 60: I re-derived a clearance check four times instead of calling routecheck.py, and it was wrong four different ways
+
+**Status:** ACTIONED
+**Date:** 2026-09-21
+**Session context:** stratos2-comms stage F -- connecting the last three GND pads (two crystal load caps and the RP2350 bulk).
+**Skill:** `.claude/scripts/routecheck.py`, `knowledge/pcb-layout-methodology.md`
+**Type:** internal
+**Phase/Area:** Stage E/F, any "will this copper fit?" question
+
+**Issue:** Every time I needed to know whether a proposed track or via cleared, I wrote the geometry inline in the analysis script. Four versions, four distinct defects, each found only after it had cost something:
+
+| version | defect | what it cost |
+|---|---|---|
+| 1 | segment-to-segment distance measured to the other track's ENDPOINTS | 5 of 6 proposed "routes" actually crossed a track; caught before writing |
+| 2 | pads modelled as circles of radius `max(w,h)/2` | under-measures at a corner; one stub clipped C47's own pin 1 and shipped a DRC error |
+| 3 | **layer-blind** | see below -- the expensive one |
+| 4 | same-net objects skipped for HOLE clearance too | 6 thermal vias created on top of 6 existing ones, 6 hole-to-hole errors |
+
+**Version 3 is the one that mattered.** The three unreachable GND pads were each ringed by traces at about 0.25 mm -- LORA_DIO1, CAN_RX, PPS_MCU, SYS_RST_MCU, PWR_FAIL_MCU, ARM_MCU. **Every one of them was on the BOTTOM layer**, and the stub I was testing was on TOP. They could not conflict. My checker never looked at `layer`.
+
+On that false result I told the owner the crystal could not be grounded where it was, that it needed a placement change, and that the board was over-constrained. I then **ripped PPS_MCU and CAN_RX** to clear a channel that did not need clearing, could not route PPS_MCU back, fenced the crystal with a NO_WIRES region, fenced it again smaller, and finally restored a checkpoint to undo all of it. The owner pushed back twice -- "it seems like there's enough copper around the capacitors, can you check properly?" -- and was right both times.
+
+With the layer filter added, all three pads took a **0.90 mm stub at +0.39 to +0.56 mm clearance** on the first try. GND went to 85/85 nets in one piece.
+
+**`routecheck.py` already had all four behaviours right** and has since before this board existed: `if not p["hole"] and p["layer"] != lay: continue`, `if s["net"] == net or s["layer"] != lay: continue`, real `seg_seg_dist` / `seg_rect_dist` from plancheck, and the board's own DRC matrix.
+
+**Resolution:** the rule is now in the methodology: **never write clearance geometry inline.** Build the candidate as a routecheck route plan (`{"traces":[{net,layer,width,points}],"vias":[...]}`) and run `routecheck.py`. If a new question genuinely is not expressible that way, extend routecheck -- do not fork its geometry into a scratch script.
+
+**Principle:** A check I write inline to answer one question has no tests, no history, and no second reader, so its bugs are invisible and its false NEGATIVES are indistinguishable from real physics. The repo's own gate had been debugged against real boards; mine had been debugged against nothing. **When a measurement says a board cannot be built, the measurement is the first suspect -- and if a shared tool exists for that measurement, using it is not optional.** The owner's disbelief was better evidence than my arithmetic.
+
+---
+
+### Observation 61: a pour that bonds 6 of 112 same-net pads means proximity is not connection
+
+**Status:** ACTIONED
+**Date:** 2026-09-21
+**Session context:** same three GND pads.
+**Skill:** `.claude/scripts/netconnect.py`, `knowledge/pcb-layout-methodology.md`
+**Type:** internal
+**Phase/Area:** Stage F copper
+
+**Issue:** The three pads sat 0.25 mm from a 3130 mm2 GND fill. That looks connected, and the owner reasonably read the render that way. It is not: on this board the GND pour holds a clearance ring and bonds to **6 of 112** top-side GND SMD pads. Every other one is fed by an explicit stub + via -- which is why `powervias` had placed 93 drops. Under that pattern a pad with no stub, no via and no fill contact is open, however much copper surrounds it.
+
+**And EasyEDA's DRC said the board was clean** -- 0 connection rows -- while those three pads were genuinely unconnected. Its ratsnest credits a pad sitting inside the pour's region outline, whether or not copper reaches it. `netconnect`, which unions real pads/vias/tracks/fill pieces, was right and the app was wrong.
+
+**Resolution:** before diagnosing one pad, measure the board's grounding PATTERN -- what fraction of same-net pads the pour actually bonds to. If it is near zero, the board's contract is "every pad gets a stub", and proximity proves nothing. And **a clean DRC is not a connectivity proof**: `netconnect` is the gate, DRC is a second opinion that is generous in exactly this direction.
+
+**Principle:** Two gates disagreeing is information, not noise. The one measuring physical copper wins over the one consulting a ledger.
