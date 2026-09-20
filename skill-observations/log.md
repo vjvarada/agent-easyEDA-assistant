@@ -10,6 +10,101 @@ DECLINED = user decided not to pursue
 
 ---
 
+## 2026-09-20 (second sweep)
+
+### Observation 51: "module by module" is decided by where a net ENDS, not by whose block it looks like
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** After the owner asked for block-by-block routing, the agent proposed "the GSM cross-block nets" and routed GSM_RX_3V3, GSM_TX_3V3 and LVL_OE. The owner: "not to make any connections between the GSM module and the U1, right? Let's finish off the connections within the module first before we do anything else. I thought we were going module by module. Get your act together."
+**Skill:** `.claude/scripts/routeseq.py` (`block_nets`), `knowledge/pcb-layout-methodology.md`
+**Type:** process
+**Phase/Area:** Stage E routing
+
+**Issue:** The rule was already implemented correctly -- `block_nets` classifies a net as INTERNAL only when every part carrying it is a member -- and then it was ignored in conversation. All three of those nets terminate on U1, which is `mcu_core`. Worse, routing one of them caused the exact defect the owner had complained about an hour earlier: GSM_RX_3V3 was laid as a 7.1 mm run broadside along U1's west pad column and sealed U1.2, which is GSM_TX_3V3's own pad -- **the router walled in its own next net**, and GSM_TX_3V3 then failed twice.
+
+The same misreading nearly happened again with `LDO_EN`, which sits in the `gsm_pwr` block and looks local. Three of its pads cluster at the LDO; the fourth is Q6.3, **32 mm diagonally across the board** -- the same cross-board haul the owner had just had stripped out of the stack connector.
+
+**Resolution:** The three nets were ripped (U1's column returned to 0 pins cut off). LDO_EN's local three were routed and locked and its Q6 leg left for the cross-block phase. The methodology now states the test explicitly: a net is internal to a module only when EVERY pin is inside it, and a block with zero internal nets is an interface block whose work is all cross-block. `routeseq --list-blocks` prints the classification; consult it rather than reasoning from a net's name.
+
+**Principle:** When a tool already encodes the owner's rule, the failure mode left is the agent overriding it in prose. Run the classifier and read its answer; a net's NAME is not its topology.
+
+---
+
+### Observation 52: a pin pitch can be arithmetically unroutable, and nobody was checking
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** GSM_TX_3V3 refused to route twice; re-routing the pair together changed nothing.
+**Skill:** `.claude/scripts/pinaccess.py`, `knowledge/pcb-layout-methodology.md`
+**Type:** internal
+**Phase/Area:** Stage E routing, stage B placement
+
+**Issue:** U1's west column is **15 pins at 0.400 mm pitch**. Two neighbouring traces need `clearance + width` between centres = 0.2032 + 0.2032 = **0.4064 mm** at the board's 8 mil minimum. **Short by 6.4 microns.** Adjacent pins on that column physically cannot both escape on one layer, so every attempt to route into it walls in a neighbour, and three separate router runs were interpreted as congestion before the arithmetic was done.
+
+Ten signal pins still have to leave that column, six of them the owner's LoRa nets. Dog-bone escapes were tested too: only **3 of 10** have a legal via spot within 1.5 mm, because a 0.6 mm via needs 0.81 mm between centres against a 0.40 mm pitch and the +3V3/+1V1 plane drops already occupy the escape band.
+
+**Resolution:** Reported as a decision for the owner with three priced options (6 mil neck-down on the escape ring only -- 0.3556 mm, fits; move the plane drops out of the band; reassign pins). The check itself is one line of arithmetic and now sits in the methodology: **before routing into any part, compare its pin pitch against `clearance + min width`.**
+
+**Principle:** Before blaming a router, do the arithmetic the router is subject to. "It could not find a path" and "no path exists" look identical in the output and have completely different fixes.
+
+---
+
+### Observation 53: a checkpoint restore leaves every pour UNFILLED, and the board reads as shattered
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** After rolling back a failed tracepush, `netconnect` reported `+4V0: 11 separate pieces` stranding C44.1, C45.1, U5.34, U5.35, U6.4 and six more. A 0.184 mm capacitor move had just been made and was the obvious suspect.
+**Skill:** `preview/` checkpoint restore, `.claude/scripts/copperrebuild.py`
+**Type:** process
+**Phase/Area:** any stage that restores a checkpoint
+
+**Issue:** `POST /api/checkpoint/restore` writes the document source back through `setDocumentSource`. It does **not** re-run the copper fill, so every pour is present but empty until Rebuild All. Since `netconnect` unions poured fill pieces to decide connectivity, every plane-fed pad reads as stranded. Five power nets looked broken at once and a correct part move was about to be blamed.
+
+**Resolution:** `copperrebuild.py`, then re-measure: all six power nets came back one piece (+1V1 10 pads, +3V3 43, +4V0 13, +5V 23, SIM_VDD 4, VDD_EXT 6). Recorded as a memory and in the methodology: **rebuild copper after any checkpoint restore, before measuring anything.**
+
+**Principle:** A restore restores the DOCUMENT, not the derived state. Ask what a tool computes rather than stores, and regenerate it before trusting a measurement -- otherwise the rollback itself manufactures the evidence for the next wrong diagnosis.
+
+---
+
+### Observation 54: `pcb_PrimitiveFill.modify({complexPolygon})` hangs the renderer, and the app comes back having dropped unsaved work
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** Editing C45's +4V0 tab so the copper followed the capacitor after aligning it to C44.
+**Skill:** memory `easyeda-fill-modify-complexpolygon-hangs`
+**Type:** external
+**Phase/Area:** Stage F copper
+
+**Issue:** The call returned `{ok: true}` and the renderer never answered another API request -- not `return 7*6` -- for about 25 minutes. The bridge stayed healthy (`edaConnected: true`) throughout, so the failure looks like a bridge problem and is not one. The owner reopened EasyEDA, and it came back from the last saved state: both the C45 move and the fill edit were gone, while everything saved earlier survived.
+
+Two smaller traps on the way: the primitiveId printed for display had been TRUNCATED to 8 characters, and passing it to `modify` gives `t.isAsync is not a function` -- the same message `modify` gives for an array argument, which sent the diagnosis in the wrong direction. And `getAllPrimitiveId(net?, layer?, primitiveLock?)` takes THREE arguments; passing the lock flag second sets `layer = true`, matches nothing, and reports 0 of 805 tracks locked on a board where 569 were.
+
+**Resolution:** Recorded. `coppergen`'s create-then-`rebuildCopperRegion` path is known good and is the route to prefer; an in-place polygon edit should be treated as unsafe until proven otherwise, and never fired without a checkpoint and a save first.
+
+**Principle:** A write that returns success and then stops the app answering is worse than one that fails, because the success is what gets believed. And an id shortened for a human-readable table is not an id.
+
+---
+
+### Observation 55: two objectives, and the workflow only iterates if BOTH are measured before and after
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** The consolidated stage E loop, after the owner twice repaired routing the gates had called good.
+**Skill:** `.claude/scripts/routeseq.py`, `routequality.py`, `pinaccess.py`, `tracepush.py`
+**Type:** process
+**Phase/Area:** Stage E routing
+
+**Issue:** Stage E had no feedback loop at all -- routing ran, DRC passed, and placement problems surfaced only when the owner looked at a picture. Building one exposed that a single objective is worse than none: `routequality` (detour) scores a pin-access repair as a REGRESSION, because freeing the SIM and GSM pin rows cost 4.0 mm of copper and was right. Optimising detour alone is how the rows got walled in.
+
+Then the corrective tool broke the board: `tracepush --apply` pushed three runs whose pre-check tested pads and vias and **forgot tracks**, and DRC came back with 95 clearance errors. The copper cleared the pads it was moved away from and landed on its neighbours. Restored from the pre-push checkpoint.
+
+**Resolution:** The loop is now: **route (block -> bus -> net) -> `pinaccess` + `routequality` -> move a part or push a trace -> re-route -> compare against the snapshot taken BEFORE.** `routeseq` runs `pinaccess` after every walk and every group run. `tracepush` checks tracks as well as pads and vias, and asks DRC afterwards rather than trusting its own prediction.
+
+**Principle:** A loop with one objective optimises it into the other one's ground. Name every objective that the owner would notice, measure them together, and snapshot before -- a correction whose baseline came from five runs ago is not evidence.
+
+---
+
 ## 2026-09-20
 
 ### Observation 41: the unit of routing is BLOCK -> BUS -> NET, and both extremes cost a rework

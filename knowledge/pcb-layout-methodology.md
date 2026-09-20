@@ -142,6 +142,74 @@ laid a complete second path beside correct USB_DP/USB_DM routing and removed
 nothing, so locks would have changed none of it. Exclusion defends against
 addition; locking defends against deletion. Do both.
 
+### The stage E loop, as a procedure
+
+*(Consolidated 2026-09-20 on stratos2-comms, after the owner twice repaired
+routing that every gate had called good. Before this, stage E had no feedback
+loop at all: routing ran, DRC passed, and placement problems surfaced only when
+a human looked at a picture.)*
+
+```
+  0. routequality --save before          capture the baseline NOW, not later
+  1. routeseq --list-blocks              which blocks have internal work
+  2. routeseq --block B [--group]        route ONE module, intra-block only
+  3. pinaccess                           did this run wall any pin in?
+     routequality --compare before       did it fight the placement?
+  4. a net over 1.6x  -> move a part     a pin cut off -> tracepush / hand fix
+  5. re-route, and compare again
+  6. only when EVERY module is internally complete: the cross-block passes
+```
+
+**Step 0 is the one that gets skipped**, and without it step 5 measures nothing:
+the first placement fix on this board was reported against a five-runs-stale
+baseline and read as an improvement the numbers did not support.
+
+**Step 2's unit is a MODULE, and a module's membership is decided by where a
+net ENDS.** A net is internal only when *every* pin carrying it is inside the
+block. `LDO_EN` sits in the `gsm_pwr` block and looks local; three of its pads
+cluster at the LDO and the fourth is 32 mm diagonally across the board. A block
+with zero internal nets is an **interface block** (`lora`, `mcu_core`,
+`lvl_shift`) and has nothing to route inside it. Run `--list-blocks` and read
+its answer rather than reasoning from a net's name.
+
+**Step 3 needs BOTH measurements, because they trade against each other.**
+`routequality` alone scores a pin-access repair as a regression — freeing the
+SIM and GSM pin rows cost 4.0 mm of copper and was correct. Chasing detour
+alone is how those rows got walled in.
+
+### Before routing into any part, check its pin pitch against the arithmetic
+
+Two neighbouring traces need `clearance + min width` between centres. At this
+board's 8 mil minimum that is 0.2032 + 0.2032 = **0.4064 mm**.
+
+U1's west column is 15 pins at **0.400 mm** pitch — short by 6.4 µm. Adjacent
+pins there *cannot* both escape on one layer, so every net routed into it walls
+in a neighbour, and the router demonstrably walled in its own next net
+(GSM_RX_3V3 laid broadside along the column sealed U1.2, which is
+GSM_TX_3V3's pad; GSM_TX_3V3 then failed twice). Three runs were read as
+congestion before anyone did the division.
+
+Dog-bone escapes have their own arithmetic: a 0.6 mm via needs 0.81 mm between
+centres, so at 0.40 mm pitch they must stagger, and on this board only 3 of the
+10 pins still needing to leave that column had a legal via spot within 1.5 mm —
+the plane drops already occupy the escape band.
+
+When the pitch fails, the fixes are, cheapest first: a **neck-down on the escape
+ring only** (6 mil gives 0.3556 mm and fits; `router_tiers.min_mil` exists for
+exactly this), **move the plane drops out of the band**, or **reassign pins**.
+Pick before routing, not after three failed runs.
+
+### Rebuild copper after any checkpoint restore, before measuring
+
+`POST /api/checkpoint/restore` writes the document source back. It does **not**
+re-run the copper fill, so every pour is present but empty until Rebuild All —
+and since `netconnect` unions poured fill pieces to decide connectivity, every
+plane-fed pad reads as stranded. On 2026-09-20 a restore made `+4V0` report
+**11 separate pieces**, and a correct 0.184 mm capacitor move was about to be
+blamed for it. After `copperrebuild.py` all six power nets were one piece.
+
+A restore restores the DOCUMENT, not the derived state.
+
 ### The unit of an autoroute run is BLOCK → BUS → NET, never a tier
 
 *(USER DIRECTIVE 2026-09-20, stratos2-comms: "route specific nets individually
