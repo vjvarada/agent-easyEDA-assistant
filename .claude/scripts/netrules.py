@@ -273,7 +273,7 @@ def cmd_install(cfg):
               "routingEffectPriority": ar.get("routingEffectPriority",
                                               "COMPLETION_FIRST"),
               "layers": ar.get("layers", [1, 2]),
-              "ignoreNets": hand if ar.get("ignore_hand_routed", True) else []}
+              "ignoreNets": _ignore_nets(ar, hand)}
     warn_undrawn(router["ignoreNets"])
 
     # Tiers the live document may still carry from an earlier config revision.
@@ -553,6 +553,27 @@ def cmd_verify(cfg):
         return 1
     print("\nall bindings match the plan")
     return 0
+
+
+def _ignore_nets(ar, hand):
+    """Every net the router must not touch.
+
+    `hand_route_first.nets` is the INTENT list -- nets whose SHAPE is the
+    requirement. It is not the same question as "what is already finished".
+    By the time the router runs, ordinary nets have been completed by hand too,
+    and a completed net left out of ignoreNets is one the router may add copper
+    to: a lock stops it DELETING, exclusion stops it ADDING, and the two defend
+    against different things (pcb-layout-methodology 0.2).
+
+    So the record is the UNION of the intent list and the explicit
+    `autorouter.ignoreNets` roll, which names the nets measured complete on the
+    live board. Union, never replace -- an intent net with no copper yet must
+    stay excluded precisely because it is undrawn, and warn_undrawn() prints it.
+    """
+    out = set(ar.get("ignoreNets") or [])
+    if ar.get("ignore_hand_routed", True):
+        out |= set(hand)
+    return sorted(out)
 
 
 def warn_undrawn(ignore_nets):
