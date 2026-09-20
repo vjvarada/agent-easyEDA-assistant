@@ -84,16 +84,23 @@ if (reb) {
 return closed.length ? closed.join('+') : 'nothing to close';
 """
 
-# The honest test is the MODAL MASK, not the presence of the words "Rebuild All".
-# The mask is what makes the dialog modal over drawing in the first place.
+# What the checks are actually looking at, measured 2026-09-20 rather than
+# assumed twice:
+#   * the Copper Manager is a PANEL, not a masked modal -- with it open the
+#     modal mask is absent and only its own buttons are on screen
+#     (Rebuild Selected / Rebuild All / Rule / Apply / Confirm / Cancel).
+#     So "is the mask up" can never see it, and a check built on the mask
+#     reports closed while the panel is open.
+#   * the Tips prompt ("you need to close the copper manager before drawing")
+#     IS a masked modal, and is a different thing.
+# Both block drawing, so both are tested -- but the panel is found by its own
+# button, which was right the first time.
 STILL_OPEN_JS = """
-const mask = document.querySelector('[class*="lc_modal_mask"]');
-const maskUp = !!(mask && mask.getBoundingClientRect().width > 2);
 const reb = findText('Rebuild All');
-const rebUp = !!(reb && reb.getBoundingClientRect().width > 2);
+const panelUp = !!(reb && reb.getBoundingClientRect().width > 2);
 const tips = [...document.querySelectorAll('[class*="lc-tips-modal"]')]
   .filter(e => e.getBoundingClientRect().width > 2).length;
-return maskUp || rebUp || tips > 0;
+return panelUp || tips > 0;
 """
 
 
