@@ -10,6 +10,113 @@ DECLINED = user decided not to pursue
 
 ---
 
+## 2026-09-20
+
+### Observation 41: the unit of routing is BLOCK -> BUS -> NET, and both extremes cost a rework
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** Routing stratos2-comms stage E. The owner: "we need to go more granular in terms of the net-by-net routing so that all the nets are routed in sequence and properly prioritized", then "route all nets within each block rather than routing the entire board at once".
+**Skill:** `.claude/scripts/routeseq.py` (new), `.claude/scripts/autoroute.py`
+**Type:** internal
+**Phase/Area:** Stage E routing
+
+**Issue:** `autoroute.py --tier N` hands the router a whole tier. Three failures, all measured:
+
+1. `Completion first` is ALL-OR-NOTHING -- given 12 nets it built 27 segments, failed the set, rolled every one back, and reported success with the board byte-identical. Three runs were read as "these nets cannot reach on Top+Bottom" before the strategy was suspected.
+2. A batch delta cannot be attributed: 27 routed + 1 refused arrives as `+189 lines`.
+3. Later nets rip up earlier ones, because the lock that would stop them lands only at the end of the batch.
+
+Then the OPPOSITE mistake: driven strictly net-by-net, each net of a bus takes the best path through the corridor they share and starves the ones behind it. The SIM bus joined **5 of 7** that way, leaving SIM_DATA_M and SIM_RST_M walled out of U5's pin row (U5.17 down to 1.90 mm of outward escape behind a SIM_CLK_M trace laid by the previous run). The same seven in ONE run joined **7 of 7**.
+
+`routing-order.json` had said so all along: its per-net `method` field reads "router pass, one bus at a time (clocked)". The ladder was read for ORDER and its method column ignored.
+
+**Resolution:** `routeseq.py`: `--block NAME` (nets wholly inside a pcbplan block), `--group` (one run for a bus), otherwise one net at a time -- each verified against live copper by netconnect and LOCKED before the next, the lock being the ratchet that makes the order mean anything. `--list-blocks` prints each block's internal vs crossing nets; a block with 0 internal nets is an INTERFACE block (lora, mcu_core) whose work is all cross-block.
+
+**Principle:** Granularity is not monotonic. Ask what the SHARED RESOURCE is: nets that contend for one corridor must be solved together, nets that do not must be solved separately so the result can be attributed and locked.
+
+---
+
+### Observation 42: pin access is an objective, and the length metric scores it backwards
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** The owner sent a screenshot of the SIM area, then: "you have actually blocked off access to many of the pins"; later, after fixing it by hand, "make sure that you don't route long traces in a way in which they can cut off the pins. I moved traces away from the pins of the SIM card IC as well as the GSM IC so that I have access to the pins."
+**Skill:** `.claude/scripts/pinaccess.py` (new), `.claude/scripts/routequality.py` (new)
+**Type:** internal
+**Phase/Area:** Stage E routing, stage B placement feedback
+
+**Issue:** Nothing in the chain could see a pin walled in by copper.
+
+- `escapecheck.py` asks the PLACEMENT question from a snapshot and is blind to copper by design ([[placement-gates-are-blind-to-existing-copper]]).
+- DRC is content: a trace 0.25 mm from a foreign pad clears a 0.2032 mm rule and still leaves that pad unroutable.
+- `routequality.py` (detour = routed / MST) would have scored the owner's own repair as a REGRESSION: freeing the SIM and GSM pin rows cost **+4.0 mm** of copper while improving SIM_CLK_C 2.60x -> 1.86x and SIM_DATA_C 2.28x -> 1.93x.
+
+A first attempt at measuring escape took the longest of 16 rays and reported "every pad has at least 1.00 mm of escape" minutes after the owner pointed at a picture of pins walled in. For a pad in a ROW the along-the-row ray is always clear, so the maximum is meaningless.
+
+**Resolution:** `pinaccess.py` sweeps only the OUTWARD fan (part pad-centroid through the pad, +/- 70 degrees) and splits the blame: blocked by a foreign PAD = placement is tight; blocked by a foreign TRACE or VIA = **a route cut this pin off**, a routing defect. Only unrouted pins count -- a connected pin has already taken the escape it needed. Wired into `routeseq` so it runs after every walk and every group run. The owner's repaired board scores 0 cut off, and is the reference snapshot.
+
+**Principle:** When the owner corrects a result the gates called good, the missing thing is usually an OBJECTIVE, not a threshold. Two objectives that trade against each other both have to be measured, or optimising the one you can see silently destroys the one you cannot.
+
+---
+
+### Observation 43: `hand_route_first` is the only record of hand work, and its silence was read as evidence
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** Ripping up tiers 4 and 5 at the owner's request, "other than the critical ones that I did by hand". CANH/CANL were deleted. The owner: "CANBUS was actually fine. You shouldn't have removed the CANBUS."
+**Skill:** `boards/<b>/netclasses.json` (`hand_route_first`), `.claude/scripts/routeseq.py`
+**Type:** process
+**Phase/Area:** Stage E routing, rip-up safety
+
+**Issue:** `hand_route_first` did not list CANH/CANL, so they were inferred to be router output and deleted -- 59 tracks of the owner's own work. The inference was from SILENCE: the list only ever held nets someone had bothered to write down. Two hours earlier the agent had told the owner those nets looked hand-routed, then talked itself out of it on the strength of a file with a gap in it.
+
+Compounding it, two lists were conflated. `autorouter.ignoreNets` was consulted as if it marked hand work; its own `_why` says it is "the 35 nets measured ONE PIECE by netconnect" -- a snapshot of what is COMPLETE. Being a snapshot, it was also STALE: it still named CANH, CANL, CAN_T1, CAN_T2, USB_CC1 and USB_CC2 as complete hours after their copper was deleted, which would have made the sequential walk skip six nets that genuinely needed routing.
+
+**Resolution:** CAN restored (59 tracks recovered from the pre-ripup checkpoint's stored document source, extracting only the CAN records so nothing else rolled back), locked, and written into `hand_route_first` with a note: this list is the only durable record of what the owner drew, anything they hand-route lands here at the moment they say so, and it is never inferred later from segment counts or from an ignoreNets entry. `ignoreNets` is re-derived from live measurement after every rip-up.
+
+**Principle:** A record's silence is not evidence. Before deleting the owner's work on the strength of a list, ask whether that list is COMPLETE by construction -- and if it is only complete when someone remembered, write the missing entry instead of acting on the gap.
+
+---
+
+### Observation 44: the router deletes copper outside its own selection, and a batch delta hides it
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** A board-wide audit run for an unrelated reason found +3V3 in two pieces. The owner: "I don't understand how 3V3 got broken."
+**Skill:** `.claude/scripts/routeseq.py` (`census`/`collateral`, `settle`)
+**Type:** internal
+**Phase/Area:** Stage E routing
+
+**Issue:** With `Selected Nets` set and `Existing tracks = Keep` both verified by read-back, runs still removed copper from nets nobody had selected: **37 tracks and 5 vias** over the session. One of them was C19's +3V3 plane-drop stub, which stranded the main rail's feed to U1.11 for hours. A batch run cannot notice this -- its only number is a net delta, and copper gained on the selected nets hides copper lost elsewhere.
+
+Second defect in the same area: the poll loop treated the progress indicator disappearing as the end of the run. The board kept moving for over three minutes afterwards (872 -> 813 -> 809 -> 807 lines) while the router ripped up and re-routed. Every measurement taken in that window described a board mid-flight, and one of them was used to conclude a net could not be routed.
+
+**Resolution:** `census()` takes tracks and vias per net in one bridge call; `collateral()` names any net other than the one being routed that lost copper, after every run. `settle()` requires no progress indicator AND unchanged counts for 4 consecutive polls. The +3V3 break was repaired with `powervias --only C19.1` (a straight stub fails: it passes 0.211 mm from C19.2's GND pad corner, leaving 0.110 mm against a 0.203 mm floor; the tool placed the via 0.75 mm east instead).
+
+**Principle:** Measure the state you depend on at the moment you depend on it, and prefer a unit of work whose effect is a SUBTRACTION you can check. This is the third failure of the same shape in one session -- a read-back that was printed and gated on nothing, a click that reported success for a dispatch, and now a delta that hid a deletion.
+
+---
+
+### Observation 45: a placement change compared against a stale baseline reads as an improvement
+
+**Status:** ACTIONED
+**Date:** 2026-09-20
+**Session context:** The owner: "your workflow needs to allow for these kinds of iterations where, as you are routing, you can see where the routes are getting complex and you could do better by arranging the components better."
+**Skill:** `.claude/scripts/routequality.py` (`--save` / `--compare`)
+**Type:** process
+**Phase/Area:** Stage E routing -> stage B placement feedback
+
+**Issue:** There was no step that turned "this route looks complex" into a number, so placement feedback depended on the owner noticing. `routequality.py` supplies it -- detour = routed length / MST over the net's own pads, scale-free, over ~1.6x the placement is the problem -- and it found the owner's observation unaided: the three worst nets on the board were the three in their screenshot, and the cause was that R22 and C39 sat WEST of J3 while the module they feed is far EAST, so SIM_DATA left the card going away from its destination and turned around.
+
+But the first before/after was reported against a **five-runs-stale baseline** (numbers from a net-by-net route where only 5 of 7 nets were down), mixing the placement change with the bus-routing change. It read as a win; the numbers did not support one, and one net (SIM_CLK_C) had got worse.
+
+**Resolution:** `--save` / `--compare` snapshots. The rule: capture BEFORE at the moment the route is in, or the comparison is not evidence.
+
+**Principle:** The last step of an iteration loop is the one that gets skipped. A loop without a captured baseline does not measure the change -- it measures whatever numbers are to hand.
+
+---
+
 ## 2026-09-16
 
 ### Observation 40: a round package's body is drawn on SILK only, and every gate measured the courtyard instead

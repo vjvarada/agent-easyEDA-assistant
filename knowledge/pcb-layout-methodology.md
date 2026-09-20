@@ -142,6 +142,102 @@ laid a complete second path beside correct USB_DP/USB_DM routing and removed
 nothing, so locks would have changed none of it. Exclusion defends against
 addition; locking defends against deletion. Do both.
 
+### The unit of an autoroute run is BLOCK → BUS → NET, never a tier
+
+*(USER DIRECTIVE 2026-09-20, stratos2-comms: "route specific nets individually
+to maintain a proper hierarchy … route all nets within each block rather than
+routing the entire board at once. Connections between blocks can be made
+later." Driven by `.claude/scripts/routeseq.py`.)*
+
+Handing the router a whole tier fails three ways, all measured on this board:
+
+1. **`Completion first` is all-or-nothing.** Given 12 nets it built 27 segments,
+   failed to complete the set, rolled every one back, and reported success with
+   the board byte-identical. Three consecutive runs were read as *"these nets
+   cannot reach on Top+Bottom"* before the strategy was suspected. Use
+   **Speed first** for anything but a trivially routable group.
+2. **A batch cannot be attributed.** "27 routed, 1 refused" arrives as a single
+   `+189 lines`. Which net got what — and whether a net that was already whole
+   quietly acquired a second parallel path — is not recoverable from it.
+3. **Later nets rip up earlier ones**, because the lock that would stop them is
+   applied at the end of the batch rather than after each net.
+
+So: one net, verified against the live copper by `netconnect`, then **locked**,
+then the next. The lock is the ratchet — routing the most critical net first
+buys nothing if the least critical one may rip it up an hour later.
+
+**But a bus is one unit, not N.** Routed singly, each net of a bus takes the
+best path through the corridor they all share and starves the ones behind it.
+The SIM bus joined **5 of 7** that way, leaving `SIM_DATA_M` and `SIM_RST_M`
+walled out of U5's pin row; the same seven in one run joined **7 of 7**.
+`routing-order.json` already says which nets are like this — its per-net
+`method` field reads *"router pass, one bus at a time (clocked)"*. Read that
+column, do not default to one-at-a-time.
+
+A block with **zero internal nets** is an *interface* block (on stratos2-comms:
+`lora`, `mcu_core`, `lvl_shift`). Every signal it owns leaves it, so there is
+nothing to route "inside" it and all of its work is cross-block. Check with
+`routeseq.py --list-blocks` before promising a block-first pass.
+
+### Two routing objectives, and optimising one destroys the other
+
+**Detour** (`routequality.py`) = routed length ÷ MST over the net's own pads.
+Scale-free, so a 60 mm net and a 3 mm net compare directly. Over ~1.6× the
+placement is the problem and no router will fix it — that is the trigger to go
+back and move a part, which is the feedback loop stage E is supposed to have
+and usually does not.
+
+**Pin access** (`pinaccess.py`) = how far each *unrouted* pad can still escape
+in the **outward** direction, and whether what stops it is a foreign pad
+(placement is tight) or a foreign trace/via (**a route cut this pin off**).
+
+These trade against each other and both must be measured. The owner's own
+repair of the SIM/GSM pin rows *cost* 4.0 mm of copper while improving
+`SIM_CLK_C` 2.60× → 1.86× — `routequality` alone would have scored it a
+regression. Equally, chasing detour alone is how the pin rows got walled in to
+begin with. Neither DRC nor `escapecheck` can see pin access: DRC is content
+with a trace 0.25 mm off a foreign pad that still leaves it unroutable, and
+`escapecheck` reads a placement snapshot and is blind to copper by design.
+
+Measure the **outward** fan only. Taking the longest of 16 rays reported
+"every pad has at least 1.00 mm of escape" minutes after the owner pointed at a
+picture of walled-in pins: for a pad in a row the along-the-row ray is always
+clear, so the maximum is meaningless.
+
+And snapshot BEFORE the change (`--save` / `--compare`). The first before/after
+on this board was reported against a five-runs-stale baseline and read as an
+improvement the numbers did not support.
+
+### The router deletes copper outside its own selection
+
+With `Selected Nets` and `Existing tracks = Keep` both verified by read-back,
+runs still removed **37 tracks and 5 vias** from nets nobody had selected. One
+of them was C19's `+3V3` plane-drop stub, which stranded the main rail's feed
+to U1.11 and was found hours later by an unrelated audit. Take a per-net census
+before and after every run and name what else lost copper (`routeseq` does).
+
+Related: **the progress indicator disappears minutes before the router stops.**
+The board kept moving 872 → 813 → 809 → 807 lines after the indicator went. Wait
+for no progress **and** unchanged counts over several polls, or every
+measurement describes a board mid-flight.
+
+### What the owner drew by hand lives in `hand_route_first`, and nowhere else
+
+`hand_route_first` in `netclasses.json` is the **only** durable record of the
+owner's hand routing, and a rip-up reads it to decide what to spare. On
+2026-09-20 CANH/CANL were deleted — 59 tracks of the owner's own work — because
+that list did not name them and their absence was read as evidence they were
+router output. It was not evidence; the list only ever held what someone
+remembered to write down.
+
+Do not confuse it with `autorouter.ignoreNets`, which is a snapshot of what is
+**complete** (so the router does not add a second path beside finished work).
+That snapshot is also stale the moment anything is ripped up — it still listed
+six nets as complete hours after their copper was deleted, which would have
+made the sequential walk skip them. Re-derive `ignoreNets` from live
+measurement after every rip-up; write `hand_route_first` the moment the owner
+says they drew something.
+
 ### Delete every differential-pair declaration before autorouting
 
 **A declared pair is routed by a separate path in the built-in router, and that

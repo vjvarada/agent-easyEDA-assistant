@@ -245,6 +245,34 @@ def collateral(before, after, routed):
     return sorted(lost, key=lambda r: -(r[1] + r[2]))
 
 
+def pin_access(board):
+    """Did this run wall any pin in? -- runs pinaccess.py and returns its cut list.
+
+    USER 2026-09-20: "make sure that you don't route long traces in a way in
+    which they can cut off the pins. I moved traces away from the pins of the
+    SIM card IC as well as the GSM IC so that I have access to the pins."
+
+    Nothing else in the chain can see this. DRC is happy with a trace 0.25 mm
+    off a foreign pad; escapecheck reads a placement snapshot and is blind to
+    copper; and routequality would score the owner's own repair as a REGRESSION,
+    because freeing those two pin rows cost 4.0 mm of extra copper. Length is
+    the wrong objective on its own.
+    """
+    p = subprocess.run([sys.executable, str(HERE / "pinaccess.py"),
+                        "--board", board],
+                       capture_output=True, text=True, timeout=900)
+    out, keep = [], False
+    for line in p.stdout.splitlines():
+        if line.startswith("CUT OFF BY COPPER"):
+            keep = True
+            continue
+        if line.startswith("tight because"):
+            keep = False
+        if keep and line.strip():
+            out.append(line.rstrip())
+    return out
+
+
 def lock_net(exj, net):
     """Lock this net's tracks so a later net's run cannot rip them up.
 
@@ -437,6 +465,11 @@ def main(argv=None):
             for ln, dln, dvn in lost[:8]:
                 print("        %-16s -%d track(s) -%d via(s)" % (ln, dln, dvn))
         jf.write_text(json.dumps(log, indent=1), encoding="utf-8")
+        cut = pin_access(a.board)
+        if cut:
+            print("\n!! THIS RUN WALLED PINS IN:")
+            for line in cut:
+                print("  " + line)
         print("\n%d/%d joined.  journal: %s" % (done, len(nets), jf))
         return 0
 
@@ -496,6 +529,11 @@ def main(argv=None):
         jf.write_text(json.dumps(log, indent=1), encoding="utf-8")
 
     done = sum(1 for r in rows if log.get(r["net"], {}).get("joined"))
+    cut = pin_access(a.board)
+    if cut:
+        print("\nPIN ACCESS after this walk:")
+        for line in cut:
+            print("  " + line)
     print("\n%d/%d joined.  journal: %s" % (done, len(rows), jf))
     return 0
 
