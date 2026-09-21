@@ -909,3 +909,45 @@ assertion is worth exactly as much as a read-back. **The cheap check that catche
 scope leaks is a connectivity gate, not a careful reading of the tool's summary
 line** -- `netconnect` found this in one run while the summary line said
 "1 tab(s), 2 via(s)" and looked correct.
+
+---
+
+### Observation 65: two gates, two questions -- I acted on the quality gate as if it were the connectivity gate
+
+**Status:** ACTIONED
+**Date:** 2026-09-21
+**Session context:** stratos2-comms, after the owner moved C10 in to meet `RP2350-USBOTP-DECAP`.
+**Skill:** `.claude/scripts/planecheck.py`, `.claude/scripts/netconnect.py`
+**Type:** internal
+**Phase/Area:** Stage F copper
+
+**Issue:** `planecheck` reported `C10.1 (+3V3) reaches the plane by NOTHING -- no
+tab, no stub, no via`. I read "NOTHING" as an open circuit and repaired it. It was
+not: `netconnect` had +3V3 in **one piece** the entire time, and C10.1 reached
+Inner2 through a 16 mil Top run to a via 0.87 mm away. **planecheck's row is a
+QUALITY criterion** -- its test walks segment ENDPOINTS out from the pad and counts
+a via only where one coincides, i.e. it asks "does this pad follow the board's
+stub+via convention", not "is this pad connected".
+
+**What the mistake cost.** The "repair" put a 0.6 mm via back at (17.960, 17.979).
+That spot was clear of C10.1 at its OLD position; after the owner's 0.42 mm move
+the pad sits on it -- **via centre inside the pad, 67 % of an 0402 pad covered**.
+An untented via-in-pad is a solder thief. I had turned a cosmetic gate row into a
+real DFM defect, and every other gate stayed green: DRC 0, routecheck 0/0,
+plancheck 0/0, netconnect 85/0. **The owner caught it by asking "are you saying
+it's not connected to the power plane?"** -- and the honest answer was no.
+
+**Resolution:** via and stub removed; the row is recorded as an accepted deviation
+in spec 23.21 with the reason, so nobody closes it again.
+
+**How to apply:** before repairing anything a gate reports, name the QUESTION that
+gate answers. `netconnect` answers connectivity; `planecheck` answers plane-access
+quality; `routecheck`/`plancheck` answer clearance. **Run the connectivity gate
+first and let it decide whether there is a circuit to fix at all** -- a quality row
+on a connected net is a design trade, and a trade needs the geometry re-measured at
+the CURRENT placement, not the placement the convention was written for. A via
+position is only valid relative to the pads that were there when it was chosen.
+
+**Principle:** A gate's wording is not its contract. "Reaches the plane by NOTHING"
+reads like an open and is not one. Related: [[a-green-exit-on-a-todo-list-gate-is-not-a-pass]]
+(the inverse -- a green exit that is not a pass), and [[a-pour-may-bond-almost-no-pads]].
