@@ -824,3 +824,22 @@ With the layer filter added, all three pads took a **0.90 mm stub at +0.39 to +0
 **Resolution:** before diagnosing one pad, measure the board's grounding PATTERN -- what fraction of same-net pads the pour actually bonds to. If it is near zero, the board's contract is "every pad gets a stub", and proximity proves nothing. And **a clean DRC is not a connectivity proof**: `netconnect` is the gate, DRC is a second opinion that is generous in exactly this direction.
 
 **Principle:** Two gates disagreeing is information, not noise. The one measuring physical copper wins over the one consulting a ledger.
+
+---
+
+### Observation 62: a hardcoded clearance in a second router judged routes the board rejects
+
+**Status:** ACTIONED
+**Date:** 2026-09-21
+**Session context:** stratos2-comms B1 -- routing the +3V3 link that lets the Inner2 LX keep-out be applied.
+**Skill:** `.claude/scripts/gridroute.py`, `.claude/scripts/plancheck.py`
+**Type:** internal
+**Phase/Area:** Stage E routing
+
+**Issue:** `gridroute.py` built its obstacle field from its own `C_TT = 0.102` / `C_VT = 0.102`. `plancheck.py` carries the same two numbers as `R_TT = 0.152` / `R_VT = 0.1524`, raised on 2026-08-23 when the board's SAFE matrix cell went to 5.9843 mil -- **and plancheck's own comment describes that exact drift, for these exact constants, as a defect that shipped once already.** gridroute was never updated. The first route it returned for B1 failed `routecheck` with **5 via-track violations** at 4.39-5.39 mil against a 6.0 mil rule: the router had threaded a gap the board does not allow, by ~0.04 mm.
+
+`netrules.py --verify` exists precisely to catch this and does catch it -- for plancheck. It cannot guard a copy it does not know about, and gridroute was that copy.
+
+**Resolution:** `gridroute.py` now imports `R_TT/R_TP/R_VP/R_VT/R_VV/R_EDGE` from plancheck instead of restating them. Re-run at the real clearances, the search returned a route that passes routecheck 0 violations. The comment at the constants says why there is no second copy.
+
+**Principle:** A verifier that guards one statement of a quantity certifies *that statement*, not the quantity. Before trusting "`--verify` covers this", grep for every other place the number is written down -- the drift always lands in the copy nobody wired to the check. Same family as [[one-quantity-stated-twice-always-drifts]], now three instances deep (R_VT 2026-08-22, R_TT 2026-08-23, gridroute 2026-09-21), and the tell is identical every time: a tool passes its own gate and fails the board's.
