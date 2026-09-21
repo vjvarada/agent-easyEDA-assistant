@@ -951,3 +951,45 @@ position is only valid relative to the pads that were there when it was chosen.
 **Principle:** A gate's wording is not its contract. "Reaches the plane by NOTHING"
 reads like an open and is not one. Related: [[a-green-exit-on-a-todo-list-gate-is-not-a-pass]]
 (the inverse -- a green exit that is not a pass), and [[a-pour-may-bond-almost-no-pads]].
+
+---
+
+### Observation 66: measure a figure-derived keep-out to the PIN it protects, not to its transform
+
+**Status:** ACTIONED
+**Date:** 2026-09-21
+**Session context:** stratos2-comms pre-export datasheet sweep.
+**Skill:** `boards/<b>/copper-sim800c-keepout.json`, `coppergen.py` keepouts, stage G
+**Type:** internal
+**Phase/Area:** Stage F copper / Stage G review
+
+**Issue:** The SIM800C "Keep out of Area" -- the module's internal RF feed -- was
+applied **mirrored in Y about the module centre**, landing beside the unused pins
+22-25 instead of pins 30-33, **7.101 mm from the GSM_ANT pin it exists to protect**.
+The rot-180 transform was applied correctly; the INPUT coordinates were wrong. They
+came from the datasheet FIGURE, whose Y axis runs opposite to the fetched EasyEDA
+footprint's frame: the figure puts pin 33's edge at y = -6.45, the footprint has
+that pad at y = +6.05.
+
+**Everything looked right.** The plan file carried a verbatim datasheet quote, a
+second careful re-reading at 200 dpi (recorded in its own `_why`), and a correct
+transform. The region existed, was locked, and was in the region list. It simply
+protected empty board while **75.5 % of the real zone carried copper** (11.59 mm2
+of GND pour over a 33 dBm RF feed). DRC cannot see it -- it never checks a track or
+a pour against a region -- and no offline gate measures a keep-out against its
+subject.
+
+**Resolution:** JSON corrected with the frame flip documented; region recreated at
+the exact declared extent with ruleType [6,5,7]. **New standing check, cheap and
+decisive:** for every keep-out, compute the distance from the region to the PIN,
+PAD or PART named in its own `_why`. A zone that does not touch its subject is
+misplaced, whatever the transform says. Run on this board it cleared the 4 M3 zones
+(0.017 mm), the GSM corridor and the LX cut-out, and isolated the one bad zone in a
+single measurement.
+
+**Principle:** A coordinate transform can be verified; an input datum cannot be
+verified by re-reading the same figure more carefully -- it was re-read twice here
+and the sign survived both passes. **Verify a derived geometry against the physical
+thing it references, not against the derivation.** Same family as
+[[a-bounding-box-is-a-claim-that-is-usually-false]] and the figure-datum trap in
+[[easyeda-sync-swap-migration-index]].
