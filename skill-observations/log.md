@@ -843,3 +843,69 @@ With the layer filter added, all three pads took a **0.90 mm stub at +0.39 to +0
 **Resolution:** `gridroute.py` now imports `R_TT/R_TP/R_VP/R_VT/R_VV/R_EDGE` from plancheck instead of restating them. Re-run at the real clearances, the search returned a route that passes routecheck 0 violations. The comment at the constants says why there is no second copy.
 
 **Principle:** A verifier that guards one statement of a quantity certifies *that statement*, not the quantity. Before trusting "`--verify` covers this", grep for every other place the number is written down -- the drift always lands in the copy nobody wired to the check. Same family as [[one-quantity-stated-twice-always-drifts]], now three instances deep (R_VT 2026-08-22, R_TT 2026-08-23, gridroute 2026-09-21), and the tell is identical every time: a tool passes its own gate and fails the board's.
+
+---
+
+### Observation 63: a region declared "no tracks" that only encodes "no pours" is enforced by nothing
+
+**Status:** ACTIONED
+**Date:** 2026-09-21
+**Session context:** stratos2-comms stage-G review; found by the `board-verifier` agent, not by any gate.
+**Skill:** `boards/<b>/copper-sim800c-keepout.json`, `.claude/scripts/coppergen.py`, stage G
+**Type:** internal
+**Phase/Area:** Stage F copper / Stage G review
+
+**Issue:** `copper-sim800c-keepout.json` declares the SIM800C's internal-RF-feed
+zone with `"tracks": false, "vias": false` and a verbatim datasheet quote. The
+region actually applied to the board carried `ruleType [6,7]` = NO_FILLS +
+NO_POURS. **The tracks/vias half of the declaration was never encoded**, and
+`EPCB_PrimitiveRegionRuleType.NO_WIRES = 5` exists and was simply not used. Two
+SIM traces (1.045 mm2 of Top copper) ran straight through the module's RF feed.
+
+**Nothing could see it.** EasyEDA DRC does not check a track against a region at
+all -- it returned `[]` with both traces inside. No offline gate reads the
+`tracks`/`vias` keys of a keep-out plan back against the live board. The board's
+own plan file was right and the board was wrong, for days, with every gate green.
+
+**Resolution:** ruleType set to `[6,5,7]` so the app enforces it. The general
+rule: **a keep-out plan's `tracks`/`vias` flags must compile to `NO_WIRES`, and
+stage G must re-read every region's ruleType against the plan that declared it.**
+A declaration that no tool compiles is a comment.
+
+**Principle:** Same family as [[a-declaration-only-the-solver-reads-decays]], one
+step worse: here the declaration was read by *no* tool at all. When a plan file
+carries a flag, grep for the code that consumes it before trusting that the board
+obeys it -- and prefer the app's own rule engine over a gate, because the rule
+engine keeps enforcing it after everyone stops looking.
+
+---
+
+### Observation 64: `padfield --only` deleted a neighbour's tab it was never asked to touch
+
+**Status:** ACTIONED (worked around; tool fix open)
+**Date:** 2026-09-21
+**Skill:** `.claude/scripts/padfield.py`
+**Type:** internal
+**Phase/Area:** Stage F copper
+
+**Issue:** `padfield --only C45.1 --apply` reported "deleted 4 via(s), 0 stub(s)
+and **2 old tab(s)**" -- but only one terminal was named. It removed **C44.1's
+tab and its two vias** as well, and `netconnect` immediately read
+`+4V0: 2 separate pieces -- stranded: C44.1`. Restored with a second run
+(`--only C44.1`), which deleted nothing and recreated the two vias at the exact
+coordinates the first run had removed.
+
+The delete scope is evidently computed from a geometric neighbourhood (the two
+1210 bulk caps sit 1.34 mm apart) rather than from the named terminal, so with
+`--only` the "old copper to clear" set leaks into the adjacent pad.
+
+**Resolution:** always run `netconnect` after `padfield --apply`, never trust the
+"N tab(s)" line to match the number of terminals named, and read the plan's
+`delete` list before applying -- the C45 plan listed vias at y = -7.87, which is
+outside C45's own pad extent (y -7.03..-4.66) and was the visible tell.
+
+**Principle:** A tool with a `--only` flag is asserting a scope, and that
+assertion is worth exactly as much as a read-back. **The cheap check that catches
+scope leaks is a connectivity gate, not a careful reading of the tool's summary
+line** -- `netconnect` found this in one run while the summary line said
+"1 tab(s), 2 via(s)" and looked correct.
