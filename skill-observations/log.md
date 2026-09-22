@@ -1155,3 +1155,77 @@ the convention is rarely written down. **If the artifact can be rendered, render
 it** — and when a flag rests on an assumed convention, say which convention it
 assumed. Same family as [[dont-assert-live-properties-from-plan-data]] and
 [[a-solvers-self-report-is-not-evidence]].
+
+---
+
+## 2026-09-22 (second sweep: the pincap build)
+
+### Observation 72: a new gate's first "defects" are as likely to be its own parser
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Session context:** First run of the new `pincap.py` on stratos2-comms.
+**Skill:** `.claude/scripts/pincap.py`
+**Type:** internal
+
+**Issue:** The gate's first run reported **two errors**: `STACK_SDA_M` and
+`STACK_SCL_M` "CANNOT be I2C.SDA / I2C.SCL". Both are correct on the board, and the
+error line even printed the capability that satisfied the ask — `I2C1.SDA` was
+right there in "It can be: SPI0.SCK, **I2C1.SDA**, UART0.CTS, PWM, PIO, GPIO".
+
+The cause was the family/instance splitter: `^([A-Za-z_]+)(\d*)$`, which assumes a
+peripheral family is letters followed by trailing digits. **`I2C` has a digit in the
+middle of its name.** The regex fails outright on both `I2C` and `I2C1`, so `norm()`
+fell through to its "unparsed" branch, the ask normalised to family `I2C` and the
+capability to family `I2C1`, and they never compared equal. Every I²C question
+matched **nothing**. SPI/UART/ADC all worked, which is why it looked like a board
+problem rather than a tool problem — the failure was confined to exactly the family
+whose name is irregular.
+
+**Resolution:** families are now derived from the capability table itself
+(`_formulas` + `_no_hardware` keys) and the split tries the whole head first, then
+strips trailing digits only if the remainder is a known family. Fixed, then
+**negative-tested** — ADC claimed on a pin with no ADC, and a role mismatch (GP10 is
+`I2C1.SDA`, not SCL) — because a gate that only passes on correct work has proved
+nothing (`verify-a-new-rule-against-correct-work-not-just-the-defect`).
+
+**Principle:** **a new gate's first failures are as likely spec-or-parser as real**
+— already recorded as [[check-the-spec-before-believing-the-failure]], and this is
+the sharpest instance yet, because **the tool printed the evidence that refuted its
+own verdict in the same line**. When a checker reports a defect, read its own
+output for the contradiction before touching the board. And when splitting
+`NAME<instance>`, never assume the name is alphabetic — derive the names from data.
+
+---
+
+### Observation 73: "I saved it" is a claim about a keystroke, not about the file
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Session context:** Owner: *"okay, I've saved it. Commit everything to Git."*
+**Skill:** board-creation skill (ending a board), `boardstate` handoffs
+**Type:** process
+
+**Issue:** The `.eprj2`'s `LastWriteTime` was **11:21:36**. It was 13:39. The
+silkscreen (`STACK BUS v1.5` + the bottom-face pin-1 mark) and two lock repairs had
+been applied between **13:20 and 13:26**, so none of it was in the file. Had the
+commit gone ahead on trust, the repo would have recorded a board state that did not
+include the ICD silkscreen it was being committed to satisfy.
+
+Nothing was lost — the live document still held all of it (13 strings, 13/13 locked,
+regions 14/14, fills 10/10), confirmed by reading the board before saying anything.
+An earlier save in the same session *had* worked (11:21 matches the R1 swap), so the
+habit is not unreliable; **this particular keystroke did not reach the application**.
+
+**Resolution:** checked the file's mtime against the wall clock before committing,
+said so, and asked for the save to be repeated rather than committing a stale
+artifact or "helpfully" saving it (writing the `.eprj2` is an owner gate the
+plan-guard hook enforces).
+
+**Principle:** **a write is not evidence, only a later read is — and that applies to
+actions the OWNER reports, not just the agent's own.** Not a matter of trust: the
+owner presses the key, the *application* decides whether to write, and the two can
+differ silently. The check is one `stat` against the clock and costs nothing.
+**Before committing any artifact whose freshness matters, compare its mtime to when
+the work was done.** Related: [[a-solvers-self-report-is-not-evidence]],
+[[dont-assert-live-properties-from-plan-data]].

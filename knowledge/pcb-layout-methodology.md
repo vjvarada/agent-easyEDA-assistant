@@ -989,13 +989,116 @@ the objective, not just DRC and HPWL.
    catches a function a pin cannot host AND a bus split across two instances. Also
    closes `no-gate-checks-peripheral-pin-capability`, an open hole independent of
    this proposal.
-2. **`escalate.py`** — the ladder as a driver: takes a routing failure (the
-   leftovers `autolayout_k` already reports), walks rungs 0→7 with bounds, stops and
-   asks at rung 8+.
-3. **Port `placeloop_k`'s bounded contract to the EasyEDA side** (today it is
-   KiCad-only), so the loop is available on both.
+2. **`escalate.py`** — the ladder as a driver. **Fully specified in §10.6**: inputs,
+   the loop, the four accept conditions, bounds, the two hard stops, outputs, and
+   the regression fixture to build FIRST.
+3. **Port `placeloop_k`'s bounded contract to the EasyEDA side. Specified in §10.7**
+   — the three things that side lacks (lab copy, rip-up, scriptable re-route) and
+   the trap each one carries.
+4. **Write `boards/<b>/pin-intent.json` at stage A on the next board. Schema in
+   §10.8** — not at stage G, when changing an assignment is expensive.
+
 **Try it on the next board from stage B, not retrofitted onto a routed one** — the
 whole point is that it runs before copper is committed.
+
+### 10.6 `escalate.py` — specified, so the next session builds rather than re-derives
+
+**Inputs**
+
+| what | where it already comes from |
+|---|---|
+| the failure | the router's leftovers. KiCad: `route-feedback.json` from `autolayout_k`. EasyEDA: open connections from `pcb_Drc.check` + `netconnect` (which pads of a net are not joined) |
+| which pins have no escape | `escapecheck.py`, `pinaccess.py` |
+| whether the placement caused it | `routequality.py --compare before` (detour ratio), `routability.py` (width-aware) |
+| what may not move | `primitiveLock` on the live board; `placement-constraints.json` |
+| the design intent to preserve | `tidyscore.py`, `placereview.py`, `pcbplan.json` `serves` / block membership |
+| legal pin targets | **`pincap.py --propose FUNC`** (built 2026-09-22) |
+
+**Loop**
+
+```
+snapshot -> lab copy                 # never the live board until --apply
+while open_connections and within bounds:
+    offender = worst open net / most-trapped pin
+    rung     = lowest UNTRIED rung for this offender   # 10.2 order
+    apply    on the LAB COPY
+    re-route the affected region (not the whole board, if the router allows)
+    score    -> accept or REVERT
+```
+
+**Accept only if all four hold** — this is the part that makes it safe:
+
+1. open connections strictly **down**,
+2. `placescore` hard violations **still 0**,
+3. `tidyscore` / `placereview` **not regressed** beyond a stated tolerance,
+4. no **locked** primitive touched.
+
+Any failure reverts that rung and moves to the next. **Revert is always possible
+because the input board was legal** — same argument `decappull.py` already relies
+on for its repair pass.
+
+**Bounds** — copy `placeloop_k.py`'s contract verbatim, it is already proven:
+`MAX_ITER 8`, `MAX_MINUTES 45`, **stall = 3 iterations without improvement**, and
+`--apply` **refuses** unless the last scorecard has 0 hard violations.
+
+**Two hard stops, not bounds:**
+
+- **Rung 8 (pin reassignment) STOPS and asks.** It is a *schematic* change:
+  `pinswap` -> edit `plan.json` -> `schgen` -> `pcbupdate`/`importChanges` ->
+  `ripup` the moved nets. It is also a stage-C decision the owner approves one at
+  a time, priced in mm. `escalate` proposes, gated by `pincap --propose`; it never
+  applies one.
+- **Rungs 9/10 do not exist** (§10.3). If the ladder exhausts rung 7, the tool
+  reports "no placement change I am allowed to make fixes this" and hands back.
+  **That report is a success, not a failure** — it is the honest answer, and it is
+  what tells the owner the problem is upstream.
+
+**Outputs:** one scorecard per iteration (the `placeloop_k` shape, which the live
+hub already renders via `livehub.note`), and `escalate-report.json` — every rung
+tried, what it bought, what is left, and the rung-8 proposals with their `pincap`
+verdicts.
+
+**Regression fixture, and build it FIRST.** A green run on an already-routable
+board proves nothing (`verify-a-new-rule-against-correct-work-not-just-the-defect`).
+Take a board that routes cleanly, **deliberately walk a part into a trap** until a
+net cannot route, and assert `escalate` recovers it and lands back at 0 open / 0
+hard. Then run it on the correct board and assert it changes **nothing** — both
+halves are the test.
+
+### 10.7 Porting the bounded loop to EasyEDA
+
+`placeloop_k.py` is KiCad-only today. What the EasyEDA side lacks:
+
+- **a lab copy.** KiCad gets one by copying files. EasyEDA has no second document
+  to scribble on, so use the **checkpoint API** (`POST /api/checkpoint`,
+  `/api/checkpoint/restore`) as the transaction boundary, and remember
+  `a-checkpoint-restore-leaves-pours-unfilled` — a restore writes the document,
+  not the fill, so a **Rebuild All** (`copperrebuild.py`) must follow any restore
+  before measuring copper.
+- **a rip-up.** There is no rip-up script on this side yet; delete by primitive
+  type **in a loop**, because `getAllPrimitiveId` is a snapshot
+  (`easyeda-getallprimitiveid-is-a-snapshot`: one enumerate-then-delete left
+  172/1843 traces).
+- **a scriptable re-route.** `pcb_Document.autoRouting` does not exist on V3.2.149
+  (the built-in router is UI-only), so an iteration either drives Freerouting via
+  `dsngen.py`, or restricts itself to rungs whose success can be judged by
+  `routecheck`/`gridroute` without a full router pass. **Prefer the latter first**
+  — rungs 0-5 are all judgeable that way, and they are the cheap ones anyway.
+
+### 10.8 `boards/<b>/pin-intent.json` — write one on the next board at stage A
+
+```json
+{"mcu": {"designator": "U1", "device": "RP2350", "package": "QFN-60"},
+ "intent": {"STACK_SDA_M": "I2C.SDA", "LORA_MISO": "SPI.MISO", "VSENSE_4V0": "ADC"}}
+```
+
+**Omit the instance** — write `I2C.SDA`, not `I2C1.SDA`. `pincap` infers which
+instance each pin gives and then checks that every net of one bus agrees, which is
+the check that catches a dead bus. Only nets with a **peripheral role** belong
+here; plain digital in/out (enables, resets, status, gate drives) is legal on any
+GPIO and needs no entry. **A board with no file is UNCHECKED, and `pincap` says so
+rather than exiting 0** — write it at stage A, when the assignment is being made,
+not at stage G when it is expensive to change.
 
 ## Sources (this file's verification pass)
 
