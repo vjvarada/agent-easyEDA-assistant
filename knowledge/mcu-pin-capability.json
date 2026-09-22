@@ -1,0 +1,302 @@
+{
+ "_doc": "Which PERIPHERAL each MCU pin can actually BE. Nothing else in this toolchain checks it: circuitcheck verifies the SUPPORT CIRCUIT exists, schlint verifies the net REACHES the pin, and pinswap.py's own docstring says it does NOT know the per-peripheral GPIO tables. So a board can pass every gate with I2C on a pin that has no I2C and fail at first boot (memory no-gate-checks-peripheral-pin-capability). Read by .claude/scripts/pincap.py.",
+ "_generated": "2026-09-22 from the bank-0 formulas recorded in knowledge/board-creation-workflow.md 4b (the reviewer's sweep, item 2), which that file states were verified against the RP2350 datasheet function table.",
+ "devices": {
+  "RP2350": {
+   "_variant": "RP2350A (30 GPIO, bank 0). RP2350B adds GP30-47 and ADC4-7 -- NOT encoded here.",
+   "_formulas": {
+    "SPI": "instance = (n // 8) % 2  ->  SPI0 on 0-7 & 16-23, SPI1 on 8-15 & 24-31;  role = n % 4: 0 RX/MISO, 1 CSn, 2 SCK, 3 TX/MOSI",
+    "I2C": "instance = (n // 2) % 2;  role: even = SDA, odd = SCL",
+    "UART": "instance 0 on 0-3, 12-19, 28-29; instance 1 on 4-11, 20-27;  role = n % 4: 0 TX, 1 RX, 2 CTS, 3 RTS",
+    "ADC": "GP26-29 = ADC0-3 (RP2350A)",
+    "PWM": "every GPIO",
+    "PIO": "every GPIO",
+    "GPIO": "every GPIO"
+   },
+   "_no_hardware": {
+    "CAN": "The RP2350 has NO CAN controller. CAN_TX/CAN_RX are PIO (can2040) and ANY GPIO is legal -- but that is a FIRMWARE dependency to state, not a pin property. pincap treats CAN as PIO and says so."
+   },
+   "_chip_select_note": "SPI CSn is software-driven on this part: a chip select may sit on ANY GPIO and needs no hardware CSn. pincap does not flag a CS on a non-CSn pin.",
+   "packages": {
+    "QFN-60": {
+     "2": 0,
+     "3": 1,
+     "4": 2,
+     "5": 3,
+     "7": 4,
+     "8": 5,
+     "9": 6,
+     "10": 7,
+     "12": 8,
+     "13": 9,
+     "14": 10,
+     "15": 11,
+     "16": 12,
+     "17": 13,
+     "18": 14,
+     "19": 15,
+     "27": 16,
+     "28": 17,
+     "29": 18,
+     "31": 19,
+     "32": 20,
+     "33": 21,
+     "34": 22,
+     "35": 23,
+     "36": 24,
+     "37": 25,
+     "40": 26,
+     "41": 27,
+     "42": 28,
+     "43": 29
+    }
+   },
+   "gpio_functions": {
+    "0": [
+     "SPI0.RX",
+     "I2C0.SDA",
+     "UART0.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "1": [
+     "SPI0.CSn",
+     "I2C0.SCL",
+     "UART0.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "2": [
+     "SPI0.SCK",
+     "I2C1.SDA",
+     "UART0.CTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "3": [
+     "SPI0.TX",
+     "I2C1.SCL",
+     "UART0.RTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "4": [
+     "SPI0.RX",
+     "I2C0.SDA",
+     "UART1.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "5": [
+     "SPI0.CSn",
+     "I2C0.SCL",
+     "UART1.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "6": [
+     "SPI0.SCK",
+     "I2C1.SDA",
+     "UART1.CTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "7": [
+     "SPI0.TX",
+     "I2C1.SCL",
+     "UART1.RTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "8": [
+     "SPI1.RX",
+     "I2C0.SDA",
+     "UART1.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "9": [
+     "SPI1.CSn",
+     "I2C0.SCL",
+     "UART1.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "10": [
+     "SPI1.SCK",
+     "I2C1.SDA",
+     "UART1.CTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "11": [
+     "SPI1.TX",
+     "I2C1.SCL",
+     "UART1.RTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "12": [
+     "SPI1.RX",
+     "I2C0.SDA",
+     "UART0.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "13": [
+     "SPI1.CSn",
+     "I2C0.SCL",
+     "UART0.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "14": [
+     "SPI1.SCK",
+     "I2C1.SDA",
+     "UART0.CTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "15": [
+     "SPI1.TX",
+     "I2C1.SCL",
+     "UART0.RTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "16": [
+     "SPI0.RX",
+     "I2C0.SDA",
+     "UART0.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "17": [
+     "SPI0.CSn",
+     "I2C0.SCL",
+     "UART0.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "18": [
+     "SPI0.SCK",
+     "I2C1.SDA",
+     "UART0.CTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "19": [
+     "SPI0.TX",
+     "I2C1.SCL",
+     "UART0.RTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "20": [
+     "SPI0.RX",
+     "I2C0.SDA",
+     "UART1.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "21": [
+     "SPI0.CSn",
+     "I2C0.SCL",
+     "UART1.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "22": [
+     "SPI0.SCK",
+     "I2C1.SDA",
+     "UART1.CTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "23": [
+     "SPI0.TX",
+     "I2C1.SCL",
+     "UART1.RTS",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "24": [
+     "SPI1.RX",
+     "I2C0.SDA",
+     "UART1.TX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "25": [
+     "SPI1.CSn",
+     "I2C0.SCL",
+     "UART1.RX",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "26": [
+     "SPI1.SCK",
+     "I2C1.SDA",
+     "UART1.CTS",
+     "ADC0",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "27": [
+     "SPI1.TX",
+     "I2C1.SCL",
+     "UART1.RTS",
+     "ADC1",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "28": [
+     "SPI1.RX",
+     "I2C0.SDA",
+     "UART0.TX",
+     "ADC2",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ],
+    "29": [
+     "SPI1.CSn",
+     "I2C0.SCL",
+     "UART0.RX",
+     "ADC3",
+     "PWM",
+     "PIO",
+     "GPIO"
+    ]
+   }
+  }
+ }
+}

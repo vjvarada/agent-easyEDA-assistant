@@ -866,6 +866,13 @@ schema is the automation-facing contract either way.
 > change: the positions of the components, satellite components, footprints,
 > location of the components... also, pads and pins, so that we might be able to
 > escape."*
+>
+> **Scope clarified by the owner, same day:** *"I was talking about placement
+> change, not changing the footprints of the pads."* So this is **placement +
+> pin/pad ASSIGNMENT** — where a part sits, how it is turned, where its satellites
+> go, and which pin/pad of the MCU a net lands on. **Footprint substitution and
+> land-pattern geometry are explicitly OUT of scope** (§10.3 keeps the reasoning,
+> because both will be proposed again by someone).
 
 **The instinct is right and it is the standard answer everywhere: when routing
 fails, fix the PLACEMENT, not the router.** This repo has the measurement that
@@ -919,16 +926,15 @@ pins is a combinatorial explosion against a route that costs minutes to evaluate
 | 6 | move a **whole block** rigidly | `pcbfloor` / `pcbcompose` | preserves intra-block geometry AND the designed look |
 | 7 | move individual unlocked parts | `pcbopt` | **must keep `tidyscore` + `placereview` in the objective** |
 | 8 | **pin swap**, priced in mm | `pinswap` -> `netmove` | schematic change; **needs the gate in 10.3**; user approves each |
-| 9 | **footprint change — passives only** | — (to build) | BOM change; `dsrules` must re-pass |
-| 10 | modify a PAD | **never — escalate to the owner** | see 10.3 |
+| — | ~~footprint change~~ / ~~modify a PAD~~ | **OUT OF SCOPE** by owner clarification | see 10.3 for why, so it is not re-proposed |
 
 Bounds, non-negotiable, and `placeloop_k.py` already implements exactly this
 contract: max iterations, max wall-clock, stall detection, **never touch a locked
 part**, and `--apply` refuses unless the last scorecard has **0 hard violations**.
 
-### 10.3 What to be careful about — three of these can make a worse board
+### 10.3 What to be careful about (10.3a/b kept as a standing REFUSAL, not a plan)
 
-**PADS: do not.** A land pattern is the vendor's or IPC's, not a free variable
+**(a) PADS — OUT OF SCOPE, and here is why, so nobody re-proposes it.** A land pattern is the vendor's or IPC's, not a free variable
 (memory `a-fetched-footprint-is-not-the-vendor-land-pattern`). Shrinking a pad to
 open a channel degrades the solder joint — on a −40 °C flight board with thermal
 cycling that is a real failure mode — and it is **invisible to every gate we have**,
@@ -936,7 +942,7 @@ because DRC checks clearance, not solderability. If an escape genuinely needs a
 smaller pad, the honest answers are another layer, via-in-pad, a finer-pitch
 stackup, or a different part.
 
-**FOOTPRINTS: passives only, and re-run `dsrules`.** An 0402→0603 changes the BOM
+**(b) FOOTPRINTS — OUT OF SCOPE.** An 0402→0603 changes the BOM
 line, the courtyard, the thermal mass, and possibly a datasheet proximity rule. For
 an IC a footprint change IS a different part — a stage-A decision, not a routing
 escape.
@@ -977,16 +983,17 @@ the objective, not just DRC and HPWL.
 
 ### 10.5 Build order proposed
 
-1. **Peripheral-capability table + gate** (unblocks rung 8 *and* closes
-   `no-gate-checks-peripheral-pin-capability`). Highest value, independent of the
-   rest.
+1. ~~**Peripheral-capability table + gate**~~ — **DONE 2026-09-22.**
+   `knowledge/mcu-pin-capability.json` (RP2350A, QFN-60) + `.claude/scripts/pincap.py`,
+   wired into stage C (`--propose`) and the stage G gate list. Negative-tested: it
+   catches a function a pin cannot host AND a bus split across two instances. Also
+   closes `no-gate-checks-peripheral-pin-capability`, an open hole independent of
+   this proposal.
 2. **`escalate.py`** — the ladder as a driver: takes a routing failure (the
    leftovers `autolayout_k` already reports), walks rungs 0→7 with bounds, stops and
    asks at rung 8+.
 3. **Port `placeloop_k`'s bounded contract to the EasyEDA side** (today it is
    KiCad-only), so the loop is available on both.
-4. **Footprint substitution for passives** (rung 9), last, gated on `dsrules`.
-
 **Try it on the next board from stage B, not retrofitted onto a routed one** — the
 whole point is that it runs before copper is committed.
 

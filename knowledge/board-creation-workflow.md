@@ -75,6 +75,10 @@ are where the time actually went.
 **A pin assignment made before placement is a guess. Once the parts are down, it
 is a measurable question.** Re-open it.
 
+**Before proposing ANY pin move, run `pincap.py --board <b> --propose <FUNC>`** — it lists the free GPIOs that can
+actually host that peripheral. A move to a pin that cannot is invisible to every
+other gate and fails at first boot.
+
 The agent's job at this stage is to *propose schematic changes that make routing
 easier*, and to say what each one buys in millimetres.
 
@@ -566,6 +570,7 @@ python .claude/scripts/fillcheck.py  --board <b>
 python .claude/scripts/groupcheck.py --board <b>
 python .claude/scripts/stitchvias.py --board <b> --audit-only
 python .claude/scripts/netrules.py --board <b> --verify
+python .claude/scripts/pincap.py   --board <b>       # can each GPIO BE its peripheral?
 
 # --- once ANY power copper is poured, these two are blocking, and they are NOT
 #     interchangeable (skill-observation 65):
@@ -698,13 +703,18 @@ Work these explicitly; each caught or cleared something real on rev B.
 1. **Boot & reset topology.** Is the reset pin actually held? RP2350 `RUN` needed
    no external pull-up — pin table line: `RUN | Digital In (FT) | IOVDD |
    **Pull-Up**`. Prove it from the pin table, not from the RP2040's behaviour.
-2. **Peripheral pin capability — can that GPIO actually BE that bus?** Nothing in
-   this toolchain checks it: `circuitcheck` verifies the *support circuit* exists,
-   `schlint` verifies the net *reaches the pin*, and `pinswap.py`'s own docstring
-   says it "does NOT know the per-peripheral GPIO tables". So a board can pass
-   every gate with I²C on a pin that has no I²C, and fail silently at first boot.
-   Map each bus net to its GPIO number and check it against the MCU's function
-   table. The RP2350 bank-0 pattern (verified against the datasheet):
+2. **Peripheral pin capability — can that GPIO actually BE that bus?**
+   **`pincap.py` now checks this (added 2026-09-22); it used to be a hole.**
+   `circuitcheck` verifies the *support circuit* exists, `schlint` verifies the net
+   *reaches the pin*, and `pinswap.py` "does NOT know the per-peripheral GPIO
+   tables" — so a board could pass every gate with I²C on a pin that has no I²C
+   and fail silently at first boot. Declare each bus net in
+   `boards/<b>/pin-intent.json` and run `pincap --board <b>`; it resolves net →
+   package pin → GPIO against `knowledge/mcu-pin-capability.json`, and **also
+   checks the thing that bites hardest: every net of one bus on the SAME
+   instance** (SDA on I2C0 with SCL on I2C1 is legal per-pin and a dead bus).
+   **No `pin-intent.json` means nothing was checked — that is a gap, not a pass.**
+   The RP2350 bank-0 pattern it encodes (verified against the datasheet):
 
    | function | instance | role by `GPIO % 4` |
    |---|---|---|
