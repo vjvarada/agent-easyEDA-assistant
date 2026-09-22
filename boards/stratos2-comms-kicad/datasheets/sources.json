@@ -1,0 +1,303 @@
+{
+  "_note": "LCSC code -> [slug, part, datasheet URL]. sha256 pins the revision this board was designed against. Rebuild: dsdb.py build --board <name>",
+  "parts": {
+    "C42411118": [
+      "rp2350a",
+      "RP2350A",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8562345067823054848"
+    ],
+    "C1525": [
+      "cl05b104ko5nnnc",
+      "CL05B104KO5NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707269996871680"
+    ],
+    "C19702": [
+      "cl05b104ko5nnnc",
+      "CL10A106KP8NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707107920437248"
+    ],
+    "C19666": [
+      "cl05b104ko5nnnc",
+      "CL10A475KO8NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707103462166528"
+    ],
+    "C5355146": [
+      "w25q32jvsniq",
+      "W25Q32JVSNIQ",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589838308814716928"
+    ],
+    "C25744": [
+      "0402wgf1001tce",
+      "0402WGF1002TCE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8556212101498380288"
+    ],
+    "C20625731": [
+      "abm8-272-t3",
+      "ABM8-272-T3",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8559470777180311552"
+    ],
+    "C1548": [
+      "0603b472k500nt",
+      "0402CG150J500NT",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8757169120447991808"
+    ],
+    "C11702": [
+      "0402wgf1001tce",
+      "0402WGF1001TCE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579705924167974912"
+    ],
+    "C318884": [
+      "ts-1187a-b-a-b",
+      "TS-1187A-B-A-B",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8550724022091735041"
+    ],
+    "C42411119": [
+      "aota-b201610s3r3-101-t",
+      "AOTA-B201610S3R3-101-T",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8567843503118221312"
+    ],
+    "C2906868": [
+      "frc0402f27r0ts",
+      "FRC0402F33R0TS",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589039779106705408"
+    ],
+    "C165948": [
+      "type-c-31-m-12",
+      "TYPE-C-31-M-12",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8550723676069908480"
+    ],
+    "C25905": [
+      "0402wgf1001tce",
+      "0402WGF5101TCE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706036003409920"
+    ],
+    "C7519": [
+      "usblc6-2sc6",
+      "USBLC6-2SC6",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579714554416455680"
+    ],
+    "C2909343": [
+      "frc0402f27r0ts",
+      "FRC0402F27R0TS",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8590208067418816512"
+    ],
+    "C22452": [
+      "ss54",
+      "SS54",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707587489042432"
+    ],
+    "C45783": [
+      "cl05b104ko5nnnc",
+      "CL21A226MAQNNNE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706866429190144"
+    ],
+    "C6186": [
+      "ams1117-3.3",
+      "AMS1117-3.3",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8550724073479806976"
+    ],
+    "C35165": [
+      "2.54-2-20p母长pc104",
+      "2.54-2*20P母长PC104",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8757180710317252608"
+    ],
+    "C20917": [
+      "ao3400a",
+      "AO3400A",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8550723985357750272"
+    ],
+    "C25900": [
+      "0402wgf1001tce",
+      "0402WGF4701TCE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579705941367193600"
+    ],
+    "C2858856": [
+      "rvt470uf10v67rv0159",
+      "RVT470UF10V67RV0159",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588920842994114560"
+    ],
+    "C12084": [
+      "sn65hvd230dr",
+      "SN65HVD230DR",
+      "https://www.ti.com/cn/lit/gpn/sn65hvd230"
+    ],
+    "C60485": [
+      "rc0402jr-070rl",
+      "RC0402JR-070RL",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8717146932348461056"
+    ],
+    "C2687121": [
+      "pesd1can",
+      "PESD1CAN",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588955096843759616"
+    ],
+    "C2933247": [
+      "frc0402f27r0ts",
+      "FRC0603F60R4TS",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589838772071669760"
+    ],
+    "C53987": [
+      "0603b472k500nt",
+      "0603B472K500NT",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8757166693615579136"
+    ],
+    "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library": [
+      "sys-40125e96c91a43f29a3e04e7a2161435-fracktal_li",
+      "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
+      null
+    ],
+    "C2764087": [
+      "ra-01sh",
+      "Ra-01SH",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588943201989877760"
+    ],
+    "C627907": [
+      "mic29302awd-tr",
+      "MIC29302AWD-TR",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588913977825247232"
+    ],
+    "C2907014": [
+      "frc0402f27r0ts",
+      "FRC0603F2200TS",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8590201802164633600"
+    ],
+    "C2906981": [
+      "frc0402f27r0ts",
+      "FRC0603F1000TS",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589041774044598272"
+    ],
+    "C8649": [
+      "tajc107k010rnj",
+      "TAJC107K010RNJ",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8586171957510987776"
+    ],
+    "C2918511": [
+      "cs3225x7r226k250nrl",
+      "CS3225X7R226K250NRL",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8590902715612946432"
+    ],
+    "C2981431": [
+      "sim800c",
+      "SIM800C",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589040396026720256"
+    ],
+    "C25741": [
+      "0402wgf1001tce",
+      "0402WGF1003TCE",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579705919464263680"
+    ],
+    "C720512": [
+      "smn-305-arp7",
+      "SMN-305-ARP7",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588917112857907200"
+    ],
+    "C2909368": [
+      "frc0402f27r0ts",
+      "FRC0402F51R0TS",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8590208041775247360"
+    ],
+    "C1555": [
+      "0603b472k500nt",
+      "0402CG220J500NT",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8757169140262289408"
+    ],
+    "C558418": [
+      "srv05-4",
+      "SRV05-4",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588894159876313088"
+    ],
+    "C88374": [
+      "u.fl-r-smt-1-80",
+      "U.FL-R-SMT-1(80)",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588893499974963200"
+    ],
+    "C17206": [
+      "txs0108epwr",
+      "TXS0108EPWR",
+      "http://www.ti.com/cn/lit/gpn/txs0108e"
+    ],
+    "C96093": [
+      "tmb12a05",
+      "TMB12A05",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588887651348844544"
+    ],
+    "C2761795": [
+      "ws2812b-b-t",
+      "WS2812B-B/T",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588893982302875648"
+    ],
+    "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87": [
+      "sys-385eb2954f5c4ecd87463074eb7477ee-0819f05c4ee",
+      "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+      null
+    ],
+    "C15525": [
+      "cl05a106mq5nunc",
+      "CL05A106MQ5NUNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707190011494400"
+    ],
+    "C2932473": [
+      "cl05a475kq5nrnc",
+      "CL05A475KQ5NRNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8589836669915324416"
+    ],
+    "C32246052": [
+      "w25q32rv",
+      "W25Q32RVXHJQ TR",
+      "https://datasheet.lcsc.com/datasheet/pdf/437bcb74b39b2db67474cd766de518cd.pdf?productCode=C32246052"
+    ],
+    "C1562": [
+      "0402cg330j500nt",
+      "0402CG330J500NT",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8757265627071557632"
+    ],
+    "C32949": [
+      "cl05b104ko5nnnc",
+      "CL05C100JB5NNNC",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579707322534723585"
+    ],
+    "C2903912": [
+      "bzt52c5v1",
+      "BZT52C5V1",
+      "https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8616266583593398272"
+    ]
+  },
+  "reference_docs": {},
+  "sha256": {
+    "0402wgf1001tce": "11cd644d5d8a34a6d12775afb80bf58d8fc11f0c3b700dbd0f7a59942ceaa5ef",
+    "0603b472k500nt": "6df3d1f341ba30358717fac8bc95719e3c5630d7cc7bccc16f469958906ac4bf",
+    "2.54-2-20p母长pc104": "a266c35dca3df8411f42ceb69a8b795ec1f21e75530a73f1410d0f6b8f6a3db6",
+    "abm8-272-t3": "f4b5787cbc51e7f6366333491ec09884ad406dd348fe540040f0fc043ab5457f",
+    "ams1117-3.3": "189a2651878a87d590b768eaa9b44217a3fdf460352ce6ecaff127221282a3f0",
+    "ao3400a": "e5bfeef6cd3aa209f2e191ba42d5616259e8e7143ff01ed6c532b8ec3b13ab73",
+    "aota-b201610s3r3-101-t": "b15dcb32224c50ddf5c7643358bdef49177b451d72933d7fbb02f3756aca7827",
+    "cl05b104ko5nnnc": "96baebe4bd0ce363e87be28b5b003f511f1502e084a6fc4f02333ded56c808f6",
+    "cs3225x7r226k250nrl": "04c46e86bb9effcbf420bf0d91c25c6628a2cbda76890d1d63fb0d13114013d6",
+    "frc0402f27r0ts": "8c072750facb2a2f97f3d9f5cb7c81599f603065f54ccea84eb2ba5d3600451b",
+    "mic29302awd-tr": "906265a4b25efc8b3a394da5f30b4977b92333f33b5eb7b365bc3c637739d983",
+    "pesd1can": "a9665b4919fa48e95bf21feeec71784f189ed896f49fda0966d94f6daa8ad790",
+    "ra-01sh": "06932d07bfbf52f4905b439017ade843fccef03c0f13d333c41929ff124baf1d",
+    "rc0402jr-070rl": "e7dbabb0611925227ccfc429c14c8833a7b1f2c755684444124446f20b22a229",
+    "rp2350a": "78e209ff6a40a8a7ecc750488a9065f61d962f607404ae6731b5192c9fef3cc1",
+    "rvt470uf10v67rv0159": "8b77fc28e12b287962b788c9eaec070f382c211fd7e83cad0de9e4d1ec12e0f1",
+    "sim800c": "93bab75565097ccba97b839d1315d516b2af13698bcb3a1279bcc002ca7e4360",
+    "smn-305-arp7": "888191a77513652ee45babecdc2c7c8128e8e30d2bcf8eb21a99e029be12e639",
+    "sn65hvd230dr": "996a2d6cd7bc960cdd32b6fd41116303303be3aacbcaf58421cd0101bb9ce618",
+    "srv05-4": "e433c28654f06a887821dc7d3ea58de3b31a9c0449cd58af048dfda87ac707c3",
+    "ss54": "d90558a8db9d6ea0e8712c740ffea6d9c106544653faf724af75f1ab276dee66",
+    "tajc107k010rnj": "e625f677fabdb26ba99f42c114dbb37c115e20f58fefaac18e948da62955c7c9",
+    "tmb12a05": "59e09959466023e45b9f0b359f2a4eb07b7d261aa3ace4c77be3909cb4d69206",
+    "ts-1187a-b-a-b": "64b75233cadaceb75ab3f3e33b532af8d04de98821c910ea13eb76c5fd1eed34",
+    "txs0108epwr": "c828981e44117442a3c9adfe783290a0ebbc5ef2a17d9e5dddb9e37a0c565df4",
+    "type-c-31-m-12": "6ae33d50ac47820114661138dc4e4659f40fdc5d4f485b46685dfec338da1a9e",
+    "u.fl-r-smt-1-80": "3e7b368a3ae1167260baf0352c70629776490ea65e1e860824dac32a26db430a",
+    "usblc6-2sc6": "8ba7ab4ec1781b7f6052f5999a2304bd611c0ed2b5e8f36ffa5092552932a42e",
+    "w25q32jvsniq": "edccaf8f0b02c4c49d7a3fff5e684592164c8ab0483e1627b4621c421551bb85",
+    "ws2812b-b-t": "70b853f11ea50ddd12c655e556e4132d5ba4c517902d2550a4e51a7219fe3721",
+    "0402cg330j500nt": "2b372c098104e1917e18f2c5bafd7a0392880634d1369af3f4792ccbaf368900",
+    "bzt52c5v1": "c85208f6bb6ad560cd14cd28867b549bfc2629719c87419221d592c1fbd404ae",
+    "cl05a106mq5nunc": "c3e8a2af305ff206db0bee8ba3f5b47d7e8aa33627d1684083e88ca5fc23bdb1",
+    "cl05a475kq5nrnc": "8ac8f446ca778bc89c4dc329dd0c3c06afbe600a3e8ba6b69e343d1c81895394",
+    "w25q32rv": "a863fb8b34fa72d70eb9ee0fa8ffe5ad911b57383e17b0cf8a1eef4118061d2a"
+  }
+}

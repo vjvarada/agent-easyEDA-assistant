@@ -1,0 +1,65 @@
+{
+ "C14663": {
+  "datasheet": "https://item.szlcsc.com/362304.html",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:C0603",
+  "model": "${KIPRJMOD}/lib/3d/C0603.step",
+  "model_exists": true,
+  "symbol": "jlc:CC0603KRX7R9BB104",
+  "value": "CC0603KRX7R9BB104"
+ },
+ "C19702": {
+  "datasheet": "https://item.szlcsc.com/362304.html",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:C0603",
+  "model": "${KIPRJMOD}/lib/3d/C0603.step",
+  "model_exists": true,
+  "symbol": "jlc:CL10A106KP8NNNC",
+  "value": "CL10A106KP8NNNC"
+ },
+ "C21190": {
+  "datasheet": "https://www.mouser.in/datasheet/2/447/PYu_RT_1_to_0_01_RoHS_L_11-1669912.pdf",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:R0603",
+  "model": "${KIPRJMOD}/lib/3d/R0603.step",
+  "model_exists": true,
+  "symbol": "jlc:0603WAF1001T5E",
+  "value": "0603WAF1001T5E"
+ },
+ "C2286": {
+  "datasheet": "https://item.szlcsc.com/347796.html",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:LED-SMD_L1.6-W0.8-R-RD",
+  "model": "${KIPRJMOD}/lib/3d/LED-SMD_L1.6-W0.8-R-RD.step",
+  "model_exists": true,
+  "symbol": "jlc:KT-0603R",
+  "value": "KT-0603R"
+ },
+ "C23138": {
+  "datasheet": "https://www.mouser.in/datasheet/2/447/PYu_RT_1_to_0_01_RoHS_L_11-1669912.pdf",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:R0603",
+  "model": "${KIPRJMOD}/lib/3d/R0603.step",
+  "model_exists": true,
+  "symbol": "jlc:0603WAF3300T5E",
+  "value": "0603WAF3300T5E"
+ },
+ "C25803": {
+  "datasheet": "https://www.mouser.in/datasheet/2/447/PYu_RT_1_to_0_01_RoHS_L_11-1669912.pdf",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:R0603",
+  "model": "${KIPRJMOD}/lib/3d/R0603.step",
+  "model_exists": true,
+  "symbol": "jlc:0603WAF1003T5E",
+  "value": "0603WAF1003T5E"
+ },
+ "C7593": {
+  "datasheet": "https://so.szlcsc.com/global.html?c=&k=C9843",
+  "fetched": "2026-09-10",
+  "footprint": "jlc:SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
+  "model": "${KIPRJMOD}/lib/3d/SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:NE555DR",
+  "value": "NE555DR"
+ }
+}

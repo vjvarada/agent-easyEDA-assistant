@@ -1,0 +1,671 @@
+{
+ "_comment": "N600 BLDC fan controller -- A89307 + 6x SiR626DP, 150 W / 12 V automotive. Block-level plan, no hand coordinates. See spec.md for every derivation.",
+ "sheet": {
+  "origin": [
+   300,
+   300
+  ],
+  "max_row_width": 2600,
+  "grid": 5
+ },
+ "route": true,
+ "blocks": [
+  {
+   "name": "input filter (CM choke + X-cap)",
+   "template": "power-chain",
+   "parts": [
+    {
+     "id": "J1",
+     "lcsc": "C474940"
+    },
+    {
+     "id": "L1",
+     "lcsc": "C9900012272",
+     "rot": 90
+    },
+    {
+     "id": "C14",
+     "lcsc": "C138687"
+    }
+   ]
+  },
+  {
+   "name": "reverse polarity + soft start",
+   "template": "series-pass",
+   "flow": [
+    "VBAT_F",
+    "VPROT_S",
+    "VBB"
+   ],
+   "parts": [
+    {
+     "id": "Q7",
+     "lcsc": "C7429006"
+    },
+    {
+     "id": "Q8",
+     "lcsc": "C7429006"
+    },
+    {
+     "id": "Q9",
+     "lcsc": "C7429006"
+    },
+    {
+     "id": "Q10",
+     "lcsc": "C7429006"
+    }
+   ]
+  },
+  {
+   "name": "soft-start gate network",
+   "template": "passive-row",
+   "rail_bus": true,
+   "parts": [
+    {
+     "id": "R4",
+     "lcsc": "C25803",
+     "rot": 90
+    },
+    {
+     "id": "C15",
+     "lcsc": "C15849",
+     "rot": 90
+    },
+    {
+     "id": "D3",
+     "lcsc": "C213127",
+     "rot": 90
+    },
+    {
+     "id": "R5",
+     "lcsc": "C25804",
+     "rot": 90
+    }
+   ]
+  },
+  {
+   "name": "bus protection + bulk",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "D4",
+     "lcsc": "C140800",
+     "rot": 90
+    },
+    {
+     "id": "C10",
+     "lcsc": "C5263872",
+     "rot": 90
+    }
+   ]
+  },
+  {
+   "name": "bus decoupling (hot loop)",
+   "template": "passive-row",
+   "rail_bus": true,
+   "parts": [
+    {
+     "id": "C4",
+     "lcsc": "C138687"
+    },
+    {
+     "id": "C5",
+     "lcsc": "C138687"
+    },
+    {
+     "id": "C6",
+     "lcsc": "C138687"
+    },
+    {
+     "id": "C7",
+     "lcsc": "C138687"
+    },
+    {
+     "id": "C8",
+     "lcsc": "C138687"
+    },
+    {
+     "id": "C9",
+     "lcsc": "C138687"
+    }
+   ]
+  },
+  {
+   "name": "A89307 controller",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "U1",
+     "lcsc": "C3681173"
+    }
+   ]
+  },
+  {
+   "name": "A89307 decoupling",
+   "template": "passive-row",
+   "rail_bus": true,
+   "parts": [
+    {
+     "id": "C13",
+     "lcsc": "C15849"
+    },
+    {
+     "id": "C11",
+     "lcsc": "C14663"
+    },
+    {
+     "id": "C3",
+     "lcsc": "C15849"
+    }
+   ]
+  },
+  {
+   "name": "charge pump",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "C1",
+     "lcsc": "C5378",
+     "rot": 90
+    },
+    {
+     "id": "C2",
+     "lcsc": "C5378",
+     "rot": 90
+    }
+   ]
+  },
+  {
+   "name": "half-bridge U",
+   "template": "series-pass",
+   "parts": [
+    {
+     "id": "Q1",
+     "lcsc": "C467944"
+    },
+    {
+     "id": "Q2",
+     "lcsc": "C467944"
+    }
+   ],
+   "flow": [
+    "VBB",
+    "PH_U",
+    "LSS"
+   ],
+   "flow_axis": "v"
+  },
+  {
+   "name": "half-bridge V",
+   "template": "series-pass",
+   "parts": [
+    {
+     "id": "Q3",
+     "lcsc": "C467944"
+    },
+    {
+     "id": "Q4",
+     "lcsc": "C467944"
+    }
+   ],
+   "flow": [
+    "VBB",
+    "PH_V",
+    "LSS"
+   ],
+   "flow_axis": "v"
+  },
+  {
+   "name": "half-bridge W",
+   "template": "series-pass",
+   "parts": [
+    {
+     "id": "Q5",
+     "lcsc": "C467944"
+    },
+    {
+     "id": "Q6",
+     "lcsc": "C467944"
+    }
+   ],
+   "flow": [
+    "VBB",
+    "PH_W",
+    "LSS"
+   ],
+   "flow_axis": "v"
+  },
+  {
+   "name": "bus current shunt (Kelvin)",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "RS1",
+     "lcsc": "C2903488"
+    }
+   ]
+  },
+  {
+   "name": "PWM 10V pull-up + clamp",
+   "template": "power-chain",
+   "parts": [
+    {
+     "id": "R1",
+     "lcsc": "C21190"
+    },
+    {
+     "id": "D1",
+     "lcsc": "C707140"
+    }
+   ]
+  },
+  {
+   "name": "SPD attenuator + clamp",
+   "template": "series-tap",
+   "parts": [
+    {
+     "id": "R2",
+     "lcsc": "C25804"
+    },
+    {
+     "id": "R3",
+     "lcsc": "C23186"
+    },
+    {
+     "id": "C12",
+     "lcsc": "C14858",
+     "side": "tap"
+    },
+    {
+     "id": "D2",
+     "lcsc": "C435879",
+     "side": "tap"
+    }
+   ]
+  },
+  {
+   "name": "FG tach buffer",
+   "template": "central-ic",
+   "parts": [
+    {
+     "id": "Q11",
+     "lcsc": "C3015220"
+    },
+    {
+     "id": "R7",
+     "lcsc": "C21190",
+     "side": "left"
+    },
+    {
+     "id": "R6",
+     "lcsc": "C25804",
+     "side": "left"
+    },
+    {
+     "id": "R8",
+     "lcsc": "C25804",
+     "side": "right"
+    }
+   ]
+  },
+  {
+   "name": "mode straps + fault",
+   "template": "passive-row",
+   "parts": [
+    {
+     "id": "R9",
+     "lcsc": "C21190",
+     "rot": 90
+    },
+    {
+     "id": "R10",
+     "lcsc": "C21190",
+     "rot": 90
+    },
+    {
+     "id": "R11",
+     "lcsc": "C25804",
+     "rot": 90
+    }
+   ]
+  },
+  {
+   "name": "motor phases U/V/W",
+   "template": "connector-column",
+   "parts": [
+    {
+     "id": "J2",
+     "lcsc": "C474941"
+    }
+   ]
+  },
+  {
+   "name": "signal connector",
+   "template": "connector-column",
+   "parts": [
+    {
+     "id": "J3",
+     "lcsc": "C9900009905"
+    }
+   ]
+  }
+ ],
+ "nets": [
+  {
+   "name": "VBAT_RAW",
+   "class": "power",
+   "pins": [
+    "J1.1",
+    "L1.1"
+   ]
+  },
+  {
+   "name": "GND_RAW",
+   "class": "ground",
+   "pins": [
+    "J1.2",
+    "L1.4"
+   ]
+  },
+  {
+   "name": "VBAT_F",
+   "class": "power",
+   "pins": [
+    "L1.2",
+    "C14.1",
+    "Q7.2",
+    "Q8.2"
+   ]
+  },
+  {
+   "name": "VPROT_S",
+   "class": "power",
+   "pins": [
+    "Q7.3",
+    "Q8.3",
+    "Q9.3",
+    "Q10.3",
+    "R4.1",
+    "C15.1",
+    "D3.1"
+   ]
+  },
+  {
+   "name": "PGATE",
+   "pins": [
+    "Q7.1",
+    "Q8.1",
+    "Q9.1",
+    "Q10.1",
+    "R4.2",
+    "C15.2",
+    "D3.2",
+    "R5.1"
+   ]
+  },
+  {
+   "name": "VBB",
+   "class": "power",
+   "pins": [
+    "Q9.2",
+    "Q10.2",
+    "D4.1",
+    "C10.1",
+    "C4.1",
+    "C5.1",
+    "C6.1",
+    "C7.1",
+    "C8.1",
+    "C9.1",
+    "U1.17",
+    "C11.1",
+    "C13.1",
+    "C2.1",
+    "Q1.5",
+    "Q1.6",
+    "Q1.7",
+    "Q1.8",
+    "Q3.5",
+    "Q3.6",
+    "Q3.7",
+    "Q3.8",
+    "Q5.5",
+    "Q5.6",
+    "Q5.7",
+    "Q5.8",
+    "R1.1",
+    "R8.1",
+    "J3.1"
+   ]
+  },
+  {
+   "name": "VCP",
+   "class": "power",
+   "pins": [
+    "U1.15",
+    "C2.2"
+   ]
+  },
+  {
+   "name": "CP1",
+   "pins": [
+    "U1.20",
+    "C1.1"
+   ]
+  },
+  {
+   "name": "CP2",
+   "pins": [
+    "U1.19",
+    "C1.2"
+   ]
+  },
+  {
+   "name": "VREG",
+   "class": "power",
+   "pins": [
+    "U1.23",
+    "C3.1",
+    "R6.1",
+    "R11.2"
+   ]
+  },
+  {
+   "name": "GHA",
+   "pins": [
+    "U1.9",
+    "Q1.4"
+   ]
+  },
+  {
+   "name": "GLA",
+   "pins": [
+    "U1.4",
+    "Q2.4"
+   ]
+  },
+  {
+   "name": "GHB",
+   "pins": [
+    "U1.11",
+    "Q3.4"
+   ]
+  },
+  {
+   "name": "GLB",
+   "pins": [
+    "U1.5",
+    "Q4.4"
+   ]
+  },
+  {
+   "name": "GHC",
+   "pins": [
+    "U1.13",
+    "Q5.4"
+   ]
+  },
+  {
+   "name": "GLC",
+   "pins": [
+    "U1.6",
+    "Q6.4"
+   ]
+  },
+  {
+   "name": "PH_U",
+   "pins": [
+    "Q1.1",
+    "Q1.2",
+    "Q1.3",
+    "Q2.5",
+    "Q2.6",
+    "Q2.7",
+    "Q2.8",
+    "U1.8",
+    "J2.1"
+   ]
+  },
+  {
+   "name": "PH_V",
+   "pins": [
+    "Q3.1",
+    "Q3.2",
+    "Q3.3",
+    "Q4.5",
+    "Q4.6",
+    "Q4.7",
+    "Q4.8",
+    "U1.10",
+    "J2.2"
+   ]
+  },
+  {
+   "name": "PH_W",
+   "pins": [
+    "Q5.1",
+    "Q5.2",
+    "Q5.3",
+    "Q6.5",
+    "Q6.6",
+    "Q6.7",
+    "Q6.8",
+    "U1.12",
+    "J2.3"
+   ]
+  },
+  {
+   "name": "LSS",
+   "pins": [
+    "Q2.1",
+    "Q2.2",
+    "Q2.3",
+    "Q4.1",
+    "Q4.2",
+    "Q4.3",
+    "Q6.1",
+    "Q6.2",
+    "Q6.3",
+    "U1.7",
+    "U1.1",
+    "RS1.1"
+   ]
+  },
+  {
+   "name": "PWM_IO",
+   "pins": [
+    "R1.2",
+    "D1.1",
+    "R2.1",
+    "J3.3"
+   ]
+  },
+  {
+   "name": "SPD",
+   "pins": [
+    "U1.24",
+    "R2.2",
+    "R3.1",
+    "C12.1",
+    "D2.1"
+   ]
+  },
+  {
+   "name": "FG",
+   "pins": [
+    "U1.27",
+    "R6.2",
+    "R7.1"
+   ]
+  },
+  {
+   "name": "FG_G",
+   "pins": [
+    "R7.2",
+    "Q11.1"
+   ]
+  },
+  {
+   "name": "FG_OUT",
+   "pins": [
+    "Q11.3",
+    "R8.2",
+    "J3.4"
+   ]
+  },
+  {
+   "name": "DIR",
+   "pins": [
+    "U1.25",
+    "R9.1"
+   ]
+  },
+  {
+   "name": "BRAKE",
+   "pins": [
+    "U1.22",
+    "R10.1"
+   ]
+  },
+  {
+   "name": "FAULT",
+   "pins": [
+    "R11.1",
+    "U1.26"
+   ]
+  },
+  {
+   "name": "GND",
+   "class": "ground",
+   "pins": [
+    "L1.3",
+    "C14.2",
+    "R5.2",
+    "D4.2",
+    "C10.2",
+    "C4.2",
+    "C5.2",
+    "C6.2",
+    "C7.2",
+    "C8.2",
+    "C9.2",
+    "U1.2",
+    "U1.28",
+    "U1.29",
+    "C11.2",
+    "C13.2",
+    "C3.2",
+    "RS1.2",
+    "R3.2",
+    "C12.2",
+    "D2.2",
+    "Q11.2",
+    "R9.2",
+    "R10.2",
+    "J3.2",
+    "D1.2"
+   ]
+  }
+ ],
+ "_comment_kicad": "route:true: schgen_k draws the wiring solver's output (contract E1: junctions at every T). L1 (CM choke C9900012272) has its pins on the top/bottom edges in the KiCad symbol, so it is rotated 90 in the power-chain row: pins 1/4 face J1 on the left, 2/3 face the load on the right; unrotated, the solver's wires crossed its body (schcheck WIRE-THROUGH-BODY)."
+}

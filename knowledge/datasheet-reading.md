@@ -176,7 +176,56 @@ worst at the endpoints. Reading the same plot by eye is good to maybe 5 %.
 
 ---
 
-## 5. The loop
+## 5. Worst case is a PRODUCT of every spread, not the one in the table
+
+A number lifted from a datasheet is a *nominal*. The number that decides whether
+the board works is the worst-case stack, and the failure mode is always the same:
+**the terms you remembered get multiplied, the term you forgot silently does not.**
+
+For any voltage set by a resistor ratio there are **three** terms, and reviews
+routinely carry two:
+
+| term | typical size | where it hides |
+|---|---|---|
+| reference spread | e.g. MIC29302 V_REF **1.215–1.267 V**, *no typical published* | the electrical table — and a "1.240 V" in the applications section is the **midpoint**, not a spec |
+| resistor tolerance | ±1 % each → ±2 % on the ratio | the BOM |
+| **resistor tempco** | **±100 ppm/°C** → ±0.65 % each at −40 °C, **±1.3 % on the ratio** | nowhere — it is on the part's own page and nobody opens it |
+
+**Verified cost, 2026-09-22 (stratos2-comms):** the recorded VBAT analysis stacked
+the first two and reported +120 mV of margin over the SIM800C's 3.4 V floor. With
+tempco over the mission's −40 °C the real figure was **+85 mV**. Same board, same
+parts, same arithmetic — one missing multiplicand.
+
+So: **name the temperature range before computing any worst case.** If the board is
+bench-only, say so and skip the term deliberately; if it flies, ships, or sits
+outdoors, tempco is not optional. The same shape applies to capacitors (X5R loses
+50–60 % of C at rated DC bias), to V_F (rises as temperature falls), and to
+oscillators.
+
+### 5.1 And ask which side of the window actually hurts
+
+When a part states a *window* rather than a value — SIM800C VBAT is
+**3.4–4.4 V, "recommended 4.0 V"** — sitting at the recommended midpoint looks
+correct and often is not. Ask what pushes the rail each way and what happens at
+each limit. On stratos2-comms **nothing pushes VBAT up**, while crossing the floor
+resets the module *mid-transmission*. Ceiling margin had no claimant; floor margin
+was the whole mission. Moving the nominal to 4.117 V nearly tripled the floor
+margin at no real cost. **Centre the nominal on the consequence, not on the range.**
+
+### 5.2 A passive between two ICs has TWO datasheets
+
+Before re-valuing any component, enumerate every part that constrains it. The
+SIM800C's bulk cap is also the MIC29302's compensation:
+
+- MIC29302A §4.1: *"extremely low-ESR capacitors may contribute to instability"*
+- SIM800C §4.1: *"C_A = 100 µF tantalum capacitor (ESR = 0.7 Ω)"*
+
+Read alone, a fitted 1.2 Ω tantalum looks like a high-ESR defect and invites a
+low-ESR swap — which would oscillate the regulator. Read together, **two in
+parallel = 0.6 Ω is a part chosen to satisfy both.** A value that looks wrong
+against one datasheet may be the only value that is right against all of them.
+
+## 6. The loop
 
 ```bash
 S=.claude/scripts

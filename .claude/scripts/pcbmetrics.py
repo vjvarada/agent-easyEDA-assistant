@@ -53,6 +53,8 @@ import argparse
 import json
 import math
 import pathlib
+import re
+import os
 import sys
 import time
 
@@ -60,12 +62,13 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 sys.path.insert(0, str(HERE))
 
 from edabridge import ex, exj, preflight, DOC_PCB, DOC_FOOTPRINT  # noqa: E402
 
-CACHE = HERE / "cache" / "footprint-metrics.json"
-TRANSFORM = HERE / "cache" / "footprint-transform.json"
+CACHE = CACHE_DIR / "footprint-metrics.json"
+TRANSFORM = CACHE_DIR / "footprint-transform.json"
 
 MM = 0.0254            # 1 mil in mm; API coordinates are mil
 TOP, BOTTOM = 1, 2
@@ -226,6 +229,37 @@ def outline_local(entry: dict, margin: float = 0.25) -> list:
         m = margin if entry.get("body_source") == "shape" else 0.0
         box = [min(box[0], body[0] - m), min(box[1], body[1] - m),
                max(box[2], body[2] + m), max(box[3], body[3] + m)]
+    # KiCad fork: a footprint's own F.CrtYd is what `kicad-cli pcb drc` checks
+    # (courtyards_overlap), and it already carries the vendor's IPC excess. The
+    # gates must not call a placement clean that KiCad then rejects (n600,
+    # 2026-09-11: placescore 0 overlaps, KiCad 42), so the courtyard layer is
+    # unioned in as-is. EasyEDA caches carry no `courtyard_mm`; nothing changes there.
+    crt = entry.get("courtyard_mm")
+    if crt:
+        box = [min(box[0], crt[0]), min(box[1], crt[1]), max(box[2], crt[2]), max(box[3], crt[3])]
+    # A `BD<d>` in the footprint NAME is a body DIAMETER, and a diameter is the one dimension a
+    # name can state that does not depend on which way the part is turned -- so the objection
+    # above ("U2 is named L4.5-W3.0 but sits 2.6 x 4.6") does not apply to it. It is the only
+    # record of the body for a round can whose outline is drawn on SILK alone:
+    #   CAP-SMD_BD6.3-L6.6-W6.6 (a 470 uF electrolytic) has F.Fab 6.20 x 1.32 -- a sliver, not a
+    #   can -- and F.CrtYd 9.54 x 4.20, so the union above returns 4.20 mm in y for a body that
+    #   is 6.75 mm across. The can overhangs its own courtyard by 1.28 mm per side and every gate
+    #   that reads this function is blind to it. Found 2026-09-16 by the user's eye, on a render:
+    #   a neighbour seated legally against that courtyard sat inside the can (C6 x C17, 1.45 mm2).
+    # Silk is still NOT taken as a keep-out in general -- that is what the api_bbox fallback above
+    # was written to avoid -- only this axis-independent diameter is.
+    m = re.search(r"BD([\d.]+)", str(entry.get("name") or ""))
+    if m:
+        try:
+            r = float(m.group(1)) / 2.0
+        except ValueError:
+            r = 0.0
+        if r > 0:
+            # centred on the pad field, which is where the can sits
+            cu0 = entry["pad_extent_mm"]
+            cx, cy = (cu0[0] + cu0[2]) / 2.0, (cu0[1] + cu0[3]) / 2.0
+            box = [min(box[0], cx - r), min(box[1], cy - r),
+                   max(box[2], cx + r), max(box[3], cy + r)]
     return box
 
 
@@ -285,6 +319,9 @@ def keepout_local(entry: dict, margin: float = 0.25):
         if p.is_empty:
             continue
         parts.append(p.buffer(margin, join_style=2))
+    crt = entry.get("courtyard_mm")
+    if crt:                        # KiCad F.CrtYd: the DRC keep-out, taken as-is
+        parts.append(box(crt[0], crt[1], crt[2], crt[3]))
     if not parts:
         return None
     out = union(parts)

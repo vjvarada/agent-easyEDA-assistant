@@ -56,11 +56,43 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 MIL = 0.0254
 
 
+def normalise_tiers(cfg):
+    """Accept both netclasses.json schemas for `router_tiers`.
+
+    EasyEDA-era boards (stratos2-avionics) carry {"router_tiers": {"tiers": {name:
+    {min_mil, default_mil, max_mil, min_mm, default_mm, max_mm}}}}; the boards
+    authored on the KiCad branch (stratos2-comms, 2026-09-14) carry the flat
+    {"router_tiers": {name: {min_mil, default_mil, max_mil}, "_doc": ...}} that
+    netrules_k reads. The comms board came back to EasyEDA with the flat shape and
+    `--table` died with KeyError('tiers') before it printed a single tier
+    (2026-09-18) -- routability.width_table() had already met the same crash on
+    the same file (log 37). One reader, both shapes, mm derived from mil so the
+    two can never disagree.
+    """
+    rt = cfg.get("router_tiers") or {}
+    if isinstance(rt.get("tiers"), dict):
+        return cfg
+    tiers = {}
+    for name, v in rt.items():
+        if name.startswith("_") or not isinstance(v, dict):
+            continue
+        t = dict(v)
+        for f in ("min", "default", "max"):
+            if f"{f}_mil" in t and f"{f}_mm" not in t:
+                t[f"{f}_mm"] = round(t[f"{f}_mil"] * MIL, 4)
+            elif f"{f}_mm" in t and f"{f}_mil" not in t:
+                t[f"{f}_mil"] = round(t[f"{f}_mm"] / MIL, 3)
+        tiers[name] = t
+    cfg["router_tiers"] = {"tiers": tiers,
+                           **{k: v for k, v in rt.items() if k.startswith("_")}}
+    return cfg
+
+
 def load(board):
     p = pathlib.Path("boards") / board / "netclasses.json"
     if not p.exists():
         sys.exit(f"no netclasses.json for board '{board}' at {p}")
-    return json.loads(p.read_text(encoding="utf-8")), p
+    return normalise_tiers(json.loads(p.read_text(encoding="utf-8"))), p
 
 
 def excluded(cfg):
@@ -120,7 +152,11 @@ def cmd_table(cfg):
     print("  20 mil trunk tapering to the 8 mil floor at the QFN. Pre-routed")
     print("  escape stubs are NOT needed; setting min correctly is enough.")
     clr = cfg.get("clearance") or {}
-    if clr:
+    if clr and "tightest_pad_pitch_mil" not in clr:
+        print(f"\nClearance: track-track {clr['track_track_mil']} mil "
+              f"(no tightest_pad_pitch_mil recorded for this board -- the "
+              f"escape-margin line below is skipped)")
+    elif clr:
         print(f"\nClearance ceiling (track-track {clr['track_track_mil']} mil):")
         print(f"  tightest foreign-pad pitch on this board = "
               f"{clr['tightest_pad_pitch_mil']} mil, and two traces escaping")
@@ -237,7 +273,7 @@ def cmd_install(cfg):
               "routingEffectPriority": ar.get("routingEffectPriority",
                                               "COMPLETION_FIRST"),
               "layers": ar.get("layers", [1, 2]),
-              "ignoreNets": hand if ar.get("ignore_hand_routed", True) else []}
+              "ignoreNets": _ignore_nets(ar, hand)}
     warn_undrawn(router["ignoreNets"])
 
     # Tiers the live document may still carry from an earlier config revision.
@@ -517,6 +553,27 @@ def cmd_verify(cfg):
         return 1
     print("\nall bindings match the plan")
     return 0
+
+
+def _ignore_nets(ar, hand):
+    """Every net the router must not touch.
+
+    `hand_route_first.nets` is the INTENT list -- nets whose SHAPE is the
+    requirement. It is not the same question as "what is already finished".
+    By the time the router runs, ordinary nets have been completed by hand too,
+    and a completed net left out of ignoreNets is one the router may add copper
+    to: a lock stops it DELETING, exclusion stops it ADDING, and the two defend
+    against different things (pcb-layout-methodology 0.2).
+
+    So the record is the UNION of the intent list and the explicit
+    `autorouter.ignoreNets` roll, which names the nets measured complete on the
+    live board. Union, never replace -- an intent net with no copper yet must
+    stay excluded precisely because it is undrawn, and warn_undrawn() prints it.
+    """
+    out = set(ar.get("ignoreNets") or [])
+    if ar.get("ignore_hand_routed", True):
+        out |= set(hand)
+    return sorted(out)
 
 
 def warn_undrawn(ignore_nets):

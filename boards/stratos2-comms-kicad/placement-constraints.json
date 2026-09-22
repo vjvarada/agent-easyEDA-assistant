@@ -1,0 +1,129 @@
+{
+ "_doc": "INHERITED mechanical constraints for stratos2-comms. These are NOT design choices made on this board -- they are copied from the flight Avionics board so the 3-board stack physically mates (stack_bus_icd.md v1.5 SS2.1: identical footprint, identical origin, identical rotation, identical pin-1 corner on all three boards). Measured 2026-09-13 from boards/stratos2-avionics-kicad/stratos2-avionics-kicad-easyeda-replica.kicad_pcb, the 1:1 import of the live EasyEDA flight board, and cross-checked against the avionics placement-constraints.json. A solver may never move J1 or the mounting holes; a mirrored or offset J1 makes the stack un-mateable. 2026-09-14: J4 (USB-C) added on the user's instruction to inherit the avionics USB position so the comms board stacks on top with both ports on one face. 2026-09-15: SW1, SW2, D6 (indicator) and U3 (bench regulator) added on the user's instruction to inherit the avionics positions, so both boards in the stack put boot, reset, the status LED and the bench-power input on the same face in the same places. 2026-09-15 (later): U3 (bench regulator) REMOVED from the inherited set on the user's instruction -- it is composed with the other blocks in the gallery and placed with them.",
+ "inherited_from": "stratos2-avionics (EasyEDA flight board, via the KiCad replica import)",
+ "measured_at": "2026-09-13",
+ "frame": "board center = (0,0), y UP (KiCad is y DOWN -- negate); outline 75x75, corner radius 5.08; NPTH 3.2mm at (+-32.5,+-32.5)",
+ "outline": {
+  "width_mm": 75.0,
+  "height_mm": 75.0,
+  "corner_radius_mm": 5.08,
+  "_source": "replica Edge.Cuts x 112.5125..187.4875, y 72.5125..147.4875 about centre (150,110); arc centres at +-(32.4075, 32.4075) give r = 5.08",
+  "layers": 4,
+  "thickness_mm": 1.6
+ },
+ "mounting_holes": [
+  {
+   "at": [
+    -32.5,
+    32.5
+   ],
+   "drill_mm": 3.2,
+   "plated": false,
+   "note": "M3 clearance, corner standoff"
+  },
+  {
+   "at": [
+    32.5,
+    32.5
+   ],
+   "drill_mm": 3.2,
+   "plated": false
+  },
+  {
+   "at": [
+    -32.5,
+    -32.5
+   ],
+   "drill_mm": 3.2,
+   "plated": false
+  },
+  {
+   "at": [
+    32.5,
+    -32.5
+   ],
+   "drill_mm": 3.2,
+   "plated": false
+  }
+ ],
+ "placements": [
+  {
+   "designator": "J1",
+   "at": [
+    -0.001,
+    -31.751
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "part": "C35165 2x20 2.54mm PC104 stack-through",
+   "locked": true,
+   "note": "FROZEN by ICD v1.5. The 31.75mm offset from board centre IS the anti-mis-stack mechanical key (PC/104-style) -- do not centre it. The avionics x of -0.001 is kept verbatim rather than rounded to 0 so the two boards are bit-identical. 2026-09-14: y refined -0.001 mm to the value measured on the replica (KiCad-relative +31.751), so the stated number and the fabricated board agree exactly rather than to 2 dp."
+  },
+  {
+   "designator": "J4",
+   "at": [
+    0.0,
+    32.766
+   ],
+   "rotation": 180,
+   "layer": "TOP",
+   "part": "USB-C SMD TYPE-C-31-M-12 (same footprint as avionics J6)",
+   "locked": true,
+   "note": "INHERITED from avionics J6, measured on the EasyEDA replica at KiCad-relative (+0.000, -32.766) rot 180 about outline centre. Same edge, same inset, same rotation, so both boards' USB-C mouths sit on the SAME face of the stack and one panel cutout column serves both. The two connectors end up vertically in line, separated by the board pitch: confirm a plug's overmould clears the board above when the stack pitch is measured (open item `stack_pitch_unverified`). The footprint is identical to the avionics part, so copying the origin and rotation reproduces the edge relationship exactly rather than re-deriving it from the connector's depth."
+  },
+  {
+   "designator": "SW1",
+   "at": [
+    12.45,
+    33.02
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "part": "TS-1187A-B-A-B tactile (BOOTSEL)",
+   "locked": true,
+   "note": "INHERITED from avionics SW1, measured at KiCad-relative (+12.45, -33.02) about the outline centre. Same face and same offsets as the fabricated board so the two boards in the stack present boot/reset in the same place; it also sits on the USB-C edge, which is where a BOOTSEL button has to be reachable while the cable is in."
+  },
+  {
+   "designator": "SW2",
+   "at": [
+    20.07,
+    33.02
+   ],
+   "rotation": 0,
+   "layer": "TOP",
+   "part": "TS-1187A-B-A-B tactile (RESET)",
+   "locked": true,
+   "note": "INHERITED from avionics SW2, KiCad-relative (+20.07, -33.02). 7.62 mm from SW1 on the same line -- the pitch the fabricated board uses, so one panel cutout pattern serves both boards."
+  },
+  {
+   "designator": "D6",
+   "at": [
+    -8.33,
+    33.63
+   ],
+   "rotation": 270,
+   "layer": "TOP",
+   "part": "WS2812B-B/T addressable indicator (plan id LED1)",
+   "locked": true,
+   "note": "INHERITED from avionics LED1, KiCad-relative (-8.33, -33.63) rot -90. On the USB-C edge beside the connector, so the status light is visible from the same face the cable and buttons are on. Rotation is carried verbatim: plan_from_constraints flips y and passes rotation through, which is the contract J4 was verified against."
+  }
+ ],
+ "upstream_findings": {
+  "avionics_kicad_missing_mounting_holes": {
+   "found": "2026-09-13",
+   "what": "boards/stratos2-avionics-kicad/stratos2-avionics-kicad.kicad_pcb (the rebuilt board) has NO 3.2mm NPTHs. Only the EasyEDA replica has them. Drill census: replica has 4x 3.2mm, rebuild has none.",
+   "so_what": "A stack built from the rebuilt KiCad avionics board has nothing to bolt the corner standoffs through. Must be re-added there before that board is ever fabbed.",
+   "owner": "user"
+  }
+ },
+ "layout_rules": {
+  "tall_parts_top_only": "Comms is the TOP board of the stack, so its top face has unlimited height and its bottom face must fit inside the ~12-13mm board-to-board pitch minus the avionics board's tallest part. Bulk electrolytics, the GSM module and the buzzer go on TOP.",
+  "antennas_on_edge": "LoRa and GSM u.FL on the board edge, clear of the standoffs. Glue-dot every u.FL at assembly (gap G19).",
+  "silkscreen_required": [
+   "pin 1 mark on BOTH faces beside J1",
+   "J1 connector outline",
+   "literal string 'STACK BUS v1.5' beside J1 (ICD SS8)"
+  ],
+  "stack_pitch_unverified": "Board-to-board pitch ~12-13mm is CALCULATED, not measured. Gap G20 / ICD SS2.3 require measuring a 2-board dry stack with real C35165 samples before layout freeze."
+ }
+}

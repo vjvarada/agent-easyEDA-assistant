@@ -1,0 +1,681 @@
+{
+ "_doc": [
+  "PCB BLOCK PLAN for stratos2-avionics rev B -- the coordinate-free floorplan.",
+  "",
+  "Two things live here, and they are read by two different tools:",
+  "  * BLOCK MEMBERSHIP -- which parts move together as one rigid body.",
+  "    pcbfloor.py measures each block's real bbox off the live board and",
+  "    arranges the blocks; intra-block geometry survives byte-exact.",
+  "  * `serves` -- which anchor PIN each satellite exists to serve. pcblayout.py",
+  "    turns that into a coordinate: face from the served pin's real position,",
+  "    rotation from a 4-way trial that puts the live pad inboard.",
+  "",
+  "SPLIT RULE -- why every locked connector is its own block. pcbfloor pins any",
+  "block containing a human-locked part (no translate, no rotate). A connector",
+  "is locked because it must meet a mating part in the mechanical stack; its",
+  "support passives are NOT locked, but they should not wander either -- they",
+  "belong AT the connector. So they are folded into the connector's block: they",
+  "get placed around it by pcblayout, and then the whole group is pinned. That",
+  "is the correct reading of the lock, not a side effect of it.",
+  "",
+  "THE MCU BLOCK IS THE ANCHOR OF THE WHOLE BOARD. U1 (RP2350) carries its",
+  "decoupling ring, the buck group, the crystal group and the QSPI flash as one",
+  "body, because each has a datasheet distance to U1 that no floorplan may",
+  "trade away. Its intra-block geometry is ALREADY SOLVED (per-pin decoupling",
+  "via decappull, buck hot loop 1.36 mm, crystal 0 blocked legs) and must not",
+  "be recompiled -- the `serves` entries below are recorded for provenance, but",
+  "pcblayout is deliberately NOT run over this block. See knowledge/",
+  "pcb-placement-pipeline.md 1.8.",
+  "",
+  "GND IS NEVER A `serves` TARGET. Almost every passive returns to GND, so a",
+  "GND match is the least informative answer available: resolving decoupling",
+  "by it collapses a whole ring onto the anchor's thermal pad. The served pin",
+  "is the one the part FEEDS or IS FED BY.",
+  "",
+  "SCHEMA: the anchor is named ONLY in `anchor`. Both pcblayout and pcbfloor prepend it themselves (`[anchor] + parts`), so repeating it in `parts` double-counts it in pcbfloor's member list and makes pcblayout read a `serves` key the anchor cannot have."
+ ],
+ "clearance_mm": 0.6,
+ "blocks": [
+  {
+   "name": "mcu",
+   "anchor": "U1",
+   "_solved": "intra-block geometry is final -- do not recompile (see _doc)",
+   "parts": [
+    {
+     "id": "C_IO1"
+    },
+    {
+     "id": "C_IO2"
+    },
+    {
+     "id": "C_IO3"
+    },
+    {
+     "id": "C_IO4"
+    },
+    {
+     "id": "C_IO5"
+    },
+    {
+     "id": "C_IO6"
+    },
+    {
+     "id": "C_QIO"
+    },
+    {
+     "id": "C_OTP"
+    },
+    {
+     "id": "C_AVD"
+    },
+    {
+     "id": "C_3V3B"
+    },
+    {
+     "id": "C_DV1"
+    },
+    {
+     "id": "C_DV2"
+    },
+    {
+     "id": "C_DV3"
+    },
+    {
+     "id": "L_VREG",
+     "serves": "U1.48"
+    },
+    {
+     "id": "C_VIN",
+     "serves": "U1.49"
+    },
+    {
+     "id": "C_1V1",
+     "serves": "L_VREG.2",
+     "_why": "buck OUTPUT cap -- forms the LC with L_VREG; per-pin core decoupling is C_DV1/2/3's job (placement-intent BUCK-OUTPUT-CAP)"
+    },
+    {
+     "id": "R_AVDD",
+     "serves": "U1.46"
+    },
+    {
+     "id": "C_AVDD",
+     "serves": "U1.46"
+    },
+    {
+     "id": "X1",
+     "serves": "U1.21"
+    },
+    {
+     "id": "C_X1",
+     "serves": "U1.21"
+    },
+    {
+     "id": "C_X2",
+     "serves": "X1.3"
+    },
+    {
+     "id": "R_XOUT",
+     "serves": "U1.22"
+    },
+    {
+     "id": "U6",
+     "_why": "QSPI flash: a BUS MEMBER, not a satellite. servescheck's own docstring names this case -- a `serves` here reports 7.59 mm of false excess and would pull an 8-pin IC onto one pin of the hub."
+    },
+    {
+     "id": "C_FLS",
+     "serves": "U6.8"
+    },
+    {
+     "id": "R_USBP",
+     "serves": "U1.52",
+     "_why": "series R on the MCU-side USB stub; the RP2350 reference and the Pico put these at the chip, not the connector"
+    },
+    {
+     "id": "R_USBN",
+     "serves": "U1.51",
+     "_why": "series R on the MCU-side USB stub; the RP2350 reference and the Pico put these at the chip, not the connector"
+    }
+   ]
+  },
+  {
+   "name": "conn_stack",
+   "anchor": "J1",
+   "_pin": "locked",
+   "_why": "stack header + the two dividers that terminate ON it",
+   "parts": [
+    {
+     "id": "R_PPS_STK",
+     "serves": "J1.25"
+    },
+    {
+     "id": "R_ARM",
+     "serves": "J1.11"
+    },
+    {
+     "id": "D1",
+     "serves": "J1.21",
+     "_why": "CAN TVS. TVS order law: connector -> TVS -> series -> transceiver, so this anchors on J1's CANH pin, not U11's. Currently 8.83 mm from J1.21 -- too far to protect the entry."
+    }
+   ]
+  },
+  {
+   "name": "stack_arm",
+   "anchor": "Q1",
+   "_why": "arm/reset FET cell",
+   "parts": [
+    {
+     "id": "R_QG",
+     "serves": "Q1.1"
+    }
+   ]
+  },
+  {
+   "name": "conn_sd",
+   "anchor": "J2",
+   "_pin": "locked",
+   "_why": "microSD socket + its pull-ups and rail decoupling; SDIO pull-ups belong AT the socket",
+   "parts": [
+    {
+     "id": "R_SDD1",
+     "serves": "J2.8"
+    },
+    {
+     "id": "R_SDD2",
+     "serves": "J2.1"
+    },
+    {
+     "id": "R_SDCS",
+     "serves": "J2.2"
+    },
+    {
+     "id": "C_SD1",
+     "serves": "J2.4"
+    },
+    {
+     "id": "C_SD2",
+     "serves": "J2.4"
+    }
+   ]
+  },
+  {
+   "name": "conn_umb",
+   "anchor": "J3",
+   "_pin": "locked",
+   "_why": "umbilical UART -- series resistors and the PPS divider sit at the connector",
+   "parts": [
+    {
+     "id": "R_UTX",
+     "serves": "J3.1"
+    },
+    {
+     "id": "R_URX",
+     "serves": "J3.2"
+    },
+    {
+     "id": "R_PPS_UMB",
+     "serves": "J3.3"
+    }
+   ]
+  },
+  {
+   "name": "conn_pt_a",
+   "anchor": "J4",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "conn_pt_b",
+   "anchor": "J7",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "conn_pt_c",
+   "anchor": "J8",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "conn_gate_a",
+   "anchor": "J9",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "conn_gate_b",
+   "anchor": "J10",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "conn_ant",
+   "anchor": "J5",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "conn_usb",
+   "anchor": "J6",
+   "_pin": "locked",
+   "_why": "USB-C + its CC pulldowns, which must sit on the connector's own CC pins",
+   "parts": [
+    {
+     "id": "R_CC1",
+     "serves": "J6.A5"
+    },
+    {
+     "id": "R_CC2",
+     "serves": "J6.B5"
+    },
+    {
+     "id": "D_VBUS",
+     "serves": "J6.B4A9",
+     "_why": "USB VBUS ORing diode -- belongs where VBUS enters, at J6, not at the LDO input 10.27 mm away. Already sits 3.32 mm from J6.B4A9; only the plan was wrong."
+    }
+   ]
+  },
+  {
+   "name": "usb_esd",
+   "anchor": "U13",
+   "_why": "ESD array + the D+/D- series pair, kept as one body (diff-pair passives)",
+   "parts": []
+  },
+  {
+   "name": "ui_led",
+   "anchor": "LED1",
+   "_pin": "locked",
+   "parts": [
+    {
+     "id": "C_LED",
+     "serves": "LED1.1"
+    },
+    {
+     "id": "C_LEDB",
+     "serves": "LED1.1"
+    }
+   ]
+  },
+  {
+   "name": "ui_boot",
+   "anchor": "SW1",
+   "_pin": "locked",
+   "_why": "BOOTSEL button + its series resistor",
+   "parts": [
+    {
+     "id": "R_BOOT",
+     "serves": "SW1.1"
+    }
+   ]
+  },
+  {
+   "name": "ui_reset",
+   "anchor": "SW2",
+   "_pin": "locked",
+   "_why": "RESET button + its series resistor. Separate from ui_boot: each switch is independently locked, and a `serves` chain cannot hop between two parts that share no net.",
+   "parts": [
+    {
+     "id": "R_RST",
+     "serves": "SW2.1"
+    }
+   ]
+  },
+  {
+   "name": "batt",
+   "anchor": "BT1",
+   "_pin": "locked",
+   "parts": []
+  },
+  {
+   "name": "testpoints",
+   "anchor": "TP_3V3",
+   "_pin": "locked",
+   "parts": [
+    {
+     "id": "TP_5V"
+    },
+    {
+     "id": "TP_GND"
+    }
+   ]
+  },
+  {
+   "name": "imu",
+   "anchor": "U2",
+   "_why": "BMI088 -- unlocked 2026-08-24 so U1 can take the board centre",
+   "parts": [
+    {
+     "id": "C_IMU1",
+     "serves": "U2.11"
+    },
+    {
+     "id": "C_IMU2",
+     "serves": "U2.11"
+    }
+   ]
+  },
+  {
+   "name": "mag",
+   "anchor": "U3",
+   "_why": "MMC5983MA -- >=8 mm from BT1 and from any current loop",
+   "parts": [
+    {
+     "id": "C_MAG1",
+     "serves": "U3.13"
+    },
+    {
+     "id": "C_MAG2",
+     "serves": "U3.10"
+    },
+    {
+     "id": "C_MAG3",
+     "serves": "U3.13"
+    }
+   ]
+  },
+  {
+   "name": "baro",
+   "anchor": "U5",
+   "_why": "MS5611 -- >=15 mm from U14 (THERM-PRECISION)",
+   "parts": [
+    {
+     "id": "C_B1",
+     "serves": "U5.1"
+    },
+    {
+     "id": "R_CSB",
+     "serves": "U5.4"
+    }
+   ]
+  },
+  {
+   "name": "env",
+   "anchor": "U7",
+   "_why": "SHT31 + TMP117 -- >=15 mm from U14",
+   "parts": [
+    {
+     "id": "C_ENV",
+     "serves": "U7.5"
+    },
+    {
+     "id": "U8",
+     "serves": "U7.4"
+    },
+    {
+     "id": "C_TMP",
+     "serves": "U8.5"
+    }
+   ]
+  },
+  {
+   "name": "adc",
+   "anchor": "U9",
+   "_why": "ADS1115 + the excitation divider it senses",
+   "parts": [
+    {
+     "id": "R_EX3",
+     "serves": "U9.6"
+    },
+    {
+     "id": "R_EX4",
+     "serves": "U9.6"
+    },
+    {
+     "id": "C_ADC",
+     "serves": "U9.1"
+    },
+    {
+     "id": "C_EX",
+     "serves": "U9.6"
+    }
+   ]
+  },
+  {
+   "name": "pt_filt_a",
+   "anchor": "R_FA",
+   "_why": "PT1000 ch A: excitation resistor + RC anti-alias. The node between R and C is high-Z -- keep it short.",
+   "parts": [
+    {
+     "id": "R_EX1",
+     "serves": "R_FA.1"
+    },
+    {
+     "id": "C_FA",
+     "serves": "R_FA.2"
+    }
+   ]
+  },
+  {
+   "name": "pt_filt_b",
+   "anchor": "R_FB",
+   "parts": [
+    {
+     "id": "R_EX2",
+     "serves": "R_FB.1"
+    },
+    {
+     "id": "C_FB",
+     "serves": "R_FB.2"
+    }
+   ]
+  },
+  {
+   "name": "pt_filt_c",
+   "anchor": "R_FC",
+   "parts": [
+    {
+     "id": "R_EX5",
+     "serves": "R_FC.1"
+    },
+    {
+     "id": "C_FC",
+     "serves": "R_FC.2"
+    }
+   ]
+  },
+  {
+   "name": "rtc",
+   "anchor": "U10",
+   "_why": "DS3231 -- follows BT1, which is pinned",
+   "parts": [
+    {
+     "id": "C_RTC1",
+     "serves": "U10.2"
+    },
+    {
+     "id": "C_RTC2",
+     "serves": "U10.14"
+    },
+    {
+     "id": "R_RTCINT",
+     "serves": "U10.3"
+    }
+   ]
+  },
+  {
+   "name": "can",
+   "anchor": "U11",
+   "parts": [
+    {
+     "id": "C_CAN",
+     "serves": "U11.3"
+    },
+    {
+     "id": "R_RS",
+     "serves": "U11.8"
+    }
+   ],
+   "_why": "SN65HVD230 + its bus TVS; D1 protects CANH/CANL and belongs at the transceiver, not with the arm FET"
+  },
+  {
+   "name": "can_term",
+   "anchor": "R_T1",
+   "_why": "split termination, JUMPER-SELECTED (2026-08-26). R_T1/R_T2/C_T are populated; JP_T1/JP_T2 are normally-open solder jumpers in series with each leg, so a field build enables termination with an iron. Each jumper serves the BUS-SIDE pin of its own resistor, because the link between them is the termination stub and every mm of it counts.",
+   "parts": [
+    {
+     "id": "R_T2",
+     "serves": "R_T1.2"
+    },
+    {
+     "id": "C_T",
+     "serves": "R_T1.2"
+    },
+    {
+     "id": "JP_T1",
+     "serves": "R_T1.1"
+    },
+    {
+     "id": "JP_T2",
+     "serves": "R_T2.1"
+    }
+   ]
+  },
+  {
+   "name": "gnss",
+   "anchor": "U4",
+   "_why": "MAX-M10S + backup + PPS buffer -- follows J5",
+   "parts": [
+    {
+     "id": "FB2",
+     "serves": "U4.7"
+    },
+    {
+     "id": "C_GNSS1",
+     "serves": "U4.7"
+    },
+    {
+     "id": "C_GNSS2",
+     "serves": "U4.7"
+    },
+    {
+     "id": "C_BCKP",
+     "serves": "U4.6"
+    },
+    {
+     "id": "U12",
+     "serves": "U4.4"
+    },
+    {
+     "id": "C_BUF",
+     "serves": "U12.5"
+    }
+   ]
+  },
+  {
+   "name": "rf_bias",
+   "anchor": "C_DCB",
+   "_why": "active-antenna bias-T -- must hug J5, the antenna feed",
+   "parts": [
+    {
+     "id": "D_RF",
+     "serves": "C_DCB.1"
+    },
+    {
+     "id": "L_B2",
+     "serves": "C_DCB.2"
+    },
+    {
+     "id": "L_B1",
+     "serves": "L_B2.1"
+    },
+    {
+     "id": "C_RFB",
+     "serves": "L_B2.1"
+    }
+   ]
+  },
+  {
+   "name": "pwr_5v",
+   "anchor": "U14",
+   "_why": "bench LDO -- the hot part; >=15 mm from U2/U5/U8 (THERM-PRECISION)",
+   "parts": [
+    {
+     "id": "C_LDI",
+     "serves": "U14.3"
+    },
+    {
+     "id": "C_LDO",
+     "serves": "U14.2"
+    },
+    {
+     "id": "D_BENCH",
+     "serves": "U14.2"
+    },
+    {
+     "id": "C_VSYS",
+     "serves": "U14.3"
+    },
+    {
+     "id": "C_5V",
+     "serves": "U14.3"
+    }
+   ]
+  },
+  {
+   "name": "i2c_pullups",
+   "anchor": "RP_SDA",
+   "parts": [
+    {
+     "id": "RP_SCL",
+     "serves": "RP_SDA.1"
+    }
+   ]
+  },
+  {
+   "name": "zs_filt",
+   "anchor": "FB1",
+   "_why": "sensor-rail ferrite + its decoupling",
+   "parts": [
+    {
+     "id": "C_ZS1",
+     "serves": "FB1.2"
+    },
+    {
+     "id": "C_ZS2",
+     "serves": "FB1.2"
+    }
+   ]
+  },
+  {
+   "name": "gate_a",
+   "anchor": "Q2",
+   "_why": "camera-trigger FET ch A: gate resistor + drain pull-up",
+   "parts": [
+    {
+     "id": "R_CTG",
+     "serves": "Q2.1"
+    },
+    {
+     "id": "R_CT1",
+     "serves": "Q2.3"
+    }
+   ]
+  },
+  {
+   "name": "gate_b",
+   "anchor": "Q3",
+   "_why": "camera-trigger FET ch B",
+   "parts": [
+    {
+     "id": "R_CTG2",
+     "serves": "Q3.1"
+    },
+    {
+     "id": "R_CT2",
+     "serves": "Q3.3"
+    }
+   ]
+  }
+ ],
+ "_serves_audit": {
+  "date": "2026-08-24",
+  "why": "Audited before a re-placement round. A solver optimises toward whatever `serves` says, so a stale target is not a cosmetic error -- it aims the search at the wrong pin and pcbfloor's block membership drags the part to the wrong side of the board. Five of 81 were stale; all five were found by reading servescheck's FAR list rather than by any gate failing.",
+  "changes": [
+   "R_USBP: usb_esd -> mcu, serves U1.52",
+   "R_USBN: usb_esd -> mcu, serves U1.51",
+   "C_1V1: serves U1.50 -> L_VREG.2",
+   "U6: serves removed (bus member, not a satellite)",
+   "D1: can -> conn_stack, serves U11.7 -> J1.21",
+   "D_VBUS: pwr_5v -> conn_usb, serves U14.3 -> J6.B4A9"
+  ]
+ }
+}

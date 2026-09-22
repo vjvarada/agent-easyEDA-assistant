@@ -116,7 +116,10 @@ def _plan_flags_survive(ir_path: pathlib.Path, ir: dict) -> list[str]:
     if not declared:
         return []
 
+    # an IR compiled with `schlayout --designators` carries the plan id as `plan_id` and the
+    # ref as `id`; the plan's flags are keyed by plan id, so index both
     by_id = {p.get("id"): p for p in ir.get("parts", [])}
+    by_id.update({p["plan_id"]: p for p in ir.get("parts", []) if p.get("plan_id")})
     out = []
     for flag, ids in declared.items():
         lost = [i for i in ids if not by_id.get(i, {}).get(flag)]
@@ -267,10 +270,23 @@ def check(ir_path: pathlib.Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    import os
+    # The symbol cache is chosen by AGENT_CACHE_DIR at import time, and a KiCad board's IR
+    # was compiled against the KiCad metrics (different pin geometry from EasyEDA's). So one
+    # run checks one family: plain `schcheck.py` = EasyEDA boards, `kicadrun ... schcheck.py`
+    # (cache-kicad) = KiCad boards. Mixing them raised a false KeyError/short on 2026-09-10.
+    kicad_mode = "cache-kicad" in os.environ.get("AGENT_CACHE_DIR", "")
     if len(argv) > 1:
         irs = [pathlib.Path(a) for a in argv[1:]]
     else:
         irs = sorted((REPO / "boards").glob("*/ir.json"))
+
+        def is_kicad(ir: pathlib.Path) -> bool:
+            b = ir.parent
+            return (b / f"{b.name}.kicad_sch").exists() or (b / f"{b.name}.sheetmeta.json").exists()
+
+        irs = [p for p in irs if is_kicad(p) == kicad_mode]
+        print(f"checking {'KiCad' if kicad_mode else 'EasyEDA'} boards ({len(irs)})")
     if not irs:
         print("no ir.json found")
         return 2
@@ -278,6 +294,11 @@ def main(argv: list[str]) -> int:
     for ir_path in irs:
         try:
             fails = check(ir_path)
+            if kicad_mode:
+                # In KiCad a local label per stub IS the representation (connectivity by name,
+                # contract E1); EasyEDA's one-visible-name rule exists because the app paints
+                # an unnamed net's name on every segment. Not a defect on a KiCad sheet.
+                fails = [f for f in fails if not f.startswith("MARKER-DOUBLE-NAMED")]
         except Exception as exc:                       # noqa: BLE001
             print(f"FAIL {ir_path.parent.name}: {type(exc).__name__}: {exc}")
             bad += 1

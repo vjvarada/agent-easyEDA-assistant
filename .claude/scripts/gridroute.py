@@ -33,7 +33,8 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from plancheck import (pad_rect, pad_is_circle, seg_pad_dist,  # noqa: E402
-                       pt_pad_dist, seg_seg_dist, pad_layers)
+                       pt_pad_dist, seg_seg_dist, pad_layers,
+                       R_TT, R_TP, R_VP, R_VT, R_VV, R_EDGE)
 
 STEP = 0.1          # overridable via --step (0.05 resolves sub-0.1 channels)
 HALF = 37.5
@@ -67,12 +68,20 @@ VIA_R = VIA_D / 2
 # routes emitted with margin below that would FAIL the offline gate. Override
 # via GRIDROUTE_EPS only to squeeze hand-verified micro-windows (QFN pockets).
 EPS = max(0.002, float(os.environ.get("GRIDROUTE_EPS", "0.004")))
-C_TT = 0.102 + EPS
-C_TP = 0.152 + EPS
-C_VP = 0.152 + EPS
-C_VT = 0.102 + EPS
-C_VV = 0.150 + EPS
-EDGE = 0.30 + EPS
+# The clearances are plancheck's, NEVER restated here. gridroute shipped with
+# C_TT/C_VT hardcoded at 0.102 -- the value plancheck itself carried until
+# 2026-08-23, when the board's SAFE matrix cell was raised to 0.152 and only
+# plancheck was updated. gridroute kept routing at 4 mil against a board
+# enforcing 6, so every route it emitted failed routecheck by ~0.04 mm
+# (stratos2-comms B1, 2026-09-21: 5 via-track violations on the first route it
+# returned). `netrules.py --verify` guards plancheck against the live matrix;
+# it cannot guard a second copy of the same number, so there is no second copy.
+C_TT = R_TT + EPS
+C_TP = R_TP + EPS
+C_VP = R_VP + EPS
+C_VT = R_VT + EPS
+C_VV = R_VV + EPS
+EDGE = R_EDGE + EPS
 VIA_COST = 60          # grid steps; ~6 mm of detour buys one via
 LAYERS = ("TOP", "BOTTOM")
 

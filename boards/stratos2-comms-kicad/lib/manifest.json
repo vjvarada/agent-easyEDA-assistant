@@ -1,0 +1,524 @@
+{
+ "C11702": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402WGF1001TCE",
+  "value": "0402WGF1001TCE"
+ },
+ "C12084": {
+  "datasheet": "https://so.szlcsc.com/global.html?c=&k=C9843",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
+  "model": "${KIPRJMOD}/lib/3d/SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:SN65HVD230DR",
+  "value": "SN65HVD230DR"
+ },
+ "C1525": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:CL05B104KO5NNNC",
+  "value": "CL05B104KO5NNNC"
+ },
+ "C1548": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402CG150J500NT",
+  "value": "0402CG150J500NT"
+ },
+ "C15525": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:CL05A106MQ5NUNC",
+  "value": "CL05A106MQ5NUNC"
+ },
+ "C1555": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402CG220J500NT",
+  "value": "0402CG220J500NT"
+ },
+ "C1562": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402CG330J500NT",
+  "value": "0402CG330J500NT"
+ },
+ "C165948": {
+  "datasheet": "https://item.szlcsc.com/datasheet/TYPE-C-31-M-12/177331.html?spm=sc.gbn.xds.a___sc.gbn.hd.ss&lcsc_vid=RgMNUVYEQARbV1xTElVcVwIAFFBXVwBfEQdfX1UCRAcxVlNTQFBcUlFXT1hYVTsOAxUeFF5JWA0NAgAHWQIASA%3D%3D",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:USB-C_SMD-TYPE-C-31-M-12_1",
+  "model": "${KIPRJMOD}/lib/3d/USB-C_SMD-TYPE-C-31-M-12_1.step",
+  "model_exists": true,
+  "symbol": "jlc:TYPE-C-31-M-12",
+  "value": "TYPE-C-31-M-12"
+ },
+ "C17206": {
+  "datasheet": "https://item.szlcsc.com/8600.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:TSSOP-20_L6.5-W4.4-P0.65-LS6.4-BL",
+  "model": "${KIPRJMOD}/lib/3d/TSSOP-20_L6.5-W4.4-P0.65-LS6.4-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:TXS0108EPWR",
+  "value": "TXS0108EPWR"
+ },
+ "C19666": {
+  "datasheet": "https://item.szlcsc.com/362304.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0603",
+  "model": "${KIPRJMOD}/lib/3d/C0603.step",
+  "model_exists": true,
+  "symbol": "jlc:CL10A475KO8NNNC",
+  "value": "CL10A475KO8NNNC"
+ },
+ "C19702": {
+  "datasheet": "https://item.szlcsc.com/362304.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0603",
+  "model": "${KIPRJMOD}/lib/3d/C0603.step",
+  "model_exists": true,
+  "symbol": "jlc:CL10A106KP8NNNC",
+  "value": "CL10A106KP8NNNC"
+ },
+ "C20625731": {
+  "datasheet": "https://item.szlcsc.com/15866.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+  "model": "${KIPRJMOD}/lib/3d/CRYSTAL-SMD_4P-L3.2-W2.5-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:ABM8-272-T3_C20625731",
+  "value": "ABM8-272-T3_C20625731"
+ },
+ "C20917": {
+  "datasheet": "https://www.diodes.com/assets/Package-Files/SOT23.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+  "model": "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR.step",
+  "model_exists": true,
+  "symbol": "jlc:AO3400A",
+  "value": "AO3400A"
+ },
+ "C22452": {
+  "datasheet": "https://item.szlcsc.com/310096.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SMA_L4.4-W2.8-LS5.4-R-RD",
+  "model": "${KIPRJMOD}/lib/3d/SMA_L4.4-W2.8-LS5.4-R-RD.step",
+  "model_exists": true,
+  "symbol": "jlc:SS54_C22452",
+  "value": "SS54_C22452"
+ },
+ "C25741": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402WGF1003TCE",
+  "value": "0402WGF1003TCE"
+ },
+ "C25744": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402WGF1002TCE",
+  "value": "0402WGF1002TCE"
+ },
+ "C25900": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402WGF4701TCE",
+  "value": "0402WGF4701TCE"
+ },
+ "C25905": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:0402WGF5101TCE",
+  "value": "0402WGF5101TCE"
+ },
+ "C2687121": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20230202/4B050FD87E409CF6352A84D0F2147E80.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2",
+  "model": "${KIPRJMOD}/lib/3d/SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BL-2.step",
+  "model_exists": true,
+  "symbol": "jlc:PESD1CAN_C2687121",
+  "value": "PESD1CAN_C2687121"
+ },
+ "C2761795": {
+  "datasheet": "https://item.szlcsc.com/233009.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B",
+  "model": "${KIPRJMOD}/lib/3d/LED-SMD_4P-L5.0-W5.0-TL_WS2812B-B.step",
+  "model_exists": true,
+  "symbol": "jlc:WS2812B-B/W",
+  "value": "WS2812B-B{slash}W"
+ },
+ "C2764087": {
+  "datasheet": "https://item.szlcsc.com/2895574.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:WIRELM-SMD_RA-01SH",
+  "model": "${KIPRJMOD}/lib/3d/WIRELM-SMD_RA-01SH.step",
+  "model_exists": true,
+  "symbol": "jlc:RA-01SH",
+  "value": "RA-01SH"
+ },
+ "C2858856": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20210504/9814272B3E8769158D4E334F7BC2BB23.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CAP-SMD_BD6.3-L6.6-W6.6-LS7.6-FD",
+  "model": "${KIPRJMOD}/lib/3d/CAP-SMD_BD6.3-L6.6-W6.6-LS7.6-FD.step",
+  "model_exists": true,
+  "symbol": "jlc:RVT470UF10V67RV0159",
+  "value": "RVT470UF10V67RV0159"
+ },
+ "C2903912": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20210423/C2828417_EF1BF8BE3D48F97E320B09B073C89160.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOD-123_L2.7-W1.6-LS3.7-RD-1",
+  "model": "${KIPRJMOD}/lib/3d/SOD-123_L2.7-W1.6-LS3.7-RD-1.step",
+  "model_exists": true,
+  "symbol": "jlc:BZT52C5V1_C2903912",
+  "value": "BZT52C5V1_C2903912"
+ },
+ "C2904875": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20210521/C113284_25C86AE95FB541053FE695F13EA8E7D0.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CAP-SMD_BD8.0-L8.3-W8.3-LS9.1-FD",
+  "model": "${KIPRJMOD}/lib/3d/CAP-SMD_BD8.0-L8.3-W8.3-LS9.1-FD.step",
+  "model_exists": true,
+  "symbol": "jlc:RVT1000UF10V34RV0081",
+  "value": "RVT1000UF10V34RV0081"
+ },
+ "C2906868": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:FRC0402F33R0TS",
+  "value": "FRC0402F33R0TS"
+ },
+ "C2906981": {
+  "datasheet": "https://www.mouser.in/datasheet/2/447/PYu_RT_1_to_0_01_RoHS_L_11-1669912.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0603",
+  "model": "${KIPRJMOD}/lib/3d/R0603.step",
+  "model_exists": true,
+  "symbol": "jlc:FRC0603F1000TS",
+  "value": "FRC0603F1000TS"
+ },
+ "C2907014": {
+  "datasheet": "https://www.mouser.in/datasheet/2/447/PYu_RT_1_to_0_01_RoHS_L_11-1669912.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0603",
+  "model": "${KIPRJMOD}/lib/3d/R0603.step",
+  "model_exists": true,
+  "symbol": "jlc:FRC0603F2200TS",
+  "value": "FRC0603F2200TS"
+ },
+ "C2909343": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:FRC0402F27R0TS",
+  "value": "FRC0402F27R0TS"
+ },
+ "C2909368": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:FRC0402F51R0TS",
+  "value": "FRC0402F51R0TS"
+ },
+ "C2918511": {
+  "datasheet": "https://item.szlcsc.com/364452.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C1210",
+  "model": "${KIPRJMOD}/lib/3d/C1210.step",
+  "model_exists": true,
+  "symbol": "jlc:CS3225X7R226K250NRL",
+  "value": "CS3225X7R226K250NRL"
+ },
+ "C2932473": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:CL05A475KQ5NRNC",
+  "value": "CL05A475KQ5NRNC"
+ },
+ "C2933247": {
+  "datasheet": "https://www.mouser.in/datasheet/2/447/PYu_RT_1_to_0_01_RoHS_L_11-1669912.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0603",
+  "model": "${KIPRJMOD}/lib/3d/R0603.step",
+  "model_exists": true,
+  "symbol": "jlc:FRC0603F60R4TS",
+  "value": "FRC0603F60R4TS"
+ },
+ "C2981431": {
+  "datasheet": "https://list.szlcsc.com/catalog/940.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:GSM-SMD_42P-L17.6-W15.7-P1.10-TL",
+  "model": "${KIPRJMOD}/lib/3d/GSM-SMD_42P-L17.6-W15.7-P1.10-TL.step",
+  "model_exists": true,
+  "symbol": "jlc:SIM800C_C2981431",
+  "value": "SIM800C_C2981431"
+ },
+ "C318884": {
+  "datasheet": "https://item.szlcsc.com/datasheet/TS-1187A-C-6.0-B/299982.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+  "model": "${KIPRJMOD}/lib/3d/SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5.step",
+  "model_exists": true,
+  "symbol": "jlc:TS-1187A-B-A-B",
+  "value": "TS-1187A-B-A-B"
+ },
+ "C32246052": {
+  "datasheet": "https://item.szlcsc.com/355847.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:USON-8_L3.0-W2.0-P0.50-BL-EP",
+  "model": null,
+  "model_exists": false,
+  "symbol": "jlc:W25Q32RVXHJQ_TR",
+  "value": "W25Q32RVXHJQ_TR"
+ },
+ "C32949": {
+  "datasheet": "https://item.szlcsc.com/15869.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0402",
+  "model": "${KIPRJMOD}/lib/3d/C0402.step",
+  "model_exists": true,
+  "symbol": "jlc:CL05C100JB5NNNC",
+  "value": "CL05C100JB5NNNC"
+ },
+ "C335982": {
+  "datasheet": "https://item.szlcsc.com/265679.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CAP-SMD_BD6.3-L6.6-W6.6-FD",
+  "model": "${KIPRJMOD}/lib/3d/CAP-SMD_BD6.3-L6.6-W6.6-FD.step",
+  "model_exists": true,
+  "symbol": "jlc:RVT1A471M0607_C335982",
+  "value": "RVT1A471M0607_C335982"
+ },
+ "C35165": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20151109/1457707557259.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2",
+  "model": "${KIPRJMOD}/lib/3d/HDR-TH_40P-P2.54-V-F-R2-C20-S2.54-2.step",
+  "model_exists": true,
+  "symbol": "jlc:2_54mm_2*20P",
+  "value": "2_54mm_2*20P"
+ },
+ "C393941": {
+  "datasheet": "https://item.szlcsc.com/372553.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:TF-SMD_TF-PUSH",
+  "model": "${KIPRJMOD}/lib/3d/TF-SMD_TF-PUSH.step",
+  "model_exists": true,
+  "symbol": "jlc:TF_PUSH",
+  "value": "TF_PUSH"
+ },
+ "C42411118": {
+  "datasheet": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf?_gl=1*1gwb6t*_ga*MTgxOTM2NTM5OS4xNjk1ODk2MTY5*_ga_22FD70LWDS*MTcyMzEzMjAxMS40Mi4xLjE3MjMxMzUwOTAuMC4wLjA.",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:QFN-60_L7.0-W7.0-P0.40-TL-EP3.4",
+  "model": "${KIPRJMOD}/lib/3d/QFN-60_L7.0-W7.0-P0.40-TL-EP3.4.step",
+  "model_exists": true,
+  "symbol": "jlc:RP2350A_C42411118",
+  "value": "RP2350A_C42411118"
+ },
+ "C42411119": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20241210/8ED7235334351200B2CE75E3CBC0DAAD.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T",
+  "model": "${KIPRJMOD}/lib/3d/IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T.step",
+  "model_exists": true,
+  "symbol": "jlc:AOTA-B201610S3R3-101-T",
+  "value": "AOTA-B201610S3R3-101-T"
+ },
+ "C45783": {
+  "datasheet": "https://item.szlcsc.com/373011.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0805",
+  "model": "${KIPRJMOD}/lib/3d/C0805.step",
+  "model_exists": true,
+  "symbol": "jlc:CL21A226MAQNNNE",
+  "value": "CL21A226MAQNNNE"
+ },
+ "C48971004": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20180808/C264245_8FD733298A1E25EA9CE07F21A611B6A1.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CAP-SMD_BD6.3-L6.6-W6.6-LS7.4-FD",
+  "model": "${KIPRJMOD}/lib/3d/CAP-SMD_BD6.3-L6.6-W6.6-LS7.4-FD.step",
+  "model_exists": true,
+  "symbol": "jlc:RVE10V470M6X8",
+  "value": "RVE10V470M6X8"
+ },
+ "C5354997": {
+  "datasheet": "https://item.szlcsc.com/265679.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CAP-SMD_BD6.3-L6.6-W6.6-FD",
+  "model": "${KIPRJMOD}/lib/3d/CAP-SMD_BD6.3-L6.6-W6.6-FD.step",
+  "model_exists": true,
+  "symbol": "jlc:126RV0010",
+  "value": "126RV0010"
+ },
+ "C5355146": {
+  "datasheet": "https://item.szlcsc.com/383602.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOP-8_L4.9-W3.9-P1.27-LS6.0-BL",
+  "model": "${KIPRJMOD}/lib/3d/SOP-8_L4.9-W3.9-P1.27-LS6.0-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:W25Q32JVSNIQ",
+  "value": "W25Q32JVSNIQ"
+ },
+ "C53987": {
+  "datasheet": "https://item.szlcsc.com/362304.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:C0603",
+  "model": "${KIPRJMOD}/lib/3d/C0603.step",
+  "model_exists": true,
+  "symbol": "jlc:0603B472K500NT",
+  "value": "0603B472K500NT"
+ },
+ "C558418": {
+  "datasheet": "https://item.szlcsc.com/169042.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+  "model": "${KIPRJMOD}/lib/3d/SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:SRV05-4_C558418",
+  "value": "SRV05-4_C558418"
+ },
+ "C60485": {
+  "datasheet": "https://item.szlcsc.com/323315.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:R0402",
+  "model": "${KIPRJMOD}/lib/3d/R0402.step",
+  "model_exists": true,
+  "symbol": "jlc:RC0402JR-070RL",
+  "value": "RC0402JR-070RL"
+ },
+ "C6186": {
+  "datasheet": "https://item.szlcsc.com/410724.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR",
+  "model": "${KIPRJMOD}/lib/3d/SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR.step",
+  "model_exists": true,
+  "symbol": "jlc:AMS1117-3_3",
+  "value": "AMS1117-3_3"
+ },
+ "C627907": {
+  "datasheet": "https://cn.bing.com/search?q=datasheet\uff1a R1518J331D-T1-FE",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:TO-252-5_L6.6-W6.2-P1.27-LS9.9-BR",
+  "model": "${KIPRJMOD}/lib/3d/TO-252-5_L6.6-W6.2-P1.27-LS9.9-BR.step",
+  "model_exists": true,
+  "symbol": "jlc:MIC29302AWD-TR",
+  "value": "MIC29302AWD-TR"
+ },
+ "C720512": {
+  "datasheet": "https://item.szlcsc.com/763519.html?ref=editor&logined=true",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:NANO-SIM-SMD_SMN-305-ARP7",
+  "model": "${KIPRJMOD}/lib/3d/NANO-SIM-SMD_SMN-305-ARP7.step",
+  "model_exists": true,
+  "symbol": "jlc:SMN-305-ARP7",
+  "value": "SMN-305-ARP7"
+ },
+ "C7519": {
+  "datasheet": "https://item.szlcsc.com/169042.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+  "model": "${KIPRJMOD}/lib/3d/SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL.step",
+  "model_exists": true,
+  "symbol": "jlc:USBLC6-2SC6",
+  "value": "USBLC6-2SC6"
+ },
+ "C8649": {
+  "datasheet": "https://item.szlcsc.com/22955.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:CAP-SMD_L6.0-W3.2-R-RD",
+  "model": "${KIPRJMOD}/lib/3d/CAP-SMD_L6.0-W3.2-R-RD.step",
+  "model_exists": true,
+  "symbol": "jlc:TAJC107K010RNJ",
+  "value": "TAJC107K010RNJ"
+ },
+ "C88374": {
+  "datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20210518/C2834409_AD8449F4C312B9B9971CC712CA9E2040.pdf",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:RF-SMD_FRF05002-JSS103M",
+  "model": "${KIPRJMOD}/lib/3d/RF-SMD_FRF05002-JSS103M.step",
+  "model_exists": true,
+  "symbol": "jlc:U_FL-R-SMT-1(80)",
+  "value": "U_FL-R-SMT-1(80)"
+ },
+ "C94599": {
+  "datasheet": "https://item.szlcsc.com/96500.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:BUZ-SMD_4P-L8.5-W8.5-P8.50-BR",
+  "model": "${KIPRJMOD}/lib/3d/BUZ-SMD_4P-L8.5-W8.5-P8.50-BR.step",
+  "model_exists": true,
+  "symbol": "jlc:MLT-8530",
+  "value": "MLT-8530"
+ },
+ "C96093": {
+  "datasheet": "https://item.szlcsc.com/200842.html",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:BUZ-TH_BD12.0-P7.60-D0.6-FD",
+  "model": "${KIPRJMOD}/lib/3d/BUZ-TH_BD12.0-P7.60-D0.6-FD.step",
+  "model_exists": true,
+  "symbol": "jlc:TMB12A05",
+  "value": "TMB12A05"
+ },
+ "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87": {
+  "datasheet": "",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:Test-Point-0.5mm",
+  "model": null,
+  "model_exists": false,
+  "symbol": "jlc:Test-Point-0.5mm",
+  "value": "TP"
+ },
+ "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library": {
+  "datasheet": "",
+  "fetched": "2026-09-16",
+  "footprint": "jlc:SJ_2S-NO",
+  "model": null,
+  "model_exists": false,
+  "symbol": "jlc:SJ_2S-NO",
+  "value": "SJ_2S-NO"
+ }
+}

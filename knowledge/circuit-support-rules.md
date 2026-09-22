@@ -112,7 +112,8 @@ control for SPI at hobby clock rates.
 | ESD-CONN-GND | every connector | ≥1 GND return pin (RF shield counts) | ERROR | auto |
 | ESD-OFFBOARD | every signal on a harness connector (leaves the board/enclosure) | at least one of: series R/FB, RC, TVS between connector and silicon. Board-to-board (stack) and debug headers exempt — note system-level owner instead | WARN | auto |
 | ESD-HUMAN | user-touchable connectors (USB, SD slot, buttons, exposed headers) | dedicated ESD array or documented enclosure mitigation | WARN | auto (flags human-class) |
-| ESD-RF | antenna/RF connectors | ultra-low-cap shunt ESD (≤0.5–0.9 pF) at the RF pin per the radio's app note; never a generic TVS (capacitance detunes) | WARN | auto |
+| ESD-RF | antenna/RF connectors, **RECEIVE-only** | ultra-low-cap shunt ESD (≤0.5–0.9 pF) at the RF pin per the radio's app note; never a generic TVS (capacitance detunes) | WARN | auto |
+| ESD-RF-TX | antenna port on a **TRANSMIT** radio | the clamp must **stand off above the PA's peak RF voltage**, not just the DC rail: V_peak = √(2·P·50 Ω), so GSM Class 4 (2 W / 33 dBm) = **14.1 V peak** and DCS Class 1 (1 W) = 10.0 V. A receive-grade 3.3 V part (ESD9R3.3ST5G: 4.8 V breakdown) conducts on **every burst** and destroys itself. Need >15 V standoff AND <1 pF — that is the polymer-suppressor class (PGB1 family), **0603 and larger only**. If no qualified part exists, leaving the land EMPTY is the correct answer, recorded as a decision | WARN | manual |
 | ESD-GPIO-EDGE | plain GPIO to the outside world | series 100 Ω minimum; open-drain FET stage when the far side is a different voltage domain (camera XVS pattern) | WARN | covered by ESD-OFFBOARD |
 
 ## 8. Discrete drive: FETs, open-drain, straps (DRV-*)
@@ -169,13 +170,16 @@ control for SPI at hobby clock rates.
 | RF-BIAS-T | active antenna | choke(s) (~27 nH class) + bypass at midpoint, fed from the radio's antenna-supply pin (u-blox: VCC_RF, ≤50 mA, ext gain ≤30 dB default mode) | ERROR | auto (structure) |
 | RF-ANT-ACTIVE | RF cable > ~10 cm (u-blox app note) | active antenna, bias POPULATED (not DNP) | ERROR | manual |
 | RF-ESD | see ESD-RF | | | |
-| RF-50R | RF trace | 50 Ω microstrip + ground keep-out at feed (layout) | layout | — |
-
+| RF-50R | RF trace | 50 Ω microstrip + ground keep-out at feed. **The keep-out is COPLANAR — the feed's OWN layer only.** The reference plane underneath must stay SOLID, unbroken copper: clearing it turns a 50 Ω microstrip into a >100 Ω line with no return path. "Keep-out on all layers" is the correct answer for an INDUCTOR (eddy currents) and the destructive one for a feed line | layout | — |
+| RF-ANT-ONBOARD | the radiator itself is ON the PCB (trace/chip antenna) | **then** clear ground on EVERY layer under and beside it — the opposite of RF-50R, because there is no transmission line to reference. An off-board antenna on u.FL/SMA has no radiator on the board and this rule does not apply | layout | manual |
+| RF-KEEPOUT-SCOPE | judging clearance around an RF feed | A keep-out excludes **pours, fills and (with NO_WIRES) tracks — never PADS.** So "make the keep-out bigger" cannot fix a clearance number set by a component's ground pad. **Rank the copper near a feed by OWNERSHIP first:** a pi-network shunt's ground (C/R to GND), or the module's own ground flank either side of the RF pin, is *supposed* to be tight — a shunt with a long ground stops being a shunt. Only copper that belongs to no part of the RF chain is a candidate defect. Verified on stratos2-comms: the four closest objects at 0.21–0.31 mm were all RF-chain grounds; the nearest incidental copper was a GND via at 0.512 mm | layout | manual |
+| RF-Z-TOLERANCE | a computed trace impedance is off 50 Ω on an UNCONTROLLED stackup | **Put a number on it before re-routing.** Γ=(Z−Z₀)/(Z+Z₀); worst case over electrical length is the λ/4 transformer, Z_in = Z²/Z_L. A **54 Ω** line in 50 Ω is VSWR 1.08 / 0.006 dB, worst case VSWR 1.17 / 0.026 dB — against a real whip antenna's **VSWR 1.5–2.5**, which is why modules spec < 2:1 at the port. And ±4 Ω is **inside the ε_r spread** of an uncontrolled FR-4 stackup (the same geometry computes 52–57 Ω over a realistic range), so the deviation is not resolvable on paper. **The fix is the pi network and a VNA sweep at bring-up, not a wider trace** | layout | manual |
 ## 14. System/board-level (SYS-*)
 
 | ID | APPLIES-WHEN | Requirement | Sev | CHECK |
 |---|---|---|---|---|
 | SYS-TP | any board going to bring-up | test points on every rail + GND + key buses | INFO | auto |
+| SYS-DNP-LAND | any DNP / "fit if needed" land kept as a future option | the land's FOOTPRINT must fit a real, orderable part of the class it reserves, and the intended part class must be named in the land's own `_why`. A 0402 land reserving a part that only exists in 0603 is not an option, it is a comment — verified 2026-09-22 on `R_ANTESD`. Also: a reserved land must carry `dnp: true`, or the BOM orders it (stratos2-comms defect B1 shipped a 0 Ω short across a 2 W PA) | WARN | manual |
 | SYS-ICD-LEDGER | multi-board stack/bus signals | every shared net's pull-up/termination/driver OWNER written in the ICD; a net "pulled up on some other board" with no ledger entry is a latent float | WARN | manual (checker lists inter-board nets) |
 | SYS-MAINS | AC anywhere on the board | ≥3–4 mm creepage + slot, SSR/opto isolation; EasyEDA has no creepage DRC — net-class clearance enforces it | ERROR | manual |
 | SYS-HEATER | heater/fan MOSFET (printer domain) | gate pulldown (DRV-GATE-DEFINED) + flyback for inductive + trace/pour ampacity (15 A bed ≠ trace) | ERROR | manual + layout |

@@ -152,8 +152,13 @@ STAGES = [
         "id": "D", "name": "Widths and rules", "owner": "agent",
         "summary": "Width is decided by measured pad geometry, PER NET not per "
                    "class -- the ceiling is a function of pitch, not pad size.",
-        "chain": "netclasses.json -> netrules --install --apply --verify",
+        "chain": "netclasses.json -> netrules --install --apply --verify -> routeorder --write (the routing ladder)",
         "traps": [
+            "The ROUTING LADDER is part of this stage's output (user directive "
+            "2026-09-18): routeorder.py ranks every net most-critical-first from "
+            "netclasses.json + plan.json + the snapshot and writes "
+            "boards/<b>/routing-order.{json,md}. Stage E walks it tier by tier; "
+            "a net not on the ladder is a net nobody decided about.",
             "A Track rule is a {min, default, max} TRIPLE in MIL, and min<default "
             "is the neck-down mechanism -- it does NOT make the router taper.",
             "The router's `layers` ships as ALL copper layers, which is exactly "
@@ -165,15 +170,27 @@ STAGES = [
             {"label": "live ruleset / router config / diff pairs vs declaration",
              "cmd": ["python", "{S}/netrules.py", "--board", "{board}", "--verify"],
              "doc": "pcb", "blocking": True},
+            {"label": "routing ladder written and current (routeorder --check)",
+             "cmd": ["python", "{S}/routeorder.py", "--board", "{board}", "--check"],
+             "doc": None, "blocking": True},
         ],
         "handoff": None,
     },
     {
         "id": "E", "name": "Routing -- densest component first", "owner": "both",
-        "summary": "Three passes: hand-route the densest part's critical nets and "
-                   "LOCK, autoroute the rest, finish the leftovers by hand.",
-        "chain": "USER hand-routes + locks -> checkpoint -> autoroute (UI) -> gridroute -> plancheck",
+        "summary": "Walk the routing ladder (routing-order.md) top down: tier 1 by "
+                   "hand and LOCKED, tier 2 bus by bus, then one router pass per "
+                   "tier (Selected Nets, Existing = Keep), finish the leftovers by hand.",
+        "chain": "routeorder --check (the ladder) -> USER hand-routes tier 1 + locks -> "
+                 "PASS P (power distribution): power-budget.json -> regioncheck -> powervias --budget --top-up --apply -> padfield --all --apply -> "
+                 "coppergen --apply -> copperrebuild.py (rebuilds AND closes the modal) -> planecheck -> "
+                 "tier 2 bus by bus -> checkpoint -> autoroute tiers 3..5 one tier per run (UI) -> gridroute -> plancheck",
         "traps": [
+            "ROUTE IN LADDER ORDER, never 'All Nets'. Each router run is ONE tier "
+            "(or one bus) with Routing Nets = Selected Nets and Existing tracks = "
+            "Keep; the earlier tiers' copper is the obstacle set of the later ones. "
+            "The ladder is boards/<b>/routing-order.md; regenerate it with "
+            "routeorder.py --write whenever netclasses.json or plan.json change.",
             "DELETE EVERY DIFFERENTIAL-PAIR DECLARATION before the autoroute. A "
             "declared pair is routed by a separate path that does not credit "
             "existing copper -- it laid a second complete path beside correct USB "
@@ -186,8 +203,68 @@ STAGES = [
             "Checkpoint first, and verify the checkpoint's -<docUuid8> suffix "
             "against board.json pcbUuid: reading the UI over the bridge can leave "
             "the SCHEMATIC active and silently checkpoint the wrong document.",
+            "FINISH POWER BEFORE TIER 2 -- every power net in ONE PIECE, proved "
+            "by netconnect (which unions the real copper: pads, vias, tracks, "
+            "fills and every poured piece per layer) and not by reading the DRC's "
+            "rat's-nest ledger, which names endpoints and cannot tell you which "
+            "pad is stranded. That includes the fine-pitch pins' stubs to their "
+            "own decaps, any local power net with no plane of its own (a USB VBUS "
+            "input), and the test points last, on whatever layer is still free.",
+            "PASS P COMES BEFORE TIER 2, not at stage F. Every power net becomes a "
+            "poured region on ONE inner layer with a locked via at each rail pin, "
+            "so the router never sees a power net and the outer layers stay free "
+            "for the buses. Author boards/<b>/power-budget.json FIRST (what each "
+            "net carries, between which pads) -- it is design intent, not geometry.",
+            "REGIONS MUST NOT OVERLAP. Pour priority is not a usable mechanism "
+            "(a priority-1 island created after a priority-2 rail poured NOTHING, "
+            "and readback priorities do not follow the created value), and a "
+            "polygon with a HOLE ring breaks the app's rebuild. An island inside a "
+            "rail is a KEYHOLE: the island offset by the gap, opened to the rail's "
+            "outer edge by a 0.3 mm slit. regioncheck.py enforces non-overlap.",
+            "ORDER: vias, then pours, then copperrebuild.py (Rebuild All, and it CLOSES the dialog -- left open it blocks all drawing) "
+            "(the DOM; rebuildCopperRegion() returns another pour's fills and "
+            "rebuilds nothing). A via added AFTER a pour is not wrapped by it and "
+            "a via added after the tracks that meet it is not credited by the DRC "
+            "ledger -- recreate the pour, and create vias before traces.",
+            "THE PAD-TO-PLANE HOP IS PART OF THE POWER BUDGET, and it is where "
+            "power nets are actually thin. A 0.3 mm barrel plated 25 um is "
+            "0.024 mm2 -- about a 20 mil trace, ~0.9 A at 10 C -- so a 2 A "
+            "terminal on one via is a 0.9 A connection behind a 5 A pad, and no "
+            "DRC, no area measurement and no picture shows it. Size every drop "
+            "from the budget (powervias --budget --top-up --factor 2.0: vias = "
+            "A_rms x factor / 0.9 A, stub widened to 80 % of the pad) and "
+            "re-measure with planecheck, which counts drops along the stub CHAIN "
+            "and by a pad-sized radius. The same applies to a pour's THERMAL "
+            "SPOKES into a same-net pad: n spokes of the pour's line width IS "
+            "the connection.",
+            "OVER-ENGINEER BY 20-30 %, NOT 100 % (user, 2026-09-19). The margin "
+            "on a drop is factor 1.25. Where a whole number of vias overshoots "
+            "it, that is granularity, not margin -- say so. A 0.4 A terminal on "
+            "two vias is 4x its current and looks like what it is.",
+            "A HIGH-CURRENT TERMINAL IS A COPPER TAB, NOT A PILE OF STUBS. Sizing "
+            "a drop adds vias, and one stub per via leaves a 12 mil wire at one "
+            "angle beside a 1.3 mm wire at another -- correct and visibly "
+            "accidental. padfield.py redraws it as one rectangle holding the vias "
+            "in a row -- SHAPED: full pad width at the root, a 45 degree taper to "
+            "the width the field needs, chamfered corners, never wider than the "
+            "pad. It is a FILL, so it has no auto-clearance: it is checked "
+            "against every foreign pad, track and via before it is drawn. A "
+            "terminal needing ONE via keeps a single pad-width stub.",
+            "RATE HEATING ON RMS, NOT THE PEAK. A 2.1 A / 577 us pulse at 12.5 % "
+            "duty heats copper like 0.74 A. The peak sets the IR DROP, a different "
+            "test against a different budget. Gating thermals on the peak condemns "
+            "correct copper; gating IR drop on the RMS passes a rail that sags.",
         ],
         "gates": [
+            {"label": "routing ladder current (routeorder --check)",
+             "cmd": ["python", "{S}/routeorder.py", "--board", "{board}", "--check"],
+             "doc": None, "blocking": True},
+            {"label": "power planes: neck, ampacity, IR drop, via count per terminal",
+             "cmd": ["python", "{S}/planecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
+            {"label": "every power net in ONE piece (netconnect, from the copper)",
+             "cmd": ["python", "{S}/netconnect.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
             {"label": "DRC (run pcb_Drc.check(false,true,true) -- all three args)",
              "cmd": None, "doc": "pcb", "blocking": True,
              "manual": "DRC must be 0 before leaving this stage."},
@@ -214,6 +291,9 @@ STAGES = [
             "is a short no placement gate can see.",
             "A two-layer spreader is two ISLANDS until vias bond them -- "
             "spreadergen sizes copper and knows nothing about bonding.",
+            "The GND pours RE-CUT every power region (a plane pour claims the "
+            "space between them, and its own vias anti-pad through them), so "
+            "re-run planecheck AFTER this stage, not only in E.",
         ],
         "gates": [
             {"label": "no foreign-net pad on a fill",
@@ -222,6 +302,9 @@ STAGES = [
             {"label": "orphan-island audit",
              "cmd": ["python", "{S}/stitchvias.py", "--board", "{board}", "--audit-only"],
              "doc": "pcb", "blocking": False},
+            {"label": "power planes still good after the GND pours (planecheck)",
+             "cmd": ["python", "{S}/planecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
         ],
         "handoff": None,
     },
@@ -717,7 +800,21 @@ def main() -> int:
     p.set_defaults(fn=cmd_advance)
 
     a = ap.parse_args()
+    _select_stages(a.board)
     return a.fn(a)
+
+
+def _select_stages(board: str) -> None:
+    """KiCad boards (a `.kicad_pcb`/`.kicad_sch` in the board dir) use the KiCad stage table:
+    same ids, owners and handoffs, files-first chains and gates, no live document."""
+    global STAGES, BY_ID, ORDER
+    bd = board_dir(board)
+    if (bd / f"{board}.kicad_pcb").exists() or (bd / f"{board}.kicad_sch").exists():
+        sys.path.insert(0, str(SCRIPTS))
+        from boardstate_kicad import STAGES_KICAD               # noqa: PLC0415
+        STAGES = STAGES_KICAD
+        BY_ID = {s["id"]: s for s in STAGES}
+        ORDER = [s["id"] for s in STAGES]
 
 
 if __name__ == "__main__":

@@ -186,7 +186,18 @@ def check_devices_live(ir: dict) -> list[str]:
         "  try {"
         "    if (id.startsWith('SYS:')) {"
         "      const [u, l] = id.slice(4).split('@');"
-        "      out[id] = !!(await eda.lib_Device.get(u, l));"
+        # lib_Device.get THROWS (TypeError reading 'uuid') for a device in a PERSONAL
+        # library on V3.2.149 (fracktal_library, 2026-09-17) while search() in that same
+        # library returns it and sch_PrimitiveComponent.create accepts the search item --
+        # so a device counts as resolved when EITHER path finds it (schgen creates the
+        # same way)
+        "      let ok = false;"
+        "      try { ok = !!(await eda.lib_Device.get(u, l)); } catch(e) { ok = false; }"
+        "      if (!ok) { try { const s = await eda.lib_Device.search(u, l);"
+        "        ok = !!(s||[]).find(x => x.uuid === u); } catch(e) {} }"
+        "      if (!ok) { try { const s = await eda.lib_Device.search('', l, undefined, undefined, 500);"
+        "        ok = !!(s||[]).find(x => x.uuid === u); } catch(e) {} }"
+        "      out[id] = ok;"
         "    } else {"
         "      const d = await eda.lib_Device.getByLcscIds([id]);"
         "      out[id] = !!(d && d[0]);"

@@ -1,0 +1,33 @@
+{
+ "board": "stratos2-avionics-kicad",
+ "created": "2026-09-12",
+ "stage": "A",
+ "stages": {
+  "A": {
+   "status": "active"
+  },
+  "B": {
+   "status": "pending"
+  },
+  "C": {
+   "status": "pending"
+  },
+  "D": {
+   "status": "pending"
+  },
+  "E": {
+   "status": "pending"
+  },
+  "F": {
+   "status": "pending"
+  },
+  "G": {
+   "status": "pending"
+  },
+  "H": {
+   "status": "pending"
+  }
+ },
+ "handoffs": [],
+ "accepted_failures": []
+}

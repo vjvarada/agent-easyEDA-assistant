@@ -1,0 +1,218 @@
+(footprint "IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T footprint")
+	(tags "IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T footprint C42411119")
+	(property "Reference" "REF**"
+		(at 0 -2.8 0)
+		(layer "F.SilkS")
+		(uuid "572e9fcf-b0b8-49a0-bbaa-e099fd58ffab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T"
+		(at 0 2.8 0)
+		(layer "F.Fab")
+		(uuid "5ef67825-6cbd-4c31-b83b-bc89651fb7c5")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "67736fd1-e5e6-45f0-89e4-cc01e110c2f8")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "de6fa2fe-378d-4204-9b5b-65776b2114c4")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -0.26886 -0.8)
+		(end 0.26886 -0.8)
+		(stroke
+			(width 0.254001)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "d84a80eb-318e-406a-9324-027460a56630")
+	)
+	(fp_line
+		(start -0.26886 0.8)
+		(end 0.26886 0.8)
+		(stroke
+			(width 0.254001)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "e112c728-38e5-4124-bd61-7b4b8e8a0a99")
+	)
+	(fp_circle
+		(center 0.899924 -1.100076)
+		(end 1.026924 -1.100076)
+		(stroke
+			(width 0.254001)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "6cec76d4-5647-4ea2-82d3-ba50513294e9")
+	)
+	(fp_circle
+		(center -1 0.800102)
+		(end -0.970028 0.800102)
+		(stroke
+			(width 0.059995)
+			(type solid)
+		)
+		(fill no)
+		(layer "Cmts.User")
+		(uuid "3a2350fd-f08f-4627-9cf7-a1b3d2e3956b")
+	)
+	(fp_poly
+		(pts
+			(xy -1 0.799975) (xy -1 -0.800025) (xy 1 -0.800025) (xy 1 0.799975)
+		)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill yes)
+		(layer "Cmts.User")
+		(uuid "a0fd6c97-d932-49ff-93d4-b512a40c4f77")
+	)
+	(fp_poly
+		(pts
+			(xy -0.999975 -0.8) (xy -0.399975 -0.8) (xy -0.399975 0.8) (xy -0.999975 0.8)
+		)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill yes)
+		(layer "Cmts.User")
+		(uuid "114f0089-fd49-4830-a116-b813e5ba9326")
+	)
+	(fp_poly
+		(pts
+			(xy 0.399975 -0.8) (xy 0.999975 -0.8) (xy 0.999975 0.8) (xy 0.399975 0.8)
+		)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill yes)
+		(layer "Cmts.User")
+		(uuid "a911a641-cff0-4ac5-bccd-5ab68e001fd4")
+	)
+	(fp_line
+		(start -2.19 -1.19)
+		(end -2.19 1.19)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "34c4a854-626c-4a52-9d62-fb3a3bd17d56")
+	)
+	(fp_line
+		(start -2.19 1.19)
+		(end 2.19 1.19)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "d4580e7a-7699-45ec-8cd9-3bb3911fc261")
+	)
+	(fp_line
+		(start 2.19 -1.19)
+		(end -2.19 -1.19)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "b2b5ca09-47fd-49b9-9448-29d0083a8a52")
+	)
+	(fp_line
+		(start 2.19 1.19)
+		(end 2.19 -1.19)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "6a76cf02-1670-47df-b950-d9bb4d5b8373")
+	)
+	(fp_circle
+		(center 1 -0.499873)
+		(end 1.127 -0.499873)
+		(stroke
+			(width 0.254001)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "ce6b8fc3-7d26-44c7-b3a8-889f42d9f12c")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "56ae2875-3409-4a06-92fa-c51ff52a32de")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" smd rect
+		(at -1 0)
+		(size 1 1.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "5fdf0e5d-ce2c-4582-948c-c191978f7a5f")
+	)
+	(pad "2" smd rect
+		(at 1 0)
+		(size 1 1.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "5b13d49b-e1b1-4cbf-940e-87facf3f9f73")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/lib/3d/IND-SMD_L2.0-W1.6_AOTA-B201610S3R3-101-T.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)

@@ -1,0 +1,742 @@
+{
+ "_doc": "DRAFT pcbplan for stratos2-comms-kicad, derived by pcbplan_k.py from ir.json: one block per schematic block, anchor = the member with the most netted pins, serves = the anchor pin on the first SIGNAL net a satellite shares with it. Refine by hand (zones, template args, anchors on the edge) and set _edited: true so the generator never overwrites it. 2026-09-15: HAND-REFINED -- lora edge W. Re-apply after any --force.",
+ "_edited": true,
+ "board": "stratos2-comms-kicad",
+ "clearance_mm": 0.5,
+ "blocks": [
+  {
+   "name": "mcu_core",
+   "anchor": "U1",
+   "parts": [
+    {
+     "id": "C18",
+     "serves": "U1.1"
+    },
+    {
+     "id": "C19",
+     "serves": "U1.11"
+    },
+    {
+     "id": "C20",
+     "serves": "U1.20"
+    },
+    {
+     "id": "C21",
+     "serves": "U1.30"
+    },
+    {
+     "id": "C22",
+     "serves": "U1.38"
+    },
+    {
+     "id": "C23",
+     "serves": "U1.44"
+    },
+    {
+     "id": "C36",
+     "serves": "U1.45"
+    },
+    {
+     "id": "C35",
+     "serves": "U1.54"
+    },
+    {
+     "id": "C10",
+     "serves": "U1.53"
+    },
+    {
+     "id": "C2",
+     "_role": "bulk",
+     "_note": "C2 is 10 uF, the RAIL bulk -- not a pin decap. U1.54 is decoupled by C35 (100 nF) at 1.66 mm, and every other +3V3 pin has exactly one 100 nF of its own. Assigning a bulk cap to a single pin made placereview flag a correctly placed part for ever, and acting on it cost U1 one dog-bone via (30 -> 29 of 51) for nothing."
+    },
+    {
+     "id": "C13",
+     "serves": "U1.6"
+    },
+    {
+     "id": "C14",
+     "serves": "U1.39"
+    },
+    {
+     "id": "C15",
+     "serves": "U1.23"
+    }
+   ],
+   "group": "mcu",
+   "flow": 3
+  },
+  {
+   "name": "mcu_vreg",
+   "anchor": "L1",
+   "parts": [
+    {
+     "id": "C50",
+     "serves": "U1.49"
+    },
+    {
+     "id": "C1",
+     "serves": "L1.2"
+    },
+    {
+     "id": "R7",
+     "serves": null
+    },
+    {
+     "id": "C11",
+     "serves": null
+    }
+   ],
+   "group": "mcu",
+   "flow": 3
+  },
+  {
+   "name": "mcu_xtal",
+   "anchor": "Y1",
+   "parts": [
+    {
+     "id": "C53",
+     "serves": "Y1.1"
+    },
+    {
+     "id": "C54",
+     "serves": "Y1.3"
+    },
+    {
+     "id": "R32",
+     "serves": "Y1.3"
+    }
+   ],
+   "group": "mcu",
+   "flow": 3
+  },
+  {
+   "name": "mcu_flash",
+   "anchor": "U8",
+   "parts": [
+    {
+     "id": "C16",
+     "serves": "U8.8"
+    },
+    {
+     "id": "R11",
+     "serves": "U8.1"
+    }
+   ],
+   "group": "mcu",
+   "flow": 3
+  },
+  {
+   "name": "mcu_boot",
+   "anchor": "SW2",
+   "parts": [
+    {
+     "id": "SW1",
+     "serves": "R8.2"
+    },
+    {
+     "id": "R8"
+    },
+    {
+     "id": "R20",
+     "serves": "SW2.1"
+    }
+   ],
+   "group": "mcu",
+   "flow": 3
+  },
+  {
+   "name": "stack_if",
+   "anchor": "J1",
+   "parts": [
+    {
+     "id": "R5",
+     "serves": "J1.27"
+    },
+    {
+     "id": "Q3",
+     "serves": "J1.28"
+    },
+    {
+     "id": "R18",
+     "serves": "Q3.1"
+    },
+    {
+     "id": "C37",
+     "serves": "Q3.1"
+    },
+    {
+     "id": "R35",
+     "serves": "J1.25"
+    },
+    {
+     "id": "R34",
+     "serves": "J1.29"
+    },
+    {
+     "id": "R37",
+     "serves": "J1.31"
+    },
+    {
+     "id": "R36",
+     "serves": "J1.32"
+    },
+    {
+     "id": "R33",
+     "serves": "J1.27"
+    },
+    {
+     "id": "R38",
+     "serves": "J1.28"
+    }
+   ],
+   "group": "stack",
+   "flow": 0.0,
+   "edge": "W"
+  },
+  {
+   "name": "stack_bulk",
+   "anchor": "C7",
+   "parts": [
+    {
+     "id": "C6",
+     "serves": "J1.5",
+     "_serves_why": "C_5VB 470uF SLOW bulk at the J1 +5V entry (stack_bulk note) -- not at the LDO"
+    }
+   ],
+   "group": "stack",
+   "flow": 1.0,
+   "_note": "Slow bulk at the J1 +5V entry: C6 470 uF (serves J1.5) beside the 100 nF C7. Membership corrected 2026-09-16 so placereview measures it against the pin it serves."
+  },
+  {
+   "name": "can_xcvr",
+   "anchor": "U9",
+   "parts": [
+    {
+     "id": "C12",
+     "serves": "U9.3"
+    },
+    {
+     "id": "D1",
+     "serves": "U9.7"
+    },
+    {
+     "id": "R19",
+     "serves": "U9.8"
+    }
+   ],
+   "group": "stack",
+   "flow": 3
+  },
+  {
+   "name": "can_term",
+   "anchor": "R27",
+   "parts": [
+    {
+     "id": "R26",
+     "serves": "R27.2"
+    },
+    {
+     "id": "JP1"
+    },
+    {
+     "id": "JP2",
+     "serves": "R27.1"
+    },
+    {
+     "id": "C42",
+     "serves": "R27.2"
+    }
+   ],
+   "group": "stack",
+   "flow": 3,
+   "_edge_note": "NO edge. Measured off stratos2-avionics-kicad 2026-09-16: the termination sits ON the bus spine between the connector and the transceiver, not on a board edge. The old \"W\" made placereview ask for something the human board does not do."
+  },
+  {
+   "name": "gsm_pwr",
+   "anchor": "U6",
+   "parts": [
+    {
+     "id": "C26",
+     "serves": "U6.2"
+    },
+    {
+     "id": "R13",
+     "serves": "U6.1"
+    },
+    {
+     "id": "R12",
+     "serves": "U6.1"
+    },
+    {
+     "id": "R1",
+     "serves": "U6.5"
+    },
+    {
+     "id": "R2",
+     "serves": "U6.5"
+    },
+    {
+     "id": "C44",
+     "serves": "U5.34",
+     "_serves_why": "C_VB_A1 100uF tantalum = the SIM800C CA (Figure 6/9); it is ALSO the MIC29302 output cap (COUT-NEEDS-ESR) -- same node, measured at the module because that is where the burst is drawn"
+    },
+    {
+     "id": "R30"
+    },
+    {
+     "id": "R31",
+     "serves": "R30.2"
+    },
+    {
+     "id": "C55",
+     "serves": "R31.1"
+    }
+   ],
+   "group": "gsm",
+   "flow": 1.0
+  },
+  {
+   "name": "gsm_mod",
+   "anchor": "U5",
+   "parts": [
+    {
+     "id": "C17",
+     "serves": "U5.34"
+    },
+    {
+     "id": "Q2",
+     "serves": "U5.39"
+    },
+    {
+     "id": "R17",
+     "serves": "Q2.1"
+    },
+    {
+     "id": "R25",
+     "serves": "U5.42"
+    },
+    {
+     "id": "C51",
+     "serves": "U5.28"
+    },
+    {
+     "id": "C57",
+     "serves": "U5.35",
+     "_serves_why": "SIM800C Fig 6 33pF RF-suppression at the VBAT pins"
+    },
+    {
+     "id": "C56",
+     "serves": "U5.35",
+     "_serves_why": "SIM800C Fig 6 10pF RF-suppression at the VBAT pins"
+    },
+    {
+     "id": "D7",
+     "serves": "U5.35",
+     "_serves_why": "SIM800C Fig 6 5.1V/500mW zener at the VBAT pins"
+    }
+   ],
+   "group": "gsm",
+   "flow": 2.0
+  },
+  {
+   "name": "gsm_sim",
+   "anchor": "J3",
+   "parts": [
+    {
+     "id": "R24",
+     "serves": "J3.2"
+    },
+    {
+     "id": "R21",
+     "serves": "J3.3"
+    },
+    {
+     "id": "R22",
+     "serves": "J3.7"
+    },
+    {
+     "id": "C40",
+     "serves": "R24.1",
+     "_serves_note": "SIM_RST_M 22pF: was serves J3.5, which is GND."
+    },
+    {
+     "id": "C38",
+     "serves": "R21.1",
+     "_serves_note": "SIM_CLK_M 22pF: was serves J3.9, and J3.9 is GND. The cap sits on the MODULE side of the 51R, so it serves that node, not a holder ground pin."
+    },
+    {
+     "id": "C39",
+     "serves": "R22.1",
+     "_serves_note": "SIM_DATA_M 22pF: was serves J3.10, which is GND."
+    },
+    {
+     "id": "C41",
+     "serves": "J3.1"
+    },
+    {
+     "id": "R23",
+     "serves": "J3.8"
+    },
+    {
+     "id": "D4",
+     "serves": "J3.1"
+    }
+   ],
+   "group": "gsm",
+   "flow": 3,
+   "edge": "W",
+   "_edge_note": "W, not E. OWNER DECISION 2026-09-16: the west edge is the only side of the GSM pocket that is a real board edge -- its south is the J1 stack connector, its north the bench-power strip, its east the interior. The card mouth faces west."
+  },
+  {
+   "name": "gsm_rf",
+   "anchor": "J2",
+   "parts": [
+    {
+     "id": "C8",
+     "serves": "U5.32",
+     "_serves_note": "On GSM_ANT (C8.1, R3.1, U5.32) -- the MODULE side of the series R3. It never touches J2; the old serves J2.2 named a ground pin two components away."
+    },
+    {
+     "id": "R3",
+     "serves": "U5.32",
+     "_serves_note": "The series element of the pi, on GSM_ANT at the module. Old serves J2.1 was the far side of itself."
+    },
+    {
+     "id": "C9",
+     "serves": "J2.1"
+    },
+    {
+     "id": "R4",
+     "serves": "J2.1"
+    }
+   ],
+   "group": "gsm",
+   "flow": 3,
+   "edge": "W",
+   "_edge_note": "W, not S. Same reason as gsm_sim, and the Adafruit FONA confirms the pattern: its u.FL sits 0.25 mm from the board edge and 17.9 mm from the module -- edge access outranks a short RF run."
+  },
+  {
+   "name": "lvl_shift",
+   "anchor": "U7",
+   "parts": [
+    {
+     "id": "C47",
+     "serves": "U7.2"
+    },
+    {
+     "id": "C48"
+    },
+    {
+     "id": "C49",
+     "serves": "U7.19"
+    },
+    {
+     "id": "R15",
+     "serves": "U7.10"
+    }
+   ],
+   "group": "gsm",
+   "flow": 3
+  },
+  {
+   "name": "usb_if",
+   "anchor": "J4",
+   "parts": [
+    {
+     "id": "R9",
+     "serves": "J4.A5"
+    },
+    {
+     "id": "R10",
+     "serves": "J4.B5"
+    },
+    {
+     "id": "U2",
+     "serves": "J4.A4B9"
+    },
+    {
+     "id": "R29",
+     "serves": "U1.52"
+    },
+    {
+     "id": "R28",
+     "serves": "U1.51"
+    },
+    {
+     "id": "C43",
+     "serves": "J4.B4A9"
+    }
+   ],
+   "flow": 3,
+   "edge": "E"
+  },
+  {
+   "name": "bench_pwr",
+   "anchor": "U3",
+   "parts": [
+    {
+     "id": "D5",
+     "serves": "U3.3",
+     "_role": "series",
+     "_note": "Series input diode (VBUS_USB -> +5V), NOT a satellite of U3.3: it is placed at J4, the only source of VBUS_USB on this board (4.96 mm to its VBUS pad). C24 at 2.80 mm is what actually decouples U3.3."
+    },
+    {
+     "id": "D2",
+     "serves": "U3.2",
+     "_role": "series",
+     "_note": "Series ORing diode (BENCH_3V3 -> +3V3) and the block's EXIT, NOT a satellite: it sits on the east flank so the +3V3 run leaves toward the MCU. Its Vf IS the ORing threshold -- avionics decision 16."
+    },
+    {
+     "id": "C25",
+     "serves": "U3.2",
+     "_role": "compensation",
+     "_note": "The AMS1117's output cap is part of its frequency compensation, so it belongs at the output PIN. Was serves: U3.4 -- the SOT-223 tab, which is the SAME NODE as pin 2 but sits on the far (west) side of the body, so the audit measured C25 at 9.24 mm and read it as a stray. It is 3.30 mm from pin 2, against a ~3.06 mm geometric floor set by the SOT-223 courtyard. The tab stays the heat path and the pour anchor."
+    }
+   ],
+   "flow": 1.0,
+   "_note": "Bench power in the NW corner, 2026-09-16. U3 at rot 0 aims its tab WEST into the (105,105) mounting-hole keep-out -- dead for parts, live for copper -- which is what pays for the 324 mm2 top-side BENCH_3V3 spreader. The whole block sits north of y=115.5, so the 44 x 49 mm free rectangle the GSM group needs is unchanged. See block-references.md."
+  },
+  {
+   "name": "lora",
+   "anchor": "U4",
+   "parts": [
+    {
+     "id": "C33",
+     "serves": "U4.3"
+    },
+    {
+     "id": "C34"
+    },
+    {
+     "id": "R14",
+     "serves": "U4.4"
+    },
+    {
+     "id": "R39",
+     "serves": "U4.4"
+    }
+   ],
+   "flow": 3,
+   "edge": "E",
+   "_edge_note": "E, the user's call 2026-09-15, restated 2026-09-16: what must reach the east edge is the module's OWN IPEX (at the pin-1 corner: 1.0 mm in from the pin 1-8 edge, 1.5 mm in from the pin-1 short edge, datasheet p9), with a clear coax lane to the edge. J_LORAANT is gone (the IPEX is fitted on C2764087). At rot 180 the pin-1 corner is the module's SE corner facing east; the module slid +2.0 mm so its courtyard is 7.0 mm from the edge and the IPEX ~6.5 mm, the lane (y 149.8..153.1) kept free; the three satellites stack NORTH of the lane on the east flank, inside the 2.5 mm body-to-edge SOP, which is what sets the 7.0 -- hence edge_gap_mm 7.5. BUS ORDER: LORA_BUSY/LORA_DIO1 swapped on the MCU (GPIO9/GPIO14), 10 -> 7 crossings. Costs SPI bundle +2.4 mm.",
+   "edge_gap_mm": 7.5
+  },
+  {
+   "name": "arm_kill",
+   "anchor": "Q6",
+   "parts": [
+    {
+     "id": "Q4",
+     "serves": "Q6.1"
+    },
+    {
+     "id": "R6",
+     "serves": "Q6.1"
+    },
+    {
+     "id": "Q5",
+     "serves": "Q6.1"
+    }
+   ],
+   "flow": 3
+  },
+  {
+   "name": "buzzer",
+   "anchor": "BZ1",
+   "parts": [
+    {
+     "id": "Q1",
+     "serves": "BZ1.2"
+    },
+    {
+     "id": "R16"
+    },
+    {
+     "id": "D3",
+     "serves": "BZ1.2"
+    }
+   ],
+   "flow": 1.0
+  },
+  {
+   "name": "heartbeat_led",
+   "anchor": "D6",
+   "parts": [
+    {
+     "id": "C31",
+     "serves": "D6.1"
+    },
+    {
+     "id": "C32"
+    }
+   ],
+   "flow": 1.0
+  },
+  {
+   "name": "test_points",
+   "anchor": "TP6",
+   "parts": [
+    {
+     "id": "TP4"
+    },
+    {
+     "id": "TP2"
+    },
+    {
+     "id": "TP3"
+    },
+    {
+     "id": "TP5"
+    },
+    {
+     "id": "TP1"
+    }
+   ],
+   "flow": 1.0
+  },
+  {
+   "name": "mcu_core_bulk_3v3",
+   "anchor": "C4",
+   "parts": [
+    {
+     "id": "C3"
+    }
+   ],
+   "attach": "U1.49",
+   "flow": 3,
+   "group": "mcu"
+  },
+  {
+   "name": "gsm_pwr_bulk_5v",
+   "anchor": "C30",
+   "parts": [
+    {
+     "id": "C27",
+     "serves": "U6.2",
+     "_serves_why": "C_LDOI2 10uF at the MIC29302 input (plan.json serves U4.2 = designator U6.2)"
+    },
+    {
+     "id": "C28",
+     "serves": "U6.2",
+     "_serves_why": "C_LDOI3 22uF low-ESR ceramic at the LDO INPUT where the 2 A burst is drawn"
+    }
+   ],
+   "attach": "U6.2",
+   "flow": 1.0,
+   "group": "gsm",
+   "_note": "+5V bulk, half A (three 1210/0603) -- split 2026-09-15 so the packer can seat it: the whole five-cap bank (10 x 18 mm) had no pocket on the 75 mm board"
+  },
+  {
+   "name": "gsm_pwr_bulk_5v_b",
+   "attach": "U6.2",
+   "flow": 1.0,
+   "group": "gsm",
+   "anchor": "C29",
+   "parts": [],
+   "_note": "+5V bulk, half B (the 1210 ceramic), attached to the regulator input. C6 (470 uF electrolytic) moved to stack_bulk 2026-09-16: it is the SLOW bulk at the J1 +5V entry (plan.json stack_bulk note) and serves J1.5, not U6.2."
+  },
+  {
+   "name": "gsm_pwr_bulk_4v0",
+   "anchor": "C46",
+   "parts": [
+    {
+     "id": "C45",
+     "serves": "U5.35",
+     "_serves_why": "C_VB_A2 second 100uF tantalum CA, same node"
+    }
+   ],
+   "attach": "U6.4",
+   "flow": 1.0,
+   "group": "gsm"
+  },
+  {
+   "name": "bench_pwr_bulk_5v",
+   "anchor": "C52",
+   "parts": [
+    {
+     "id": "C5"
+    },
+    {
+     "id": "C24"
+    }
+   ],
+   "attach": "U3.3",
+   "flow": 1.0
+  }
+ ],
+ "_serves_audit": [
+  "mcu_core: C_IO1 serves the anchor's rail pin U1.1 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO2 serves the anchor's rail pin U1.11 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO3 serves the anchor's rail pin U1.20 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO4 serves the anchor's rail pin U1.30 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO5 serves the anchor's rail pin U1.38 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_IO6 serves the anchor's rail pin U1.44 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_QIO serves the anchor's rail pin U1.45 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_OTP serves the anchor's rail pin U1.49 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_AVD serves the anchor's rail pin U1.53 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_3V3B serves the anchor's rail pin U1.54 (shares only ['+3V3', 'GND'])",
+  "mcu_core: C_DV1 serves the anchor's rail pin U1.6 (shares only ['+1V1', 'GND'])",
+  "mcu_core: C_DV2 serves the anchor's rail pin U1.23 (shares only ['+1V1', 'GND'])",
+  "mcu_core: C_DV3 serves the anchor's rail pin U1.39 (shares only ['+1V1', 'GND'])",
+  "mcu_vreg: C_VIN is a bus member (shares no net with L_VREG)",
+  "mcu_vreg: C_1V1 serves the anchor's rail pin L_VREG.2 (shares only ['+1V1'])",
+  "mcu_vreg: R_AVDD is a bus member (shares no net with L_VREG)",
+  "mcu_vreg: C_AVDD is a bus member (shares no net with L_VREG)",
+  "mcu_flash: C_FLS serves the anchor's rail pin U6.8 (shares only ['+3V3', 'GND'])",
+  "mcu_boot: SW1 serves the anchor's rail pin SW2.4 (shares only ['GND'])",
+  "mcu_boot: R_BOOT is a bus member (shares no net with SW2)",
+  "stack_if: R_Q3G serves the anchor's rail pin J1.3 (shares only ['GND'])",
+  "stack_if: C_RSTP serves the anchor's rail pin J1.4 (shares only ['GND'])",
+  "stack_bulk: C_5VD serves the anchor's rail pin C_5VB.1 (shares only ['+5V', 'GND'])",
+  "stack_bulk: C_3V3L serves the anchor's rail pin C_5VB.2 (shares only ['GND'])",
+  "stack_bulk: C_3V3D is BULK on GND -- every GND pin of C_5VB already has its decoupler; bus member",
+  "can_xcvr: C_CAN serves the anchor's rail pin U7.3 (shares only ['+3V3', 'GND'])",
+  "can_term: JP_T1 is a bus member (shares no net with R_T2)",
+  "gsm_pwr: C_LDOI serves the anchor's rail pin U4.2 (shares only ['+5V', 'GND'])",
+  "gsm_pwr: C_LDOI2 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_LDOI3 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_LDOI4 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_LDOI5 is BULK on +5V -- every +5V pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_VB_A1 serves the anchor's rail pin U4.4 (shares only ['+4V0', 'GND'])",
+  "gsm_pwr: C_VB_A2 is BULK on +4V0 -- every +4V0 pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: C_VB_B is BULK on +4V0 -- every +4V0 pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: R_VS1 is BULK on +4V0 -- every +4V0 pin of U4 already has its decoupler; bus member",
+  "gsm_pwr: R_VS2 serves the anchor's rail pin U4.3 (shares only ['GND'])",
+  "gsm_pwr: C_VS serves the anchor's rail pin U4.6 (shares only ['GND'])",
+  "gsm_mod: C_GSM serves the anchor's rail pin U3.34 (shares only ['+4V0', 'GND'])",
+  "gsm_mod: R_Q2G serves the anchor's rail pin U3.8 (shares only ['GND'])",
+  "gsm_sim: C_SIM_R serves the anchor's rail pin J5.5 (shares only ['GND'])",
+  "gsm_sim: C_SIM_C serves the anchor's rail pin J5.9 (shares only ['GND'])",
+  "gsm_sim: C_SIM_D serves the anchor's rail pin J5.10 (shares only ['GND'])",
+  "gsm_rf: C_ANT1 serves the anchor's rail pin J3.2 (shares only ['GND'])",
+  "lvl_shift: C_VCCA serves the anchor's rail pin U5.2 (shares only ['VDD_EXT', 'GND'])",
+  "lvl_shift: C_VCCA2 is BULK on VDD_EXT -- every VDD_EXT pin of U5 already has its decoupler; bus member",
+  "lvl_shift: C_VCCB serves the anchor's rail pin U5.19 (shares only ['+3V3', 'GND'])",
+  "usb_if: R_USBP is a bus member (shares no net with J6)",
+  "usb_if: R_USBN is a bus member (shares no net with J6)",
+  "bench_pwr: D_VBUS serves the anchor's rail pin U14.3 (shares only ['+5V'])",
+  "bench_pwr: C_VSYS is BULK on +5V -- every +5V pin of U14 already has its decoupler; bus member",
+  "bench_pwr: C_5V is BULK on +5V -- every +5V pin of U14 already has its decoupler; bus member",
+  "bench_pwr: C_LDI is BULK on +5V -- every +5V pin of U14 already has its decoupler; bus member",
+  "lora: C_LORA1 serves the anchor's rail pin U2.3 (shares only ['+3V3', 'GND'])",
+  "lora: C_LORA2 is BULK on +3V3 -- every +3V3 pin of U2 already has its decoupler; bus member",
+  "buzzer: R_Q1G is a bus member (shares no net with BZ1)",
+  "heartbeat_led: C_LED serves the anchor's rail pin LED1.1 (shares only ['+5V', 'GND'])",
+  "heartbeat_led: C_LEDB is BULK on +5V -- every +5V pin of LED1 already has its decoupler; bus member",
+  "test_points: TP_5V is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_3V3 is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_4V0 is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_GND is a bus member (shares no net with TP_VDDEXT)",
+  "test_points: TP_1V1 is a bus member (shares no net with TP_VDDEXT)",
+  "flow: stack_if (W) -> ... -> usb_if (E); ranks stack_if=0.0, stack_bulk=1.0, gsm_pwr=1.0, bench_pwr=1.0, buzzer=1.0, heartbeat_led=1.0, test_points=1.0, gsm_mod=2.0, mcu_core=3, mcu_vreg=3, mcu_xtal=3, mcu_flash=3, mcu_boot=3, can_xcvr=3, can_term=3, gsm_sim=3, gsm_rf=3, lvl_shift=3, usb_if=3, lora=3, arm_kill=3",
+  "stack_bulk: 1 bulk cap(s) on +5V kept as a bank (C_5VD) -- the only load has one +5V pin",
+  "stack_bulk: 3 decoupling cap(s) distributed to their loads",
+  "mcu_core: 2 bulk cap(s) on +3V3 split into mcu_core_bulk_3v3, attached to U1.49",
+  "gsm_pwr: 5 bulk cap(s) on +5V split into gsm_pwr_bulk_5v, attached to U4.2",
+  "gsm_pwr: 2 bulk cap(s) on +4V0 split into gsm_pwr_bulk_4v0, attached to U4.4",
+  "bench_pwr: 3 bulk cap(s) on +5V split into bench_pwr_bulk_5v, attached to U14.3",
+  "stack_bulk: anchor C_5VB is owned by gsm_pwr_bulk_5v; re-anchored on C_5VD",
+  "2026-09-15 datasheet pass on the MCU master (knowledge/component-layout-rules.json): every cap below sits on the same two nets as before, so this changes WHICH physical part serves a pin and nothing electrical. C15 (4.7uF) moves to the DVDD pin FURTHEST from the regulator (pin 23, bottom edge) per RP2350-DVDD-FAR / VOUT-SECOND-BULK and C14 (100nF) takes pin 39 per RP2350-DVDD-NEAR -- they were the wrong way round. C50 (4.7uF) becomes CIN at VREG_VIN per RP2350-VREGVIN-CIN, which a 100nF cannot satisfy; C35 (100nF) moves to QSPI_IOVDD. R7+C11 are pinned to VREG_AVDD per RP2350-VREG-AVDD-RC."
+ ],
+ "_ids": "designators (annotation.json), not plan ids"
+}

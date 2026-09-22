@@ -31,6 +31,7 @@ then GET /api/png?zoomComp=<designator>. Rotation sense of anchored plans is
 verified for 0/90/180/270 via the preview loop — always eyeball the PNG.
 """
 import argparse
+import time
 import json
 import math
 import sys
@@ -41,7 +42,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from edabridge import exj, preflight, DOC_PCB  # noqa: E402
+from edabridge import BridgeError, exj, preflight, DOC_PCB  # noqa: E402
 
 MM = 0.0254  # 1 mil = 0.0254 mm ; API coordinates are mil
 LAYER = {"TOP": 1, "BOTTOM": 2, "MULTI": 12}
@@ -222,7 +223,34 @@ if (!poly) return {{err: 'createComplexPolygon returned undefined'}};
 const prim = {call};
 {rebuild}
 return {{id: prim && prim.getState_PrimitiveId ? prim.getState_PrimitiveId() : (prim ? 'created' : null)}};"""
-        r = exj(js, timeout=120)
+        # create() 500s with the Chinese "cannot create pour, parameters may be
+        # wrong" while the app is still rebuilding the PREVIOUS pour's copper
+        # (the identical polygon creates fine two seconds later -- verified
+        # 2026-09-19, the second of seven pours failed, all variants passed
+        # once the app was idle). Retry a few times before believing it.
+        r = None
+        for attempt in range(4):
+            try:
+                r = exj(js, timeout=120)
+            except BridgeError as e:
+                r = {"err": str(e)[:120]}
+            if r and r.get("id"):
+                break
+            # The refused call can STILL have created the pour (2026-09-19: the
+            # error came back, the pour was on the board, and the retry made a
+            # twin the app renamed IN2 -> IN3; same-net twins never fill). Look
+            # for it by name before retrying.
+            if kind == "pours" and item.get("name"):
+                time.sleep(2.0)
+                found = exj(f"""const want={json.dumps(item['name'])}; const out=[];
+for (const p of await eda.pcb_PrimitivePour.getAll()) {{ const n=p.getState_PourName?p.getState_PourName():''; if (n===want && p.getState_Net()==={json.dumps(net)} && p.getState_Layer()==={lid}) out.push(p.getState_PrimitiveId()); }}
+return out;""", timeout=60)
+                if found:
+                    print(f"  create {kind[:-1]} on {lname} reported an error but the pour is on the board: {found[0]}")
+                    r = {"id": found[0]}
+                    break
+            print(f"  create {kind[:-1]} on {lname} refused (attempt {attempt + 1}): {r}; waiting for the app")
+            time.sleep(2.5 * (attempt + 1))
         if not r or r.get("err") or not r.get("id"):
             sys.exit(f"FAILED creating {kind[:-1]} on {lname}: {r}")
         created.append(f"{kind[:-1]}:{r['id']}")

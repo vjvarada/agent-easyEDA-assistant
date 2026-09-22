@@ -1,0 +1,33 @@
+{
+ "board": "n600-kicad",
+ "created": "2026-09-10",
+ "stage": "E",
+ "stages": {
+  "A": {
+   "status": "done"
+  },
+  "B": {
+   "status": "done"
+  },
+  "C": {
+   "status": "done"
+  },
+  "D": {
+   "status": "done"
+  },
+  "E": {
+   "status": "active"
+  },
+  "F": {
+   "status": "pending"
+  },
+  "G": {
+   "status": "pending"
+  },
+  "H": {
+   "status": "pending"
+  }
+ },
+ "handoffs": [],
+ "accepted_failures": []
+}

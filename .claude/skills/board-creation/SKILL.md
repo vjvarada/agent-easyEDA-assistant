@@ -108,11 +108,11 @@ through a decision that was not its to make.
 | **A** | Schematic v1 | author a coordinate-free `plan.json`, run the compiler chain | — |
 | **B** | Placement | solve, floorplan, score, present | **fine-tunes by hand and locks** |
 | **C** | Feedback | propose pin moves, **priced in mm** | approves each one |
-| **D** | Widths + rules | measure per-net width ceilings, install, verify | — |
-| **E** | Routing | brief the autoroute dialog, finish leftovers | **hand-routes the dense part first, locks** |
+| **D** | Widths + rules | measure per-net width ceilings, install, verify, **write the routing ladder** (`routeorder.py --write`) | — |
+| **E** | Routing | walk the ladder: tier 1 by hand, then **one router pass per tier**, brief the dialog each time, finish leftovers | **hand-routes tier 1 (the dense part's critical nets) first, locks** |
 | **F** | Copper | pours → verify fill → stitch → orphan audit | — |
-| **G** | Pre-fab review | run every gate, triage every finding | accepts or defers each |
-| **H** | Silkscreen ×2 → ship | designators, then **connector legends** | places legends, confirms the order |
+| **G** | Pre-fab review | run every gate, **drive every `dsrules` row class to zero**, re-derive the value rules from the PDFs, triage every finding | accepts or defers each |
+| **H** | Silkscreen ×2 → **lock** → ship | designators, then **connector legends**, then the lock pass | places legends, confirms the order |
 
 Two stages are where the time actually goes, and both are commonly skipped:
 
@@ -121,6 +121,21 @@ Once the parts are down it is a measurable question — so re-open it, and price
 every proposal in millimetres. `netmove.py` makes this surgical; `schgen` would
 wipe the sheet for a two-character change. **Measure before committing**: a full
 MCU remap once bought only 9 % of wirelength and was correctly rejected.
+
+**Pass P (power) runs inside stage E, between tier 1 and tier 2.** Every power
+net is a poured region on one inner layer with a locked via at each rail pin --
+`power-budget.json` -> `regioncheck` -> `powervias --apply` -> `coppergen --apply`
+-> Copper Manager **Rebuild All** -> `planecheck`. Power is never given to the
+router. Two things that look like details and are not: regions must not overlap
+(pour priority does not work -- an island created after a rail poured nothing),
+and the **pad-to-plane hop is part of the power budget** — a 0.3 mm barrel is
+about a 20 mil trace (~0.9 A), so a 2 A terminal on one via is a 0.9 A
+connection behind a 5 A pad, and nothing else reports it. Size every drop from
+the budget (`powervias --budget --top-up`, margin 1.25) and re-measure. A terminal
+needing 2+ vias gets a **tab** (`padfield`): full pad width to the pad's EDGE,
+45 degree taper outside it, chamfered corners, never wider than the pad and never
+laid across another pad. `planecheck` judges all of that on the live board. Rate heating on RMS
+and IR drop on the peak.
 
 **Stage E exists because routing resource is not uniform and is consumed
 irreversibly.** Mid-route on the reference board, Top was **89 % consumed within
@@ -151,6 +166,28 @@ Report every finding with its severity *and* whether it blocks fabrication, and
 **read the failures before believing them** — several gates threshold-graze on
 correct work, and reporting a graze as a defect is how a review gets ignored.
 
+**Three things stage G is not, and each cost a defect on stratos2-comms:**
+
+1. **It is not a gate run.** `dsrules` prints five row classes and closes only
+   one of them by itself. **FIGURE** rows must be *rendered and looked at* (a
+   keep-out came back mirrored in Y after two careful text re-readings),
+   **MANUAL** rows are worked one by one, **GAP** rows mean the rule database has
+   nothing and you must go write the rule.
+2. **It is not only about the board.** Every gate compares the board to the
+   rules; **nothing compares the rules to the datasheets.** Re-derive every rule
+   that sets a value. Two defects were found this way, both in the rule file —
+   and one was in a *shared* file, in the permissive direction, so it would have
+   made wrong boards pass on **every** project using that part.
+3. **It does not end when the gates are green.** It ends when every accepted
+   deviation carries a **number**, ranked in two separate columns —
+   manufacturing risk and functional risk — and the closing question has been
+   asked out loud. Record **rejected** proposals with their numbers too, or the
+   next reviewer raises them again.
+
+Also review your OWN fix batch before starting the next one (user directive): an
+agent's edits are unreviewed changes like any other, and a write is not evidence
+— only a later read that measures the property you actually claimed.
+
 Then stop. `placePcbOrder()` and `placeSmtComponentsOrder()` **spend real money
 and need explicit per-order confirmation every time**, even if the user
 pre-approved the surrounding automation.
@@ -164,3 +201,40 @@ pre-approved the surrounding automation.
 | the placement run order | `knowledge/pcb-placement-pipeline.md` (Part 8) |
 | drawing the schematic | skill `schematic-generation` |
 | a rule's exact numbers and which gate enforces it | `rules.py can termination`, `rules.py --manual` |
+
+## KiCad boards (branch `kicad`) -- same eight stages, files-first tools
+
+A board whose directory holds `<b>.kicad_pcb` / `<b>.kicad_sch` is a KiCad board. `boardstate.py`
+selects the KiCad stage table (`boardstate_kicad.py`) automatically: same ids, owners and handoffs,
+but every chain writes files and every gate is offline (`kicad-cli` judges; no bridge, no live
+document). Start each session with:
+
+```bash
+python .claude/scripts/kicadcheck.py --board <b>        # the edacheck of the fork: env, libs, caches, sync, parity
+python .claude/scripts/boardstate.py status --board <b>
+```
+
+The chains, stage by stage (all under `.claude/scripts/`):
+
+| Stage | KiCad chain |
+|---|---|
+| A schematic | `kicadlib --from-plan fetch/metrics/tables` -> `AGENT_CACHE_DIR=cache-kicad schlayout plan.json -o ir.json` -> `schgen_k` (netlist == plan, ERC 0; refuses over un-absorbed edits) |
+| B placement | `pcbgen_k --layers N` -> `outlinegen_k` -> `pcbplan_k --write` -> USER places + locks the fixed parts (connectors, mounting) -> **reference-first, three steps** (`knowledge/pcb-placement-pipeline.md` §8.6, the user's method): (1) GATHER `boards/<b>/block-references.md` + `block-templates.json` (vendor figure per block read by eye from a rendered page, a real board with the same part measured with `kicadsnap`); (2) STAGE `stageblocks_k --board <b>` (every block a rigid group OUTSIDE the outline on a lab copy, `overlapfix_k` after the write, render `--blocks`) and the USER judges the gallery; (3a) ANCHORED `anchorplace_k --board <b>`: only the blocks on the USER's fixed parts, their satellites composed round those anchors from the human reference (nothing else moves onto the board until the user says which block next); (3b) PLACE the rest as directed: `floorplan.json` + `placeloop_k` (bounded, one scorecard per iteration) or by hand -- `autolayout_k --place-only --apply` runs rip-up, pcblayout, pcbcompose, pcbplace_k, **overlapfix_k**, placescore/routability/placereview; F.CrtYd is the courtyard, so the gate agrees with KiCad DRC) -> USER fine-tunes -> `learnplace`. Every step notes the hub (`livehub`). |
+| C feedback | `kicadrun pinswap.py` -> edit `plan.json` -> `schgen_k` -> `pcbupdate_k --apply` (never re-places) -> `ripup_k --nets <changed>` |
+| D widths | `netclasses.json` -> `netrules_k --apply` -> `--verify` |
+| E routing | `autolayout_k --board <b> --route-only --apply` = `powerpoly_k` (power/thermal polygons per high-current net) + `coppergen_k --gnd-pours` -> Freerouting class by class, widest first, first class imported LOCKED, polygon/plane nets as obstacles -> polygon nets the fill missed -> `gridroute` for trapped pins -> stitch, silk, DRC -> `route-score.json` + `route-feedback.json`. `--candidates N` routes N placements and keeps the best. Only the leftovers it reports are hand work (`tracegen_k --lock`, `kicadroute`). |
+| F copper | `coppergen_k --gnd-pours --apply --refill` (+ plan JSON) -> `stitchvias_k --apply` |
+| G review | every gate (`boardstate gate --stage G`) + `fpvalidate_k`, `bomcheck_k`, the reviewer's sweep |
+| H silk + ship | `silkname_k --apply` -> legends by hand -> `mfgexport_k` (DRC-gated Gerber/BOM/CPL) |
+
+Co-editing: `schwatch_k --board <b> status|once|watch` detects eeschema saves; `schsync_k changes`
+classifies them (plan / solver / derived); `schlayout --absorb boards/<b>/live.json` folds them
+into the plan (verified exact 47/47 on n600); `schwatch_k rebaseline` clears the banner.
+Every coordinate contract is in `knowledge/kicad-semantics.md` (E1-E9) -- read it before touching
+rotation, mirror, clearance or zone semantics.
+
+Regression for the engine itself: `placetest.py` (fixture n600, baseline in `.claude/scripts/fixtures/`).
+Pin moves after placement (stage C) are one command on KiCad: `netmove_k --board <b> --move "NET:U1.9->U1.25" --apply`
+(plan -> IR -> sheet -> board -> ripup, guarded). A glanceable status page: `kicadstatus.py --board <b>`
+-> `.tmp/<b>-status.html` (Simple Browser); there is no preview server for KiCad boards -- pcbnew and
+eeschema are the human's view and git is the checkpoint.

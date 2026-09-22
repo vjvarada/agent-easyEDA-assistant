@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 import math
 import pathlib
 import re
@@ -42,15 +43,30 @@ DB = ROOT / "knowledge" / "component-layout-rules.json"
 
 
 def load_bom(board):
-    """{designator: {value, lcsc}} from the board plan."""
+    """{designator: {value, lcsc}} for the designators the BOARD actually carries.
+
+    The plan keys parts by PLAN ID (`C_DV1`), the board by DESIGNATOR (`C13`), and on a KiCad
+    `semantic` board the two never look alike. Reading only the plan therefore resolved no value
+    at all and every `value+proximity` rule printed `?` and FAILED -- on 2026-09-15 that reported
+    three correct RP2350 decouplers (100nF/100nF/4.7uF, all inside their distance) as datasheet
+    violations, and would have reported a genuinely wrong cap identically. `annotation.json` is the
+    stable id->designator record, so it is read FIRST and the plan fills in behind it.
+    """
+    out = {}
+    ann = ROOT / "boards" / board / "annotation.json"
+    if ann.exists():
+        for pid, rec in (json.loads(ann.read_text(encoding="utf-8")).get("parts") or {}).items():
+            des = rec.get("ref") or rec.get("designator")
+            if des:
+                out[des] = {"lcsc": rec.get("lcsc"), "q": rec.get("description") or "",
+                            "value": rec.get("value")}
     p = ROOT / "boards" / board / "plan.json"
     if not p.exists():
-        return {}
-    out = {}
+        return out
 
     def walk(o):
         if isinstance(o, dict):
-            if "id" in o and ("lcsc" in o or "search_query" in o):
+            if "id" in o and ("lcsc" in o or "search_query" in o) and o["id"] not in out:
                 out[o["id"]] = {
                     "lcsc": o.get("lcsc"),
                     "q": o.get("search_query") or "",
@@ -67,11 +83,13 @@ def load_bom(board):
 def cap_value(entry):
     """nF from a BOM search_query / value string, or None."""
     s = (entry.get("value") or "") + " " + (entry.get("q") or "")
-    m = re.search(r"(\d+(?:\.\d+)?)\s*([munµ]?)F", s, re.I)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*([pmunµ]?)F", s, re.I)
     if not m:
         return None
     v = float(m.group(1))
-    return {"u": 1000.0, "µ": 1000.0, "n": 1.0, "m": 1e6, "": 1e9}[
+    # `p` was missing until 2026-09-16, so every pF part read as "not a capacitor" and the
+    # SIM800C's 33 pF / 10 pF rule failed as "no cap on +4V0 near U5"
+    return {"p": 0.001, "u": 1000.0, "µ": 1000.0, "n": 1.0, "m": 1e6, "": 1e9}[
         m.group(2).lower().replace("μ", "u") if m.group(2) else ""] * v
 
 
@@ -84,6 +102,40 @@ def main():
 
     db = json.loads(DB.read_text(encoding="utf-8"))
     bom = load_bom(a.board)
+    # A decoupling cap can satisfy exactly ONE supply pin. The pin is resolved through the pin_map
+    # so that three pins on a shared rail cannot all point at one cap -- but the SEARCH still took
+    # the nearest cap on the net, so the same thing came back the other way round: on 2026-09-15 a
+    # 0.8 mm slide of C35 pushed C10 to 2.46 mm from the USB_OTP pin it serves (max 2.0) and the
+    # gate still read `ok`, because C35 had drifted close enough to answer for BOTH pins. A cap
+    # counted twice is a decoupler the board does not have.
+    claimed: dict[str, str] = {}
+    # WHICH cap the rule is about. The design says so: pcbplan's `serves` names the satellite that
+    # exists to decouple a given pin. Measuring the NEAREST cap on the net instead answers a
+    # weaker question -- is some cap near this pin -- and on 2026-09-15 that let a 0.8 mm slide
+    # push C10 to 2.46 mm from the USB_OTP pin it serves (max 2.0) while the gate read `ok`,
+    # because a neighbouring rail cap had drifted within 1.74 mm and answered in its place. The
+    # assigned part is measured when there is one, and named in the line so the two cannot be
+    # confused; with no assignment the nearest cap is still the best available answer.
+    serves: dict[str, str] = {}      # "U1.53" -> "C10"  (the first assignment; the DVDD path uses it)
+    serves_all: dict[str, list] = {}  # "U5.35" -> ["C57", "C56", "D7", "C45"]: a pin may carry several
+    _pp = ROOT / "boards" / a.board / "pcbplan.json"
+    if _pp.exists():
+        for _b in (json.loads(_pp.read_text(encoding="utf-8")).get("blocks") or []):
+            for _q in _b.get("parts") or []:
+                if _q.get("serves"):
+                    serves.setdefault(str(_q["serves"]), _q["id"])
+                    serves_all.setdefault(str(_q["serves"]), []).append(_q["id"])
+    _ann = ROOT / "boards" / a.board / "annotation.json"
+    if _ann.exists() and serves:
+        _map = {k: (v.get("ref") or k) for k, v in
+                (json.loads(_ann.read_text(encoding="utf-8")).get("parts") or {}).items()}
+        # pcbplan.json is DESIGNATOR-keyed; a token that is already a board designator must NOT be
+        # remapped as a plan id -- `U5` is both the SIM800C's designator and the TXS0108E's plan
+        # id, and remapping it to `U7` erased every SIM800C assignment (2026-09-16, E12.15 class)
+        _refs = set(_map.values())
+        _m = lambda tok: tok if tok in _refs else _map.get(tok, tok)
+        serves = {f"{_m(k.split('.')[0])}.{k.split('.', 1)[1]}": _m(v) for k, v in serves.items()}
+        serves_all = {f"{_m(k.split('.')[0])}.{k.split('.', 1)[1]}": [_m(v) for v in vs] for k, vs in serves_all.items()}
 
     snapf = a.snapshot
     if not snapf:
@@ -98,12 +150,22 @@ def main():
         return {p.get("net") for p in comps[des]["pads"] if p.get("net")}
 
     # --- which designators match which rule set ---------------------------
+    # a MODULE has no `search_query` in the plan (it is bought by LCSC code), so `q` is empty
+    # and its footprint name is the package, not the part: SIM800C on jlc:GSM-SMD_42P matched
+    # nothing for three days and its rule set was never measured (2026-09-16). The annotated
+    # VALUE carries the MPN.
+    import json as _json
+    _ann_p = Path("boards") / a.board / "annotation.json"
+    _val = {}
+    if _ann_p.exists():
+        for _v in (_json.loads(_ann_p.read_text(encoding="utf-8")).get("parts") or {}).values():
+            _val[_v.get("ref")] = (_v.get("value") or "").upper()
     matched = []
     for spec in db["components"]:
         m = spec["match"]
         for des, c in comps.items():
             fp = (c.get("footprint_name") or "").upper()
-            q = (bom.get(des, {}).get("q") or "").upper()
+            q = ((bom.get(des, {}).get("q") or "") + " " + _val.get(des, "")).upper()
             mpn = (m.get("mpn") or "").upper()
             hit = False
             if m.get("footprint_like") and m["footprint_like"].upper() in fp:
@@ -153,20 +215,33 @@ def main():
                 need_nf = 100.0 if rid.endswith("NEAR") else 4700.0
                 for p in want:
                     # nearest cap on +1V1 with a GND pad
-                    best = None
+                    want_d = serves.get(f"{des}.{p['n']}")
+                    best = taken = None
                     for d2, c2 in comps.items():
                         if len(c2["pads"]) != 2 or not d2.startswith("C"):
+                            continue
+                        if want_d and d2 != want_d:
                             continue
                         if nets_of(d2) != {"+1V1", "GND"}:
                             continue
                         for q2 in pads_on(d2, "+1V1"):
                             dd = math.dist(q2, p["at_mm"])
+                            if d2 in claimed:
+                                if taken is None or dd < taken[0]:
+                                    taken = (dd, d2)
+                                continue
                             if best is None or dd < best[0]:
                                 best = (dd, d2)
                     if best is None:
-                        fails.append((rid, f"pin {p['n']}: no +1V1 decap at all"))
+                        if taken:
+                            fails.append((rid, f"pin {p['n']}: its only near +1V1 decap is {taken[1]} "
+                                               f"@ {taken[0]:.2f} mm, already counted for "
+                                               f"{claimed[taken[1]]} -- one cap cannot decouple two pins"))
+                        else:
+                            fails.append((rid, f"pin {p['n']}: no +1V1 decap at all"))
                         continue
                     dd, d2 = best
+                    claimed[d2] = f"{rid} pin {p['n']}"
                     got = cap_value(bom.get(d2, {}))
                     ok_v = got is not None and abs(got - need_nf) < need_nf * 0.3
                     ok_d = dd <= r.get("max_mm", 3.0)
@@ -184,7 +259,17 @@ def main():
                 # three shared-rail pins, one cap, three false greens.
                 ROLE = {"RP2350-VREGVIN-CIN": "VREG_VIN",
                         "RP2350-USBOTP-DECAP": "USB_OTP_VDD",
-                        "RP2350-ADCAVDD-DECAP": "ADC_AVDD"}.get(rid)
+                        "RP2350-ADCAVDD-DECAP": "ADC_AVDD",
+                        # the AMS1117's compensation cap belongs at VOUT, and in SOT-223 VOUT is
+                        # BOTH pin 2 and the tab (pad 4) -- measuring to the nearer of the two is
+                        # correct, they are the same node
+                        "AMS1117-COUT-NEAR": "VOUT",
+                        # the SIM800C and Ra-01SH proximity rules fell to MANUAL for three days
+                        # because nothing here named their pin (2026-09-16): every value+proximity
+                        # rule needs a ROLE, or it is not measured and the board reads green
+                        "SIM800C-VBAT-BYPASS": "VBAT",
+                        "SIM800C-VBAT-RF-ZENER": "VBAT",
+                        "RA01SH-SUPPLY-DECAP": "3V3"}.get(rid)
                 pm = spec.get("pin_map") or {}
                 anchor_pads = None
                 if ROLE:
@@ -216,23 +301,57 @@ def main():
                 if not net or not anchor_pads:
                     manual.append((rid, r["rule"][:74]))
                     continue
-                best = None
-                for d2, c2 in comps.items():
+                def qualifies(d2):
+                    c2 = comps[d2]
                     if len(c2["pads"]) != 2 or d2 == des:
-                        continue
+                        return False
                     if net not in nets_of(d2) or "GND" not in nets_of(d2):
+                        return False
+                    # a rule may bound the VALUE it is about: without this the SIM800C's 100 uF
+                    # tantalum rule read "ok" against the 33 pF RF shunt beside the same pin
+                    # (2026-09-16) -- nearest is not the same as the part the rule names
+                    if r.get("min_nf") is not None or r.get("max_nf") is not None:
+                        _v = cap_value(bom.get(d2, {}))
+                        if _v is None or (r.get("min_nf") is not None and _v < r["min_nf"])                                 or (r.get("max_nf") is not None and _v > r["max_nf"]):
+                            return False
+                    return True
+                # the parts the DESIGN assigns to this pin -- all of them, filtered by what this
+                # rule is about; one pin carries the 33 pF, the 10 pF, the zener AND a tantalum,
+                # and taking the first assignment made the zener rule "see" only the 100 uF
+                assigned = None
+                if ROLE:
+                    _cands = [d2 for _pin in (pm.get(ROLE) or []) for d2 in serves_all.get(f"{des}.{_pin}", [])
+                              if d2 in comps and qualifies(d2)]
+                    assigned = set(_cands) or None
+                best = taken = None
+                for d2, c2 in comps.items():
+                    if d2 not in comps or not qualifies(d2):
+                        continue
+                    if assigned and d2 not in assigned:
                         continue
                     for q2 in pads_on(d2, net):
                         for p in anchor_pads:
                             dd = math.dist(q2, p)
+                            if ROLE and d2 in claimed:
+                                if taken is None or dd < taken[0]:
+                                    taken = (dd, d2)
+                                continue
                             if best is None or dd < best[0]:
                                 best = (dd, d2)
                 if best is None:
-                    fails.append((rid, f"no cap on {net} near {des}"))
+                    if taken:
+                        fails.append((rid, f"its only near cap on {net} is {taken[1]} @ {taken[0]:.2f} mm, "
+                                           f"already counted for {claimed[taken[1]]} -- "
+                                           f"one cap cannot decouple two pins"))
+                    else:
+                        fails.append((rid, f"no cap on {net} near {des}"))
                     continue
                 dd, d2 = best
+                if ROLE:
+                    claimed[d2] = rid
                 cap = r.get("max_mm", 2.0)
-                line = f"{d2} @ {dd:.2f} mm on {net} (want <= {cap})"
+                line = (f"{d2} @ {dd:.2f} mm on {net} (want <= {cap})"
+                        + ("" if assigned else "  [nearest cap; no `serves` assignment]"))
                 (checked if dd <= cap else fails).append((rid, line))
                 intent.append({"id": rid, "from": des, "to": d2, "net": net,
                                "max_mm": cap, "severity": sev,

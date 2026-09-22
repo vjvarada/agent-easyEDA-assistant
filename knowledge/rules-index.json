@@ -424,8 +424,8 @@
   {
    "id": "ESD-RF",
    "domain": "rf",
-   "rule": "Antenna/RF connectors get ultra-low-capacitance shunt ESD at the RF pin per the radio's app note — never a generic TVS (capacitance detunes).",
-   "applies_when": "antenna/RF connectors",
+   "rule": "Antenna/RF connectors on a RECEIVE-only path get ultra-low-capacitance shunt ESD at the RF pin per the radio's app note — never a generic TVS (capacitance detunes). On a TRANSMIT port see ESD-RF-TX: this part would conduct on every burst.",
+   "applies_when": "antenna/RF connectors, RECEIVE-only path",
    "numbers": "≤0.5–0.9 pF",
    "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
    "enforcement": "circuitcheck.py",
@@ -684,9 +684,9 @@
   {
    "id": "RF-50R",
    "domain": "rf",
-   "rule": "RF traces are 50 Ω microstrip with a ground keep-out at the feed (layout stage).",
+   "rule": "RF traces are 50 Ω microstrip with a ground keep-out at the feed — and that keep-out is COPLANAR, the feed's OWN layer only. The plane underneath is the line's reference and must stay solid, unbroken copper; clearing it makes the line >100 Ω with no return path. (An INDUCTOR's keep-out is the opposite: all layers, for eddy currents.)",
    "applies_when": "RF trace",
-   "numbers": "50 Ω",
+   "numbers": "50 Ω; own layer only",
    "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
    "enforcement": "MANUAL",
    "myth": false
@@ -3520,7 +3520,77 @@
    "source": "pcb-placement-pipeline.md#1.11 Escape clearance around an IC",
    "enforcement": "placescore + fillcheck on the emitted result",
    "myth": false
+  },
+  {
+   "id": "ESD-RF-TX",
+   "domain": "rf",
+   "rule": "An ESD clamp on a TRANSMIT antenna must stand off the PA's PEAK RF voltage, not the DC rail: V_peak = √(2·P·50 Ω). A receive-grade 3.3 V part (4.8 V breakdown) conducts on every burst and destroys itself. Need >15 V standoff AND <1 pF — the polymer-suppressor class (PGB1 family), which is 0603 and larger only. If no qualified part exists, leaving the land EMPTY is correct, recorded as a decision.",
+   "applies_when": "antenna port on a transmitting radio (GSM/LoRa/LTE module with a PA)",
+   "numbers": "2 W / 33 dBm = 14.1 V peak; 1 W = 10.0 V; >15 V standoff, <1 pF; 0603+",
+   "source": "circuit-support-rules.md#7. Off-board & ESD (ESD-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-ANT-ONBOARD",
+   "domain": "rf",
+   "rule": "When the RADIATOR itself is on the PCB (trace or chip antenna), clear ground on EVERY layer under and beside it — the opposite of RF-50R, because there is no transmission line to reference. An off-board antenna on u.FL/SMA has no radiator on the board and this rule does not apply.",
+   "applies_when": "trace or chip antenna on the PCB itself",
+   "numbers": "all copper layers",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SYS-DNP-LAND",
+   "domain": "circuit",
+   "rule": "A reserved / \"fit later\" DNP land must FIT a real orderable part of the class it reserves, must name that class in its own _why, and must carry dnp:true. A 0402 land reserving a part that exists only in 0603 is not an option, it is a comment. A reserved land with no dnp flag gets ORDERED and fitted.",
+   "applies_when": "any DNP land kept as a future option",
+   "numbers": "",
+   "source": "circuit-support-rules.md#14. System/board-level (SYS-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-WORSTCASE-TEMPCO",
+   "domain": "power",
+   "rule": "A worst case is a PRODUCT of every spread: reference tolerance × resistor tolerance × resistor TEMPCO. ±100 ppm/°C on a divider is ±1.3 % of ratio over -40..+85 °C — as large as the ±1 % parts. Name the board's temperature range before computing any margin. And centre the nominal on the CONSEQUENCE, not on the midpoint of the part's window: put the margin on the side whose violation actually hurts.",
+   "applies_when": "any rail set by a resistor ratio, on a board with a temperature range",
+   "numbers": "±100 ppm/°C → ±0.65 %/part at -40 °C → ±1.3 % on the ratio",
+   "source": "datasheet-reading.md#5. Worst case is a PRODUCT of every spread",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PWR-TWO-DATASHEETS",
+   "domain": "power",
+   "rule": "Before re-valuing any passive, enumerate EVERY part that constrains it. A component between two ICs has two datasheets: an LDO may forbid low ESR for stability while the load specifies a target ESR, and the fitted value may be the only one satisfying both. Optimising against one datasheet is how you break the other.",
+   "applies_when": "changing the value of a passive shared between two devices",
+   "numbers": "",
+   "source": "datasheet-reading.md#5.2 A passive between two ICs has TWO datasheets",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-KEEPOUT-SCOPE",
+   "domain": "rf",
+   "rule": "A keep-out excludes pours, fills and (with NO_WIRES) tracks — never PADS, so enlarging one cannot fix a clearance number set by a component's ground pad. Rank copper near an RF feed by OWNERSHIP first: a pi-network shunt's ground and the module's own ground flank either side of the RF pin are SUPPOSED to be tight. Only copper belonging to no part of the RF chain is a candidate defect.",
+   "applies_when": "judging clearance around an RF feed or antenna trace",
+   "numbers": "stratos2-comms: RF-chain grounds at 0.21-0.31 mm (by design); nearest incidental copper 0.512 mm",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-Z-TOLERANCE",
+   "domain": "rf",
+   "rule": "Put a number on an impedance deviation before re-routing. Worst case over electrical length is the lambda/4 transformer, Zin = Z^2/ZL. A 54 ohm line in 50 ohm is VSWR 1.08 / 0.006 dB, worst case VSWR 1.17 / 0.026 dB — against a real whip antenna's VSWR 1.5-2.5, which is why modules spec < 2:1 at the port. On an UNCONTROLLED FR-4 stackup +-4 ohm is inside the epsilon_r spread (same geometry computes 52-57 ohm), so it is not resolvable on paper. The fix is the pi network plus a VNA sweep at bring-up, not a wider trace.",
+   "applies_when": "a computed trace impedance differs from 50 ohm and no controlled-impedance stackup was ordered",
+   "numbers": "54 ohm -> VSWR 1.080, RL 28.3 dB, 0.0064 dB (0.15% of power); lambda/4 worst case 58.3 ohm -> VSWR 1.166, 0.026 dB",
+   "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
+   "enforcement": "MANUAL",
+   "myth": false
   }
  ],
- "notes": "Body compiled 2026-08-19. Entries added by hand 2026-08-23 (placement pipeline 1.3-1.5): pcb-placement-pipeline:footprint-interior-sealed, pcb-placement-pipeline:long-route-means-unreachable-pad, pcb-placement-pipeline:obstacle-set-by-purpose, pcb-placement-pipeline:clearance-not-double-counted, pcb-placement-pipeline:refusal-is-not-verification. No compiler script exists yet -- the index is regenerated by re-reading the knowledge files, so a future recompile must not drop these. Entries added by hand 2026-08-24 (placement pipeline 1.7, passive banks): pcb-placement-pipeline:bank-return-pad-outboard, pcb-placement-pipeline:bank-priority-before-geometry, pcb-placement-pipeline:filtered-node-short-source-long, pcb-placement-pipeline:own-decap-crowding-not-a-defect, pcb-placement-pipeline:uniform-orientation-yields-to-radial, pcb-placement-pipeline:grouping-decides-the-finding. Recompile when the index generator next runs. Entries added by hand 2026-08-24 (pipeline 1.8, per-pin decoupling): pcb-placement-pipeline:decap-per-pin-not-per-net, pcb-placement-pipeline:pin-role-from-pin-table, pcb-placement-pipeline:cap-pin-assignment-is-solved, pcb-placement-pipeline:assignment-net-compat-is-hard, pcb-placement-pipeline:pending-assignee-is-not-an-obstacle, pcb-placement-pipeline:check-exactly-what-you-emit, pcb-placement-pipeline:datasheet-proximity-beats-row-alignment."
+ "notes": "Body compiled 2026-08-19. Entries added by hand 2026-08-23 (placement pipeline 1.3-1.5): pcb-placement-pipeline:footprint-interior-sealed, pcb-placement-pipeline:long-route-means-unreachable-pad, pcb-placement-pipeline:obstacle-set-by-purpose, pcb-placement-pipeline:clearance-not-double-counted, pcb-placement-pipeline:refusal-is-not-verification. No compiler script exists yet -- the index is regenerated by re-reading the knowledge files, so a future recompile must not drop these. Entries added by hand 2026-08-24 (placement pipeline 1.7, passive banks): pcb-placement-pipeline:bank-return-pad-outboard, pcb-placement-pipeline:bank-priority-before-geometry, pcb-placement-pipeline:filtered-node-short-source-long, pcb-placement-pipeline:own-decap-crowding-not-a-defect, pcb-placement-pipeline:uniform-orientation-yields-to-radial, pcb-placement-pipeline:grouping-decides-the-finding. Recompile when the index generator next runs. Entries added by hand 2026-08-24 (pipeline 1.8, per-pin decoupling): pcb-placement-pipeline:decap-per-pin-not-per-net, pcb-placement-pipeline:pin-role-from-pin-table, pcb-placement-pipeline:cap-pin-assignment-is-solved, pcb-placement-pipeline:assignment-net-compat-is-hard, pcb-placement-pipeline:pending-assignee-is-not-an-obstacle, pcb-placement-pipeline:check-exactly-what-you-emit, pcb-placement-pipeline:datasheet-proximity-beats-row-alignment. Entries added by hand 2026-09-22 (stratos2-comms stage G): ESD-RF-TX, RF-ANT-ONBOARD, SYS-DNP-LAND, PWR-WORSTCASE-TEMPCO, PWR-TWO-DATASHEETS; ESD-RF scoped to receive-only and RF-50R sharpened to coplanar-keep-out. Added 2026-09-22 (stratos2-comms RF review): RF-KEEPOUT-SCOPE, RF-Z-TOLERANCE."
 }

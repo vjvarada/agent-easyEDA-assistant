@@ -1,0 +1,142 @@
+{
+ "_doc": "Iteration 14 (loop 2, last): iteration 7's crystal/termination/regulator positions kept (C44 finally on the regulator's tab-side lane instead of the header) plus the level shifter turned 180 and dropped so its pin caps clear J4's ESD part and the inductor row. RP2350 centred, flash at its QSPI corner, crystal at XIN/XOUT, inductor row at VREG_LX, LoRa W edge, SIM800C (1.4 mm in) + SIM socket E edge, u.FL S-E corner, regulator S-centre leads E, CAN W-S, arm/kill row + buzzer W column; +5V bulk split into two attached half-banks and the +4V0 bank left to the packer's attach term -- half B (C29 + the 6.3 mm electrolytic C6, ~10 x 10 mm) has NO pocket left on the 75 mm board and is reported outside; that is a design decision (bottom side, a 3 mm larger board, or a 1210 ceramic instead of the electrolytic). Rows anchor at their W end and extend +x.",
+ "_iteration": 14,
+ "blocks": {
+  "mcu_core": {
+   "at": [
+    137.5,
+    139.5
+   ],
+   "rot": 0,
+   "_why": "centre of the usable interior; ring N ~131.1, S ~147.9, E ~145.9, W ~129.1; USB pads N look straight up at J4"
+  },
+  "mcu_flash": {
+   "at": [
+    131.5,
+    126.5
+   ],
+   "rot": 90,
+   "_why": "at the QSPI pads (U1 N-W), flat: body x 127.6..135.4, y 123.4..129.6; its C16/R11 lane W of it"
+  },
+  "mcu_vreg": {
+   "at": [
+    141.0,
+    132.0
+   ],
+   "rot": 0,
+   "_why": "ROW from its W end at VREG_LX: x 141..151.8, y 129.8..134.2; under the level shifter's S lane, E of the ring's N caps"
+  },
+  "mcu_core_bulk_3v3": {
+   "at": [
+    145.5,
+    136.0
+   ],
+   "rot": 0,
+   "_why": "ROW from its W end under the inductor row, E of the ring: x 145.5..149, y 134.5..137.5"
+  },
+  "mcu_xtal": {
+   "at": [
+    128.5,
+    149.5
+   ],
+   "rot": 0,
+   "_why": "at XIN/XOUT (U1 S-W), 1 mm higher and W so C53 (to x 132.3, y 150.5) clears the regulator's tab-side lane (x 130.1..133.8 from y 151.65)"
+  },
+  "lora": {
+   "at": [
+    114.0,
+    126.5
+   ],
+   "rot": 0,
+   "_why": "W edge: tile x 101.3..126.7, y 117.8..135.3"
+  },
+  "bench_pwr_bulk_5v": {
+   "at": [
+    101.5,
+    114.0
+   ],
+   "rot": 0,
+   "_why": "ROW from its W end under U3 at the W margin: x 101.5..107.9, y 111.8..116.3"
+  },
+  "arm_kill": {
+   "at": [
+    102.0,
+    137.0
+   ],
+   "rot": 0,
+   "_why": "ROW from its W end under the LoRa module: x 102..115.6, y 135.2..138.8"
+  },
+  "can_xcvr": {
+   "at": [
+    108.8,
+    147.5
+   ],
+   "rot": 0,
+   "_why": "SN65HVD230 W-S: body x 105.7..111.9, y 143.7..151.3; its N parts 139.1..142.9 clear of the arm/kill row"
+  },
+  "can_term": {
+   "at": [
+    116.0,
+    145.0
+   ],
+   "rot": 0,
+   "_why": "ROW from its W end beside the transceiver: x 116..126.7, y 141.8..148.3; R32 of the crystal starts y 148.4"
+  },
+  "buzzer": {
+   "at": [
+    108.0,
+    157.5
+   ],
+   "rot": 0,
+   "_why": "BZ1 in the W-S corner: body x 102..114, y 151.5..163.5; J1's lane parts start x ~118 at y 163+"
+  },
+  "gsm_pwr": {
+   "at": [
+    143.5,
+    156.0
+   ],
+   "rot": 0,
+   "_why": "MIC29302 leads E, tab (OUT) W: body x 135.8..148.3, y 151.6..160.4; E lane x 150.3..152.5 clears the SIM socket's resistors (155.1); W lane x 130.1..133.8 takes C44"
+  },
+  "lvl_shift": {
+   "at": [
+    146.0,
+    122.5
+   ],
+   "rot": 180,
+   "_why": "TXS0108 rot 180 so pin 2's cap lanes N at its E end (x ~148.6, clear of J4's U2 which ends x 145) and pin 19's cap lanes S: body x 142..150, y 118.5..126.5; N lane y 115.5..116.5, S lane y 128.5..129.5"
+  },
+  "gsm_mod": {
+   "at": [
+    161.0,
+    124.5
+   ],
+   "rot": 0,
+   "_why": "SIM800C 1.4 mm in from the E edge so its E-side cap C51 is on the board: body x 151.4..170.6, E lane to ~173.8"
+  },
+  "test_points": {
+   "at": [
+    164.9,
+    109.0
+   ],
+   "rot": 0,
+   "_why": "ROW from its W end above the module, E of SW2: x 164.9..173.5, y 108.5..109.5"
+  },
+  "gsm_sim": {
+   "at": [
+    164.8,
+    146.5
+   ],
+   "rot": 90,
+   "_why": "nano-SIM at the E edge, mouth E, under the module: body x 157.4..172.6, y 139.3..153.7; its parts W at x 155.1..156.3"
+  },
+  "gsm_rf": {
+   "at": [
+    169.5,
+    160.5
+   ],
+   "rot": 0,
+   "_why": "u.FL S-E corner at the E edge beside the header's end: tile x 165.3..173.8, y 157..164"
+  }
+ }
+}

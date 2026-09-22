@@ -49,6 +49,7 @@ import argparse
 import json
 import math
 import pathlib
+import os
 import sys
 import time
 
@@ -56,6 +57,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
@@ -65,7 +67,7 @@ BOTTOM = 2
 # M3 screw head / standoff radius beyond the hole barrel. A part clear of the
 # HOLE can still be crushed by the screw head or fouled by a standoff.
 SCREW_HEAD_MM = 1.4
-CACHE = HERE / "cache" / "footprint-metrics.json"
+CACHE = CACHE_DIR / "footprint-metrics.json"
 
 GROUND_HINTS = ("GND", "AGND", "DGND", "PGND", "VSS", "EARTH", "SGND")
 
@@ -247,9 +249,93 @@ def rect_gap(a, b):
 
 
 # --------------------------------------------------------------------------
+def polygon_source_segments(src):
+    """[x0,y0,'L',x1,y1,...,x0,y0] (EasyEDA polygon source, mil) -> segments.
+    Only the 'L' form is handled; an 'ARC' or 'CARC' token ends the walk at
+    that point (the outline generator never writes one, arc create lies on
+    V3.2.149) and the ring is closed straight across it."""
+    pts = []
+    i = 0
+    while i < len(src):
+        v = src[i]
+        if isinstance(v, str):
+            if v == "L":
+                i += 1
+                continue
+            break                       # ARC/CARC: stop, close straight
+        if i + 1 < len(src) and not isinstance(src[i + 1], str):
+            pts.append((float(v), float(src[i + 1])))
+            i += 2
+        else:
+            i += 1
+    segs = []
+    for k in range(len(pts) - 1):
+        a, b = pts[k], pts[k + 1]
+        if a != b:
+            segs.append([a[0], a[1], b[0], b[1]])
+    if pts and (abs(pts[0][0] - pts[-1][0]) > 1e-6 or abs(pts[0][1] - pts[-1][1]) > 1e-6):
+        segs.append([pts[-1][0], pts[-1][1], pts[0][0], pts[0][1]])
+    return segs
+
+
+def read_outline_live():
+    """Board outline as [x1,y1,x2,y2] segments in MIL from the live PCB:
+    polylines on layer 11 first (the app's own outline form), else the
+    layer-11 LINE chain. Empty when neither exists (read_live then falls
+    back to the BOARD record). Shared by placescore, dsngen and outlinegen
+    so the three never disagree about what the outline is."""
+    from edabridge import exj
+    polys = exj(f"""
+const ps = await eda.pcb_PrimitivePolyline.getAll().catch(() => []);
+const out = [];
+for (const p of (ps || [])) {{
+  if (p.layer !== {BOARD_OUTLINE_LAYER}) continue;
+  let src = null;
+  try {{ src = (p.polygon && p.polygon.polygon) || (p.getState_Polygon && p.getState_Polygon().getSource()); }} catch (e) {{}}
+  if (src) out.push(src);
+}}
+return out;""", timeout=60) or []
+    segs = []
+    for src in polys:
+        segs += polygon_source_segments(src)
+    if segs:
+        return segs
+    return exj(f"""
+const ls = await eda.pcb_PrimitiveLine.getAll(undefined, {BOARD_OUTLINE_LAYER});
+return (ls || []).map(l => [l.startX, l.startY, l.endX, l.endY]);""",
+               timeout=60) or []
+
+
 # snapshot: read the live board (P0) or load one from disk
 # --------------------------------------------------------------------------
+def _pad_mm(p, MM):
+    """One pad as the AXIS-ALIGNED box every gate downstream assumes.
+
+    `p["rot"]` is the pad's own absolute angle. At 90/270 the stored w/h are
+    swapped relative to the board axes; at any other angle the rotated
+    rectangle's bounding box is the honest over-estimate. Returning the raw
+    w/h made fillcheck report two phantom SHORTs on 2026-09-20.
+    """
+    import math
+    w = p["w"] * MM
+    h = p["h"] * MM
+    a = math.radians(float(p.get("rot") or 0.0))
+    ca, sa = abs(math.cos(a)), abs(math.sin(a))
+    return {"n": p["n"], "net": p["net"],
+            "at_mm": [round(p["x"] * MM, 4), round(p["y"] * MM, 4)],
+            "w_mm": round(w * ca + h * sa, 4),
+            "h_mm": round(w * sa + h * ca, 4),
+            "rot": round(float(p.get("rot") or 0.0), 3)}
+
 def read_live():
+    # KiCad fork: with KICAD_PCB set, "the live board" is that file (kicadsnap builds the same
+    # snapshot dict the bridge path builds), so every script that calls read_live() -- pcbfloor,
+    # pcbopt, silkname, learnplace, routability, viaspace, servescheck... -- runs on a KiCad
+    # board unchanged. `kicadrun.py` sets it (plus AGENT_CACHE_DIR) for one command.
+    kicad_pcb = os.environ.get("KICAD_PCB")
+    if kicad_pcb:
+        import kicadsnap
+        return kicadsnap.snapshot(kicad_pcb)
     from edabridge import ex, exj, preflight, DOC_PCB
     preflight()
     # getCurrentDocumentInfo() returns documentType/uuid/tabId/
@@ -292,16 +378,31 @@ for (const id of ids) {{
     const a = Array.isArray(p.pad) ? p.pad : [];
     return {{n: p.padNumber, x: p.x, y: p.y, net: p.net || "",
              shape: a[0] ?? null,
+             // p.rotation is the pad's OWN absolute angle. Dropping it stores a
+             // 90-turned pad with its w/h swapped: U5.36 (SIM800C, OVAL 76.1 x
+             // 24.3 mil, rotation 90) came back 1.93 mm wide in X at a 1.1 mm
+             // pitch -- adjacent pad boxes overlapping each other by 0.83 mm,
+             // which no real footprint can be. fillcheck then reported it as a
+             // SHORT onto the +4V0 fill (2026-09-20). Every gate here models a
+             // pad as an axis-aligned box, so the extent is rotated ON THE WAY
+             // OUT and the angle kept for anything that can do better.
+             rot: typeof p.rotation === "number" ? p.rotation : 0,
              w: typeof a[1] === "number" ? a[1] : 0,
              h: typeof a[2] === "number" ? a[2] : 0}};
   }});
 }}
 return out;""", timeout=120) or {})
 
-    outline = exj(f"""
-const ls = await eda.pcb_PrimitiveLine.getAll(undefined, {BOARD_OUTLINE_LAYER});
-return (ls || []).map(l => [l.startX, l.startY, l.endX, l.endY]);""",
-                  timeout=60) or []
+    # The outline has THREE live forms, read in this order: (1) a closed
+    # pcb_PrimitivePolyline on layer 11 -- what the app's own Auto Routing
+    # dialog demands ("Please draw a board outline first!" on a board whose
+    # outline was only lines, 2026-09-18) and what outlinegen now draws;
+    # (2) a chain of layer-11 LINE segments (outlinegen's output before
+    # 2026-09-18, and hand-drawn outlines); (3) the BOARD record's rounded
+    # rectangle. When a polyline exists the lines are NOT also read: during
+    # the conversion both exist and a doubled ring makes every endpoint
+    # degree 4, which no chainer closes.
+    outline = read_outline_live()
 
     if not outline:
         # An outline drawn as a rounded rectangle is ONE POLY record of
@@ -367,11 +468,7 @@ return out;""", timeout=180) or []
                                        round(c["y"] * MM, 4)],
             "rot": c["rot"], "layer": c["layer"], "lock": c["lock"],
             "footprint": c["fp"], "footprint_name": c["fpName"],
-            "pads": [{"n": p["n"], "net": p["net"],
-                      "at_mm": [round(p["x"] * MM, 4), round(p["y"] * MM, 4)],
-                      "w_mm": round(p["w"] * MM, 4),
-                      "h_mm": round(p["h"] * MM, 4)}
-                     for p in pads.get(c["id"], [])]})
+            "pads": [_pad_mm(p, MM) for p in pads.get(c["id"], [])]})
     return snap
 
 

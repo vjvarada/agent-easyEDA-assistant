@@ -65,18 +65,20 @@ import argparse
 import json
 import math
 import pathlib
+import os
 import sys
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = pathlib.Path(__file__).resolve().parent
+CACHE_DIR = pathlib.Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
 sys.path.insert(0, str(HERE))
 
 import pcbmetrics as pm  # noqa: E402  (apply_transform + the fitted convention)
 
-CACHE = HERE / "cache" / "footprint-metrics.json"
-TRANSFORM = HERE / "cache" / "footprint-transform.json"
+CACHE = CACHE_DIR / "footprint-metrics.json"
+TRANSFORM = CACHE_DIR / "footprint-transform.json"
 BOTTOM = 2
 ROTS = (0, 90, 180, 270)
 
@@ -605,6 +607,8 @@ def main(argv):
                    help="report the derived placement, write nothing")
     p.add_argument("--from", dest="src",
                    help="use a saved board snapshot instead of the bridge")
+    p.add_argument("--own-block", action="store_true",
+                   help="collide only with the block's own parts and LOCKED parts (pre-floorplan mode)")
     p.add_argument("--no-holistic", action="store_true",
                    help="zero the crossing/escape terms and skip the sweep "
                         "(A/B measurement of the holistic upgrade)")
@@ -653,6 +657,11 @@ def main(argv):
     for des, c in live.items():
         if des in movable:
             continue
+        # --own-block: before a floorplan the other blocks' anchors sit wherever the seed left
+        # them, and settling against them walked a bus cap 49 mm from the FET pin it serves
+        # (n600). Only LOCKED parts are obstacles then; pcbfloor keeps the blocks apart after.
+        if args.own_block and not c.get("lock"):
+            continue
         e = cache.get(c.get("footprint") or "")
         if not e:
             continue
@@ -662,8 +671,10 @@ def main(argv):
         shared[des] = [x + bb[0], y + bb[1], x + bb[2], y + bb[3]]
     warn, placements = [], []
     for block in plan["blocks"]:
+        # --own-block: each block is solved in ISOLATION -- the members other blocks landed at
+        # their stale anchors are not obstacles either (they walked C10 58 mm from D4 on n600)
         got = solve_block(block, live, cache, clearance, warn, grid, planes,
-                          movable, done, shared)
+                          movable, done, dict(shared) if args.own_block else shared)
         print(f"{block['name']}  anchor {block['anchor']}  "
               f"{len(got)} part(s)")
         for g in got:

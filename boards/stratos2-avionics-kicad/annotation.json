@@ -1,0 +1,1088 @@
+{
+ "board": "stratos2-avionics-kicad",
+ "style": "semantic",
+ "_doc": "id -> designator/value/description. A designator here is PERMANENT: it is what the silkscreen, the BOM and the CPL say, and on a fabricated board it is what the copper in someone's hand says. Never reassign one; only add.",
+ "mirror": "C:\\Users\\VijayRaghavVarada\\AppData\\Local\\fastmcp\\jlcpcb-mcp\\components.sqlite",
+ "parts": {
+  "BT1": {
+   "ref": "BT1",
+   "value": "BS-02-A1AJ006",
+   "lcsc": "C964745",
+   "description": "CR2032 shared: DS3231 VBAT + MAX-M10S V_BCKP",
+   "block": "rtc",
+   "value_from": "mpn"
+  },
+  "C_1V1": {
+   "ref": "C_1V1",
+   "value": "4.7uF",
+   "lcsc": "C19666",
+   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_vreg",
+   "value_from": "mirror"
+  },
+  "C_3V3B": {
+   "ref": "C_3V3B",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "10V 10uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_5V": {
+   "ref": "C_5V",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bench_pwr",
+   "value_from": "mirror"
+  },
+  "C_ADC": {
+   "ref": "C_ADC",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "ADS1115 VDD bypass",
+   "block": "temp_ext",
+   "value_from": "mirror"
+  },
+  "C_AVD": {
+   "ref": "C_AVD",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_AVDD": {
+   "ref": "C_AVDD",
+   "value": "4.7uF",
+   "lcsc": "C19666",
+   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_vreg",
+   "value_from": "mirror"
+  },
+  "C_B1": {
+   "ref": "C_B1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "baro",
+   "value_from": "mirror"
+  },
+  "C_BCKP": {
+   "ref": "C_BCKP",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "gnss",
+   "value_from": "mirror"
+  },
+  "C_BUF": {
+   "ref": "C_BUF",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "gnss",
+   "value_from": "mirror"
+  },
+  "C_CAN": {
+   "ref": "C_CAN",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "can_xcvr",
+   "value_from": "mirror"
+  },
+  "C_DCB": {
+   "ref": "C_DCB",
+   "value": "47pF",
+   "lcsc": "C1567",
+   "description": "RF DC block - keeps the antenna bias off RF_IN",
+   "block": "gnss_rf",
+   "value_from": "mirror"
+  },
+  "C_DV1": {
+   "ref": "C_DV1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_DV2": {
+   "ref": "C_DV2",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_DV3": {
+   "ref": "C_DV3",
+   "value": "4.7uF",
+   "lcsc": "C19666",
+   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_ENV": {
+   "ref": "C_ENV",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "env",
+   "value_from": "mirror"
+  },
+  "C_EX": {
+   "ref": "C_EX",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "VEXC_SNS filter/kickback cap across R_EX4 - AIN2 was the only unfiltered channel (circuitcheck ADC-RC 2026-08-18)",
+   "block": "temp_ext",
+   "value_from": "mirror"
+  },
+  "C_FA": {
+   "ref": "C_FA",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "temp_ch1",
+   "value_from": "mirror"
+  },
+  "C_FB": {
+   "ref": "C_FB",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "temp_ch2",
+   "value_from": "mirror"
+  },
+  "C_FC": {
+   "ref": "C_FC",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "240 matches temp_ch2; at 245 the TEMP3_ADC trunk ran through C_FC's own body (schlint wire-through-symbol)",
+   "block": "temp_ch3",
+   "value_from": "mirror"
+  },
+  "C_FLS": {
+   "ref": "C_FLS",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_flash",
+   "value_from": "mirror"
+  },
+  "C_GNSS1": {
+   "ref": "C_GNSS1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "gnss",
+   "value_from": "mirror"
+  },
+  "C_GNSS2": {
+   "ref": "C_GNSS2",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "10V 10uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "gnss",
+   "value_from": "mirror"
+  },
+  "C_IMU1": {
+   "ref": "C_IMU1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "imu",
+   "value_from": "mirror"
+  },
+  "C_IMU2": {
+   "ref": "C_IMU2",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "imu",
+   "value_from": "mirror"
+  },
+  "C_IO1": {
+   "ref": "C_IO1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_IO2": {
+   "ref": "C_IO2",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_IO3": {
+   "ref": "C_IO3",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_IO4": {
+   "ref": "C_IO4",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_IO5": {
+   "ref": "C_IO5",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_IO6": {
+   "ref": "C_IO6",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_LDI": {
+   "ref": "C_LDI",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "10V 10uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bench_pwr",
+   "value_from": "mirror"
+  },
+  "C_LDO": {
+   "ref": "C_LDO",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "10V 10uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bench_pwr",
+   "value_from": "mirror"
+  },
+  "C_LED": {
+   "ref": "C_LED",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "heartbeat_led",
+   "value_from": "mirror"
+  },
+  "C_LEDB": {
+   "ref": "C_LEDB",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "bulk for the WS2812B's ~60 mA burst",
+   "block": "heartbeat_led",
+   "value_from": "mirror"
+  },
+  "C_MAG1": {
+   "ref": "C_MAG1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mag",
+   "value_from": "mirror"
+  },
+  "C_MAG2": {
+   "ref": "C_MAG2",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "SET/RESET cap on CAP pin - value per datasheet p9",
+   "block": "mag",
+   "value_from": "mirror"
+  },
+  "C_MAG3": {
+   "ref": "C_MAG3",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mag",
+   "value_from": "mirror"
+  },
+  "C_OTP": {
+   "ref": "C_OTP",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_QIO": {
+   "ref": "C_QIO",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_core",
+   "value_from": "mirror"
+  },
+  "C_RFB": {
+   "ref": "C_RFB",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "RF bypass at the bias-T midpoint",
+   "block": "gnss_rf",
+   "value_from": "mirror"
+  },
+  "C_RTC1": {
+   "ref": "C_RTC1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "rtc",
+   "value_from": "mirror"
+  },
+  "C_RTC2": {
+   "ref": "C_RTC2",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "rtc",
+   "value_from": "mirror"
+  },
+  "C_SD1": {
+   "ref": "C_SD1",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "sdcard",
+   "value_from": "mirror"
+  },
+  "C_SD2": {
+   "ref": "C_SD2",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "align with C_SD1's -25 so the value label clears the +3V3 collector rail (lint 2026-08-19)",
+   "block": "sdcard",
+   "value_from": "mirror"
+  },
+  "C_T": {
+   "ref": "C_T",
+   "value": "4.7nF",
+   "lcsc": "C53987",
+   "description": "4.7nF 50V X7R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "can_term",
+   "value_from": "mirror"
+  },
+  "C_TMP": {
+   "ref": "C_TMP",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "env",
+   "value_from": "mirror"
+  },
+  "C_VIN": {
+   "ref": "C_VIN",
+   "value": "4.7uF",
+   "lcsc": "C19666",
+   "description": "16V 4.7uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_vreg",
+   "value_from": "mirror"
+  },
+  "C_VSYS": {
+   "ref": "C_VSYS",
+   "value": "22uF",
+   "lcsc": "C45783",
+   "description": "22uF 25V X5R ±20% 0805 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "bench_pwr",
+   "value_from": "mirror"
+  },
+  "C_X1": {
+   "ref": "C_X1",
+   "value": "15pF",
+   "lcsc": "C1548",
+   "description": "15pF 50V C0G ±5% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_xtal",
+   "value_from": "mirror"
+  },
+  "C_X2": {
+   "ref": "C_X2",
+   "value": "15pF",
+   "lcsc": "C1548",
+   "description": "15pF 50V C0G ±5% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "mcu_xtal",
+   "value_from": "mirror"
+  },
+  "C_ZS1": {
+   "ref": "C_ZS1",
+   "value": "10uF",
+   "lcsc": "C19702",
+   "description": "10V 10uF X5R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "sens_power",
+   "value_from": "mirror"
+  },
+  "C_ZS2": {
+   "ref": "C_ZS2",
+   "value": "100nF",
+   "lcsc": "C1525",
+   "description": "100nF 16V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
+   "block": "sens_power",
+   "value_from": "mirror"
+  },
+  "D1": {
+   "ref": "D1",
+   "value": "PESD1CAN",
+   "lcsc": "C2687121",
+   "description": "PESD1CAN at connector entry",
+   "block": "stack_if",
+   "value_from": "mpn"
+  },
+  "D_BENCH": {
+   "ref": "D_BENCH",
+   "value": "SS54",
+   "lcsc": "C22452",
+   "description": "unchanged role: BENCH_3V3 -> +3V3 engagement diode",
+   "block": "bench_pwr",
+   "value_from": "mpn"
+  },
+  "D_RF": {
+   "ref": "D_RF",
+   "value": "ESD9R3.3ST5G",
+   "lcsc": "C233388",
+   "description": "0.5 pF ultra-low-cap ESD (onsemi ESD9R), 8 kV contact IEC61000-4-2. Shunt at RF_IN per app note Fig 26. ASSUMED pin 1 = cathode -> signal (matches C2128 in this library, where pin 1 = K); node is DC-blocked so either ori",
+   "block": "gnss_rf",
+   "value_from": "mpn"
+  },
+  "D_VBUS": {
+   "ref": "D_VBUS",
+   "value": "SS54",
+   "lcsc": "C22452",
+   "description": "-55℃~+125℃ 1mA@40V 40V 550mV@5A 5A Independent SMA(DO-214AC) Schottky Diodes ROHS",
+   "block": "bench_pwr",
+   "value_from": "mpn"
+  },
+  "FB1": {
+   "ref": "FB1",
+   "value": "600R",
+   "lcsc": "C19330",
+   "description": "3V3 -> 3V3_SENS analog-sensor zone",
+   "block": "sens_power",
+   "value_from": "plan"
+  },
+  "FB2": {
+   "ref": "FB2",
+   "value": "600R",
+   "lcsc": "C19330",
+   "description": "-55℃~+125℃ 1 380mΩ 500mA 600Ω@100MHz ±25% 0603 Ferrite Beads ROHS",
+   "block": "gnss",
+   "value_from": "plan"
+  },
+  "J1": {
+   "ref": "J1",
+   "value": "2.54-2*20P母长PC104",
+   "lcsc": "C35165",
+   "description": "2x20 stack-through, frozen pin map ICD v1.4 - identical XY/rot on all three boards",
+   "block": "stack_if",
+   "value_from": "mpn"
+  },
+  "J10": {
+   "ref": "J10",
+   "value": "XH-2AW",
+   "lcsc": "C33132",
+   "description": "CAM2 trigger: 1=XVS 2=GND",
+   "block": "cam_triggers",
+   "value_from": "mpn"
+  },
+  "J2": {
+   "ref": "J2",
+   "value": "TF PUSH",
+   "lcsc": "C393941",
+   "description": "push-push microSD, no card-detect on this part",
+   "block": "sdcard",
+   "value_from": "mpn"
+  },
+  "J3": {
+   "ref": "J3",
+   "value": "XH-4AW",
+   "lcsc": "C2908613",
+   "description": "XH-4AW 4P right angle (user decision 2026-08-18: 4-pin umbilical - 3V3_SENSE dropped, Jetson infers avionics-alive from UART traffic; duplicate GND dropped, one return is enough for 115200 UART + buffered/damped 1Hz PPS ",
+   "block": "umbilical",
+   "value_from": "mpn"
+  },
+  "J4": {
+   "ref": "J4",
+   "value": "XH-2AW",
+   "lcsc": "C33132",
+   "description": "2-wire PT1000, 1=sense 2=GND. JST-XH right-angle: wires exit off the board edge instead of fouling the board above in the PC104 stack. 3 A / 250 V / -55..+105 C.",
+   "block": "temp_ch1",
+   "value_from": "mpn"
+  },
+  "J5": {
+   "ref": "J5",
+   "value": "U.FL-R-SMT-1(80)",
+   "lcsc": "C88374",
+   "description": "u.FL; 50R microstrip, ground keep-out at feed; glue-dot at assembly",
+   "block": "gnss_rf",
+   "value_from": "mpn"
+  },
+  "J6": {
+   "ref": "J6",
+   "value": "TYPE-C-31-M-12",
+   "lcsc": "C165948",
+   "description": "-30℃~+80℃ 1 10,000 cycles 16P 20V 5A 7.35mm Female Surface Mount, Right Angle Type-C SMD USB Connectors ROHS",
+   "block": "usb_if",
+   "value_from": "mpn"
+  },
+  "J7": {
+   "ref": "J7",
+   "value": "XH-2AW",
+   "lcsc": "C33132",
+   "description": "2-wire PT1000, 1=sense 2=GND. JST-XH right-angle: wires exit off the board edge instead of fouling the board above in the PC104 stack. 3 A / 250 V / -55..+105 C.",
+   "block": "temp_ch2",
+   "value_from": "mpn"
+  },
+  "J8": {
+   "ref": "J8",
+   "value": "XH-2AW",
+   "lcsc": "C33132",
+   "description": "2-wire PT1000, 1=sense 2=GND. JST-XH right-angle: wires exit off the board edge instead of fouling the board above in the PC104 stack. 3 A / 250 V / -55..+105 C.",
+   "block": "temp_ch3",
+   "value_from": "mpn"
+  },
+  "J9": {
+   "ref": "J9",
+   "value": "XH-2AW",
+   "lcsc": "C33132",
+   "description": "CAM1 trigger: 1=XVS 2=GND. Same XH-2AW as the PT1000 probes",
+   "block": "cam_triggers",
+   "value_from": "mpn"
+  },
+  "JP_T1": {
+   "ref": "JP_T1",
+   "value": "SJ_2S-NO",
+   "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
+   "description": "normally-open solder jumper (SparkFun-Retired_SOLDERJUMPER_NO, fp SJ_2S-NO: 2x 0.635x1.270 mm pads, 0.900 mm pitch, 0.265 mm gap). Bare copper, never assembled - dnp keeps it out of BOM and CPL. Bridge BOTH jumpers to en",
+   "block": "can_term",
+   "value_from": "mpn"
+  },
+  "JP_T2": {
+   "ref": "JP_T2",
+   "value": "SJ_2S-NO",
+   "lcsc": "SYS:40125e96c91a43f29a3e04e7a2161435@fracktal_library",
+   "description": "normally-open solder jumper (SparkFun-Retired_SOLDERJUMPER_NO, fp SJ_2S-NO: 2x 0.635x1.270 mm pads, 0.900 mm pitch, 0.265 mm gap). Bare copper, never assembled - dnp keeps it out of BOM and CPL. Bridge BOTH jumpers to en",
+   "block": "can_term",
+   "value_from": "mpn"
+  },
+  "LED1": {
+   "ref": "LED1",
+   "value": "WS2812B-B/T",
+   "lcsc": "C2761795",
+   "description": "0.6mA 1.57mm 2kHz 3.7V~5.3V 5.4mm 5mm 800Kbit/s G:520nm、B:471nm、R:621nm G:520nm、B:471nm、R:621nm G:600mcd~1000mcd、B:200mcd~300mcd、R:300mcd~500mcd 内置上电复位电路、内置掉电复位电路、内置单向传输功能 SMD5050-4P RGB LEDs(Built-in IC) ROHS",
+   "block": "heartbeat_led",
+   "value_from": "mpn"
+  },
+  "L_B1": {
+   "ref": "L_B1",
+   "value": "27nH",
+   "lcsc": "C113111",
+   "description": "bias choke, VCC_RF side",
+   "block": "gnss_rf",
+   "value_from": "mirror"
+  },
+  "L_B2": {
+   "ref": "L_B2",
+   "value": "27nH",
+   "lcsc": "C113111",
+   "description": "bias choke, antenna side",
+   "block": "gnss_rf",
+   "value_from": "mirror"
+  },
+  "L_VREG": {
+   "ref": "L_VREG",
+   "value": "AOTA-B201610S3R3-101-T",
+   "lcsc": "C42411119",
+   "description": "orientation-marked 3.3uH; dot per datasheet",
+   "block": "mcu_vreg",
+   "value_from": "mpn"
+  },
+  "Q1": {
+   "ref": "Q1",
+   "value": "2N7002",
+   "lcsc": "C8545",
+   "description": "SYS_RST_N open-drain assert",
+   "block": "stack_if",
+   "value_from": "mpn"
+  },
+  "Q2": {
+   "ref": "Q2",
+   "value": "2N7002",
+   "lcsc": "C8545",
+   "description": "CAM1 open-drain XVS driver - hardware 1.8V compliance",
+   "block": "cam_triggers",
+   "value_from": "mpn"
+  },
+  "Q3": {
+   "ref": "Q3",
+   "value": "2N7002",
+   "lcsc": "C8545",
+   "description": "CAM2 open-drain XVS driver",
+   "block": "cam_triggers",
+   "value_from": "mpn"
+  },
+  "RP_SCL": {
+   "ref": "RP_SCL",
+   "value": "4.7k",
+   "lcsc": "C25900",
+   "description": "-55℃~+155℃ 4.7kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "i2c_pullups",
+   "value_from": "mirror"
+  },
+  "RP_SDA": {
+   "ref": "RP_SDA",
+   "value": "4.7k",
+   "lcsc": "C25900",
+   "description": "-55℃~+155℃ 4.7kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "i2c_pullups",
+   "value_from": "mirror"
+  },
+  "R_ARM": {
+   "ref": "R_ARM",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "ARM_N pull-up - every board carries one (ICD exception)",
+   "block": "stack_if",
+   "value_from": "mirror"
+  },
+  "R_AVDD": {
+   "ref": "R_AVDD",
+   "value": "33R",
+   "lcsc": "C2906868",
+   "description": "-55℃~+155℃ 33Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "mcu_vreg",
+   "value_from": "mirror"
+  },
+  "R_BOOT": {
+   "ref": "R_BOOT",
+   "value": "1k",
+   "lcsc": "C11702",
+   "description": "-55℃~+155℃ 1kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "mcu_boot",
+   "value_from": "mirror"
+  },
+  "R_CC1": {
+   "ref": "R_CC1",
+   "value": "5.1k",
+   "lcsc": "C25905",
+   "description": "-55℃~+155℃ 5.1kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "usb_if",
+   "value_from": "mirror"
+  },
+  "R_CC2": {
+   "ref": "R_CC2",
+   "value": "5.1k",
+   "lcsc": "C25905",
+   "description": "-55℃~+155℃ 5.1kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "usb_if",
+   "value_from": "mirror"
+  },
+  "R_CSB": {
+   "ref": "R_CSB",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "MS5611 CSB pull-up - the BMI088 has this internally, MS5611 does not; keeps SDO off the bus while the Pico's own 3V3 (from +5V) is still coming up",
+   "block": "baro",
+   "value_from": "mirror"
+  },
+  "R_CT1": {
+   "ref": "R_CT1",
+   "value": "100R",
+   "lcsc": "C2906860",
+   "description": "harness series damper",
+   "block": "cam_triggers",
+   "value_from": "mirror"
+  },
+  "R_CT2": {
+   "ref": "R_CT2",
+   "value": "100R",
+   "lcsc": "C2906860",
+   "description": "harness series damper",
+   "block": "cam_triggers",
+   "value_from": "mirror"
+  },
+  "R_CTG": {
+   "ref": "R_CTG",
+   "value": "100k",
+   "lcsc": "C25741",
+   "description": "CAM1 gate pulldown - trigger held OFF while GP9 floats at boot",
+   "block": "cam_triggers",
+   "value_from": "mirror"
+  },
+  "R_CTG2": {
+   "ref": "R_CTG2",
+   "value": "100k",
+   "lcsc": "C25741",
+   "description": "CAM2 gate pulldown - trigger held OFF while GP28 floats at boot",
+   "block": "cam_triggers",
+   "value_from": "mirror"
+  },
+  "R_EX1": {
+   "ref": "R_EX1",
+   "value": "10k",
+   "lcsc": "C2912585",
+   "description": "probe-1 excitation/ratio resistor - 0.1% TCR25 sets the accuracy",
+   "block": "temp_ch1",
+   "value_from": "mirror"
+  },
+  "R_EX2": {
+   "ref": "R_EX2",
+   "value": "10k",
+   "lcsc": "C2912585",
+   "description": "probe-2 excitation/ratio resistor",
+   "block": "temp_ch2",
+   "value_from": "mirror"
+  },
+  "R_EX3": {
+   "ref": "R_EX3",
+   "value": "10k",
+   "lcsc": "C2912585",
+   "description": "excitation sense divider top - SAME part as R_EX1/2 so tempco cancels",
+   "block": "temp_ext",
+   "value_from": "mirror"
+  },
+  "R_EX4": {
+   "ref": "R_EX4",
+   "value": "10k",
+   "lcsc": "C2912585",
+   "description": "excitation sense divider bottom",
+   "block": "temp_ext",
+   "value_from": "mirror"
+  },
+  "R_EX5": {
+   "ref": "R_EX5",
+   "value": "10k",
+   "lcsc": "C2912585",
+   "description": "probe-3 excitation/ratio resistor",
+   "block": "temp_ch3",
+   "value_from": "mirror"
+  },
+  "R_FA": {
+   "ref": "R_FA",
+   "value": "100R",
+   "lcsc": "C2906860",
+   "description": "AIN0 anti-alias/ESD series - OUT of the measurement path, ADC draws nA",
+   "block": "temp_ch1",
+   "value_from": "mirror"
+  },
+  "R_FB": {
+   "ref": "R_FB",
+   "value": "100R",
+   "lcsc": "C2906860",
+   "description": "-55℃~+155℃ 100Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "temp_ch2",
+   "value_from": "mirror"
+  },
+  "R_FC": {
+   "ref": "R_FC",
+   "value": "100R",
+   "lcsc": "C2906860",
+   "description": "-55℃~+155℃ 100Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "temp_ch3",
+   "value_from": "mirror"
+  },
+  "R_PPS_PU": {
+   "ref": "R_PPS_PU",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "TIMEPULSE/SAFEBOOT_N pull-up. The MAX-M10S enters safeboot mode if this pin is low at start-up (datasheet note 15); SAFEBOOT_N's internal pull-up is 6/17/72k through a 1k series, and RP2350 GPIO15 powers up PULLED LOW (d",
+   "block": "gnss",
+   "value_from": "mirror"
+  },
+  "R_PPS_STK": {
+   "ref": "R_PPS_STK",
+   "value": "33R",
+   "lcsc": "C2906868",
+   "description": "-55℃~+155℃ 33Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "stack_if",
+   "value_from": "mirror"
+  },
+  "R_PPS_UMB": {
+   "ref": "R_PPS_UMB",
+   "value": "33R",
+   "lcsc": "C2906868",
+   "description": "-55℃~+155℃ 33Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "umbilical",
+   "value_from": "mirror"
+  },
+  "R_QG": {
+   "ref": "R_QG",
+   "value": "100k",
+   "lcsc": "C25741",
+   "description": "gate pulldown - FET off while GP18 floats at boot",
+   "block": "stack_if",
+   "value_from": "mirror"
+  },
+  "R_RS": {
+   "ref": "R_RS",
+   "value": "0R",
+   "lcsc": "C60485",
+   "description": "SN65HVD230 Table 2: a STRONG pull-down on RS selects High Speed Mode; 10k-100k selects Slope Control. User chose max bitrate (can2040 up to 1 Mbit/s), so 0R. Footprint kept so slope control can be retrofitted if EMI dema",
+   "block": "can_xcvr",
+   "value_from": "mirror"
+  },
+  "R_RST": {
+   "ref": "R_RST",
+   "value": "1k",
+   "lcsc": "C11702",
+   "description": "-55℃~+155℃ 1kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "mcu_boot",
+   "value_from": "mirror"
+  },
+  "R_RTCINT": {
+   "ref": "R_RTCINT",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "INT#/SQW open-drain pull-up - line kept pulled up but MCU monitor DROPPED 2026-08-04 (GP28 repurposed as CAM2_TRIG); RTC alarms/time via I2C only",
+   "block": "rtc",
+   "value_from": "mirror"
+  },
+  "R_SDCS": {
+   "ref": "R_SDCS",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "hold the card deselected until the host drives CS",
+   "block": "sdcard",
+   "value_from": "mirror"
+  },
+  "R_SDD1": {
+   "ref": "R_SDD1",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "SPI mode leaves DAT1 unused - pull up, do not float",
+   "block": "sdcard",
+   "value_from": "mirror"
+  },
+  "R_SDD2": {
+   "ref": "R_SDD2",
+   "value": "10k",
+   "lcsc": "C25744",
+   "description": "SPI mode leaves DAT2 unused - pull up, do not float",
+   "block": "sdcard",
+   "value_from": "mirror"
+  },
+  "R_T1": {
+   "ref": "R_T1",
+   "value": "60.4R",
+   "lcsc": "C2933247",
+   "description": "-55℃~+155℃ 100mW 60.4Ω 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "can_term",
+   "value_from": "mirror"
+  },
+  "R_T2": {
+   "ref": "R_T2",
+   "value": "60.4R",
+   "lcsc": "C2933247",
+   "description": "-55℃~+155℃ 100mW 60.4Ω 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "block": "can_term",
+   "value_from": "mirror"
+  },
+  "R_URX": {
+   "ref": "R_URX",
+   "value": "33R",
+   "lcsc": "C2906868",
+   "description": "JET UART RX series damper/first-line ESD",
+   "block": "umbilical",
+   "value_from": "mirror"
+  },
+  "R_USBN": {
+   "ref": "R_USBN",
+   "value": "27R",
+   "lcsc": "C2909343",
+   "description": "-55℃~+155℃ 27Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "usb_if",
+   "value_from": "mirror"
+  },
+  "R_USBP": {
+   "ref": "R_USBP",
+   "value": "27R",
+   "lcsc": "C2909343",
+   "description": "-55℃~+155℃ 27Ω 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "usb_if",
+   "value_from": "mirror"
+  },
+  "R_UTX": {
+   "ref": "R_UTX",
+   "value": "33R",
+   "lcsc": "C2906868",
+   "description": "JET UART TX series damper/first-line ESD - same rule as R_PPS_UMB (circuit-support-rules UART-OFFBOARD)",
+   "block": "umbilical",
+   "value_from": "mirror"
+  },
+  "R_XOUT": {
+   "ref": "R_XOUT",
+   "value": "1k",
+   "lcsc": "C11702",
+   "description": "-55℃~+155℃ 1kΩ 50V 62.5mW Thick Film Resistor ±1% ±100ppm/℃ 0402 Chip Resistor - Surface Mount ROHS",
+   "block": "mcu_xtal",
+   "value_from": "mirror"
+  },
+  "SW1": {
+   "ref": "SW1",
+   "value": "TS-1187A-B-A-B",
+   "lcsc": "C318884",
+   "description": "-30℃~+85℃ 1.5mm 1.6N 100,000 cycles 12V 5.1mm 5.1mm 50mA Gold No Round Button SPST Surface Mount,Vertical Without Bracket SMD-4P,5.1x5.1mm Tactile Switches ROHS",
+   "block": "mcu_boot",
+   "value_from": "mpn"
+  },
+  "SW2": {
+   "ref": "SW2",
+   "value": "TS-1187A-B-A-B",
+   "lcsc": "C318884",
+   "description": "RESET (RUN) button - minimal design SW2/R4: hold BOOT, tap RESET to enter BOOTSEL on the bench",
+   "block": "mcu_boot",
+   "value_from": "mpn"
+  },
+  "TP_3V3": {
+   "ref": "TP_3V3",
+   "value": "TP",
+   "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+   "description": "",
+   "block": "test_points",
+   "value_from": "mpn"
+  },
+  "TP_5V": {
+   "ref": "TP_5V",
+   "value": "TP",
+   "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+   "description": "",
+   "block": "test_points",
+   "value_from": "mpn"
+  },
+  "TP_GND": {
+   "ref": "TP_GND",
+   "value": "TP",
+   "lcsc": "SYS:385eb2954f5c4ecd87463074eb7477ee@0819f05c4eef4c71ace90d822a990e87",
+   "description": "",
+   "block": "test_points",
+   "value_from": "mpn"
+  },
+  "U1": {
+   "ref": "U1",
+   "value": "RP2350A",
+   "lcsc": "C42411118",
+   "description": "",
+   "block": "mcu_core",
+   "value_from": "mpn"
+  },
+  "U10": {
+   "ref": "U10",
+   "value": "DS3231SN#T&R",
+   "lcsc": "C9866",
+   "description": "DS3231SN - never sub DS3231MZ (MEMS, 5ppm)",
+   "block": "rtc",
+   "value_from": "mpn"
+  },
+  "U11": {
+   "ref": "U11",
+   "value": "SN65HVD230DR",
+   "lcsc": "C12084",
+   "description": "-40℃~+85℃ 17mA 1Mbps 370uA 3V~3.6V CAN Transceiver SOIC-8 CAN Transceivers ROHS",
+   "block": "can_xcvr",
+   "value_from": "mpn"
+  },
+  "U12": {
+   "ref": "U12",
+   "value": "SN74LVC2G34DBVR(UMW)",
+   "lcsc": "C7394039",
+   "description": "74LVC2G34 buffer isolating TIMEPULSE from off-board PPS loads: SAFEBOOT_N is internally tied to TIMEPULSE via 1k, so an external low at GNSS power-up would brick it into safeboot. DEVIATION from source docs - flagged in ",
+   "block": "gnss",
+   "value_from": "mpn"
+  },
+  "U13": {
+   "ref": "U13",
+   "value": "USBLC6-2SC6",
+   "lcsc": "C7519",
+   "description": "-40℃~+125℃ 150nA 17V 2 3.5pF 5.25V 5A 6V ESD IEC 61000-4-2 Unidirectional SOT-23-6L ESD and Surge Protection (TVS/ESD) ROHS",
+   "block": "usb_if",
+   "value_from": "mpn"
+  },
+  "U14": {
+   "ref": "U14",
+   "value": "AMS1117-3.3",
+   "lcsc": "C6186",
+   "description": "-40℃~+125℃ 0.003%Vout 1 1.1V@(800mA) 15V 1A 3.3V 5mA 72dB@(120Hz) Fixed Over Current Protection、Short Circuit Protection、Thermal shutdown Positive SOT-223 Voltage Regulators - Linear, Low Drop Out (LDO) Regulators ROHS",
+   "block": "bench_pwr",
+   "value_from": "mpn"
+  },
+  "U2": {
+   "ref": "U2",
+   "value": "BMI088",
+   "lcsc": "C194919",
+   "description": "-40℃~+85℃ Accelerometer Gyroscope LGA-16(3x4.5) Accelerometers ROHS",
+   "block": "imu",
+   "value_from": "mpn"
+  },
+  "U3": {
+   "ref": "U3",
+   "value": "MMC5983MA",
+   "lcsc": "C404329",
+   "description": "-40℃~+105℃ 18bit 2.8V~3.6V 450uA I2C、SPI ±8Gs ±8Gs LGA-16(3x3) 3D Magnetic Sensors ROHS",
+   "block": "mag",
+   "value_from": "mpn"
+  },
+  "U4": {
+   "ref": "U4",
+   "value": "MAX-M10S-00B",
+   "lcsc": "C4153167",
+   "description": "LCC-18(9.7x10.1) GNSS Modules ROHS",
+   "block": "gnss",
+   "value_from": "mpn"
+  },
+  "U5": {
+   "ref": "U5",
+   "value": "MS561101BA03-50",
+   "lcsc": "C15639",
+   "description": "MS5611 primary baro on SPI - PS pin strapped for SPI. Sole barometer (user decision 2026-08-02: BMP581 secondary dropped); SPI keeps it alive through an I2C bus hang",
+   "block": "baro",
+   "value_from": "mpn"
+  },
+  "U6": {
+   "ref": "U6",
+   "value": "W25Q32JVSNIQ",
+   "lcsc": "C5355146",
+   "description": "-40℃~+85℃ 100,000 cycles 10uA 133MHz 150ms@(64KB) 2.7V~3.6V 20 Years 32Mbit 3ms SPI SOIC-8-150mil NOR FLASH ROHS",
+   "block": "mcu_flash",
+   "value_from": "mpn"
+  },
+  "U7": {
+   "ref": "U7",
+   "value": "SHT31-DIS-B2.5kS",
+   "lcsc": "C80862",
+   "description": "SHT31: ADDR->GND = 0x44, ALERT NC, nRESET NC (internal pull-up)",
+   "block": "env",
+   "value_from": "mpn"
+  },
+  "U8": {
+   "ref": "U8",
+   "value": "TMP117MAIDRVR",
+   "lcsc": "C2803242",
+   "description": "TMP117 0x48 - optional but fit on first spin",
+   "block": "env",
+   "value_from": "mpn"
+  },
+  "U9": {
+   "ref": "U9",
+   "value": "ADS1115IDGSR",
+   "lcsc": "C37593",
+   "description": "ADS1115 16-bit 4-ch ADC, I2C 0x49",
+   "block": "temp_ext",
+   "value_from": "mpn"
+  },
+  "X1": {
+   "ref": "X1",
+   "value": "12MHz",
+   "lcsc": "C20625731",
+   "description": "-40℃~+85℃ 10pF 12MHz 50Ω Crystal Oscillator ±30ppm ±30ppm SMD3225-4P Crystals ROHS",
+   "block": "mcu_xtal",
+   "value_from": "mirror"
+  }
+ }
+}

@@ -1,0 +1,594 @@
+{
+  "meta": {
+    "filename": "stratos2-comms-kicad.kicad_pro",
+    "version": 3
+  },
+  "board": {
+    "design_settings": {
+      "defaults": {},
+      "rules": {
+        "min_track_width": 0.2032,
+        "min_clearance": 0.152,
+        "min_hole_clearance": 0.176,
+        "min_copper_edge_clearance": 0.3,
+        "min_via_diameter": 0.6,
+        "min_through_hole_diameter": 0.3,
+        "min_via_annular_width": 0.15,
+        "min_connection": 0.2032
+      },
+      "track_widths": [
+        0.0,
+        0.2032,
+        0.25,
+        0.254,
+        0.3048,
+        0.3556,
+        0.4064,
+        1.016,
+        1.524
+      ],
+      "via_dimensions": [
+        {
+          "diameter": 0.0,
+          "drill": 0.0
+        },
+        {
+          "diameter": 0.6,
+          "drill": 0.3
+        }
+      ]
+    }
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "name": "Default",
+        "clearance": 0.152,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 2147483647,
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "plane",
+        "clearance": 0.152,
+        "track_width": 0.2032,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.2032,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 0,
+        "pcb_color": "rgb(44, 62, 80)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "pwr-gsm",
+        "clearance": 0.152,
+        "track_width": 1.524,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 1.524,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 1,
+        "pcb_color": "rgb(192, 57, 43)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "pwr-bank",
+        "clearance": 0.152,
+        "track_width": 1.016,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 1.016,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 2,
+        "pcb_color": "rgb(230, 126, 34)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "pwr-main",
+        "clearance": 0.152,
+        "track_width": 0.4064,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.4064,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 3,
+        "pcb_color": "rgb(231, 76, 60)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "pwr-core",
+        "clearance": 0.152,
+        "track_width": 0.4064,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.4064,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 4,
+        "pcb_color": "rgb(155, 89, 182)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "pwr-filtered",
+        "clearance": 0.152,
+        "track_width": 0.3556,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.3556,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 5,
+        "pcb_color": "rgb(142, 68, 173)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "can",
+        "clearance": 0.152,
+        "track_width": 0.3048,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.3048,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 6,
+        "pcb_color": "rgb(39, 174, 96)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "usb-fs",
+        "clearance": 0.152,
+        "track_width": 0.254,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.254,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 7,
+        "pcb_color": "rgb(41, 128, 185)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "rf-50",
+        "clearance": 0.152,
+        "track_width": 0.3556,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.3556,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 8,
+        "pcb_color": "rgb(241, 196, 15)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "qspi",
+        "clearance": 0.152,
+        "track_width": 0.2032,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.2032,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 9,
+        "pcb_color": "rgb(22, 160, 133)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "xtal",
+        "clearance": 0.152,
+        "track_width": 0.2032,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.2032,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 10,
+        "pcb_color": "rgb(211, 84, 0)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "analog-sense",
+        "clearance": 0.152,
+        "track_width": 0.2032,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.2032,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 11,
+        "pcb_color": "rgb(127, 140, 141)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "stack-bus",
+        "clearance": 0.152,
+        "track_width": 0.254,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.254,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 12,
+        "pcb_color": "rgb(52, 73, 94)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      },
+      {
+        "name": "default",
+        "clearance": 0.152,
+        "track_width": 0.2032,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12,
+        "diff_pair_gap": 0.25,
+        "diff_pair_width": 0.2032,
+        "diff_pair_via_gap": 0.25,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "priority": 13,
+        "pcb_color": "rgb(149, 165, 166)",
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "tuning_profile": ""
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "netclass_assignments": {
+      "+1V1": [
+        "pwr-core"
+      ],
+      "+3V3": [
+        "pwr-main"
+      ],
+      "+4V0": [
+        "pwr-gsm"
+      ],
+      "+5V": [
+        "pwr-bank"
+      ],
+      "ARM_MCU": [
+        "default"
+      ],
+      "ARM_N": [
+        "stack-bus"
+      ],
+      "ARM_N_INV": [
+        "default"
+      ],
+      "BENCH_3V3": [
+        "pwr-main"
+      ],
+      "BOOT_BTN": [
+        "default"
+      ],
+      "BUZZ_DRV": [
+        "default"
+      ],
+      "BUZZ_GATE": [
+        "default"
+      ],
+      "CANH": [
+        "can"
+      ],
+      "CANL": [
+        "can"
+      ],
+      "CAN_RS": [
+        "default"
+      ],
+      "CAN_RX": [
+        "default"
+      ],
+      "CAN_T1": [
+        "can"
+      ],
+      "CAN_T2": [
+        "can"
+      ],
+      "CAN_TERM_MID": [
+        "can"
+      ],
+      "CAN_TX": [
+        "default"
+      ],
+      "GND": [
+        "plane"
+      ],
+      "GSM_ANT": [
+        "rf-50"
+      ],
+      "GSM_ANT_FEED": [
+        "rf-50"
+      ],
+      "GSM_PK_GATE": [
+        "default"
+      ],
+      "GSM_PWRKEY": [
+        "default"
+      ],
+      "GSM_PWR_EN": [
+        "default"
+      ],
+      "GSM_RXD_2V8": [
+        "default"
+      ],
+      "GSM_RX_3V3": [
+        "default"
+      ],
+      "GSM_STATUS": [
+        "default"
+      ],
+      "GSM_TXD_2V8": [
+        "default"
+      ],
+      "GSM_TX_3V3": [
+        "default"
+      ],
+      "GSM_VRTC": [
+        "pwr-filtered"
+      ],
+      "LDO_ADJ": [
+        "analog-sense"
+      ],
+      "LDO_EN": [
+        "default"
+      ],
+      "LORA_BUSY": [
+        "default"
+      ],
+      "LORA_DIO1": [
+        "default"
+      ],
+      "LORA_MISO": [
+        "default"
+      ],
+      "LORA_MOSI": [
+        "default"
+      ],
+      "LORA_NRESET": [
+        "default"
+      ],
+      "LORA_NRESET_MCU": [
+        "default"
+      ],
+      "LORA_NSS": [
+        "default"
+      ],
+      "LORA_SCK": [
+        "default"
+      ],
+      "LVL_OE": [
+        "default"
+      ],
+      "PPS_IN": [
+        "stack-bus"
+      ],
+      "PPS_MCU": [
+        "default"
+      ],
+      "PWR_FAIL_MCU": [
+        "default"
+      ],
+      "PWR_FAIL_N": [
+        "stack-bus"
+      ],
+      "QSPI_SCLK": [
+        "qspi"
+      ],
+      "QSPI_SD0": [
+        "qspi"
+      ],
+      "QSPI_SD1": [
+        "qspi"
+      ],
+      "QSPI_SD2": [
+        "qspi"
+      ],
+      "QSPI_SD3": [
+        "qspi"
+      ],
+      "QSPI_SS": [
+        "qspi"
+      ],
+      "RST_ASSERT": [
+        "default"
+      ],
+      "RST_BTN": [
+        "default"
+      ],
+      "SIM_CLK_C": [
+        "default"
+      ],
+      "SIM_CLK_M": [
+        "default"
+      ],
+      "SIM_DATA_C": [
+        "default"
+      ],
+      "SIM_DATA_M": [
+        "default"
+      ],
+      "SIM_DET": [
+        "default"
+      ],
+      "SIM_RST_C": [
+        "default"
+      ],
+      "SIM_RST_M": [
+        "default"
+      ],
+      "SIM_VDD": [
+        "pwr-filtered"
+      ],
+      "STACK_SCL": [
+        "stack-bus"
+      ],
+      "STACK_SCL_M": [
+        "default"
+      ],
+      "STACK_SDA": [
+        "stack-bus"
+      ],
+      "STACK_SDA_M": [
+        "default"
+      ],
+      "SYS_RST_MCU": [
+        "default"
+      ],
+      "SYS_RST_N": [
+        "stack-bus"
+      ],
+      "USB_CC1": [
+        "default"
+      ],
+      "USB_CC2": [
+        "default"
+      ],
+      "USB_DM": [
+        "usb-fs"
+      ],
+      "USB_DN_J": [
+        "usb-fs"
+      ],
+      "USB_DN_R": [
+        "usb-fs"
+      ],
+      "USB_DP": [
+        "usb-fs"
+      ],
+      "USB_DP_J": [
+        "usb-fs"
+      ],
+      "USB_DP_R": [
+        "usb-fs"
+      ],
+      "VBUS_USB": [
+        "pwr-main"
+      ],
+      "VDD_EXT": [
+        "pwr-filtered"
+      ],
+      "VREG_AVDD": [
+        "pwr-filtered"
+      ],
+      "VREG_LX": [
+        "pwr-core"
+      ],
+      "VSENSE_4V0": [
+        "analog-sense"
+      ],
+      "WS_DIN": [
+        "default"
+      ],
+      "XIN": [
+        "xtal"
+      ],
+      "XOUT": [
+        "xtal"
+      ],
+      "XTAL_X2": [
+        "xtal"
+      ]
+    },
+    "netclass_patterns": []
+  },
+  "sheets": [],
+  "text_variables": {}
+}

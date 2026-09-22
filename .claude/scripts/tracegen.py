@@ -20,6 +20,10 @@ Plan schema (mm; layer TOP/BOTTOM/INNERn):
   ],
   "vias": [{"net": "+24V", "at": [5.0, 3.2], "drill": 0.4, "diameter": 0.8}]
 }
+Vias are created BEFORE the traces (a via created after the tracks that meet
+it is never credited by the DRC ledger until recreated). A via that sits inside
+an existing pour needs that pour recreated afterwards (delete + coppergen), or
+the fill keeps no anti-pad and the DRC reports Copper Region to Via.
 Each trace becomes consecutive pcb_PrimitiveLine.create segments. Width is per
 trace; pick it from the ampacity SOP (sop-interconnect-highspeed.md §6). The
 line's net param must match the pads it lands on — a wrong net here creates a
@@ -96,18 +100,22 @@ def main():
 const segs = {json.dumps(segments)};
 const vias = {json.dumps(vias)};
 let ok = 0; const fails = [];
+// VIAS FIRST. A via created AFTER the tracks that meet it stays "open" in the
+// DRC connection ledger (the track into it and the stub out of it are listed,
+// the via is not) until it is deleted and recreated -- verified 2026-09-19 on
+// four test-point vias. Created before the tracks, the junction is credited.
+for (const v of vias) {{
+  try {{
+    const r = await eda.pcb_PrimitiveVia.create(v.net, v.x, v.y, v.hole, v.dia);
+    r ? ok++ : fails.push('via@' + v.x + ',' + v.y);
+  }} catch (e) {{ fails.push('via@' + v.x + ':' + (e && e.message)); }}
+}}
 for (const s of segs) {{
   try {{
     const r = await eda.pcb_PrimitiveLine.create(
       s.net, s.layer, s.x1, s.y1, s.x2, s.y2, s.w);
     r ? ok++ : fails.push('seg@' + s.x1 + ',' + s.y1);
   }} catch (e) {{ fails.push('seg@' + s.x1 + ':' + (e && e.message)); }}
-}}
-for (const v of vias) {{
-  try {{
-    const r = await eda.pcb_PrimitiveVia.create(v.net, v.x, v.y, v.hole, v.dia);
-    r ? ok++ : fails.push('via@' + v.x + ',' + v.y);
-  }} catch (e) {{ fails.push('via@' + v.x + ':' + (e && e.message)); }}
 }}
 return {{ok, fails}};"""
     r = exj(js, timeout=180)

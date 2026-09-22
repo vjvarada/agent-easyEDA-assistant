@@ -1,0 +1,1265 @@
+{
+  "name": "current-placements",
+  "placements": [
+    {
+      "designator": "BZ1",
+      "at": [
+        168.0,
+        126.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C1",
+      "at": [
+        164.875,
+        110.723
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C10",
+      "at": [
+        156.175,
+        112.194
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C11",
+      "at": [
+        164.275,
+        114.323
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C12",
+      "at": [
+        167.168,
+        160.133
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C13",
+      "at": [
+        149.865,
+        117.023
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C14",
+      "at": [
+        161.405,
+        118.023
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C15",
+      "at": [
+        156.775,
+        124.113
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C16",
+      "at": [
+        153.69,
+        108.87
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C17",
+      "at": [
+        123.22,
+        146.41
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C18",
+      "at": [
+        149.735,
+        114.623
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C19",
+      "at": [
+        149.975,
+        120.823
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C2",
+      "at": [
+        155.275,
+        108.863
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C20",
+      "at": [
+        152.775,
+        123.333
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C21",
+      "at": [
+        159.375,
+        123.713
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C22",
+      "at": [
+        161.285,
+        116.723
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C23",
+      "at": [
+        161.485,
+        115.423
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C24",
+      "at": [
+        118.47,
+        104.2
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C25",
+      "at": [
+        122.47,
+        110.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C26",
+      "at": [
+        129.27,
+        149.11
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C27",
+      "at": [
+        117.02,
+        154.36
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C28",
+      "at": [
+        130.52,
+        156.36
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C29",
+      "at": [
+        136.02,
+        150.61
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C3",
+      "at": [
+        168.375,
+        110.923
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C30",
+      "at": [
+        136.02,
+        154.61
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C31",
+      "at": [
+        125.07,
+        101.67
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C32",
+      "at": [
+        123.58,
+        104.73
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C33",
+      "at": [
+        171.0,
+        146.75
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C34",
+      "at": [
+        171.0,
+        144.0
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C35",
+      "at": [
+        154.775,
+        112.194
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C36",
+      "at": [
+        161.425,
+        114.123
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C37",
+      "at": [
+        143.34,
+        163.48
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C38",
+      "at": [
+        105.48,
+        132.21
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C39",
+      "at": [
+        101.96,
+        131.21
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C4",
+      "at": [
+        166.275,
+        112.423
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C40",
+      "at": [
+        108.02,
+        132.21
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C41",
+      "at": [
+        111.99,
+        130.96
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C42",
+      "at": [
+        156.169,
+        160.578
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C43",
+      "at": [
+        133.6,
+        110.21
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C44",
+      "at": [
+        114.87,
+        146.66
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C45",
+      "at": [
+        111.62,
+        142.66
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C46",
+      "at": [
+        117.87,
+        149.66
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C47",
+      "at": [
+        138.55,
+        131.28
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C48",
+      "at": [
+        140.8,
+        132.28
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C49",
+      "at": [
+        138.3,
+        121.54
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C5",
+      "at": [
+        121.47,
+        107.2
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C50",
+      "at": [
+        157.975,
+        111.983
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C51",
+      "at": [
+        115.47,
+        133.71
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C52",
+      "at": [
+        114.97,
+        104.2
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C53",
+      "at": [
+        151.675,
+        126.623
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C54",
+      "at": [
+        155.925,
+        131.423
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C55",
+      "at": [
+        133.68,
+        157.36
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C56",
+      "at": [
+        120.97,
+        145.16
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C57",
+      "at": [
+        123.22,
+        145.16
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C6",
+      "at": [
+        111.7,
+        160.52
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C7",
+      "at": [
+        122.25,
+        165.5
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C8",
+      "at": [
+        114.97,
+        139.86
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "C9",
+      "at": [
+        106.76,
+        146.41
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "D1",
+      "at": [
+        149.061,
+        160.33
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "D2",
+      "at": [
+        124.97,
+        113.5
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "D3",
+      "at": [
+        168.0,
+        133.75
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "D4",
+      "at": [
+        111.99,
+        134.21
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "D5",
+      "at": [
+        128.5,
+        110.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "D6",
+      "at": [
+        128.92,
+        104.17
+      ],
+      "rotation": 270.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "D7",
+      "at": [
+        127.22,
+        145.66
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "H1",
+      "at": [
+        105.0,
+        105.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "H2",
+      "at": [
+        170.0,
+        105.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "H3",
+      "at": [
+        105.0,
+        170.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "H4",
+      "at": [
+        170.0,
+        170.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "J1",
+      "at": [
+        137.499,
+        169.251
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "J2",
+      "at": [
+        103.75,
+        146.41
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "J3",
+      "at": [
+        108.81,
+        122.26
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "J4",
+      "at": [
+        137.5,
+        104.734
+      ],
+      "rotation": 180.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "JP1",
+      "at": [
+        153.368,
+        161.515
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "JP2",
+      "at": [
+        153.368,
+        159.221
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "L1",
+      "at": [
+        161.075,
+        110.723
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Q1",
+      "at": [
+        171.8,
+        117.75
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Q2",
+      "at": [
+        134.37,
+        146.66
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Q3",
+      "at": [
+        146.39,
+        164.48
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Q4",
+      "at": [
+        150.5,
+        155.5
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Q5",
+      "at": [
+        145.0,
+        159.45
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Q6",
+      "at": [
+        146.5,
+        155.5
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R1",
+      "at": [
+        117.71,
+        151.61
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R10",
+      "at": [
+        135.5,
+        110.21
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R11",
+      "at": [
+        147.42,
+        108.87
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R12",
+      "at": [
+        130.79,
+        149.11
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R13",
+      "at": [
+        129.29,
+        151.61
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R14",
+      "at": [
+        171.25,
+        148.5
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R15",
+      "at": [
+        143.51,
+        131.28
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R16",
+      "at": [
+        161.0,
+        126.0
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R17",
+      "at": [
+        137.12,
+        147.11
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R18",
+      "at": [
+        143.09,
+        164.98
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R19",
+      "at": [
+        159.368,
+        165.218
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R2",
+      "at": [
+        114.46,
+        149.61
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R20",
+      "at": [
+        157.32,
+        108.13
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R21",
+      "at": [
+        106.41,
+        130.71
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R22",
+      "at": [
+        103.89,
+        130.71
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R23",
+      "at": [
+        116.91,
+        116.31
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R24",
+      "at": [
+        108.95,
+        130.71
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R25",
+      "at": [
+        136.92,
+        143.41
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R26",
+      "at": [
+        156.208,
+        162.468
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R27",
+      "at": [
+        156.183,
+        158.687
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R28",
+      "at": [
+        148.08,
+        111.45
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R29",
+      "at": [
+        148.08,
+        113.1
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R3",
+      "at": [
+        115.47,
+        137.86
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R30",
+      "at": [
+        131.25,
+        146.61
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R31",
+      "at": [
+        131.25,
+        151.11
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R32",
+      "at": [
+        158.275,
+        127.423
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R33",
+      "at": [
+        141.39,
+        173.02
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R34",
+      "at": [
+        148.93,
+        173.32
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R35",
+      "at": [
+        143.85,
+        173.32
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R36",
+      "at": [
+        151.47,
+        165.05
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R37",
+      "at": [
+        151.47,
+        173.32
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R38",
+      "at": [
+        148.89,
+        165.05
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R39",
+      "at": [
+        171.0,
+        141.0
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R4",
+      "at": [
+        106.76,
+        147.91
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R5",
+      "at": [
+        146.39,
+        173.32
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R6",
+      "at": [
+        147.583,
+        152.5
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R7",
+      "at": [
+        163.975,
+        116.023
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R8",
+      "at": [
+        145.38,
+        103.13
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "R9",
+      "at": [
+        138.75,
+        109.46
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "SW1",
+      "at": [
+        149.95,
+        104.48
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "SW2",
+      "at": [
+        157.77,
+        104.48
+      ],
+      "rotation": 0.0,
+      "layer": "TOP",
+      "note": "locked"
+    },
+    {
+      "designator": "TP1",
+      "at": [
+        172.6,
+        162.8
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "TP2",
+      "at": [
+        172.6,
+        159.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "TP3",
+      "at": [
+        172.6,
+        157.1
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "TP4",
+      "at": [
+        172.6,
+        155.2
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "TP5",
+      "at": [
+        172.6,
+        164.7
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "TP6",
+      "at": [
+        172.6,
+        160.9
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U1",
+      "at": [
+        155.675,
+        117.923
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U2",
+      "at": [
+        143.4,
+        110.21
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U3",
+      "at": [
+        115.5,
+        110.0
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U4",
+      "at": [
+        160.5,
+        144.25
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U5",
+      "at": [
+        126.02,
+        133.91
+      ],
+      "rotation": 180.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U6",
+      "at": [
+        124.0,
+        151.91
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U7",
+      "at": [
+        140.08,
+        126.41
+      ],
+      "rotation": 0.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U8",
+      "at": [
+        150.68,
+        109.12
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "U9",
+      "at": [
+        162.103,
+        160.847
+      ],
+      "rotation": 90.0,
+      "layer": "TOP"
+    },
+    {
+      "designator": "Y1",
+      "at": [
+        155.075,
+        128.023
+      ],
+      "rotation": 270.0,
+      "layer": "TOP"
+    }
+  ]
+}

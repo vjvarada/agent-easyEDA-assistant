@@ -970,8 +970,17 @@ def check_rf(bd: Board, rep: Report):
                         + ("" if lowcap else " -- capacitance not verified "
                            "ultra-low, check pF rating"))
             else:
+                # The REMEDY differs by direction and this check cannot tell
+                # them apart, so it names both: on a receive path fit the
+                # ultra-low-cap part (ESD-RF); on a TRANSMIT port that part
+                # conducts on every burst and dies, and the qualifying class is
+                # >15 V standoff / <1 pF, 0603+ (ESD-RF-TX). "Leave it empty,
+                # recorded as a decision" is a legitimate close on a TX port.
                 rep.add(dom, "ESD-RF", "WARN", "FAIL",
-                        f"{j.id} ({net}): no ESD protection on the RF path")
+                        f"{j.id} ({net}): no ESD protection on the RF path -- "
+                        f"if this port TRANSMITS see ESD-RF-TX (a receive-grade "
+                        f"clamp conducts on every burst); an empty land is a "
+                        f"valid close only when recorded as a decision")
 
 
 def check_misc(bd: Board, rep: Report):

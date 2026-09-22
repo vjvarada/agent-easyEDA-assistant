@@ -1,0 +1,418 @@
+{
+ "board": "n600-kicad",
+ "seed": [
+  {
+   "designator": "L1",
+   "at": [
+    0.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "J1",
+   "at": [
+    0.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C14",
+   "at": [
+    0.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q9",
+   "at": [
+    60.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q7",
+   "at": [
+    60.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q8",
+   "at": [
+    60.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q10",
+   "at": [
+    60.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R5",
+   "at": [
+    120.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R4",
+   "at": [
+    120.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C15",
+   "at": [
+    120.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "D3",
+   "at": [
+    120.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "D4",
+   "at": [
+    180.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C10",
+   "at": [
+    180.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "U1",
+   "at": [
+    240.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C13",
+   "at": [
+    240.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C11",
+   "at": [
+    240.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C3",
+   "at": [
+    240.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C2",
+   "at": [
+    300.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C1",
+   "at": [
+    300.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q2",
+   "at": [
+    360.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q1",
+   "at": [
+    360.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C4",
+   "at": [
+    360.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C7",
+   "at": [
+    360.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q4",
+   "at": [
+    420.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q3",
+   "at": [
+    420.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C5",
+   "at": [
+    420.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C8",
+   "at": [
+    420.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q6",
+   "at": [
+    480.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q5",
+   "at": [
+    480.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C6",
+   "at": [
+    480.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C9",
+   "at": [
+    480.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R1",
+   "at": [
+    540.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "D1",
+   "at": [
+    540.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R3",
+   "at": [
+    600.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R2",
+   "at": [
+    600.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "C12",
+   "at": [
+    600.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "D2",
+   "at": [
+    600.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "Q11",
+   "at": [
+    660.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R7",
+   "at": [
+    660.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R6",
+   "at": [
+    660.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R8",
+   "at": [
+    660.0,
+    24.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R9",
+   "at": [
+    720.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R10",
+   "at": [
+    720.0,
+    8.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "R11",
+   "at": [
+    720.0,
+    16.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "J2",
+   "at": [
+    780.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "J3",
+   "at": [
+    840.0,
+    0.0
+   ],
+   "rotation": 0
+  },
+  {
+   "designator": "RS1",
+   "at": [
+    900.0,
+    0.0
+   ],
+   "rotation": 0
+  }
+ ],
+ "at": "2026-09-12T01:07:32",
+ "seconds": 352,
+ "hard_errors": 0,
+ "hard_by_type": {},
+ "unconnected_items": 8,
+ "unconnected_nets": {
+  "VBB": 3,
+  "/GHA": 2,
+  "/GLB": 1,
+  "/PH_U": 1,
+  "/PH_V": 1,
+  "/GHC": 1,
+  "/SPD": 1,
+  "/FAULT": 1,
+  "/PWM_IO": 1,
+  "/FG": 1
+ },
+ "vias": 270,
+ "segments": 569,
+ "track_mm": 1236.1,
+ "polygon_nets": [
+  "GND_RAW",
+  "LSS",
+  "PH_U",
+  "PH_V",
+  "PH_W",
+  "VBAT_F",
+  "VBAT_RAW",
+  "VBB",
+  "VPROT_S"
+ ],
+ "routing_order": [
+  "power (polygon nets)",
+  "CHARGE_PUMP",
+  "GATE",
+  "SIGNAL"
+ ]
+}

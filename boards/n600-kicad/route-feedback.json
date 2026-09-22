@@ -1,0 +1,85 @@
+{
+ "_doc": "written by autolayout_k after a routed run; pcbopt weights these nets next time",
+ "nets": {
+  "VBB": {
+   "unrouted": 3,
+   "vias": 4
+  },
+  "/GHA": {
+   "unrouted": 2,
+   "vias": 2
+  },
+  "/GLB": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "/PH_U": {
+   "unrouted": 1,
+   "vias": 11
+  },
+  "/PH_V": {
+   "unrouted": 1,
+   "vias": 11
+  },
+  "/GHC": {
+   "unrouted": 1,
+   "vias": 1
+  },
+  "/SPD": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "/FAULT": {
+   "unrouted": 1,
+   "vias": 1
+  },
+  "/PWM_IO": {
+   "unrouted": 1,
+   "vias": 1
+  },
+  "/FG": {
+   "unrouted": 1,
+   "vias": 1
+  },
+  "GND": {
+   "unrouted": 0,
+   "vias": 186
+  },
+  "/LSS": {
+   "unrouted": 0,
+   "vias": 11
+  },
+  "/GLA": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "/GHB": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "/PH_W": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "/BRAKE": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "VREG": {
+   "unrouted": 0,
+   "vias": 3
+  },
+  "/DIR": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "/PGATE": {
+   "unrouted": 0,
+   "vias": 4
+  },
+  "VPROT_S": {
+   "unrouted": 0,
+   "vias": 20
+  }
+ }
+}

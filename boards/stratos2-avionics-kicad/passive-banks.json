@@ -1,0 +1,58 @@
+{
+ "name": "passive-banks",
+ "_doc": "Declarative passive-bank layout for stratos2 rev B, compiled by .claude/scripts/rowlay.py and applied with pcbplace. Coordinate-free in spirit: each group states an axis, a fixed coordinate, a spacing gap and which pad is 'live', and every rotation is DERIVED from the 4-rotation trial rather than declared. Re-running against the current board is a no-op, so this file is the reproducible statement of the arrangement.",
+ "_practice": [
+  "Rows and columns, uniform orientation within a bank (Sierra Circuits, EMA, Cadence).",
+  "Return (GND/rail) pad OUTBOARD on a common line, so one via row serves the bank -- the decoupling metric is mounting inductance, not distance.",
+  "Datasheet-pinned parts (decoupling, shunt filters) keep or improve their distance to the pin they serve; that constraint, not tidiness, sets how far out a bank sits.",
+  "Series chains run in signal order with the filtered/high-impedance node SHORT.",
+  "Uniform orientation yields to radial escape around a fine-pitch hub (U1's ring is deliberately radial and exempt)."
+ ],
+ "_not_done": {
+  "U7 C_TMP/C_ZS1": "left unaligned on purpose -- they sit 1.48 and 1.83 mm from pin 5 and no line contains both without pushing one to 2.7 mm. Decoupling outranks appearance.",
+  "U4 west RF group (L_B1, C_DCB, D_RF)": "untouched -- RF/bias-T geometry needs its own analysis, not a tidiness pass.",
+  "U1 ring": "already solved separately (radial stagger + per-edge rows); not re-run here."
+ },
+ "groups": [],
+ "_superseded": {
+  "date": "2026-08-24",
+  "by": "boards/stratos2-avionics/pcbplan.json + pcblayout.py",
+  "why": [
+   "Every group below carried ABSOLUTE coordinates (`at`, `start`) measured off",
+   "the pre-2026-08-24 placement. The refloorplan moved 95 of 132 parts, so",
+   "running rowlay against this file would now DRAG PARTS BACK to where they",
+   "used to be -- verified: it recomputed C_BCKP/C_GNSS1/C_GNSS2/FB2 and the",
+   "whole sd-support column at their old x/y. A stale generator is worse than",
+   "no generator, because its output still looks like a considered layout.",
+   "",
+   "The job it did is now done by pcbplan.json, which is coordinate-FREE: it",
+   "states which parts belong to which block and which anchor PIN each one",
+   "serves, and pcblayout derives face, rotation and spacing from measured",
+   "geometry. That survives a floorplan change; a coordinate table does not.",
+   "",
+   "`groups` is emptied rather than deleted so the file cannot revert the",
+   "board, while the practice notes below stay readable. If a bank ever needs",
+   "an explicit row again -- a case pcblayout's radial placement genuinely",
+   "cannot express -- author it fresh against the current board and re-run the",
+   "0.0000 mm no-op check before trusting it."
+  ],
+  "retired_groups": [
+   "u9-west-caps",
+   "u9-west-series",
+   "u9-vexc-divider",
+   "u9-east-chA",
+   "u9-east-chB",
+   "u9-sns-taps",
+   "u8-decaps",
+   "i2c-pullups",
+   "u11-can-term",
+   "u11-term-cap",
+   "u11-supply",
+   "u14-input-caps",
+   "u10-south",
+   "u4-gnss-power",
+   "u12-buffer-decap",
+   "sd-support"
+  ]
+ }
+}

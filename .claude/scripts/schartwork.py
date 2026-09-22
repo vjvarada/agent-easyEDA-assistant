@@ -30,14 +30,16 @@ renderers only apply the instance transform. Renderers import group().
 import argparse
 import json
 import re
+import os
 import sys
 import time
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-METRICS = HERE / "cache" / "symbol-metrics.json"
-ARTWORK = HERE / "cache" / "symbol-artwork.json"
+CACHE_DIR = Path(os.environ.get("AGENT_CACHE_DIR") or (HERE / "cache"))  # KiCad fork: AGENT_CACHE_DIR selects the cache set
+METRICS = CACHE_DIR / "symbol-metrics.json"
+ARTWORK = CACHE_DIR / "symbol-artwork.json"
 API = "https://easyeda.com/api/products/{}/components?version=6.4.19.5"
 TOL = 1.0          # max pin residual (schematic units; grid is 5)
 STROKE = "#7a4a10"  # artwork stroke — distinct from the #8a1010 fallback box

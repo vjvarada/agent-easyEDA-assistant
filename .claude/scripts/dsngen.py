@@ -88,15 +88,9 @@ def read_outline_mm() -> list[list[float]]:
     the fix, because two readers of the same geometry is how they drift.
     """
     import placescore as _ps
-    segs = exj("""
-const out = [];
-const ids = await eda.pcb_PrimitiveLine.getAllPrimitiveId();
-for (const id of ids) {
-  const l = await eda.pcb_PrimitiveLine.get(id);
-  if (l && l.layer === 11)
-    out.push([l.startX, l.startY, l.endX, l.endY]);
-}
-return out;""", timeout=180) or []
+    # one reader for all three outline forms (polyline / line chain / BOARD
+    # record) -- placescore.read_outline_live, since 2026-09-18
+    segs = _ps.read_outline_live()
     if segs:
         return [[v * MIL for v in s] for s in segs]
     snap = _ps.read_live()

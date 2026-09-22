@@ -1,0 +1,209 @@
+{
+ "_doc": "written by autolayout_k after a routed run; pcbopt weights these nets next time",
+ "nets": {
+  "+3V3": {
+   "unrouted": 5,
+   "vias": 14
+  },
+  "+5V": {
+   "unrouted": 1,
+   "vias": 1
+  },
+  "GND": {
+   "unrouted": 22,
+   "vias": 8
+  },
+  "RST_ASSERT": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "USB_CC1": {
+   "unrouted": 1,
+   "vias": 1
+  },
+  "LVL_OE": {
+   "unrouted": 3,
+   "vias": 2
+  },
+  "+1V1": {
+   "unrouted": 1,
+   "vias": 6
+  },
+  "CAN_TX": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "CAN_RX": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "ARM_N_INV": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "ARM_MCU": {
+   "unrouted": 1,
+   "vias": 2
+  },
+  "LORA_MISO": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "USB_DM": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "PPS_MCU": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "GSM_PWR_EN": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "STACK_SCL_M": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "QSPI_SD2": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "QSPI_SCLK": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "QSPI_SD3": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "GSM_PK_GATE": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "GSM_RX_3V3": {
+   "unrouted": 1,
+   "vias": 0
+  },
+  "USB_DP_R": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "USB_DP": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LDO_EN": {
+   "unrouted": 0,
+   "vias": 3
+  },
+  "VBUS_USB": {
+   "unrouted": 0,
+   "vias": 3
+  },
+  "USB_DP_J": {
+   "unrouted": 0,
+   "vias": 3
+  },
+  "USB_DN_J": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "SIM_CLK_M": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "WS_DIN": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "SIM_DET": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_NRESET": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_DIO1": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_BUSY": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_SCK": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_MOSI": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_NSS": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "VSENSE_4V0": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "PWR_FAIL_MCU": {
+   "unrouted": 0,
+   "vias": 3
+  },
+  "SIM_DATA_C": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "QSPI_SS": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "QSPI_SD1": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "QSPI_SD0": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "SYS_RST_MCU": {
+   "unrouted": 0,
+   "vias": 3
+  },
+  "SIM_RST_M": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "SIM_DATA_M": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "GSM_RXD_2V8": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "GSM_TX_3V3": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "GSM_PWRKEY": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "LORA_NRESET_MCU": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "GSM_STATUS": {
+   "unrouted": 0,
+   "vias": 2
+  },
+  "STACK_SDA_M": {
+   "unrouted": 0,
+   "vias": 3
+  }
+ }
+}

@@ -202,7 +202,13 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
             "  let dev;"
             "  if (s.lcsc.startsWith('SYS:')) {"
             "    const [u, l] = s.lcsc.slice(4).split('@');"
-            "    dev = await eda.lib_Device.get(u, l);"
+            # lib_Device.get THROWS for a PERSONAL-library device on V3.2.149 (the
+            # fracktal_library solder jumper, 2026-09-17) while search() in that library
+            # lists it and create() accepts the search item (verified: SJ? created, pins
+            # at +-20, deleted). Same fallback as schplan.check_devices_live.
+            "    try { dev = await eda.lib_Device.get(u, l); } catch(e) { dev = null; }"
+            "    if (!dev) { try { const sr = await eda.lib_Device.search('', l, undefined, undefined, 500);"
+            "      dev = (sr||[]).find(x => x.uuid === u) || null; } catch(e) { dev = null; } }"
             "  } else {"
             "    const devs = await eda.lib_Device.getByLcscIds([s.lcsc]);"
             "    dev = devs && devs[0];"
@@ -363,7 +369,14 @@ MERGE_COST = 100000    # endpoint-touch/collinear with another net = the wires
                        # MERGE (verified live): a real short, never acceptable
 CROSS_COST = 40        # safe perpendicular crossing: legal, but each one costs
                        # readability, so the router prefers crossing-free paths
-BOX_COST = 300         # crossing a symbol body: ugly, avoid if at all possible
+# Crossing a symbol body is a CONSTRAINT, not a cost. It was 300 -- a weight the
+# router could always out-vote with enough length saving, which is exactly why 9 wires
+# still crossed bodies on stratos2-comms after every other gate passed. A per-candidate
+# cost cannot express "never" (the same lesson as a-constraint-cannot-be-expressed-as-a-
+# cost). Set at the reject threshold so the router DROPS the edge and leaves it
+# label-connected instead of drawing a wire through a part -- which is the standing
+# directive: a wire needing contortions becomes net ports, readability outranks wiring.
+BOX_COST = MERGE_COST  # crossing a symbol body: forbidden, not merely expensive
 ESCAPE_COST = 400      # leaving the block's own frame: worse than ugly, the
                        # user reads a wire outside the box as a different module
 LEN_COST = 1.0         # per unit of wire -- L and Z elbows tie at the Manhattan
@@ -389,8 +402,12 @@ def _route_cost(line: list[float], net: str, boxes: list[list[float]],
             if (lo_x < bounds[0] or hi_x > bounds[2]
                     or lo_y < bounds[1] or hi_y > bounds[3]):
                 cost += ESCAPE_COST
+        # The SAME test schcheck runs (WIRE-THROUGH-BODY inflates the segment by 0.5 via
+        # _fat_seg): with strict inequalities on the bare segment a wire running exactly along
+        # a body's edge scored 0 here and failed the gate -- LORA_NRESET skimmed the top of U4
+        # on stratos2-comms (2026-09-17). A placer and its checker must run the same test.
         for bx0, by0, bx1, by1 in boxes:
-            if lo_x < bx1 and hi_x > bx0 and lo_y < by1 and hi_y > by0:
+            if lo_x - 0.5 < bx1 and hi_x + 0.5 > bx0 and lo_y - 0.5 < by1 and hi_y + 0.5 > by0:
                 cost += BOX_COST
         for other_net, other_seg in drawn:
             if other_net == net:
@@ -452,7 +469,7 @@ TRUNK_EXT = 20         # rail extension past its last tap, where the marker sits
 
 def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                       buses, xflags, xports, seg_obst, taken, trunk_pins,
-                      local_rail=frozenset()):
+                      local_rail=frozenset(), bodies=()):
     """Collector rails (channel routing / left-edge, J1 fix 2026-08-02).
 
     EVERY same-net power/port pin on one side -- adjacent or not -- taps into
@@ -564,6 +581,15 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                     clash = sum(_overlap_area(b, t) for t in taken)
                     bad = sum(1 for on, os in seg_obst
                               if on != net and _seg_conflict(ln2, os))
+                    # the rail through another part's BODY, or its glyph on a
+                    # body or a foreign wire, is what schcheck rejects
+                    # (WIRE-THROUGH-BODY / MARKER-ON-BODY / MARKER-ON-WIRE):
+                    # the +5V rail of BZ1 ran straight through Q1 and parked its
+                    # flag on Q1's GND stub (stratos2-comms, 2026-09-17)
+                    bad += sum(1 for bb in bodies
+                               if _seg_hits_box(ln2, bb) or _box_hit(b, bb))
+                    bad += sum(1 for on, os in seg_obst
+                               if on != net and _box_hit(b, _fat_seg(os, 1)))
                     sc = bad * 1e6 + clash * 1000 + extra + eext
                     if best is None or sc < best[0]:
                         best = (sc, rc2, m, b, knd, list(ln2))
@@ -598,6 +624,12 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                     b = marker_box(m, "port")
                     k = "port"
                 clash = sum(_overlap_area(b, t) for t in taken)
+                line0 = ([lo, rc, end, rc] if sign > 0 else [end, rc, hi, rc])
+                # same body / foreign-wire test as the vertical branch
+                clash += 1e6 * (sum(1 for bb in bodies
+                                    if _seg_hits_box(line0, bb) or _box_hit(b, bb))
+                                + sum(1 for on, os in seg_obst
+                                      if on != net and _box_hit(b, _fat_seg(os, 1))))
                 if best is None or clash < best[0]:
                     best = (clash, sign, m, b, k, end)
             _c, sign, mk, box, k, end = best
@@ -606,6 +638,32 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
         buses.append({"net": net, "pid": pid, "line": line})
         seg_obst += [(net, s) for s in _segs_of(line)]
         taken.append(box)
+
+
+def _part_box(pl: dict) -> tuple:
+    """A placed part as ONE obstacle box: its pin cloud + 10 UNIONED with its symbol body.
+
+    The pin cloud alone is what every placer stage used to see, and schcheck judges
+    against the body (schpreview.body_corners): a SOT-23 body runs 24.5 units past its
+    drain/source pins, so a collector rail and a junction-spur port both landed in that
+    gap on stratos2-comms (2026-09-17) -- placer clean, gate red, both right about their
+    own test. `body` is attached by schpreview.synth_placed; live-read pins without it
+    degrade to the pin cloud, as before."""
+    xs = [c[0] for c in pl["pins"].values()]
+    ys = [c[1] for c in pl["pins"].values()]
+    x0, y0, x1, y1 = min(xs) - 10, min(ys) - 10, max(xs) + 10, max(ys) + 10
+    b = pl.get("body")
+    if b:
+        x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[2]), max(y1, b[3])
+    return (x0, y0, x1, y1)
+
+
+def _seg_hits_box(seg, box, pad=0.5) -> bool:
+    """Does a wire segment (inflated by `pad`, the checker's WIRE-THROUGH-BODY test) enter a box?"""
+    lo_x, hi_x = sorted((seg[0], seg[2]))
+    lo_y, hi_y = sorted((seg[1], seg[3]))
+    return (lo_x - pad < box[2] and hi_x + pad > box[0]
+            and lo_y - pad < box[3] and hi_y + pad > box[1])
 
 
 def _fat_seg(s, pad=3):
@@ -723,10 +781,13 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
             lst.sort()
             sides.append((pid, pdir, lst))
 
+    # every OTHER part's obstacle box (pin cloud + symbol body) for the rail planner
+    pboxes = {q: _part_box(pl) for q, pl in by_id.items() if pl.get("pins")}
     for pid, pdir, lst in sides:                       # rule 1
         _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                           buses, xflags, xports, seg_obst, taken,
-                          trunk_pins, local_rail)
+                          trunk_pins, local_rail,
+                          bodies=[b for q, b in pboxes.items() if q != pid])
 
     pending: list[tuple] = []
     all_reps: list[tuple] = []
@@ -1151,8 +1212,7 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
         _xs = [c[0] for c in _pl["pins"].values()]
         _ys = [c[1] for c in _pl["pins"].values()]
         if _xs:
-            part_boxes.append((min(_xs) - 10, min(_ys) - 10,
-                               max(_xs) + 10, max(_ys) + 10))
+            part_boxes.append(_part_box(_pl))
 
     def all_segs():
         return [(w["net"], s, id(w))
@@ -1255,6 +1315,25 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
 SPUR = 40   # length of the spur that carries an intra-block node's one name
 
 
+def _snap_in(a, b, t):
+    """The point t of the way from a to b, snapped to the drawing GRID and kept strictly inside.
+
+    A spur end is a CONNECTION POINT. Anything that later has to meet it -- another wire, or a
+    human dragging one in eeschema, which snaps -- can only land on it if it is on the grid.
+    Rounding to the nearest IR unit instead put one Stratos 2 comms spur at 0.6 of a grid unit:
+    one `endpoint_off_grid` ERC warning, and a junction no hand-drawn wire can actually hit.
+    Falls back to the old rounding when the segment is too short to hold an interior grid point,
+    which is the best available rather than a silent wrong answer.
+    """
+    if a == b:
+        return a
+    lo, hi = (a, b) if a < b else (b, a)
+    p = a + (b - a) * t
+    inside = [c for c in range(int(lo // GRID) * GRID, int(hi // GRID) * GRID + GRID + 1, GRID)
+              if lo < c < hi]
+    return min(inside, key=lambda c: abs(c - p)) if inside else round(p)
+
+
 def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
                    flag_kind=None):
     """Hang an intra-block node's ONE net name on a spur off its own wiring.
@@ -1299,8 +1378,8 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
             if not dirs:
                 continue
         for t in (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9):
-            px = round(sx0 + (sx1 - sx0) * t)
-            py = round(sy0 + (sy1 - sy0) * t)
+            px = _snap_in(sx0, sx1, t)
+            py = _snap_in(sy0, sy1, t)
             for dx, dy in dirs:
                 for ln in (SPUR, SPUR + 20, SPUR + 40):
                     line = [px, py, px + dx * ln, py + dy * ln]
@@ -1436,10 +1515,8 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
     boxes = []
     for pl in placed:
         xs = [c[0] for c in pl["pins"].values()]
-        ys = [c[1] for c in pl["pins"].values()]
         if xs:
-            boxes.append([min(xs) - 10, min(ys) - 10,
-                          max(xs) + 10, max(ys) + 10])
+            boxes.append(list(_part_box(pl)))
     # marker glyphs are obstacles too: a routed wire passing under a port's
     # text or a ground symbol reads as connected to it (2026-08-02)
     boxes += [list(marker_box(p, "port")) for p in ports]
@@ -1969,35 +2046,70 @@ def caption_xy(lb: dict) -> tuple[float, float, int, int]:
     return x, y, (2 if dx > 0 else 8), 0
 
 
-def draw_frames(frames: list[dict]) -> list[str]:
+GROUP_PAD = 45        # sheet units between a MASTER (group) frame and its member block frames
+GROUP_TITLE = 40      # headroom for the group's larger caption
+
+
+def group_frames(groups: list[dict], frames: list[dict]) -> list[dict]:
+    """The MASTER frames: one box round each schematic group's FITTED member frames.
+
+    A plan `groups` entry says which blocks are ONE circuit (the RP2350 and its four support
+    blocks; the SIM800C and its power, SIM, RF and level-shift blocks). schlayout draws the
+    same union off its PREDICTED frames; this one is computed off the fitted frames so it
+    encloses what was actually drawn, the way the block frames do. Ported from the KiCad
+    writer (schgen_k) on 2026-09-17: the user judged the two-level frames on the KiCad
+    sheet -- block boxes inside a titled master box -- better than the flat boxes the
+    EasyEDA sheet had, and asked for them here."""
+    by = {f["name"]: f for f in frames}
+    out = []
+    for g in groups or []:
+        boxes = [by[b]["bbox"] for b in g.get("blocks", []) if b in by]
+        if not boxes:
+            continue
+        out.append({"name": g["name"], "title": g.get("title") or g["name"], "group": True,
+                    "bbox": [min(b[0] for b in boxes) - GROUP_PAD,
+                             min(b[1] for b in boxes) - GROUP_PAD,
+                             max(b[2] for b in boxes) + GROUP_PAD,
+                             max(b[3] for b in boxes) + GROUP_PAD + GROUP_TITLE]})
+    return out
+
+
+def draw_frames(frames: list[dict], group: bool = False) -> list[str]:
     """Draw one titled rectangle per block (user request 2026-08-02: group a
     submodule and its support parts in a named box).
+
+    `group=True` draws the MASTER frames (group_frames): a heavier, darker box with a
+    larger caption, drawn BEFORE the block frames so the blocks sit on top.
 
     Cosmetic only -- a rectangle and a text carry no connectivity, so this
     cannot affect the netlist. Both primitive classes are wiped by
     wipe_sheet() before a regeneration."""
     errs: list[str] = []
+    stroke, fill_col, width, font = (("#3b4d75", "#2f3f63", 2, 18) if group
+                                     else ("#7a8fb8", "#4a5f8a", 1, 12))
     for k in range(0, len(frames), 8):
         payload = []
         for f in frames[k:k + 8]:
             x0, y0, x1, y1 = f["bbox"]
             payload.append({"x": x0, "y": y1, "w": x1 - x0, "h": y1 - y0,
-                            "t": f["title"], "tx": x0 + 10, "ty": y1 - 8})
+                            "t": f["title"], "tx": x0 + 10,
+                            "ty": y1 - (12 if group else 8)})
         code = (
             "const F = " + json.dumps(payload) + "; const errs = [];"
+            f"const S = '{stroke}', C = '{fill_col}', W = {width}, FS = {font};"
             "for (const f of F) {"
             "  try { const r = await eda.sch_PrimitiveRectangle.create("
-            "          f.x, f.y, f.w, f.h, 0, 0, '#7a8fb8', 'none', 1, 1);"
+            "          f.x, f.y, f.w, f.h, 0, 0, S, 'none', W, 1);"
             "        if (!r) errs.push('frame '+f.t+' null'); }"
             "  catch(e){ errs.push('frame '+f.t+': '+e); }"
             "  try { const t = await eda.sch_PrimitiveText.create("
-            "          f.tx, f.ty, f.t, 0, '#4a5f8a', null, 12, true,"
+            "          f.tx, f.ty, f.t, 0, C, null, FS, true,"
             "          false, false, 1);"
             "        if (!t) errs.push('title '+f.t+' null'); }"
             "  catch(e){ errs.push('title '+f.t+': '+e); } }"
             "return JSON.stringify(errs);"
         )
-        errs += json.loads(ex_retry(code, "frames"))
+        errs += json.loads(ex_retry(code, "group frames" if group else "frames"))
     return errs
 
 
@@ -2587,8 +2699,10 @@ def _draw_pass(ir: dict, parts: list[dict], frames: list[dict],
     if frames:
         fr = fit_frames(frames, parts, placed, wires,
                         extra_ports, flags, labels)
+        gf = group_frames(ir.get("groups") or [], fr)
+        errs += draw_frames(gf, group=True)
         errs += draw_frames(fr)
-        print(f"drew {len(fr)} block frames")
+        print(f"drew {len(fr)} block frames" + (f" in {len(gf)} master frames" if gf else ""))
     if errs:
         raise SystemExit(f"DRAW ERRORS: {errs}")
     marks = ([{"kind": "Port", "net": p["net"], "x": p["x"], "y": p["y"],
@@ -2668,6 +2782,13 @@ def main(argv: list[str]) -> int:
                 drift = len(ch)
                 if not ch:
                     print("  none -- sheet is exactly as we last wrote it")
+            elif not (live.get("parts") or live.get("wires")):
+                # A sheet with NOTHING on it and no baseline is a fresh document, not 135
+                # deleted parts: the IR diff read the empty stratos2-comms sheet as "135 live
+                # edits not in the plan" and refused the very first draw (2026-09-17). There
+                # is nothing to fold in and nothing to lose.
+                print("live sheet is EMPTY and there is no baseline -- first draw, nothing to guard")
+                drift = 0
             else:
                 print("live vs IR (no baseline yet):")
                 drift = schsync.report(schsync.diff(ir, live))
@@ -2757,8 +2878,10 @@ def main(argv: list[str]) -> int:
     if frames:
         frames = fit_frames(frames, parts, placed, wires,
                             extra_ports, flags, labels)
+        gf = group_frames(ir.get("groups") or [], frames)
+        errs += draw_frames(gf, group=True)
         errs += draw_frames(frames)
-        print(f"drew {len(frames)} block frames")
+        print(f"drew {len(frames)} block frames" + (f" in {len(gf)} master frames" if gf else ""))
     if errs:
         print("DRAW ERRORS:", errs)
         return 1

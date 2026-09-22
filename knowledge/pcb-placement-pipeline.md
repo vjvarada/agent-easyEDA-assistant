@@ -1041,6 +1041,81 @@ counterpart block" (`auto-design-philosophy.md` §2.1 stage 5) and it is what ma
 the escape/fanout stage tractable: fanout proceeds outside-in, ring by ring, and
 only works when each ring's nets already point the right way.
 
+**A centroid has no order, so this rule is necessary and not sufficient — see §3.4.**
+
+### 3.4 A bus is an ORDERED bundle at both ends [verified 2026-09-16, stratos2-comms]
+
+§3.3 faces a pin GROUP at a target block by minimising an angle between two
+centroids. A centroid cannot express order, so the rule is satisfied by a part
+that is fully inverted against its counterpart. On `stratos2-comms-kicad` the
+QSPI flash passed §3.3 and still crossed **12 of its 15 segment pairs**.
+
+The RP2350's six QSPI signals all land on **one** edge — its north edge, pins
+55..60 — and that edge is an ordered sequence in x: SS(60) 152.88, SD1(59)
+153.27, SD2(58) 153.68, SD0(57) 154.08, SCLK(56) 154.48, SD3(55) 154.88. The
+W25Q32 is a two-column USON-8, also an ordered sequence. Whether the bundle
+tangles is decided **entirely by whether those two sequences run the same way**,
+and at the as-built rotation they ran opposite: SD3, the easternmost target, sat
+on the flash's WEST column; SS, the westernmost, on its EAST column.
+
+**The procedure, which is the general one — not a QSPI one.**
+
+1. **Find what actually decides the pose.** It is an interface, never a
+   preference: the ordered pin sequence at the far end of a bus, a datasheet
+   distance, a required copper area, an antenna edge, a silkscreened axis. Name
+   it before touching a coordinate.
+2. **Turn it into a number you can compute.** Crossings for a bundle; mm for a
+   served distance; mm² and °C/W for a thermal pad; °C for a junction. A pose
+   you can only argue about is a pose you cannot defend.
+3. **Sweep the whole discrete space.** Four rotations × a translation grid is
+   cheap. Do not stop at the first improvement.
+4. **Say whether the best is a FLOOR or just a best-found.** Here 3 crossings is
+   a floor — swept ±8 mm at 0.25 mm over all four rotations, nothing reaches 2 —
+   and it is floor for a *structural* reason: a two-column package feeding a
+   single-row edge forces the far column's signals across the near column's fan.
+   Reporting "3" without that is an invitation to spend another day on it.
+5. **Score the BLOCK, not the net.** The first pass optimised the bus alone and
+   pushed the flash's own +3V3 decap from 1.51 to 3.06 mm. A pose that strands
+   the anchor's satellites is not an improvement; re-seat them on each candidate
+   and include them in the objective.
+6. **Price every candidate in the SCARCE resource, not the obvious one.** Wire
+   length is cheap and plentiful. Escape room on a fine-pitch part is not: the
+   shortest pose cut the bus 37.0 → 19.1 mm by closing U1's fan-out gap from
+   3.20 mm to 0.20 mm, on a QFN-60 at 0.40 mm pitch that already refuses 7 of
+   its 51 pins. The same shape appeared in the same session's bench-power
+   placement, where the currency was the contiguous free rectangle the unplaced
+   GSM group still needs, and the winning move spent a mounting-hole keep-out —
+   dead for parts, live for copper — instead.
+7. **Baseline the constraint on what is TRUE today, not on the nominal rule.**
+   `pcbcompose.FINE_CORRIDOR` wants 2.8 mm between two fine-pitch parts. Before
+   using that number, measure the as-built gap: if it is already tighter, the
+   honest constraint is "no worse than today", and if it is already looser,
+   silently relaxing to the nominal gives away real margin.
+8. **Take the strictly-dominant option; hand the TRADE to the owner.** If one
+   candidate is better or equal in every measured column, apply it. If the
+   better bus costs escape room, that is a judgement about the board's future,
+   which belongs to the owner — present it with both numbers.
+9. **Verify after the write from the RE-READ snapshot.** Pad coordinates there
+   are absolute and need no transform of yours; a check computed from the poses
+   you just produced is tautological (memory:
+   `a-rot-field-delta-turns-the-pads-the-other-way`). Re-run the gate that owns
+   the scarce resource too — here `fanout_k`, which confirmed escape unchanged
+   at 44/7 and stubs 105 → 102.
+
+**The counting itself.** Take one segment per bus member, pad to pad, source to
+destination; count pairs that properly cross (`o(a,b,c) != o(a,b,d) and
+o(c,d,a) != o(c,d,b)` on the orientation test). Crossings are *priced, not
+vetoed* — on four layers each is a via pair — but on a fine-pitch escape ring
+that via pair is exactly the resource rule 6 says is scarce, so the two rules
+are the same rule seen twice.
+
+**What this asks of the schema.** §3.3's `face` declares a target; it cannot yet
+declare a SEQUENCE. Until it can, a bus block's order is checked by measurement
+rather than declared, which makes it exactly the class of constraint
+`orientation-is-an-interface-not-a-free-variable` warns about: one that lives
+only in whoever last looked. A `face.order: ["QSPI_SS","QSPI_SD1",...]` naming
+the far-end sequence, gated by the crossing count, is the fix.
+
 ---
 
 ## Part 4 — What "easy to route" means numerically
@@ -1338,6 +1413,297 @@ constraints actually bind. Every "why" below is a defect that happened.
 13. **`pcb_Document.save()`**, then re-run step 7 and DRC. On an unrouted board
     the only DRC category should be **Connection Error** — anything else is a
     real defect.
+
+### 8.5 A placement is a COMPOSITION, not a cost minimum [verified 2026-09-11, KiCad n600]
+
+Two full runs of the minimiser pipeline (pcblayout -> pcbfloor with flow ranks -> pcbopt with
+cohesion, rotation and routing feedback) produced legal, cheap-to-route placements that the user
+rejected on sight, twice. The second one had 1 overlap, 114 crossings and a 90 x 95 mm outline,
+and it still looked like a scatter: six FETs in three different arrangements, a bulk cap on the
+far side of the bridges from the input, connectors on the far edge of an oversized envelope,
+passives at random rotations. None of that is fixable by a weight, because none of what a
+professional board is made of is a cost minimum:
+
+| what the eye wants | why no per-part cost finds it |
+|---|---|
+| the power path as a straight bar (in -> filter -> protection -> bus -> bridges -> out) | a flow BIAS gives a gradient; a line is a constraint |
+| identical circuits with identical geometry, in a column at one pitch | a re-solve per instance lands differently every time (Jones's "sore thumb") |
+| small parts in rows, one orientation, pads on one axis | alignment is worth ~0 mm of wire; it is a template, not a term |
+| connectors on the edges, the outline drawn round the content | a box fitted round a minimiser's result is whatever the result was |
+
+`pcbcompose.py` builds the board the way a person does: rigid tiles (pcblayout's IC+satellites,
+row templates for small-part blocks, repeated blocks stamped from one template), a power SPINE
+laid along the top edge in flow order with same-signature neighbours as a column across the
+flow, a control SHELF of aligned rows under it, W/E/S connectors on the edges, everything on the
+grid. Electrical precedence survives: intra-tile geometry is pcblayout's (serves, faces, escape
+corridors), tile rotation is chosen by rat's-nest cost plus board area, and the gates
+(placescore, routability) run unchanged afterwards. Measured on n600 against the minimiser it
+replaced: HPWL 743 vs 820 mm, MST crossings 56 vs 57 -- a lower routing cost, and a board that
+reads as designed. `tidyscore.py` holds the by-eye judgement as numbers (rows 100 %, orientation
+94 %, twins 0.0 mm, spine 0 reversals) so the engine cannot trade them away again.
+
+Two traps found on the way. (a) A "rigid" whole-block rotation must use the board's own pad
+transform: pcbfloor's fixed (cos, sin) matrix rotates member ORIGINS the opposite way from their
+pads at 90/270 under KiCad's ydown_cw convention, so its blocks silently came apart -- the
+matched look "lost by pcbopt" was partly lost by the rotation itself. (b) A power PART is one
+with pad copper on a power net (>= 3 mm2), not one that touches power nets: the controller
+senses three phase nets on 0.27 mm2 pads, and the auto plane heuristic calls a 32-pin bus a
+plane; both put the wrong blocks on the spine until the definitions were fixed.
+
+### 8.6 Reference-first placement: GATHER, then STAGE, then place [user's method, 2026-09-15, KiCad comms]
+
+Two floorplan loops (`placeloop_k`, 16 iterations) each scored better than the last and each
+looked wrong on sight: the MCU off centre, the flash 20 mm from its QSPI corner, satellites
+overlapping. A block composed from a cost is right by accident; a block composed from its
+datasheet figure and a fabricated board is right by construction. So the user set the order, and
+it separates the two questions the loop had been answering at once: **is the block right** (a
+property of the group, judged off the board) and **where does it go** (a property of the board).
+Vision and measurement together, every step: the numbers said PASS while the picture was wrong.
+
+**Step 1 -- gather references per block** (deliverable: `boards/<b>/block-references.md` +
+`block-templates.json`)
+
+1. For every block in `pcbplan.json` find three kinds of source: the vendor's own layout figure
+   (datasheet page number recorded), a real board using the same part (Raspberry Pi's
+   RPI-RP2350A-MINIMAL R4 for the RP2350, MIT, in `.tmp/ref/`), and the board this company
+   already fabricated with the same LCSC parts (`stratos2-avionics-kicad`, `matched` slots).
+2. **Read the figure by eye.** Render the PDF page with PyMuPDF (`fitz`, 100 dpi) to PNG and
+   Read the PNG; the Read tool cannot open a PDF here (no pdftoppm). Render the reference
+   board with `boardview_k` and crop to the block. Never reconstruct a figure from its text.
+3. **Measure the same thing.** `kicadsnap` the reference board; tabulate every satellite as an
+   offset from the anchor (chip at the origin, chip at rot 0, KiCad y-down) -- the RP2350 table
+   in block-references.md is the shape: part, role, dx, dy, note. Record the rule the figure
+   states next to the offsets that realise it.
+4. Encode: `matched` (slot per satellite, measured off the fabricated board), `neighbours`
+   (a whole block's anchor relative to another block's anchor: flash at (-6.95, -12.72), crystal
+   at (0, 12.4), inductor at (2, -11), SIM socket at (0, 20) r90 ...), `rules` (the prose).
+5. Traps: `kicadsnap --cache` REPLACES the shared footprint cache, so after snapshotting the
+   reference board refresh the target board's cache before composing. A neighbour offset copied
+   from a reference collides with OUR footprints when our ring is wider (FINE_CORRIDOR 2.8 mm
+   puts the comms ring at 7.7 mm against the Pi's 6.5); measure after staging and adjust
+   (vreg -10 -> -11, bulk (9.5, -13.5) -> (14, -11), can_term 9 -> 13, bench bank 9 -> 15.5).
+
+**Step 2 -- stage every block OUTSIDE the board** (deliverable: the gallery render in
+`outputs/<b>/<date>-block-gallery/`, judged by the user before any board placement)
+
+1. `stageblocks_k.py --board <b>`: lab copy, rip-up, `pcblayout`, then
+   `pcbcompose --stage --templates` lays every block as a rigid tile in rows E of the outline
+   (from board E + 10 mm; bases sorted by dependants then size; `neighbours` placed at their
+   offsets round their base), `pcbplace_k --apply`, **the overlap pass** (`overlapfix_k
+   --apply`, the standing step after any placement write), render `--fit near --blocks`.
+2. Judge each group two ways. By eye on the hub (`--blocks` frames and names every plan block
+   so the picture says WHICH group a cluster is) and by measurement (`part_box` on a FRESH
+   snapshot: `pcbplace_k` writes the board, not the snapshot, so run `kicadrun kicadboard.py`
+   first or every number describes the previous pass). Overlap is judged on F.CrtYd only.
+3. Read the overlap pass's output as the verdict: `moved` lines are fixed, `FLAG` lines are the
+   only overlaps to report, each with its reason. Comms on 2026-09-15: 17 blocks, 0 tile
+   overlaps, 5 satellites moved, 2 flags -- both locked x locked inside the user's N band
+   (D6 x J4 by 0.21 mm, SW1 x SW2 by 0.14 mm), the user's to decide.
+4. Engine defects this step exposed (each was invisible to the scorecard and obvious in the
+   gallery): the shelf placed attached banks twice; the pipeline read the PREVIOUS run's
+   composition when pcbcompose refused a plan; the composer skipped locked x locked tile pairs
+   in silence; the block-frame renderer split a 51 mm header as two clusters. All fixed; the
+   general lesson is §8.5's, a placement is judged on the WRITTEN board, by looking.
+
+**Step 3 -- place, block by block, as the user directs.** 3a (done on comms 2026-09-15,
+`anchorplace_k`): the blocks whose anchor the user fixed (heartbeat LED, USB-C, boot/reset
+buttons, stack header) get their satellites composed round those anchors from the human
+reference -- the avionics board's own slots where the anchor sits at the same coordinates, else
+the human standoff on the served pad's own edge -- legalised by the cheapest move, then the TIDY pass
+(`tidyrows_k`: nearly-aligned two-terminal parts onto one line, a nearly-even run onto one
+pitch -- the user saw one resistor 0.3 mm off the header's row at a glance, and the rule is
+now standing: what is placed is neat), then the overlap pass, a crop per block for the user. NOTHING ELSE moves onto the board in 3a: the MCU
+was placed once without being asked and taken back out ("only do what I say"). 3b-i (comms 2026-09-15,
+`masterblock_k --group mcu`): a MASTER block is composed outside the board, two-level as the
+schematic's group is -- the core's ring, then each sub-block's anchor and satellites at slots
+measured off the reference board by net function, interleaving as the reference does. The
+fan-out corridor comes from `fanout_k`'s own constants (2.8 mm from pad tip to satellite copper
+on comms) and is applied BEFORE legalisation: each side's slots pre-pushed rigidly, columns
+re-pitched for our footprint sizes; exit channels come from the netlist (per side, the pins whose
+nets leave the master; W 11, E 8, S 6 on comms) and are reserved as bands no sub-block may sit in,
+with the crystal on XIN/XOUT reported as the one exception. The user judges the crop -- ring
+radius vs the references, the crystal in the S channel -- before the master moves in.
+
+**3b-i ends with an ESCAPE REVIEW, and it needs a control.** Two questions, asked separately:
+does the block meet the datasheet (`dsrules --snapshot`), and can a wire LEAVE the part
+(`fanout_k --via --staged --detail <REF>`). `--staged` exists because both gates inset to the
+board outline and a staged master sits 100+ mm from it, so the honest-looking answer "0 pins
+fanned out, 51 refused" was a fact about the gallery, not the block. The number only means
+something next to a BARE part -- the same run with every other footprint removed: on the comms
+RP2350, 29 of 51 pins reached another layer against a bare chip's 34, so the whole satellite ring
+costs 5 and the other 17 are the 0.40 mm pitch. **That ceiling is arithmetic**: two 0.6/0.3 mm
+vias need 0.752 mm of lateral room against a 0.40 mm pitch, so a two-row stagger at 0.80 mm is
+all the room that exists and about half the pins is the most any placement can buy. Count only
+the pins that must LEAVE -- a rail pin reaching its own decap, a QSPI bus reaching a flash 3 mm
+away and XIN reaching its crystal do not need a layer change -- and check the top-layer channels
+carry the rest (W 11 nets in 3.9 of 5.8 mm on comms). Where a satellite genuinely blocks a
+travelling net, the slide that frees it is priced against the datasheet *and* against what the
+overlap pass then does to its neighbours: sliding the QSPI decap 0.8 mm bought two via sites and
+shortened its own rule distance, and was still reverted, because the overlap pass had to shove
+the USB_OTP decap to 2.46 mm from the pin it serves (max 2.0).
+
+3b-ii: the
+remaining groups likewise, one at a time as the user names them; the gallery stays as the
+reference each placed block is compared against.
+
+Every step notes what it is doing to the live hub (`livehub.note`) so the user follows on the
+panel as it happens; the PNGs under `outputs/` are the record, not the feedback.
+
+### 8.7 Placing a board BLOCK BY BLOCK — the loop as actually run [user's method, 2026-09-16, KiCad comms]
+
+§8.6 says gather, stage, then place. This is the loop that runs **once per block** inside that,
+annealed off a full day of it on `stratos2-comms-kicad`: the bench regulator, the CAN turn, the
+flash rotation, the LoRa antenna port and the 43-part GSM master. Every numbered step below exists
+because skipping it cost something measurable that day.
+
+#### Step 0 — know the POCKET, and name what bounds it
+
+Before a block moves anywhere, two measurements, not one:
+
+- **The largest free rectangle**, computed, not eyeballed (`biggest_rect` over the courtyard set
+  plus the hole keep-outs). On comms this was 44.0 × 49.0 mm at x 101..145, y 115.5..164.5.
+- **Which of its sides are real board EDGES.** This is a *separate* question and usually has a
+  surprising answer. That rectangle had exactly ONE: the west. Its south was the J1 stack
+  connector, its north the bench-power strip, its east the board interior. "Put the connector at
+  the edge" cannot be honoured until you know which sides are edges.
+
+And before moving anything *in order to free space*, **name the part that bounds the space**. The
+owner's proposal to slide the LoRa east was sound reasoning from the picture and bought exactly
+**zero**: swept 0 → 5.5 mm, the free rectangle stayed 44.0 × 49.0 at every offset, because U4's west
+edge was already 3.91 mm clear of it and the real wall was **Q3 at x 144.59 and Q6 at x 144.65**.
+A part that is not the constraint cannot be moved to relieve it. Print the binding parts by
+designator; "something over there is in the way" is not a finding.
+
+#### Step 1 — the ROTATION is decided by an interface, never chosen
+
+Measure which SIDE of the anchor each interface sits on, then let the hardest constraint pick.
+On the SIM800C, measured off the footprint at rot 0: **UART west, ANTENNA east, VBAT north, SIM
+south** — four interfaces on four different sides. Every signal leaving the group went to U1, which
+sits north-east of the pocket, and `TXS0108E-SHORT-TRACES` is error-level (the round trip must beat
+the ~30 ns one-shot). That single rule forced **rot 180**, which then happened to put the antenna
+on the west flank where the only board edge was, and gave the shortest RF run as a side effect.
+
+**Record what the rotation COSTS.** Four interfaces on four sides means you cannot satisfy two
+edge requests at once: at rot 180 the SIM pins face north, so the holder reaches the west edge only
+by running its four signals west-then-north. That is the right trade — 3.25 MHz behind 51R + 22pF
+is cheap, RF and UART length are not — but it is a trade, and it belongs in the record rather than
+in the composer's silence. See §3.4 for the ordering half of the same idea.
+
+#### Step 2 — compose OUTSIDE the board with the envelope as a HARD BOUND
+
+Staging is §8.6's rule; this is the constraint that makes staging mean anything. A greedy
+nearest-seat with no budget produced **35.71 × 70.31 mm** for a 44 × 49 pocket — locally correct at
+every part, globally 21 mm wrong, because "nearest to the pin it serves" has no idea a budget
+exists.
+
+**And an anchor you place by hand must be REFUSED by the envelope, not merely reported against it.**
+The first fix printed each anchor's fit and carried on; U6 at rot 90 measured 8.76 × 12.45 and ran
+1.2 mm past the south edge, the fill pass packed round it, and the block reported "DOES NOT FIT"
+with no indication that the cause was a coordinate the author had typed. Raise on it.
+
+#### Step 3 — seat by requirement TIGHTNESS, not by block
+
+This is the step that most changes the result, and it is not obvious. Seating block by block means
+whichever block runs first takes the good real estate. Twice in one composition:
+
+| seated | outcome |
+|---|---|
+| bulk bank **before** the regulator's dividers | the 0402s that belong ON U6's pins scattered to 14–28 mm |
+| VBAT bulk **third** | the 100 µF tantalum — the part that holds the 2 A / 577 µs burst droop to 350 mV — landed **20.6 mm** from the VBAT pins |
+| VBAT bulk **first** | the same capacitor at **6.77 mm** |
+
+So order the whole composition by how tight the requirement is, across blocks:
+
+1. error-level pin-level proximity (RF pi, VBAT bulk, decoupling at its own pin)
+2. block-internal structure (series terminations, dividers on their IC's pins)
+3. bulk that only has to be "close" — it is large, it is last, and it fills what is left
+
+#### Step 4 — "no room" and "no such pin" are different failures
+
+A seater that reports `NO LEGAL SEAT` for both teaches the reader the wrong thing. Three parts
+failed to seat in the GSM block and the cause was not space at 57 % fill — it was three wrong net
+names in the composer: C48 is on `VDD_EXT` not `+3V3`, C51 on `GSM_VRTC` not `VDD_EXT`, R12 on
+`LDO_EN` not `GSM_PWR_EN`. The search dutifully swept the entire envelope and found nothing,
+because no pose of C48 has a `+3V3` pad at all. **Check the part HAS a pad on the net before
+searching, and say which failure it is.**
+
+#### Step 5 — the standing write sequence, unchanged
+
+`pcbplace_k --apply` → `tidyrows_k --apply` → `overlapfix_k --apply` → re-snapshot
+(`kicadsnap … --cache`) → re-gate (`dsrules`, `placescore`, `fanout_k`).
+
+#### Step 6 — verify from the RE-READ snapshot
+
+Pad coordinates there are absolute and need no transform of yours. See §3.4 step 9 and the
+`a-rot-field-delta-turns-the-pads-the-other-way` memory for what the tautological version of this
+check costs.
+
+#### Step 7 — report FLOORS, not bare numbers
+
+A distance that cannot be improved is not a defect, and saying so is the difference between a
+review that gets acted on and one that gets ignored. Both of this day's "too far" flags were floors
+set by the anchor's own courtyard:
+
+- **C33 → the Ra-01SH 3V3 pad, 3.00 mm**: the module courtyard reaches 2.09 mm past its own pad
+  row, so nothing smaller is reachable from that side.
+- **C25 → the AMS1117 output pin, 3.30 mm** against a computed floor of 3.06 mm.
+
+Measure the floor (sweep the part over every legal pose and take the best) before calling a
+distance a problem.
+
+#### Step 8 — export the placement to git after every block
+
+**Everything this pipeline produces is gitignored**: `boards/_lab-*/` (.gitignore:88),
+`outputs/**`, `.tmp/`. Only the descriptions — `plan.json`, `pcbplan.json`,
+`block-references.md` — are tracked. So a full day of placement decisions lived in exactly one
+directory on one disk.
+
+And that directory is one command from deletion. `autolayout_k.copy_board()` is
+
+```python
+if d.exists(): shutil.rmtree(d)
+shutil.copytree(src_board_dir, d, ...)
+```
+
+and `placeloop_k` rmtrees it the same way. Either tool run **without `--apply`** deletes the lab
+copy and rebuilds it from the tracked board. Write the placement out as a `.place.json` into the
+tracked board directory after each block: designator → pose, re-appliable with `pcbplace_k` to
+whichever revision the board settles on.
+
+#### Step 9 — the artifact-hygiene check, before trusting either copy
+
+Run this at the start of any session that resumes placement, because a lab copy is **not
+necessarily a copy**:
+
+| compare | what it catches |
+|---|---|
+| `plan.json` parts + LCSC codes vs `ir.json` | a plan edited after the last compile |
+| lab board designators + **footprints** vs tracked board | a revision that was never propagated |
+| `plan.json` `nets` vs its `blocks` | a part removed from one but not the other |
+
+On comms this found the lab was a **revision ahead**: a USON-8 flash (`C32246052`) where the
+tracked board had SOP-8 (`C5355146`), four 0402 caps where it had 0603, plus a part that existed in
+neither the tracked board nor the sheet. Comparing designator lists alone would have missed the
+footprint swap entirely, and the flash-rotation analysis done that day is meaningless on the SOP-8.
+
+**And a plan edit is not a board change.** Removing a part from `plan.json` changed nothing the
+live panel could show, because the panel renders the board. The chain has to run — and the plan
+carries **nets** as well as **parts**, so `schlayout` refused with `unknown part 'J_LORAANT'` on
+two nets until those entries were stripped and the freed pin returned to `nc_pins`.
+
+#### A note on datasheet trust, earned the same day
+
+- **A vendor datasheet can be a find-and-replace of another product's.** The Ra-01SH V1.1 carries
+  the Ra-01S operating-frequency table (`410~525 MHz` for an 803–930 MHz part), the `SX1268/X`
+  symbol in its own schematic, and a photo of a module silkscreened `Ra-01S`. Treat its *detail*
+  numbers as suspect and corroborate anything load-bearing.
+- **But a vendor drawing that marks its unfitted parts is evidence about what IS fitted.** The same
+  schematic marks `C19 NC`, `C20 NC`, `L7 NC`, `R1 NC/10K` — and does *not* mark `U3 IPEX`. That is
+  the manufacturer stating the connector is populated, and it settled a question the prose left open.
+- **For what you will actually RECEIVE, the distributor's parametric attribute outranks the
+  datasheet.** `Antenna Type: IPEX interface` on the LCSC/JLCPCB record is a statement about the
+  stocked part; the datasheet describes a family.
+
 
 ### The rules that generalise off this board
 

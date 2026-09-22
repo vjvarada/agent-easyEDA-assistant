@@ -11,6 +11,20 @@
 					}
 				]
 			}
+		],
+		"PreToolUse": [
+			{
+				"matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node .claude/hooks/plan-guard.mjs",
+						"timeout": 10,
+						"statusMessage": "plan-guard: checking owner gates"
+					}
+				]
+			}
 		]
-	}
+	},
+	"description": "SessionStart: bootstrap.mjs installs deps + starts the preview server (:3737). PreToolUse: plan-guard.mjs enforces the owner gates declared in .claude/plan-guard.config.json (ordering, shared-library mutation, history rewrites, measured-cache deletion, .eprj2 and KiCad board files written by hand) and FAILS CLOSED; test with node .claude/hooks/plan-guard.test.mjs. Adopted from vjvarada/coding-agent-setup 2026-09-10."
 }

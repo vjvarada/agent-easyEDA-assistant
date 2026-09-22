@@ -1,0 +1,8 @@
+{
+ "preview": true,
+ "_why": "2026-09-17: the Stratos 2 comms board moved back to EasyEDA Pro, so the :3737 preview server is ON again -- pcbplace/schgen checkpoints, the approval gates and the /plan and /review pages live there. Set false (or AGENT_PREVIEW=0) on a checkout that only does KiCad work.",
+ "kicadPreview": true,
+ "_why_kicadPreview": "The live HUB on :3838 (.claude/scripts/kicadpreview.py). Born as the KiCad fork's panel; since 2026-09-17 it serves EasyEDA boards too -- the schematic from boards/<b>/live.json (the watcher's mirror of the live sheet) or the plan preview, the board from boards/<b>/<b>.snapshot.json (the placement gates' snapshot) -- with the same search box, block sidebar, minimap and Boxes overlay. It is a FILE watcher and never calls the bridge, which is why it needs the change watcher below. AGENT_KICAD_PREVIEW=0/1 overrides for one run.",
+ "watchBoard": "stratos2-comms",
+ "_why_watchBoard": "The EasyEDA board whose live documents this session mirrors: bootstrap starts `schwatch.py watch --board <b>` (one daemon per machine, liveness = .tmp/schwatch/state.json mtime). It polls the bridge's fingerprint of the ACTIVE tab and, when it changes and settles, rewrites live.json (schematic edits, with changes.json against the baseline) or the placement snapshot (PCB edits, via placescore --save) -- the two files the hub watches, so a hand edit in EasyEDA shows up in the hub within ~10 s. AGENT_WATCH_BOARD=<b> or empty overrides for one run."
+}

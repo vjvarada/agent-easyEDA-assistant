@@ -23,10 +23,23 @@ HARD constraints, never traded against cost:
   * inside the board outline, with an edge margin
   * a decoupling cap stays within --decap-max of the IC pin it serves
 
-TRANSLATION ONLY. Rotation would need pcbmetrics' fitted transform to re-place
-pads correctly, and stacking an unverified rotation convention underneath a
-placement change is how you get a board that scores well and is wrong. Rotation
-advice is reported by routability.py and applied separately, with a read-back.
+ROTATION (`--rotate`, 2026-09-11): after the best translation of a part is found,
+0/90/180/270 are tried at that spot through pcbmetrics' FITTED transform
+(invert at the old angle, apply at the new one -- the same math tryplace.py
+verified to 0.0024 mm at pad level), so a rotation is exact, never a guessed
+convention. Pads, courtyard box and the measured outline all rotate together
+and the net index / decap / serves tables are rebuilt after every accepted turn.
+NET-SEPARATION MARGIN (`--ns-weight`, on by default): the NS-Place term that
+predicts DRC violations (placescore reports it; until now nothing SEARCHED on
+it). Per signal net the convex hull of its pins; every pair of hulls closer
+than one trace+clearance pays the shortfall, interpenetrating pairs pay it in
+full. ROUTING FEEDBACK (`boards/<b>/route-feedback.json`, written by
+autolayout_k after a routed run): a net the router left unrouted, or paid vias
+for, gets a heavier wirelength weight next time, so the placement bends toward
+what the router actually struggled with rather than an abstract proxy.
+Declared plane nets (netclasses.json `plane.nets`) are planes even on a small
+board where no net reaches PLANE_PADS pads -- without that, n600 had "0
+decoupling caps" because GND was scored as a routable net.
 
   python pcbopt.py --board <b>                     # dry run + before/after
   python pcbopt.py --board <b> --out plan.json     # write a pcbplace plan
@@ -47,6 +60,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import placescore as _ps  # noqa: E402
+import pcbmetrics as _pm  # noqa: E402
 from edabridge import preflight  # noqa: E402
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -61,6 +75,14 @@ DECAP_W = 40.0     # penalty per mm a decoupling cap sits beyond its target
 # because its base is never tested. At this weight no real wirelength saving
 # can buy even a hundredth of a mm^2.
 OVERLAP_W = 2000.0
+# NET SEPARATION (NS-Place). Two signal nets whose pin hulls interpenetrate
+# force the router to cross them; hulls closer than a trace lane force a
+# detour. placescore has reported this since 2026-08; nothing searched on it.
+NS_W = 15.0            # mm of wirelength one mm of separation shortfall costs
+NS_WINDOW = 3.0        # only hull pairs whose boxes are within this are scored
+# ROUTING FEEDBACK. Per-net multipliers on wirelength from the last routed run.
+FB_UNROUTED_W = 3.0    # an unrouted net weighs 1 + 3 = 4x
+FB_VIA_W = 0.3         # each via the router needed adds 0.3x
 # Edge-to-edge gap left between the members of a rigid placement group. Small
 # on purpose: the point of a group is that its members are close and matched.
 GROUP_GAP = 0.15
@@ -92,6 +114,8 @@ def build(snap, margin):
                 poly = None
         comps[c["des"]] = {
             "des": c["des"], "at": [ax, ay], "lock": bool(c.get("lock")),
+            "rot": float(c.get("rot") or 0.0), "rot0": float(c.get("rot") or 0.0),
+            "mirrored": c.get("layer") == 2,
             # courtyard as a half-extent around the component ORIGIN, so a pure
             # translation moves it rigidly with the pads
             "hb": [box[0] - ax, box[1] - ay, box[2] - ax, box[3] - ay],
@@ -125,6 +149,91 @@ def _true_overlap(ca, at_a, cb):
         return ga.intersection(gb).area
     except Exception:                              # noqa: BLE001
         return None
+
+
+def set_rotation(c, new_rot, cand):
+    """Turn a part in place: pads, pin pads, courtyard box and outline are
+    re-derived through the FITTED transform (library-local at the old angle,
+    world offset at the new one), which is exactly what pcbplace writes."""
+    if abs((new_rot - c["rot"]) % 360.0) < 1e-9:
+        return
+    mir = c["mirrored"]
+    old = c["rot"]
+
+    def xf(rel):
+        local = _pm.invert_transform(rel, old, mir, cand)
+        return _pm.apply_transform(local, new_rot, mir, cand)
+
+    c["pads"] = [(n,) + tuple(xf((dx, dy))) for n, dx, dy in c["pads"]]
+    c["pinpads"] = [(pn, n) + tuple(xf((dx, dy)))
+                    for pn, n, dx, dy in c["pinpads"]]
+    hb = c["hb"]
+    rc = [xf(p) for p in ((hb[0], hb[1]), (hb[2], hb[1]),
+                          (hb[2], hb[3]), (hb[0], hb[3]))]
+    c["hb"] = [min(x for x, _ in rc), min(y for _, y in rc),
+               max(x for x, _ in rc), max(y for _, y in rc)]
+    poly = c.get("poly")
+    if poly is not None:
+        try:
+            from shapely.geometry import Polygon, MultiPolygon
+            geoms = list(poly.geoms) if hasattr(poly, "geoms") else [poly]
+            outp = [Polygon([xf(p) for p in g.exterior.coords],
+                            [[xf(p) for p in r.coords] for r in g.interiors])
+                    for g in geoms]
+            c["poly"] = outp[0] if len(outp) == 1 else MultiPolygon(outp)
+        except Exception:                      # noqa: BLE001
+            c["poly"] = None
+    c["rot"] = new_rot % 360.0
+
+
+def signal_hulls(nets, comps, planes):
+    """{net: (hull, bbox)} over every routable non-plane net."""
+    out = {}
+    for n, pads in nets.items():
+        if n in planes:
+            continue
+        h = _ps.hull(pts_of(pads, comps))
+        if h:
+            out[n] = (h, (min(p[0] for p in h), min(p[1] for p in h),
+                          max(p[0] for p in h), max(p[1] for p in h)))
+    return out
+
+
+def ns_cost(hulls, mine, target, window=NS_WINDOW):
+    """Separation shortfall (mm) between the hulls of `mine` and every other
+    hull within `window`; each unordered pair counted once."""
+    tot = 0.0
+    mine = [n for n in mine if n in hulls]
+    for i, a in enumerate(mine):
+        ha, ba = hulls[a]
+        for b, (hb_, bb) in hulls.items():
+            if b == a or (b in mine and mine.index(b) < i):
+                continue
+            if _ps.rect_gap(ba, bb) > window:
+                continue
+            g = _ps.hull_gap(ha, hb_)
+            if g is not None and g < target:
+                tot += target - g
+    return tot
+
+
+def load_feedback(board):
+    """Per-net wirelength multipliers from the last routed run (autolayout_k
+    writes boards/<b>/route-feedback.json); 1.0 for everything else."""
+    p = HERE.parents[1] / "boards" / board / "route-feedback.json"
+    if not p.exists():
+        return {}
+    try:
+        fb = json.loads(p.read_text(encoding="utf-8")).get("nets") or {}
+    except Exception:                          # noqa: BLE001
+        return {}
+    out = {}
+    for n, v in fb.items():
+        w = 1.0 + FB_UNROUTED_W * float(v.get("unrouted", 0)) \
+            + FB_VIA_W * float(v.get("vias", 0))
+        for key in (n, n[1:] if n.startswith("/") else "/" + n):
+            out[key] = w
+    return out
 
 
 def net_index(comps):
@@ -640,6 +749,14 @@ def main(argv):
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--hold", default="",
                     help="comma-separated designators to treat as locked")
+    ap.add_argument("--cohesion", type=float, default=6.0,
+                    help="a part may not move further than this from its BLOCK centroid (mm, 0 = off); "
+                         "blocks from boards/<b>/pcbplan.json")
+    ap.add_argument("--rotate", action="store_true",
+                    help="also try 90/180/270 at each part's best spot "
+                         "(needs the fitted transform cache)")
+    ap.add_argument("--ns-weight", type=float, default=NS_W,
+                    help="net-separation shortfall weight, mm per mm (0 = off)")
     a = ap.parse_args(argv)
 
     cfgp = pathlib.Path("boards") / a.board / "netclasses.json"
@@ -663,7 +780,17 @@ def main(argv):
             if n:
                 allnets[n] += 1
     planes = {n for n, k in allnets.items() if k > PLANE_PADS}
+    for n in ((cfg.get("plane") or {}).get("nets") or []):
+        planes |= {n, "/" + n}
     decaps = decap_targets(comps, planes)
+    feedback = load_feedback(a.board)
+    if feedback:
+        print(f"  routing feedback: {sum(1 for n in nets if feedback.get(n, 1.0) > 1.0)} "
+              f"net(s) weighted from the last routed run")
+    cand = None
+    if a.rotate:
+        cand = _pm.fitted_transform()
+        print(f"  rotation search ON via fitted transform {_pm.cand_name(cand)}")
     groups = build_groups(cfg, comps, nets)
     in_group = {m: gid for gid, g in groups.items() for m in g["members"]}
     for gid, g in groups.items():
@@ -683,10 +810,45 @@ def main(argv):
         box = [min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2]
     x0, y0, x1, y1 = box
 
+    # BLOCK COHESION. pcbfloor lays blocks down as rigid bodies; without this the per-part
+    # search then scattered them (n600: the two FETs of one half-bridge 28 mm apart, U1's
+    # decap 17 mm from U1) because nothing in the objective knew a block existed.
+    block_of, block_ctr = {}, {}
+    plan_p = HERE.parents[1] / "boards" / a.board / "pcbplan.json"
+    if a.cohesion > 0 and plan_p.exists():
+        try:
+            for b in json.loads(plan_p.read_text(encoding="utf-8")).get("blocks", []):
+                mem = [b["anchor"]] + [q["id"] for q in b.get("parts", [])]
+                mem = [m for m in mem if m in comps]
+                if len(mem) < 2:
+                    continue
+                cx = sum(comps[m]["at"][0] for m in mem) / len(mem)
+                cy = sum(comps[m]["at"][1] for m in mem) / len(mem)
+                # the radius scales with the block: four PowerPAK FETs cannot all sit within
+                # 6 mm of one centre, and a fixed radius then FORBADE the move that would have
+                # cleared their overlap (n600: 14.7 mm2 left after every pass)
+                xs = [comps[m]["at"][0] + comps[m]["hb"][k] for m in mem for k in (0, 2)]
+                ys = [comps[m]["at"][1] + comps[m]["hb"][k] for m in mem for k in (1, 3)]
+                diag = math.hypot(max(xs) - min(xs), max(ys) - min(ys))
+                for m in mem:
+                    block_of[m] = b["name"]
+                block_ctr[b["name"]] = (cx, cy, max(a.cohesion, 0.6 * diag + 2.0))
+            print(f"  block cohesion: {len(block_of)} part(s) in {len(block_ctr)} block(s), radius {a.cohesion} mm")
+        except Exception as e:  # noqa: BLE001
+            print(f"  block cohesion off ({e})")
+
+    def cohesive(des, at):
+        b = block_of.get(des)
+        if b is None:
+            return True
+        cx, cy, r = block_ctr[b]
+        return math.hypot(at[0] - cx, at[1] - cy) <= r
+
     def inside(des, at):
         c = comps[des]
         ax, ay = at
-        return (ax + c["hb"][0] >= x0 + a.edge and ay + c["hb"][1] >= y0 + a.edge
+        return (cohesive(des, at)
+                and ax + c["hb"][0] >= x0 + a.edge and ay + c["hb"][1] >= y0 + a.edge
                 and ax + c["hb"][2] <= x1 - a.edge
                 and ay + c["hb"][3] <= y1 - a.edge)
 
@@ -703,10 +865,17 @@ def main(argv):
     print(f"  ring channel target {ring_target:.3f} mm courtyard gap "
           f"(= {2*_w + _m['track_track'] + 2*_m['track_pad']:.3f} mm copper "
           f"= two trace lanes)")
+    ns_target = _w + 2 * _m["track_track"]     # one trace lane between two nets' pin hulls
+    NSW = a.ns_weight
+    print(f"  net-separation target {ns_target:.3f} mm between signal-net pin hulls, weight {NSW}")
+    hulls = signal_hulls(nets, comps, planes)
+
+    def wl_of(n, pts):
+        return feedback.get(n, 1.0) * hpwl(pts)
 
     def total():
         e = all_edges(nets, comps)
-        wl = sum(hpwl(pts_of(p, comps)) for p in nets.values())
+        wl = sum(wl_of(n, pts_of(p, comps)) for n, p in nets.items())
         xc = count_crossings(e)
         dp = decap_cost(comps, decaps, a.decap_max)
         ov = sum(overlap_area(comps, d) for d in comps) / 2
@@ -714,11 +883,14 @@ def main(argv):
         sv = serves_cost(serves_map, comps)
         al = align_cost(comps, comps)
         rg = ring_cost(comps, comps, ring_target)
-        return (wl, xc, dp, ov, it, sv, al, rg,
+        hs = signal_hulls(nets, comps, planes)
+        ns = ns_cost(hs, list(hs), ns_target) if NSW else 0.0
+        return (wl, xc, dp, ov, it, sv, al, rg, ns,
                 wl + CROSS_W * xc + DECAP_W * dp + OVERLAP_W * ov
-                + INTENT_W * it + SERVES_W * sv + ALIGN_W * al + RING_W * rg)
+                + INTENT_W * it + SERVES_W * sv + ALIGN_W * al + RING_W * rg
+                + NSW * ns)
 
-    wl0, xc0, dp0, ov0, it0, sv0, al0, rg0, c0 = total()
+    wl0, xc0, dp0, ov0, it0, sv0, al0, rg0, ns0, c0 = total()
     print(f"pcbopt -- board {a.board}")
     print(f"  {len(comps)} parts ({sum(1 for c in comps.values() if c['lock'])} "
           f"locked), {len(nets)} routable nets, {len(decaps)} decoupling caps")
@@ -726,7 +898,7 @@ def main(argv):
     print(f"  START  HPWL {wl0:8.1f} mm  crossings {xc0:4d}  "
           f"decap {dp0:6.2f} mm  overlap {ov0:6.3f} mm2  "
           f"intent {it0:5.2f}  serves {sv0:6.2f}  align {al0:6.2f}  "
-          f"ring {rg0:6.2f} mm  cost {c0:9.1f}")
+          f"ring {rg0:6.2f} mm  nsep {ns0:6.2f} mm  cost {c0:9.1f}")
 
     rnd = random.Random(a.seed)
     movable = [d for d, c in comps.items()
@@ -785,8 +957,12 @@ def main(argv):
                     wl = 0.0
                     for n in _mine:
                         pts = pts_of(nets[n], comps)
-                        wl += hpwl(pts)
+                        wl += wl_of(n, pts)
                         edges[n] = mst_of(pts)
+                        if n in hulls:
+                            h = _ps.hull(pts)
+                            hulls[n] = (h, (min(p[0] for p in h), min(p[1] for p in h),
+                                            max(p[0] for p in h), max(p[1] for p in h)))
                     xc = crossings_touching(edges, _mine, boxed)
                     dp = decap_cost(comps, decaps, a.decap_max)
                     ov = sum(overlap_area(comps, m) for m in _mem)
@@ -794,9 +970,10 @@ def main(argv):
                     sv = serves_cost(my_serves, comps)
                     al = align_cost(comps, _mem)
                     rg = ring_cost(comps, _mem, ring_target)
+                    ns = ns_cost(hulls, _mine, ns_target) if NSW else 0.0
                     return (wl + CROSS_W * xc + DECAP_W * dp
                             + OVERLAP_W * ov + INTENT_W * it + SERVES_W * sv
-                            + ALIGN_W * al + RING_W * rg)
+                            + ALIGN_W * al + RING_W * rg + NSW * ns)
 
                 def ok(at, _mem=mem, _g=g):
                     for m in _mem:
@@ -836,8 +1013,12 @@ def main(argv):
                 wl = 0.0
                 for n in _mine:
                     pts = pts_of(nets[n], comps)
-                    wl += hpwl(pts)
+                    wl += wl_of(n, pts)
                     edges[n] = mst_of(pts)
+                    if n in hulls:
+                        h = _ps.hull(pts)
+                        hulls[n] = (h, (min(p[0] for p in h), min(p[1] for p in h),
+                                        max(p[0] for p in h), max(p[1] for p in h)))
                 xc = crossings_touching(edges, _mine, boxed)
                 dp = decap_cost(comps, decaps, a.decap_max)
                 ov = overlap_area(comps, _des)
@@ -845,45 +1026,91 @@ def main(argv):
                 sv = serves_cost(my_serves, comps)
                 al = align_cost(comps, (_des,))
                 rg = ring_cost(comps, (_des,), ring_target)
+                ns = ns_cost(hulls, _mine, ns_target) if NSW else 0.0
                 return (wl + CROSS_W * xc + DECAP_W * dp + OVERLAP_W * ov
                         + INTENT_W * it + SERVES_W * sv
-                        + ALIGN_W * al + RING_W * rg)
+                        + ALIGN_W * al + RING_W * rg + NSW * ns)
 
             best_at, best_c = base, local(base)
             for dx, dy in offs:
-                cand = (base[0] + dx, base[1] + dy)
-                comps[des]["at"] = list(cand)
-                if not inside(des, cand):
+                cnd = (base[0] + dx, base[1] + dy)
+                comps[des]["at"] = list(cnd)
+                if not inside(des, cnd):
                     continue
-                cc = local(cand)
+                cc = local(cnd)
                 if cc < best_c - 1e-6:
-                    best_at, best_c = list(cand), cc
+                    best_at, best_c = list(cnd), cc
             local(best_at)          # leave comps AND edges on the winner
+            turned = False
+            if cand is not None and not in_group.get(des):
+                # ROTATION TRIAL at the winning spot. The net index, decap and
+                # serves tables carry pad OFFSETS, so an accepted turn rebuilds
+                # them; a rejected one restores the part exactly (the transform
+                # is a bijection at 90-degree steps).
+                rot_base = comps[des]["rot"]
+                best_rot, best_rc = rot_base, best_c
+                for dth in (90.0, 180.0, 270.0):
+                    set_rotation(comps[des], rot_base + dth, cand)
+                    nets = net_index(comps)
+                    if not inside(des, best_at):
+                        set_rotation(comps[des], rot_base, cand)
+                        nets = net_index(comps)
+                        continue
+                    decaps = decap_targets(comps, planes)
+                    serves_map = load_serves(a.board, comps)
+                    my_serves = {k: v for k, v in serves_map.items()
+                                 if k == des or v[0] == des}
+                    cc = local(best_at)
+                    if cc < best_rc - 1e-6:
+                        best_rot, best_rc = comps[des]["rot"], cc
+                    set_rotation(comps[des], rot_base, cand)
+                    nets = net_index(comps)
+                if abs((best_rot - rot_base) % 360.0) > 1e-9:
+                    set_rotation(comps[des], best_rot, cand)
+                    turned = True
+                nets = net_index(comps)
+                decaps = decap_targets(comps, planes)
+                serves_map = load_serves(a.board, comps)
+                my_serves = {k: v for k, v in serves_map.items()
+                             if k == des or v[0] == des}
+                local(best_at)
             for n in mynets:        # and refresh this part's cached bounds
                 boxed[n] = _boxed(edges[n])
-            if best_at != base:
+            if best_at != base or turned:
                 moves += 1
-        wl, xc, dp, ov, it, sv, al, rg, c = total()
+        wl, xc, dp, ov, it, sv, al, rg, ns, c = total()
         print(f"  pass {p+1}: {moves:3d} moved  HPWL {wl:8.1f} mm  "
               f"crossings {xc:4d}  decap {dp:6.2f} mm  overlap {ov:6.3f} mm2  "
               f"intent {it:5.2f}  serves {sv:6.2f}  align {al:6.2f}  "
-              f"ring {rg:6.2f} mm  cost {c:9.1f}")
+              f"ring {rg:6.2f} mm  nsep {ns:6.2f} mm  cost {c:9.1f}")
         if moves == 0:
             break
 
-    wl, xc, dp, ov, it, sv, al, rg, c = total()
+    wl, xc, dp, ov, it, sv, al, rg, ns, c = total()
     print(f"  END    HPWL {wl:8.1f} mm  crossings {xc:4d}  "
-          f"decap {dp:6.2f} mm  overlap {ov:6.3f} mm2  cost {c:9.1f}")
+          f"decap {dp:6.2f} mm  overlap {ov:6.3f} mm2  nsep {ns:6.2f} mm  cost {c:9.1f}")
     print(f"  delta  HPWL {wl-wl0:+8.1f} mm  crossings {xc-xc0:+4d}  "
-          f"decap {dp-dp0:+6.2f} mm  overlap {ov-ov0:+6.3f} mm2")
+          f"decap {dp-dp0:+6.2f} mm  overlap {ov-ov0:+6.3f} mm2  nsep {ns-ns0:+6.2f} mm")
 
     orig = {c["des"]: c["at_mm"] for c in snap["components"]}
-    changed = [{"designator": d,
-                "at": [round(comps[d]["at"][0], 4), round(comps[d]["at"][1], 4)]}
-               for d in sorted(comps)
-               if not comps[d]["lock"]
-               and (abs(comps[d]["at"][0] - orig[d][0]) > 1e-4
-                    or abs(comps[d]["at"][1] - orig[d][1]) > 1e-4)]
+    changed = []
+    for d in sorted(comps):
+        c = comps[d]
+        if c["lock"]:
+            continue
+        moved_xy = (abs(c["at"][0] - orig[d][0]) > 1e-4
+                    or abs(c["at"][1] - orig[d][1]) > 1e-4)
+        turned = abs((c["rot"] - c["rot0"]) % 360.0) > 1e-9
+        if not (moved_xy or turned):
+            continue
+        entry = {"designator": d,
+                 "at": [round(c["at"][0], 4), round(c["at"][1], 4)]}
+        if turned:
+            entry["rotation"] = round(c["rot"] % 360.0, 3)
+        changed.append(entry)
+    nturn = sum(1 for e in changed if "rotation" in e)
+    if nturn:
+        print(f"  {nturn} part(s) rotated")
     print(f"\n  {len(changed)} part(s) would move")
     for m in changed[:20]:
         o = orig[m["designator"]]
@@ -896,12 +1123,14 @@ def main(argv):
     if a.snapout:
         for c in snap["components"]:
             if c["des"] in comps:
-                nx, ny = comps[c["des"]]["at"]
-                ox, oy = c["at_mm"]
+                cc = comps[c["des"]]
+                nx, ny = cc["at"]
                 c["at_mm"] = [round(nx, 4), round(ny, 4)]
-                for q in c["pads"]:
-                    q["at_mm"] = [round(q["at_mm"][0] + nx - ox, 4),
-                                  round(q["at_mm"][1] + ny - oy, 4)]
+                c["rot"] = cc["rot"]
+                # comps[..]["pads"] is in snapshot pad order and already carries
+                # the rotated offsets, so the snapshot pads follow exactly
+                for q, (_n, dx, dy) in zip(c["pads"], cc["pads"]):
+                    q["at_mm"] = [round(nx + dx, 4), round(ny + dy, 4)]
         pathlib.Path(a.snapout).write_text(json.dumps(snap), encoding="utf-8")
         print(f"  snapshot -> {a.snapout}")
 

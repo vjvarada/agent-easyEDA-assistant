@@ -276,13 +276,57 @@ def sync_schematic(board: str, fp: dict) -> dict:
             "note": svg_note}
 
 
-def sync_pcb(panel: str) -> dict:
-    """The PCB mirror is the preview server's own extraction, so a refresh
-    is the whole sync -- there is no separate local copy to write."""
-    ok = panel_refresh(panel)
-    return {"ok": ok, "counts": {}, "changes": [],
-            "note": "" if ok else "preview server not running; PCB mirror "
-                                  "not refreshed"}
+def sync_pcb(board: str, panel: str) -> dict:
+    """Mirror the live PCB to the board's SNAPSHOT (and poke the :3737 panel).
+
+    The :3838 hub (kicadpreview.py in EasyEDA mode) is a file watcher by design -- it
+    never calls the bridge -- and draws the board from `boards/<b>/<b>.snapshot.json`,
+    the same file the placement gates read. So a hand edit in EasyEDA reaches the hub
+    only if something writes that file: this does, through placescore's `--save`, when
+    the watcher sees the PCB document's fingerprint change and settle (user, 2026-09-17:
+    "will the hub also auto update?"). The :3737 panel keeps its own extraction, so it
+    still just gets the refresh."""
+    import os
+    import subprocess
+    bd = board_dir(board)
+    snap = bd / f"{board}.snapshot.json"
+    r = subprocess.run([sys.executable, str(HERE / "placescore.py"), "--board", board,
+                        "--save", str(snap)], capture_output=True, text=True,
+                       cwd=str(HERE.parent.parent), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    ok_snap = r.returncode == 0 and snap.is_file()
+
+    # ...and the COPPER, which the snapshot does not carry. placescore records
+    # parts and the outline; a routed board is invisible in the hub without
+    # this, and "the hub is not updating" is what that looks like from outside
+    # (user, 2026-09-20). boardview_k reads it through --geom.
+    ok_cu, cu_counts = False, {}
+    try:
+        import coppersnap                                   # noqa: PLC0415
+        cu_counts = coppersnap.capture(board)
+        ok_cu = True
+    except Exception as e:                                  # noqa: BLE001
+        cu_err = str(e)[:160]
+
+    ok_panel = panel_refresh(panel)
+    note = []
+    if not ok_cu:
+        note.append("copper not written: " + locals().get("cu_err", "?"))
+    if not ok_snap:
+        note.append("snapshot not written: " + (r.stderr or r.stdout or "placescore failed").strip()[-200:])
+    if not ok_panel:
+        note.append("preview server not running; :3737 PCB mirror not refreshed")
+    counts = {}
+    if ok_snap:
+        try:
+            s = json.loads(snap.read_text(encoding="utf-8"))
+            counts = {"parts": len(s.get("components") or [])}
+            if ok_cu:
+                counts["tracks"] = cu_counts.get("segs", 0)
+                counts["vias"] = cu_counts.get("vias", 0)
+                counts["pours"] = cu_counts.get("pours", 0)
+        except Exception:                                  # noqa: BLE001
+            pass
+    return {"ok": ok_snap, "counts": counts, "changes": [], "note": "; ".join(note)}
 
 
 def baseline_path(board: str, page_uuid: str) -> pathlib.Path:
@@ -343,7 +387,7 @@ def do_sync(st: dict, board: str, fp: dict, panel: str) -> dict:
         return {"ok": False, "changes": [], "note": refused}
     if dtype == DOC_SCH:
         return sync_schematic(board, fp)
-    return sync_pcb(panel)
+    return sync_pcb(board, panel)
 
 
 # ----------------------------------------------------------------- loop --

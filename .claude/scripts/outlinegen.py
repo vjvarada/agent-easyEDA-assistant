@@ -53,9 +53,98 @@ def require_pcb():
 
 
 def read_outline():
+    """Line ids on BOARD_OUTLINE (the pre-2026-09-18 form)."""
     return exj(f"""
 const ls = await eda.pcb_PrimitiveLine.getAllPrimitiveId(undefined, {OUTLINE_LAYER});
 return ls || [];""") or []
+
+
+def read_outline_polylines():
+    """[{id, points:[[x,y]...] mil}] for every polyline on BOARD_OUTLINE --
+    the form the app's own Auto Routing dialog demands: on 2026-09-18 it
+    refused a board whose outline was the closed 36-line chain this script
+    used to draw ("Please draw a board outline first!") and routed the moment
+    the same ring existed as ONE pcb_PrimitivePolyline. Everything this
+    script draws is a polyline now; --convert turns an old line ring into one."""
+    raw = exj(f"""
+const ps = await eda.pcb_PrimitivePolyline.getAll().catch(() => []);
+const out = [];
+for (const p of (ps || [])) {{
+  if (p.layer !== {OUTLINE_LAYER}) continue;
+  let src = null;
+  try {{ src = (p.polygon && p.polygon.polygon) || null; }} catch (e) {{}}
+  out.push({{id: p.primitiveId, src: src || []}});
+}}
+return out;""", timeout=60) or []
+    out = []
+    for p in raw:
+        pts, i = [], 0
+        src = p["src"]
+        while i < len(src):
+            if isinstance(src[i], str):
+                i += 1
+                continue
+            if i + 1 < len(src) and not isinstance(src[i + 1], str):
+                pts.append([src[i], src[i + 1]])
+                i += 2
+            else:
+                i += 1
+        out.append({"id": p["id"], "points": pts})
+    return out
+
+
+def chain_lines(segs, tol=0.02):
+    """Unordered [x1,y1,x2,y2] segments -> one closed ring of points, or None."""
+    left = [tuple(s) for s in segs]
+    if not left:
+        return None
+    x1, y1, x2, y2 = left.pop(0)
+    pts = [(x1, y1), (x2, y2)]
+    while left:
+        tail = pts[-1]
+        hit = None
+        for i, (a, b, c, d) in enumerate(left):
+            if abs(a - tail[0]) < tol and abs(b - tail[1]) < tol:
+                hit, nxt = i, (c, d)
+                break
+            if abs(c - tail[0]) < tol and abs(d - tail[1]) < tol:
+                hit, nxt = i, (a, b)
+                break
+        if hit is None:
+            return None
+        left.pop(hit)
+        pts.append(nxt)
+    if abs(pts[0][0] - pts[-1][0]) < tol and abs(pts[0][1] - pts[-1][1]) < tol:
+        pts.pop()
+        return pts
+    return None
+
+
+def create_polyline(ring_mil, width_mil):
+    """One closed, LOCKED polyline on BOARD_OUTLINE from a ring of mil points;
+    returns its primitiveId after a read-back, or None."""
+    src = [ring_mil[0][0], ring_mil[0][1], "L"]
+    for x, y in ring_mil[1:]:
+        src += [x, y]
+    src += [ring_mil[0][0], ring_mil[0][1]]
+    return exj(f"""
+const cp = eda.pcb_MathPolygon.createComplexPolygon({json.dumps(src)});
+const polys = cp.toPolygon();
+const pl = await eda.pcb_PrimitivePolyline.create('', {OUTLINE_LAYER}, polys[0], {width_mil:.2f}, true);
+await new Promise(r => setTimeout(r, 400));
+const back = (await eda.pcb_PrimitivePolyline.getAll()).filter(p => p.layer === {OUTLINE_LAYER});
+const id = pl && pl.primitiveId;
+return back.some(p => p.primitiveId === id) ? id : null;""", timeout=90)
+
+
+def delete_lines(ids):
+    """Delete outline lines, unlocking first (they are drawn locked)."""
+    if not ids:
+        return True
+    return exj(f"""
+const ids = {json.dumps(ids)};
+for (const id of ids) {{ try {{ await eda.pcb_PrimitiveLine.modify(id, {{primitiveLock: false}}); }} catch (e) {{}} }}
+return await eda.pcb_PrimitiveLine.delete(ids);""", timeout=120)
 
 
 def parts_bbox():
@@ -93,7 +182,10 @@ def main():
                    help="net for plated holes (e.g. GND)")
     p.add_argument("--status", action="store_true")
     p.add_argument("--clear", action="store_true",
-                   help="delete all BOARD_OUTLINE lines")
+                   help="delete every BOARD_OUTLINE polyline and line (and MH pads)")
+    p.add_argument("--convert", action="store_true",
+                   help="turn an existing LINE ring into the one closed polyline the "
+                        "router accepts, then delete the lines")
     p.add_argument("--apply", action="store_true")
     args = p.parse_args()
 
@@ -102,11 +194,47 @@ def main():
 
     if args.status:
         ids = read_outline()
-        print(f"{len(ids)} outline line(s) on BOARD_OUTLINE")
+        pls = read_outline_polylines()
+        print(f"{len(pls)} outline polyline(s) "
+              f"({', '.join(str(len(q['points'])) + ' pts' for q in pls) or '-'}) and "
+              f"{len(ids)} outline line(s) on BOARD_OUTLINE")
+        if ids and not pls:
+            print("  lines only: the Auto Routing dialog will refuse this board -- run --convert --apply")
+        if ids and pls:
+            print("  BOTH forms present (doubled ring) -- run --convert --apply to drop the lines")
         return
+
+    if args.convert:
+        ids = read_outline()
+        pls = read_outline_polylines()
+        segs = exj(f"""
+const ls = await eda.pcb_PrimitiveLine.getAll(undefined, {OUTLINE_LAYER});
+return (ls || []).map(l => [l.startX, l.startY, l.endX, l.endY]);""", timeout=60) or []
+        ring = chain_lines(segs) if segs else None
+        if not ids and pls:
+            print(f"already a polyline outline ({len(pls)}), no lines to convert")
+            return
+        if ids and ring is None:
+            sys.exit(f"{len(ids)} outline line(s) do not chain into one closed ring -- fix by hand first")
+        print(f"{len(ids)} line(s) chain into a {len(ring)}-point ring"
+              + (f"; {len(pls)} polyline(s) already present" if pls else ""))
+        if not args.apply:
+            print("dry run -- add --apply to " + ("delete the lines" if pls else "create the polyline and delete the lines"))
+            return
+        if not pls:
+            pid = create_polyline(ring, LINE_W_MM * MIL)
+            if not pid:
+                sys.exit("polyline create did not read back -- nothing deleted")
+            print(f"polyline {pid} created and read back ({len(ring)} points, locked)")
+        ok = delete_lines(ids)
+        left = read_outline()
+        print(f"deleted lines: {ok}; {len(left)} line(s) remain, "
+              f"{len(read_outline_polylines())} polyline(s) on BOARD_OUTLINE")
+        sys.exit(0 if not left else 1)
 
     if args.clear:
         ids = read_outline()
+        pl_ids = [q["id"] for q in read_outline_polylines()]
         mh = exj("""
 const ids = await eda.pcb_PrimitivePad.getAllPrimitiveId();
 const out = [];
@@ -115,21 +243,26 @@ for (const id of ids) {
   if (p && p.padNumber === 'MH') out.push(id);
 }
 return out;""", timeout=120) or []
-        if not ids and not mh:
-            print("no outline lines or MH pads to delete")
+        if not ids and not pl_ids and not mh:
+            print("no outline polylines, lines or MH pads to delete")
             return
         if not args.apply:
-            print(f"would delete {len(ids)} outline line(s) and {len(mh)} "
-                  f"mounting hole(s) -- add --apply")
+            print(f"would delete {len(pl_ids)} outline polyline(s), {len(ids)} outline "
+                  f"line(s) and {len(mh)} mounting hole(s) -- add --apply")
             return
-        ok = exj(f"return await eda.pcb_PrimitiveLine.delete({json.dumps(ids)});") if ids else True
+        ok0 = exj(f"""const ids={json.dumps(pl_ids)};
+for (const id of ids) {{ try {{ await eda.pcb_PrimitivePolyline.modify(id, {{primitiveLock: false}}); }} catch (e) {{}} }}
+return await eda.pcb_PrimitivePolyline.delete(ids);""", timeout=120) if pl_ids else True
+        ok = delete_lines(ids) if ids else True
         ok2 = exj(f"return await eda.pcb_PrimitivePad.delete({json.dumps(mh)});") if mh else True
         hf = Path(__file__).resolve().parent.parent.parent / ".tmp" / "board-holes.json"
         if hf.exists():
             hf.unlink()
         left = read_outline()
-        print(f"deleted lines: {ok}, holes: {ok2}; {len(left)} line(s) remain")
-        sys.exit(0 if not left else 1)
+        leftp = read_outline_polylines()
+        print(f"deleted polylines: {ok0}, lines: {ok}, holes: {ok2}; "
+              f"{len(leftp)} polyline(s) + {len(left)} line(s) remain")
+        sys.exit(0 if not (left or leftp) else 1)
 
     if not args.rect:
         sys.exit("give --rect WxH (or --status/--clear)")
@@ -192,16 +325,17 @@ return out;""", timeout=120) or []
         return
 
     existing = read_outline()
-    if existing:
-        sys.exit(f"an outline already exists ({len(existing)} lines) -- run "
-                 f"--clear --apply first, or edit it in EasyEDA")
+    existing_p = read_outline_polylines()
+    if existing or existing_p:
+        sys.exit(f"an outline already exists ({len(existing_p)} polyline(s), "
+                 f"{len(existing)} lines) -- run --clear --apply first, or edit it in EasyEDA")
 
     lw = LINE_W_MM * MIL
-    js_lines = [
-        f"await eda.pcb_PrimitiveLine.create('', {OUTLINE_LAYER}, "
-        f"{a * MIL:.2f}, {b * MIL:.2f}, {c * MIL:.2f}, {d * MIL:.2f}, "
-        f"{lw:.2f}, true);"
-        for a, b, c, d in lines if (a, b) != (c, d)]
+    # ONE closed polyline (the router's outline form), not a chain of lines
+    ring = chain_lines([(a * MIL, b * MIL, c * MIL, d * MIL)
+                        for a, b, c, d in lines if (a, b) != (c, d)])
+    if ring is None:
+        sys.exit("internal: the generated edges do not chain into a ring")
     js_holes = []
     for hx, hy, hd in holes:
         px, py, pd = (x0 + hx) * MIL, (y0 + hy) * MIL, hd * MIL
@@ -214,12 +348,16 @@ return out;""", timeout=120) or []
             f"{'true' if args.plated else 'false'}, 0, undefined, null, "
             f"null, true);")
 
-    exj("".join(js_lines + js_holes) + " return true;", timeout=120)
+    pid = create_polyline(ring, lw)
+    if not pid:
+        sys.exit("VERIFY FAILED: the outline polyline did not read back")
+    if js_holes:
+        exj("".join(js_holes) + " return true;", timeout=120)
 
-    got = read_outline()
-    want = len(js_lines)
-    if len(got) < want:
-        sys.exit(f"VERIFY FAILED: {len(got)} outline lines, wanted {want}")
+    got = read_outline_polylines()
+    if not got or len(got[0]["points"]) < len(ring) - 1:
+        sys.exit(f"VERIFY FAILED: outline polyline read back with "
+                 f"{len(got[0]['points']) if got else 0} points, wanted {len(ring)}")
 
     # Record the holes for pcbfloor's keep-outs: a mounting hole is a bare
     # PAD, not a component, so nothing that reads components ever sees it.
@@ -230,7 +368,7 @@ return out;""", timeout=120) or []
         (tmp / "board-holes.json").write_text(json.dumps(
             {"holes_mm": [[round(x0 + hx, 3), round(y0 + hy, 3), hd]
                           for hx, hy, hd in holes]}), encoding="utf-8")
-    print(f"drawn and verified: {len(got)} lines"
+    print(f"drawn and verified: one outline polyline, {len(ring)} points ({pid})"
           + (f" + {len(js_holes)} holes" if js_holes else "")
           + " (all locked). Refresh: curl -s -X POST localhost:3737/api/refresh")
 

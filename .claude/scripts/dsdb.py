@@ -47,6 +47,15 @@ from collections import OrderedDict
 from datetime import date
 from pathlib import Path
 
+# LCSC part names are Chinese, and a Windows console is cp1252: printing a progress line with a
+# part name in it raised UnicodeEncodeError and took the whole download run down after 8 of 44
+# datasheets -- with the failure looking like a fetch bug rather than a print bug. Every other
+# script in this directory already does this; this one did not.
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if sys.stderr.encoding and sys.stderr.encoding.lower() != "utf-8":
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 BOARDS = ROOT / "boards"
 

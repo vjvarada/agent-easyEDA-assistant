@@ -1,0 +1,48 @@
+{
+  "_doc": "Net-class rules-as-code for the 555 astable KiCad proving board. Same schema as stratos2-avionics/netclasses.json (classes carry width+clearance+nets; router_tiers carry the {min,default,max} width triple the routers and DRC read; net_tier overrides per net). Consumed by netrules_k.py (-> .kicad_pro net_settings + .kicad_dru), dsngen_k (Freerouting classes) and kicadroute (per-class Shift+F passes). JLCPCB 2-layer capability: 5 mil trace/space, 0.3 mm drill, 0.6 mm via ring.",
+  "rule_display_unit": "mm",
+  "stackup": "JLC 2-layer 1.6 mm, 1 oz",
+  "min_trace_mil": 6,
+  "drc_matrix_mm": {
+    "track_track": 0.1524,
+    "track_pad": 0.1524,
+    "via_pad": 0.1524,
+    "hole_any": 0.254,
+    "copper_zone": 0.254,
+    "outline": 0.3,
+    "_source": "JLCPCB Capability(Two Layers Board), rounded up from 5 mil to 6 mil for margin"
+  },
+  "vias": { "default": "0.6/0.3mm" },
+  "classes": [
+    {
+      "name": "pwr-main",
+      "width_mm": 0.5,
+      "clearance_mm": 0.2,
+      "color": "#E74C3C",
+      "nets": ["VCC"],
+      "router_tier": "pwr20",
+      "why": "supply rail, <100 mA; 0.5 mm is free width on a board this sparse"
+    },
+    {
+      "name": "sig",
+      "width_mm": 0.25,
+      "clearance_mm": 0.1524,
+      "color": "#3498DB",
+      "nets": ["TIM", "DISCH", "CTRL", "OUT", "LED_A"],
+      "router_tier": "sig10",
+      "why": "logic-level signals at kHz; 0.25 mm keeps them distinct from the rail on the silk"
+    }
+  ],
+  "plane": { "name": "plane", "nets": ["GND"], "width_mm": 0.5, "clearance_mm": 0.2, "note": "GND = pours top/bottom; when routed as a trace it takes the pwr width" },
+  "router_tiers": {
+    "_doc": "Width triples in mm: min is the DRC floor (the neck-down at a pad), default is what the routers lay, max caps widening.",
+    "tiers": {
+      "sig10": { "min_mm": 0.1524, "default_mm": 0.25, "max_mm": 0.5, "min_mil": 6, "default_mil": 10, "max_mil": 20 },
+      "pwr20": { "min_mm": 0.2, "default_mm": 0.5, "max_mm": 1.5, "min_mil": 8, "default_mil": 20, "max_mil": 60 }
+    }
+  },
+  "net_tier": {},
+  "hand_route_first": { "nets": {} },
+  "diff_pairs": [],
+  "autorouter": { "layers": ["F.Cu", "B.Cu"], "ignore_extra": [] }
+}

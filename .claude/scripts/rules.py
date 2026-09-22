@@ -81,10 +81,16 @@ def main(argv: list[str]) -> int:
         dom = argv[argv.index("-d") + 1].lower()
         picked = [r for r in picked if r["domain"] == dom]
 
-    terms = [a.lower() for a in argv[1:]
+    # NB: split each argument on whitespace too, so a QUOTED phrase behaves the
+    # same as separate words. Without this, rules.py "keep-out layer" searched for
+    # that literal substring and answered "no rule matches" for a rule that is
+    # present -- and a retrieval tool that denies a rule exists is worse than no
+    # tool at all, because the next agent re-derives it (2026-09-22).
+    terms = [w.lower() for a in argv[1:]
              if not a.startswith("-")
              and a not in (argv[argv.index("--id") + 1] if "--id" in argv else "",
-                           argv[argv.index("-d") + 1] if "-d" in argv else "")]
+                           argv[argv.index("-d") + 1] if "-d" in argv else "")
+             for w in a.split()]
     if terms:
         def hit(r: dict) -> bool:
             hay = " ".join([r["id"], r["rule"], r.get("applies_when") or "",

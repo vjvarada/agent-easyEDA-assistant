@@ -50,6 +50,9 @@ the metric becomes a constraint for the next stage.
 ```
   A. SCHEMATIC v1        plan.json -> schlayout -> schplan -> schgen -> schlint
   B. PLACEMENT           pcblayout -> pcbfloor -> pcbplace --apply -> placescore
+       |                 KiCad (2026-09-15, pcb-placement-pipeline.md 8.6): REFERENCE-FIRST --
+       |                 1 GATHER block-references.md  2 STAGE stageblocks_k (USER judges the
+       |                 gallery)  3 PLACE placeloop_k; overlapfix_k after EVERY write
        |                 USER fine-tunes by hand
        +--> learnplace: read the hand pass back as measurable RULES
   C. FEEDBACK  <<<<<<<<  THE STAGE MOST BOARDS SKIP, AND THE ONE THAT PAYS
@@ -71,6 +74,10 @@ are where the time actually went.
 
 **A pin assignment made before placement is a guess. Once the parts are down, it
 is a measurable question.** Re-open it.
+
+**Before proposing ANY pin move, run `pincap.py --board <b> --propose <FUNC>`** — it lists the free GPIOs that can
+actually host that peripheral. A move to a pin that cannot is invisible to every
+other gate and fails at first boot.
 
 The agent's job at this stage is to *propose schematic changes that make routing
 easier*, and to say what each one buys in millimetres.
@@ -171,6 +178,136 @@ package first takes the ring, and everyone later pays.
 **The escape ring of the densest part is the scarcest resource on the board.
 Spend it deliberately, first, by hand.** The board was never too dense — a
 cut-line analysis showed 6× spare capacity. It was *tangled*.
+
+### Pass 0 — the routing ladder (USER DIRECTIVE 2026-09-18)
+
+Before any copper, rank **every** net from the most to the least critical from a
+routing point of view and route in that order, tier by tier, hand and router
+alike. `routeorder.py --board <b> --write` derives the ladder from
+`netclasses.json` + `plan.json` + the placement snapshot and writes
+`boards/<b>/routing-order.{json,md}`; `--check` is a blocking gate of stages D
+and E (stale or incomplete ladder = no routing). The tiers:
+
+| tier | what | method |
+|---|---|---|
+| 0 plane | the pour nets (GND) | poured at stage F, a via at every plane pad |
+| 1 shape | `hand_route_first` — RF, burst-power polygons, switch node, its feedback, crystal, sense taps, terminations | by hand, LOCKED, before any router |
+| 2 fine-pitch bus | multi-net buses on the finest-pitch part (QSPI flash, USB pair) | hand or one router pass per bus, escapes first |
+| 3 rail | the remaining power classes, widest first | one router pass per class |
+| 4 bus | sense nodes, then clocked buses (SPI, SIM, I2C), then the named classes (CAN, stack receivers), then UART/GPIO buses | one pass per bus |
+| 5 control | single control lines | one pass, everything left |
+| 6 leftover | dead single-pad nets | left visibly unrouted |
+| last: test points | probe pads on any net (`Test-Point*`) | after everything above, on whatever layer is still free; never in a power pass (`powervias` skips them) -- USER, 2026-09-19 |
+
+### Pass P — power distribution, between tier 1 and tier 2 (USER DIRECTIVE 2026-09-18/19)
+
+**Power is not routed. It is poured, and then measured.** After the tier-1 shape
+nets are hand-routed and locked, and *before* the router is given a single bus,
+every power net becomes a poured region on one inner layer with a locked via at
+each of its rail pins. The router then never sees a power net, and the outer
+layers stay free for the buses that actually need them.
+
+```bash
+S=.claude/scripts; B=boards/<b>
+#   0. author the INTENT: what each net carries, between which pads
+$EDITOR $B/power-budget.json         # peak_A + A_rms + paths[{from,to,A,A_rms,why}]
+#   1. author the regions, prove them on paper
+$EDITOR $B/power-regions-<layer>.plan.json
+python $S/regioncheck.py --board <b> --regions $B/power-regions-<layer>.plan.json \
+       --vias $B/copper-<date>.json
+#   2. vias FIRST -- SIZED TO THE CURRENT -- then the pours, then the only real rebuild
+python $S/powervias.py --board <b> --regions $B/power-regions-<layer>.plan.json \
+       --budget $B/power-budget.json --top-up --factor 2.0 --apply
+python $S/coppergen.py $B/power-regions-<layer>.plan.json --apply
+#   2b. draw the high-current terminals as TABS, not piles of stubs
+python $S/padfield.py --board <b> --regions $B/power-regions-<layer>.plan.json \
+       --budget $B/power-budget.json --all --factor 1.25 --apply
+#      a via added after a pour is not bonded by it: recreate the pours it landed in
+python $S/coppergen.py <those pours> --apply    # then copperrebuild.py again
+python $S/copperrebuild.py                     # Tools > Copper Manager > Rebuild All,
+#      through the DOM, ~15 s -- and CLOSES the dialog, which is modal over drawing:
+#      left open it answers every attempt to draw a track with "You need to close the
+#      copper manager before drawing" and the owner cannot route (2026-09-20).
+#   3. MEASURE what was actually poured, then FINISH every power net
+python $S/planecheck.py --board <b>
+python $S/netconnect.py --board <b>     # which pads are still not joined, by name
+#      ... link them: fine-pitch pins to their own decaps, any local power net
+#      with no plane of its own (a USB VBUS input), test points LAST on whatever
+#      layer is still free. Re-pour any region a new via landed in.
+python $S/netconnect.py --board <b>     # until every power net is ONE piece
+```
+
+The rules that each cost a wrong board or a wrong verdict:
+
+| Rule | Why |
+|---|---|
+| **One region per power net, none overlapping** | Pour priority is not a usable mechanism on V3.2.149: a priority-1 island created after a priority-2 rail poured *nothing*, and readback priorities do not follow the created value. Non-overlap by geometry is the only thing that held. |
+| **An island inside a rail is a KEYHOLE, not a hole** | A polygon carrying a hole ring breaks the app's rebuild. Offset the island by the gap and open it to the rail's outer edge with a 0.3 mm slit. |
+| **Vias, then pours, then Rebuild All** | A via added after a pour is not wrapped by it (DRC: Copper Region to Via); a via added after the tracks that meet it is not credited by the DRC ledger until recreated. `rebuildCopperRegion()` returns another pour's fills and rebuilds nothing. |
+| **A region must contain a same-net object before it is poured** | `preserveSilos=false` deletes a fill that holds no pad and no via. |
+| **Fine-pitch pins are fed by their decap** | A 0.4 mm QFN pin has no room for a via beside it; the decap's pad carries the drop and the router's tier-3 pass only draws the pin-to-decap stub. |
+| **The pad-to-plane hop is part of the power budget** | A 0.3 mm barrel plated 25 µm is 0.024 mm² — about a 20 mil trace, ~0.9 A at ΔT 10 °C — so a 2 A terminal on one via is a 0.9 A connection behind a 5 A pad. Nothing else sees it: not DRC, not an area measurement, not a picture. `powervias --budget --top-up --factor 2.0` sizes every drop (vias = A_rms × factor ÷ 0.9 A) and widens the stub to 80 % of the pad; `planecheck` re-measures each terminal. The same question applies to a pour's **thermal spokes** into a same-net pad: n spokes of the pour's line width *is* the connection. |
+| **Over-engineer by 20-30 %, not 100 %** | The margin on a drop is `--factor` 1.25. Where a whole number of vias overshoots it (0.74 A RMS x 1.25 = 0.93 A against 0.90 A per via, so two), that is granularity, not margin -- say so rather than quietly banking it. A 0.4 A terminal given two vias is 4x its current and reads as over-engineering, which is how it looked. |
+**Corner and pour conventions** (checked against industry practice 2026-09-19, sources
+in `spec.md` 23.17 of the comms board):
+
+| convention | what we do | why |
+|---|---|---|
+| **Outer (convex) corners: 45 degree chamfer** | 0.5 mm, scaled to a third of the shorter adjacent edge, shrunk where it would come within 0.45 mm of a via | The industry default; Altium and KiCad both ship 45 and 45-arc polygon corner modes. Costs nothing and buys margin against process variation. |
+| **Re-entrant corners: leave square** | deliberately not chamfered | Chamfering one ADDS copper into the gap to the neighbouring region, and that gap is the thing being protected. |
+| **No ACUTE copper, ever** | `regioncheck` errors below 45 degrees; `planecheck` does the same for tabs | This is the real acid trap: a narrow copper wedge holds etchant and over-etches. A 90 degree corner is harmless. |
+| **Gap between regions >= 0.4 mm** | enforced by `regioncheck` | Guidance puts trouble around 6 mil (0.15 mm); 0.4 mm is 2.6x that. |
+| **Rounded (arc) corners: no** | not used | No electrical benefit at these frequencies, more Gerber data, harder to edit. Arcs earn their place on a controlled-impedance TRACE, not on a plane. |
+| **Thermal relief on soldered through-holes in a plane** | kept: the stack connector's power pins reach the plane through spokes | IPC-2221 requires relief for holes subject to soldering in a large conductor area. Measure the spokes: ours give 3.8 A on +3V3 and 5.4 A on +5V against 0.5 A and 0.26 A needed. |
+| **Direct connect for high-current SMD terminals** | the tabs: solid copper, no spokes | Spokes limit current and raise thermal resistance; an SMD pad in a tab is not a hand-soldering problem. |
+| **Remove dead copper / isolated islands** | `preserve_silos=false` on every pour, and `netconnect` proves each net is one piece | An isolated island is an unpredictable floating conductor. |
+| **Minimum neck** | `planecheck` measures the real neck against the class floor | Fabricator floor here is 0.127 mm; every measured neck is >= 0.6 mm. |
+
+**The terminal tab profile** (`padfield.py`, and the shape to reproduce anywhere
+else copper leaves a pad in quantity):
+
+```
+      pad                    tab
+  +---------+========\                     . root: the tab holds the PAD'S FULL
+  |         |         \___________          WIDTH until the pad's edge, then
+  |    []   |          | o   o   |>         tapers at 45 deg. Taper from inside
+  |         |         /|_________|          the pad and the pad's own corners
+  +---------+========/                      stand proud -- two wedges that read
+      ^          ^        ^      ^            as a mistake, because they are.
+      |          |        |      `- far corners chamfered 45 deg (0.3 mm)
+      |          |        `- the vias, in a row across the exit; more than fit
+      |          |           across go BEHIND, never out past the pad's width
+      |          `- 45 deg taper, outside the pad
+      `- 0.15 mm of overlap into the pad, so the fill bonds to it
+```
+
+It is orthogonal (never diagonal), never wider than its pad, never laid across
+another pad even on the same net, and every corner is 90 or 135 degrees. It is a
+Fill, so it has no auto-clearance and the whole polygon is checked against every
+foreign pad, track and via before it is drawn. `planecheck` re-judges all three
+properties on the live board.
+
+| **The tab is a SHAPE, not a box** | Full pad width held to the PAD'S EDGE, then a 45 degree taper to the width the via field needs, chamfered outer corners, and never wider than the pad. Taper from inside the pad and the pad's own corners stand proud of the narrowing copper, drawing two wedges either side of the root that read as a mistake because they are one. A rectangle grown to the widest point is over-engineering you can see; a 0402's 0.5 mm pad had been given a 2.05 mm tab, 9x its area. A terminal needing one via keeps a single pad-width stub. |
+| **A high-current terminal is a copper TAB** | Sizing a drop adds vias, and one stub per via leaves a 12 mil wire at one angle beside a 1.3 mm wire at another — right, and visibly accidental. `padfield.py` redraws it as one rectangle with the vias in a row. It is a Fill, so it has no auto-clearance and every foreign pad, track and via must be checked before it is drawn. Leave a through-hole pad alone (its barrel is the drop) and a thermal via array alone (>4 vias inside the pad). |
+| **"This pad's drop" is a chain that ends at vias** | Following every short same-net segment instead walked five chained 2.4 mm segments from an inductor back to the MCU and deleted a real supply feed. A stub goes pad → via or via → via; anything else is a route, and routes are not yours to delete. |
+| **Power belongs on the power layer, so shape the REGION to reach the load** | A load outside its rail's region is not a reason to draw a trace on an outer layer -- it is a reason to extend the region, if the plane it cuts through survives. Check before committing: does the rail it displaces stay in ONE piece and lose no pad? On this board a 40 mm bottom trace feeding a buzzer became a 2.5 mm corridor and a riser on the plane; +3V3 gave up 210 mm2, stayed one piece and lost nothing, and a whole bottom lane came back for signals. The exception is a pad that no region can reach without splitting a plane -- test points, typically, which sit where a person can probe rather than over their own rail. |
+| **"Is this net finished?" is a connectivity question, not a ledger row** | The DRC names the two ENDPOINTS of each rat's-nest line; it cannot tell you which pad is stranded, and an unpaired row tells you nothing. `netconnect` unions the real copper and names the stranded pads. On this board it found +3V3 in 13 pieces and a USB input net with no copper at all, neither of which the ledger had made legible. |
+| **Every power pad must REACH its plane, and no power copper may reach nothing** | The last gate of pass P is a connection sweep: each power pad is classified (through-hole, a tab, a stub and n vias, or its decap on a fine-pitch part) and anything left over is an error; so is a stub whose via was replaced and now goes nowhere, and a via nothing on an outer layer touches. Both of those survived a pass on this board before the sweep existed. Test points are notes, not errors -- they are wired last by rule. |
+| **A tab may not lie across another pad** | Not even a same-net one. It is not a short, so no rule objects -- and it is still wrong twice: it reads as a mistake, and it spends the copper going nowhere instead of out into free space. One module VBAT pin's tab lay across its neighbour's pad for exactly this reason. |
+| **A drop counts only if it is CONNECTED** | Near is not connected: a neighbouring cap's via 1.6 mm away made a pad read as "already sized" while it had no drop and the DRC listed it open. Require a stub to this pad, or membership of this pad's own tab. |
+| **Take pad extents from the LIVE geometry** | The snapshot's w/h are footprint-LOCAL, so on a 90-degree part they are swapped; a tab 2 mm below a pin then reads as out of range and a 2-via terminal measures as 1. |
+| **Count drops by the stub, not by a radius** | A fixed 2 mm search misses the via beside a 6.3 mm electrolytic (2.24 mm out) and the second via on a long TO-252 pin (2.43 mm out), and a one-hop test misses a chained drop (pad → via1 → via2, which is what you get when the pad's own flank is taken). Scale the radius with the pad *and* walk the stub chain. |
+| **Rate heating on RMS; rate IR drop on the peak** | A 2.1 A / 577 µs pulse at 12.5 % duty heats copper like 0.74 A. Gating thermals on the peak condemns correct copper; gating IR drop on the RMS passes a rail that sags. |
+| **The escape is not the neck** | Copper leaving a 1.27 mm-pitch pin cannot be 60 mil wide. Judge the *field* against the class floor and the *escape* against its own current — and when the escape is short, widen it with a top-side polygon terminal or more via drops, never by stretching the plane. |
+| **Test points come last** | A probe pad is not a load. Three test-point runs took two bottom-layer corridors before the flash bus was routed (2026-09-19). |
+
+Stage E will not advance until `planecheck` is clean, and stage F re-runs it,
+because the GND pours re-cut every power region.
+
+Why: the ring of the finest-pitch part is spent by whoever is routed first
+(below), and a router given `All Nets` spends it on whatever arrives first.
+The ladder makes the order a decision. On stratos2-comms the first ladder was
+85 nets in 1 / 12 / 12 / 6 / 32 / 22.
 
 ### Pass 1 — the densest component, by hand
 
@@ -310,6 +447,28 @@ Two things to check that the solver cannot:
    draws designators synthetically at part centres and cannot see real silk.
    `preview/scripts/capture-window.ps1`.
 
+### Two things a designator-only silk pass cannot see
+
+A silk pass that measures the 135 **designators** -- height, stroke, pad overlap,
+off-board, overlap with each other -- reads as complete and still misses two whole
+classes. Both bit stratos2-comms at stage G (§23.33/§23.34):
+
+1. **A required legend that was never drawn.** The ICD demanded a `STACK BUS v1.5`
+   string and a **bottom-face** pin-1 mark. `BOTTOM_SILKSCREEN` held **zero
+   primitives** -- every part was top-side, so nothing had ever put copy there.
+   **Ask whether each required layer is non-empty**, not just whether what exists
+   is legible. Silk is free before the panel is made and impossible after.
+2. **Standalone `pcb_PrimitiveString` legends are not `pcb_PrimitiveAttribute`s**
+   and a lock pass over Component/Line/Region/Fill does not touch them. All 11
+   board legends were unlocked after a pass that reported everything locked.
+
+**And when you do place one: `alignMode 3` is `LEFT_BOTTOM`, not centre.**
+`EPCB_PrimitiveStringAlignMode` = LEFT_TOP 1 / LEFT_MIDDLE 2 / **LEFT_BOTTOM 3** /
+CENTER_TOP 4 / CENTER 5 / CENTER_BOTTOM 6 / RIGHT_TOP 7 / RIGHT_MIDDLE 8 /
+RIGHT_BOTTOM 9. A free-space scan yields a box for the text BODY; converting that
+to a `create()` coordinate needs the anchor, or the string lands half a text-width
+away -- here 5.75 mm to the right, straight over two vias and ten tracks.
+
 ### Connector legends — the OTHER silkscreen pass (USER DIRECTIVE 2026-08-25)
 
 > "I had forgotten to add silkscreen for the connectors. This should also be one
@@ -351,6 +510,40 @@ being `false` is not a defect.
 
 ---
 
+### The lock pass — and the one thing you cannot lock retroactively
+
+Once placement, routing and copper are all final, lock the board. It is the cheap
+insurance against a stray drag, a late router run, or a script that enumerates more
+than you meant.
+
+```js
+// works for Component, Line, Region, Fill
+await eda.pcb_PrimitiveComponent.modify(id, { primitiveLock: true });
+```
+
+**`modify({primitiveLock: true})` does NOT work for a Via.** A via's lock is the
+**9th positional argument of `create()`** and nothing else sets it (memory
+`easyeda-via-lock-only-works-at-create`). So a board that is already routed cannot
+be fully via-locked without **deleting and recreating every via** — which is a far
+worse risk than the lock is worth on a finished board.
+
+Two consequences, and they are both decisions to take early:
+
+1. **Decide the via lock at DRAW time.** `tracegen.py --lock` and `powervias.py`
+   write their drops locked. Anything the autorouter placed is unlocked for good.
+2. **If the gap is already there, accept it explicitly and say so in the ledger.**
+   On stratos2-comms: components **135/135**, lines **1063/1063**, regions
+   **14/14**, fills **10/10** — and vias **23/369, deliberately**, guarded instead
+   by `isKeep:1` and by the standing decision that no further autoroute will run.
+
+Two traps while locking:
+
+- **`getState_Lock()` reads `false` for every primitive**, always. To count what is
+  actually locked, use the `primitiveLock` filter argument on `getAll` /
+  `getAllPrimitiveId` (memory `easyeda-getstate-lock-always-reads-false`).
+- **Locking is not exclusion.** A lock stops the router *deleting* copper; it does
+  not stop it *adding* copper. Both are needed before any autoroute run.
+
 ## 4b. Stage G — the pre-fabrication review (MANDATORY, USER DIRECTIVE 2026-08-25)
 
 > "You should also end the development with this re-check of all the schematics
@@ -377,7 +570,24 @@ python .claude/scripts/fillcheck.py  --board <b>
 python .claude/scripts/groupcheck.py --board <b>
 python .claude/scripts/stitchvias.py --board <b> --audit-only
 python .claude/scripts/netrules.py --board <b> --verify
+python .claude/scripts/pincap.py   --board <b>       # can each GPIO BE its peripheral?
+
+# --- once ANY power copper is poured, these two are blocking, and they are NOT
+#     interchangeable (skill-observation 65):
+python .claude/scripts/netconnect.py --board <b>   # CONNECTIVITY: is every net one piece?
+python .claude/scripts/planecheck.py  --board <b>  # QUALITY: neck, ampacity, IR drop, vias/terminal
 ```
+
+**`netconnect` answers "is it connected", `planecheck` answers "is the connection
+good enough".** Reading one for the other cost a wrong verdict on this board: a pad
+was reported disconnected from +3V3 on planecheck's evidence while `netconnect` had
+the rail in **one piece the whole time**. planecheck walks segment *endpoints* out
+from a pad and counts a via only where one coincides, so a pad fed through a track
+that merely *crosses* a via reads as "reaches the plane by NOTHING" — which is a
+statement about plane-access quality, not about connectivity. The attempted "fix"
+put a via covering **67 % of the pad** (an untented via-in-pad solder thief) and had
+to be backed out. **Never act on a planecheck access row without confirming the
+break in `netconnect` first.**
 
 ### Read the failures before believing them
 
@@ -493,13 +703,18 @@ Work these explicitly; each caught or cleared something real on rev B.
 1. **Boot & reset topology.** Is the reset pin actually held? RP2350 `RUN` needed
    no external pull-up — pin table line: `RUN | Digital In (FT) | IOVDD |
    **Pull-Up**`. Prove it from the pin table, not from the RP2040's behaviour.
-2. **Peripheral pin capability — can that GPIO actually BE that bus?** Nothing in
-   this toolchain checks it: `circuitcheck` verifies the *support circuit* exists,
-   `schlint` verifies the net *reaches the pin*, and `pinswap.py`'s own docstring
-   says it "does NOT know the per-peripheral GPIO tables". So a board can pass
-   every gate with I²C on a pin that has no I²C, and fail silently at first boot.
-   Map each bus net to its GPIO number and check it against the MCU's function
-   table. The RP2350 bank-0 pattern (verified against the datasheet):
+2. **Peripheral pin capability — can that GPIO actually BE that bus?**
+   **`pincap.py` now checks this (added 2026-09-22); it used to be a hole.**
+   `circuitcheck` verifies the *support circuit* exists, `schlint` verifies the net
+   *reaches the pin*, and `pinswap.py` "does NOT know the per-peripheral GPIO
+   tables" — so a board could pass every gate with I²C on a pin that has no I²C
+   and fail silently at first boot. Declare each bus net in
+   `boards/<b>/pin-intent.json` and run `pincap --board <b>`; it resolves net →
+   package pin → GPIO against `knowledge/mcu-pin-capability.json`, and **also
+   checks the thing that bites hardest: every net of one bus on the SAME
+   instance** (SDA on I2C0 with SCL on I2C1 is legal per-pin and a dead bus).
+   **No `pin-intent.json` means nothing was checked — that is a gap, not a pass.**
+   The RP2350 bank-0 pattern it encodes (verified against the datasheet):
 
    | function | instance | role by `GPIO % 4` |
    |---|---|---|
@@ -558,6 +773,112 @@ with the number — 8 mil is 0.75 A at 10 °C and 1.02 A at 20 °C, and a figure
 without its ΔT is meaningless.
 
 ---
+
+### The datasheet-rule campaign — drive EVERY row class to zero (2026-09-21)
+
+`dsrules.py` is a **work-item printer, not a pass/fail gate** — it exits 0 while
+telling you about dozens of unclosed rows (memory
+`a-green-exit-on-a-todo-list-gate-is-not-a-pass`). It emits five row classes and
+**each is closed by a different method**:
+
+| class | what it means | how it is closed |
+|---|---|---|
+| **CHECKED** | measured against real geometry | believe it — the only class the tool closes by itself |
+| **FAILING** | a datasheet requirement is not met | fix the board |
+| **FIGURE** | the rule lives in a **diagram** — an orientation, a keep-out rectangle, a pinout | **render the page to PNG and LOOK.** Never reconstruct a figure from the text layer |
+| **MANUAL** | real, but needs a human or a later stage | work each row individually and write the verdict beside it. Expect some to be parts that are not on this board |
+| **GAP** | the rule **database** has no rule for this part | fetch the section and write the rule, or record precisely why it cannot be closed |
+
+On stratos2-comms the counts were **12 / 0 / 4 / 47 / 6**, and working them took six
+spec sections (§23.22–23.28). The campaign found the defect the gates could not:
+the SIM800C RF keep-out was applied **mirrored in Y**, sitting 7.101 mm from the
+pin it protects, with **75.5 % of the real zone under GND pour — over a 33 dBm RF
+feed.** DRC is blind to it by construction: **EasyEDA never checks a track or a
+pour against a region.**
+
+Two standing checks came out of that, both cheap:
+
+1. **Measure every keep-out to the PIN, PAD or PART named in its own `_why`.** A
+   zone that does not touch its subject is misplaced, whatever the transform says.
+   Run on this board it cleared the four M3 zones (0.017 mm), the GSM corridor and
+   the LX cut-out, and isolated the one bad zone **in a single measurement**.
+2. **A FIGURE row cannot be closed by reading the text more carefully.** That
+   keep-out survived two careful re-readings at 200 dpi — the datum *sign* was
+   wrong, because the datasheet figure's Y axis runs opposite to the fetched
+   footprint's frame. Only measuring against the footprint exposed it. Verify a
+   derived geometry against the physical thing it references, never against the
+   derivation.
+
+### Verify the EXTRACTION, not just the application (USER DIRECTIVE 2026-09-21)
+
+> "I want to ensure that all the aspects of your design rules extracted from data
+> sheets, **which I hope you've extracted properly**, are taken into consideration
+> while designing the board."
+
+Every gate in this repo compares the **board** to the **rules**. **Nothing compares
+the rules to the datasheets.** That layer has to be walked by hand, and on this
+board it found two defects — both in the rule file, **neither on the board**:
+
+| rule | recorded | the datasheet actually says | direction |
+|---|---|---|---|
+| `SIM800C-VBAT-FLOOR` | 3.0 V | **3.4 V** — p10, p17 §4.1 and the p40 DC table, three independent places | **permissive** |
+| `MIC29302-ADJ-EQUATION` | "Vref = 1.240 V" | p3 gives **1.215 min / 1.267 max, no typical stated** | a midpoint presented as a spec |
+
+The first lived in `knowledge/component-layout-rules.json` — a **shared** file. The
+error would have propagated to **every board that uses a SIM800C**, and it made
+wrong boards *pass*. **A permissive error in a shared rule file is the
+highest-leverage defect this toolchain can carry.** It is silent, it is
+cross-project, and no gate can find it because the gate is the thing that is wrong.
+
+**Method.** For every rule that decides a **value** — a floor, a ceiling, an
+equation, a tolerance — open the PDF and put the clause **verbatim** next to the
+rule, with its page and section. Rules that merely constrain geometry can be
+spot-checked. Prefer re-deriving over re-reading: the 3.0 V floor had been read and
+re-read; it was only caught by going back to the source and looking for the number
+independently.
+
+### Review your OWN fix pass before starting the next one (USER DIRECTIVE 2026-09-21)
+
+> "First review the changes that you've just made to ensure that everything is
+> proper and there are no issues with the DRC; then you can proceed with the next
+> step."
+
+An agent's fix batch is an unreviewed change like any other. On this board the
+self-review caught a claim that a rebuilt keep-out was *"geometry identical"* — a
+claim made by verifying the source array's **length** (33 tokens) rather than its
+**shape**. `primitiveLock: true` passed to `pcb_PrimitiveRegion.create` silently
+**mangles the polygon** (13 vertices / 11.5069 mm² instead of 15 / 10.4898). Create
+with `false`, lock afterwards, and prove it with a **symmetric difference against
+the source**, not a token count.
+
+The general form: **a write is not evidence; only a later read is** — and the read
+must measure the property you actually claimed.
+
+### Closing stage G — the accepted-deviations ledger, ranked by consequence
+
+Stage G does not end when the gates go green. It ends when every **accepted**
+deviation carries a **number** and a disposition, and the closing question has been
+asked out loud: *"is any of this actually serious?"*
+
+Answer it in **two separate columns**, because they have different audiences and
+different remedies:
+
+- **manufacturing risk** — will the fab or the assembler get this wrong?
+- **functional risk** — will the board misbehave once it is built?
+
+Do not merge them. A cosmetic silkscreen unknown and a 50 mV supply margin are both
+"open items" and nothing else about them is alike.
+
+On stratos2-comms the closing pass produced: **zero** manufacturing risks; **three**
+functional items worth knowing (a bench-only CAN VCC margin, a VBAT floor margin, an
+unclamped 2 W antenna port); and about a dozen items each carrying a number that
+shows it has no practical risk — 4.09 fF of keep-out clip, λ/34 ground slivers, 23×
+and 800× ampacity margins, 0.8 nH of extra return path.
+
+**An item with a number attached stops being re-litigated. An item carried as a
+worry is re-raised every session.** That is the whole reason the ledger exists —
+and the reason a *rejected* proposal must be recorded with its numbers too, or the
+next reviewer proposes it again (§23.32 records two).
 
 ## 5. The back-and-forth, stated plainly
 

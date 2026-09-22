@@ -65,12 +65,21 @@ UTILISATION = 0.70
 
 def width_table(cfg):
     """{net: width_mm} from this board's own tier assignments."""
-    tiers = cfg["router_tiers"]["tiers"]
+    # two schemas: the EasyEDA-era {"router_tiers": {"tiers": {...}}, "net_tier": {net: tier}}
+    # and the KiCad boards' {"router_tiers": {tier: {...}}, "classes": [{name, width_mm, nets}]}.
+    # The second crashed here with KeyError('tiers') and this gate had never run on the comms
+    # board (log 37, closed 2026-09-16).
+    rt = cfg.get("router_tiers") or {}
+    tiers = rt.get("tiers") if isinstance(rt.get("tiers"), dict) else {k: v for k, v in rt.items() if not k.startswith("_")}
     out = {}
     for net, tier in (cfg.get("net_tier") or {}).items():
         t = tiers.get(tier)
         if t:
             out[net] = t["default_mil"] * MIL
+    for c in cfg.get("classes") or []:
+        w = c.get("width_mm") or (c.get("width_mil") or 0) * MIL
+        for net in c.get("nets") or []:
+            out.setdefault(net, w)
     return out
 
 

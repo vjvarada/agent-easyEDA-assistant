@@ -1,0 +1,36 @@
+{
+ "name": "sim800c-keepout",
+ "_why": "SIM800C_Hardware_Design_V1.05 Figure 4 (p16), 'Keep out of Area': a hatched rectangle 2.15 x 4.95 mm inboard of the right-hand pad column, spanning pins 30-33 (GSM_ANT and its ground flank) -- the module's internal RF feed. Re-read at 200 dpi on 2026-09-16 (second reading, after the board-verifier caught the first): the right pad column's CENTRELINE is at 18.70/2 - 1.60/2 = 8.55 from the module axis (the fetched footprint agrees: pads at |x| 8.55), and the box's right edge is 1.05 inboard of it -> x 5.35..7.50. The first reading used 7.55 for the centreline and put the box 1.0 mm too far inboard. Vertically the 1.37 / 2.75 chain references the 18.60 outline (half-height 9.30: 2.75 above pin 33's top edge at -6.45 lands at -9.20), so the box is y -7.93..-2.98; the earlier reading referenced the 17.60 outline (-7.43..-2.48). The zone covers BOTH readings, y -7.95..-2.45 -- it is under the module where nothing else may route, so the extra 0.5 mm costs nothing and removes the ambiguity. Coordinates are in U5's own frame; coppergen applies its rotation. TOP copper only: tracks, vias and pour not allowed; the module's own pads/footprint allowed.",
+ "anchor": {
+  "designator": "U5"
+ },
+ "keepouts": [
+  {
+   "layer": "TOP",
+   "name": "rf-corner",
+   "points": [
+    [
+     5.35,
+     -7.95
+    ],
+    [
+     7.5,
+     -7.95
+    ],
+    [
+     7.5,
+     -2.45
+    ],
+    [
+     5.35,
+     -2.45
+    ]
+   ],
+   "tracks": false,
+   "vias": false,
+   "pour": false,
+   "pads": true,
+   "footprints": true
+  }
+ ]
+}

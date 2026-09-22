@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderPcbToSvg } from '@render/renderer.ts';
 import type { PreviewOptions, RawPcb } from '@render/types.ts';
+import { LAYER_COLORS, LAYER_ORDER } from '@render/colors.ts';
 
 interface GateState {
     gate: 'mechanical' | 'placement' | 'routing' | 'schematic-plan' | null;
@@ -46,6 +47,29 @@ const LAYER_PRESETS: Array<{ label: string; layers: string[] }> = [
     { label: 'Copper', layers: ['TOP', 'INNER_1', 'INNER_2', 'BOTTOM', 'MULTI'] },
 ];
 
+/** Layers actually present on this board, in physical paint order, with a
+ *  count of the objects on each. A layer list built from the render palette
+ *  alone would offer 60 rows on a 4-layer board; a list built from the board
+ *  shows what is really there and is the thing worth toggling. */
+function layersPresent(raw: RawPcb | null): Array<{ layer: string; n: number }> {
+    if (!raw) return [];
+    const n = new Map<string, number>();
+    const bump = (l?: string) => { if (l) n.set(l, (n.get(l) || 0) + 1); };
+    raw.tracks?.forEach(t => bump(t.layer));
+    raw.arcs?.forEach(a => bump(a.layer));
+    raw.polygons?.forEach(g => bump(g.layer));
+    raw.pads?.forEach(q => bump(q.layer));
+    raw.outlines?.forEach(o => bump(o.layer));
+    raw.vias?.forEach(() => bump('MULTI'));
+    const order = (l: string) => {
+        const i = LAYER_ORDER.indexOf(l);
+        return i < 0 ? 999 : LAYER_ORDER.length - i;   // topmost first, as a stack reads
+    };
+    return [...n.entries()]
+        .map(([layer, count]) => ({ layer, n: count }))
+        .sort((a, b) => order(a.layer) - order(b.layer));
+}
+
 const styles: Record<string, React.CSSProperties> = {
     shell: { display: 'flex', flexDirection: 'column', height: '100%' },
     toolbar: {
@@ -57,6 +81,21 @@ const styles: Record<string, React.CSSProperties> = {
         background: 'transparent', color: '#aeb4bf', cursor: 'pointer', fontSize: 12,
     },
     chipActive: { background: '#2d6cdf', borderColor: '#2d6cdf', color: '#fff' },
+    layerBar: {
+        display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px',
+        background: '#181c22', borderBottom: '1px solid #333a45', flexWrap: 'wrap',
+    },
+    layerChip: {
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        padding: '3px 9px 3px 5px', borderRadius: 13, border: '1px solid #3c4552',
+        background: 'transparent', color: '#aeb4bf', cursor: 'pointer', fontSize: 11,
+    },
+    layerChipOff: { opacity: 0.38, textDecoration: 'line-through' },
+    swatch: {
+        width: 11, height: 11, borderRadius: 3, border: '1px solid #00000066',
+        display: 'inline-block', flex: '0 0 auto',
+    },
+    layerCount: { color: '#767d8a', fontSize: 10 },
     tab: {
         padding: '5px 14px', borderRadius: 6, border: '1px solid transparent',
         background: 'transparent', color: '#aeb4bf', cursor: 'pointer', fontSize: 13,
@@ -188,6 +227,8 @@ export function App() {
     const [planBoard, setPlanBoard] = useState<string>('');
     const [planUpdatedAt, setPlanUpdatedAt] = useState<number>(0);
     const [preset, setPreset] = useState(0);
+    const [hidden, setHidden] = useState<string[]>([]);
+    const [showLayers, setShowLayers] = useState(true);
     const [netFilter, setNetFilter] = useState('');
     const [compFilter, setCompFilter] = useState('');
     const [gate, setGate] = useState<GateState>({ gate: null, status: 'idle' });
@@ -424,10 +465,22 @@ export function App() {
         [raw],
     );
 
+    const boardLayers = useMemo(() => layersPresent(raw), [raw]);
+
+    // What the renderer is handed. With nothing hidden this stays 'all', which
+    // is the renderer's fast path; hide anything and it becomes the explicit
+    // list of what is left, BOARD_OUTLINE included -- drop that and the board
+    // loses its edge.
+    const activeLayers = useMemo(() => {
+        if (!hidden.length) return ['all'];
+        const live = boardLayers.map(l => l.layer).filter(l => !hidden.includes(l));
+        return live.length ? live : ['__none__'];
+    }, [hidden, boardLayers]);
+
     const svgMarkup = useMemo(() => {
         if (!raw) return '';
         const options: PreviewOptions = {
-            layers: LAYER_PRESETS[preset].layers,
+            layers: activeLayers,
             highlightNets: netFilter ? [netFilter] : [],
             highlightComponents: compFilter ? [compFilter] : [],
             zoom: { mode: 'full' },
@@ -436,7 +489,7 @@ export function App() {
             widthPx: 1200,
         };
         return renderPcbToSvg(raw, options).svg;
-    }, [raw, preset, netFilter, compFilter]);
+    }, [raw, activeLayers, netFilter, compFilter]);
 
     const onPointerDown = useCallback((event: React.PointerEvent) => {
         (event.target as Element).setPointerCapture?.(event.pointerId);
@@ -530,9 +583,23 @@ export function App() {
                     <button
                         key={p.label}
                         style={{ ...styles.chip, ...(i === preset ? styles.chipActive : {}) }}
-                        onClick={() => setPreset(i)}
+                        onClick={() => {
+                            setPreset(i);
+                            // a preset is just a bulk set of the same visibility
+                            // state the checkboxes write, or the two disagree
+                            setHidden(p.layers.includes('all') ? []
+                                : boardLayers.map(l => l.layer)
+                                    .filter(l => !p.layers.includes(l)));
+                        }}
                     >{p.label}</button>
                 ))}
+                {tab === 'pcb' && (
+                    <button
+                        style={{ ...styles.chip, ...(showLayers ? styles.chipActive : {}) }}
+                        title="per-layer visibility"
+                        onClick={() => setShowLayers(v => !v)}
+                    >Layers{hidden.length ? ` (${hidden.length} hidden)` : ''}</button>
+                )}
                 {tab === 'pcb' && <>
                     <span style={{ width: 12 }} />
                     <input
@@ -720,6 +787,47 @@ export function App() {
                     <span style={{ fontSize: 11, opacity: 0.8, marginLeft: 6 }}>{absorbMsg}</span>
                 )}
             </div>
+
+            {tab === 'pcb' && showLayers && boardLayers.length > 0 && (
+                <div style={styles.layerBar}>
+                    <span style={{ color: '#767d8a', fontSize: 11, marginRight: 2 }}>
+                        layers on this board
+                    </span>
+                    {boardLayers.map(({ layer, n }) => {
+                        const off = hidden.includes(layer);
+                        return (
+                            <button
+                                key={layer}
+                                style={{ ...styles.layerChip, ...(off ? styles.layerChipOff : {}) }}
+                                title={off ? `show ${layer}` : `hide ${layer}`}
+                                onClick={() => setHidden(h => h.includes(layer)
+                                    ? h.filter(x => x !== layer) : [...h, layer])}
+                            >
+                                <span style={{
+                                    ...styles.swatch,
+                                    background: LAYER_COLORS[layer] || '#cccccc',
+                                }} />
+                                {layer}
+                                <span style={styles.layerCount}>{n}</span>
+                            </button>
+                        );
+                    })}
+                    <span style={{ flex: 1 }} />
+                    <button style={styles.chip} onClick={() => setHidden([])}>Show all</button>
+                    <button
+                        style={styles.chip}
+                        onClick={() => setHidden(boardLayers.map(l => l.layer)
+                            .filter(l => l !== 'BOARD_OUTLINE'))}
+                    >Hide all</button>
+                    <button
+                        style={styles.chip}
+                        title="everything except copper and the outline"
+                        onClick={() => setHidden(boardLayers.map(l => l.layer).filter(l =>
+                            l !== 'BOARD_OUTLINE' && l !== 'MULTI'
+                            && l !== 'TOP' && l !== 'BOTTOM' && !l.startsWith('INNER_')))}
+                    >Copper only</button>
+                </div>
+            )}
 
             <div
                 ref={viewportRef}

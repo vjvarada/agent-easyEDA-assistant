@@ -1,0 +1,62 @@
+{
+  "$comment": "Owner gates enforced by .claude/hooks/plan-guard.mjs (PreToolUse, fails closed). Every entry is an action CLAUDE.md reserves for the human; the hook exists because instructions degrade over a long session and a hook does not. Test: node .claude/hooks/plan-guard.test.mjs. Adapted from vjvarada/coding-agent-setup templates/claude/plan-guard.config.json.",
+  "protectedBranches": [],
+  "commandGates": [
+    {
+      "id": "ORDER-SPENDS-MONEY",
+      "pattern": "(eda\\.\\w+\\.|await\\s+)place(Pcb|SmtComponents)Order\\s*\\(",
+      "scanContent": true,
+      "why": "placePcbOrder()/placeSmtComponentsOrder() spend real money at JLCPCB. The agent never places an order: hand the user the mfgexport archive and the BOM/CPL check, and the USER orders in the app (CLAUDE.md Design workflow 7, board-creation stage H)."
+    },
+    {
+      "id": "SHARED-LIBRARY-MUTATION",
+      "pattern": "lib_(Device|Symbol|Footprint)\\.(modify|delete|remove|save|update|create)\\w*\\s*\\(",
+      "scanContent": false,
+      "why": "mutating a shared EasyEDA library changes every board that uses the part. Only the user does this, per part, in the app; the agent reports which device needs what and why."
+    },
+    {
+      "id": "FORCE-PUSH-REWRITES-HISTORY",
+      "pattern": "git\\s+push\\b[^\\n]*(--force\\b|--force-with-lease|-f\\b)|git\\s+filter-branch\\b|git\\s+push\\b[^\\n]*--delete\\b",
+      "scanContent": false,
+      "why": "rewriting or deleting shared history is the user's call, never an agent's recovery move."
+    },
+    {
+      "id": "FOOTPRINT-CACHE-DELETE",
+      "pattern": "(\\brm\\b|\\bdel\\b|\\berase\\b|Remove-Item|\\bri\\b|unlink)[^\\n]*footprint-metrics\\.json",
+      "scanContent": false,
+      "why": "deleting cache/footprint-metrics.json destroys the measured layer-48 BODY outlines, and `pcbmetrics measure --all` does NOT put them back (every courtyard silently downgrades to copper-only). If the user wants a re-measure, they delete it and the cycle is `measure --all` THEN `bodies`."
+    }
+  ],
+  "pathGates": [
+    {
+      "id": "EASYEDA-PROJECT-FILE",
+      "pattern": "\\.eprj2$",
+      "why": "the EasyEDA project file is written only by the app (and tracked in Git LFS in the product repo); a tool write corrupts it. Also never switch git branches while it is open."
+    },
+    {
+      "id": "BOARD-BINDING-IS-LEARNED",
+      "pattern": "(^|[\\\\/])boards[\\\\/][^\\\\/]+[\\\\/]board\\.json$",
+      "why": "board.json pins which live document a board mirrors; it is learned by schwatch on first sync and is not regenerable. Fix a wrong binding by deleting it with the user, not by editing it to what seems right."
+    },
+    {
+      "id": "KICAD-FILES-GO-THROUGH-THE-TOOLCHAIN",
+      "pattern": "\\.kicad_(pcb|sch)$",
+      "why": "boards and sheets are written by the *_k scripts (kicaddoc round-trips losslessly) so every write runs its gate (ERC/DRC/parity/plancheck). A hand edit through Edit/Write skips them; write a 10-line kicaddoc script instead, or let the user edit in KiCad and absorb it."
+    },
+    {
+      "id": "COMPILED-RULES-INDEX",
+      "pattern": "(^|[\\\\/])knowledge[\\\\/]rules-index\\.json$",
+      "why": "rules-index.json is COMPILED from the SOP files by rules.py; a hand edit drifts from its sources at the next regenerate. Edit the SOP, then regenerate."
+    },
+    {
+      "id": "MEASURED-CACHES",
+      "pattern": "(^|[\\\\/])scripts[\\\\/]cache(-kicad)?[\\\\/][^\\\\/]+\\.json$",
+      "why": "symbol/footprint metrics are MEASURED, never typed: regenerate with pcbmetrics.py / schlayout --measure / kicadlib metrics / kicadsnap. A typed number passes every gate and is wrong."
+    },
+    {
+      "id": "KICAD-GLOBAL-LIBRARIES",
+      "pattern": "[\\\\/]KiCad[\\\\/][^\\\\/]+[\\\\/]share[\\\\/]kicad[\\\\/](symbols|footprints|3dmodels)[\\\\/]|[\\\\/]kicad[\\\\/]10\\.0[\\\\/](sym|fp)-lib-table$",
+      "why": "KiCad's global libraries and lib tables are shared across every project on this machine; the fork keeps everything project-local under boards/<b>/lib (kicadlib.py)."
+    }
+  ]
+}

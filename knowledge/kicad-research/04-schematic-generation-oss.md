@@ -1,0 +1,48 @@
+# Research report 4 — open-source clean-schematic generation (netlist → readable sheet), 2026-09-09
+
+Sub-report of the "improve each step with OSS" pass. Judged against our existing pipeline (block templates, collector rails, lane/jog allocation, marker-aware MST, rip-up repair, `wire_merge_lint = 0`).
+
+**Bottom line:** nothing surveyed is a drop-in Python/Windows library that beats a template+lane solver for MCU-centric board schematics. Three things are worth stealing as *algorithms* (SKiDL's auto-stub labels-vs-wires policy + snap pass; tscircuit `schematic-trace-solver`'s label placement / label→trace upgrade / overlap-shift; diodeinc's net-driver-kind rule + anchored grid packer), one is worth a cheap subprocess experiment (elkjs layered+orthogonal for signal-chain blocks — Weave proved 100% verified connectivity on 117 circuits with it), and the rest (SchGen, PCBSchemaGen, circuit-synth, kicad-tools blocks, libavoid, dagre/graphviz, kiutils/kicad-skip) either do not do layout, do not do *readable* layout, or do not package for Python on Windows.
+
+## Comparison (fetched 2026-09-09)
+
+| Project | What it is | Placement | Wire routing | Labels | Output / KiCad ver | Python+Windows | License / stars / last push | Honest limitation |
+|---|---|---|---|---|---|---|---|---|
+| **SKiDL** `generate_schematic()` | Python circuit DSL with a real schematic generator | force-directed per connected group; similarity forces for floating parts; overlap clear + grid align; opt-in `grid_blocks`; 4-rotation orientation search | switchbox: maze global router over bbox-derived switchboxes → greedy switchbox detailed router (Luk 1985); retries by inflating area 1.5× | hier labels via `NetTerminal`; `auto_stub` (fanout ≥5, >3 wire pins, >2000 mil) converts nets to labels; labels-only fallback; ERC loop via kicad-cli | `.kicad_sch` KiCad 6–10 (`tools/kicadN/gen_schematic.py`) | yes, pure Python | MIT / 1,649 / 2026-08-20 (v2.3.0 2026-07-28) | maintainer: "not sure this algorithm would scale for more complex circuits" |
+| **Microsoft SchGen** | fine-tuned LLM + dataset: NL → schematic code → `.kicad_sch` | none — model emits relative offsets from a centre symbol | `draw_manhattan_wire` L-bends called by generated code | global label at every off-block pin | `.kicad_sch` via kicad-skip fork; **KiCad 8.0.9 required** | needs KiCad 8 python + weights | MIT / 32 / 2026-09-04 | no layout engine; readability = whatever the model learned |
+| **diodeinc/pcb** (`pcb-kicad-sch`) | Rust CLI; Zener → KiCad sch/pcb | `GridPacker`: occupancy grid, compactness rank, `place_anchored` "preferring rows or columns through existing component symbol anchors" | stubs to power/net symbols; capacitor-row shared bus "split at every branch"; repair realizer "one driver per island with a one-bend stub" | driver kind by scope: power symbol / hierarchical / global / local | `.kicad_sch` **KiCad 10** fixtures | Rust CLI; Windows experimental | MIT / 443 / v0.4.51 2026-09-05 | not a wire router — connectivity is labels+stubs; no Python API |
+| rjwalters/kicad-tools | Python toolkit for agents | blocks at fixed x,y; `suggest_position` collision-avoid; no sch solver | `add_wire(port, port)`; example 08 recommends **global labels instead of wires** | global-label idiom | `.kicad_sch` KiCad 8+ | yes | MIT / 56 / v0.20.0 | no schematic placement/router; own net-merge bugs (#4143/#4226) |
+| circuit-synth | Python circuits → KiCad project | **text-flow** left-to-right rows | none in main path | hier label or power symbol **at every pin** | `.kicad_sch` KiCad 8+ | yes | MIT / 270 / 2026-03-08 | a labelled part grid, not a readable schematic |
+| **tscircuit** (`matchpack`, `schematic-trace-solver`, `bpc-graph`) | React/TS EDA; default "match-adapt" → `matchpack` | partitions around complex chips → per-partition layout → pack; strong/weak pin connections orient passives; corpus WL-kernel matching | MST pair selection → traces → `TraceOverlapShiftSolver` → `NetLabelPlacementSolver` (facing, "if crowding at the pin, look along the trace") → `NetLabelToTraceSolver` upgrades label pairs to wires when a clear path exists | net connections labelled, not routed | circuit JSON → `.kicad_sch` via `circuit-json-to-kicad` | TS/Bun subprocess | MIT / trace-solver 13★, matchpack 5★; tscircuit 2,649★ | "Automatic layout is in beta!"; only direct connections get wires |
+| ELK / elkjs | layered (Sugiyama) with ports, `edgeRouting=ORTHOGONAL` | layer assignment + crossing min | orthogonal, joint with placement | none | generic JSON | JVM or Node subprocess | EPL-2.0 / elkjs 2,762 | dataflow bias; no rails/passive-orientation notion |
+| libavoid / Adaptagrams | C++ object-avoiding orthogonal connector routing, nudging, pins | n/a | best pure connector router surveyed | none | C++ | no wheels; Windows build issue #16 | LGPL-2.1+ / 318 / 2025-10-29 | packaging |
+| netlistsvg | Yosys JSON → SVG via elkjs | ELK | ELK orthogonal | n/a | SVG | Node | MIT / 826 / 2024-01 | dormant; SVG only |
+| dagre / Graphviz ortho | generic DAG layout | Sugiyama | no ports, no orthogonal (dagre); ortho "does not handle ports" (Graphviz) | n/a | n/a | — | MIT / EPL | cannot bind a wire to a pin |
+| kicad-skip / kiutils / kicad-sch-api | writers | none / none / L-route | — | manual | kiutils #113 broken since KiCad 8; kicad-sch-api "7/8", #203 wrong pin coords on rotated parts | yes | LGPL / GPL / MIT | none verified for 9/10 |
+
+## Academic 2024–2026
+| Paper | Method | Output | Code |
+|---|---|---|---|
+| **Weave** (arXiv 2607.03835, 2026-07) | deterministic: SPICE → net classification (GND/rails as flags) → **elkjs layered + orthogonal, joint with placement** → `.asc` → round-trip netlist verification; "safe-mode ladder" disables patterns until verification passes | LTspice | senolgulgonul/weave, single HTML; 100% verified on 117 circuits vs Schemato 76% |
+| Schemato (2411.13899) | fine-tuned LLM | `.asc` | none |
+| EEschematic (2510.17002) | MLLM visual CoT | JSON | notebooks |
+| CircuitLM (2601.04505) | multi-agent LLM | CircuitJSON | n/a |
+| PCBSchemaGen (2602.00510) | LLM emits SKiDL; deterministic 5-layer verifier; Thompson sampling | SKiDL → KiCad | HZou9/PCBSchemaGen_v2 (verifier only) |
+| SchGen (2605.30345) | see above | `.kicad_sch` (KiCad 8) | microsoft/SchGen |
+
+## What would improve on the template+lane solver
+
+**Adopt as library:** none on Windows/Python.
+
+**Port the algorithm (ranked):**
+1. **SKiDL's labels-vs-wires policy + labels-only fallback + ERC repair loop** (`auto_stub_fanout=5`, `auto_stub_max_wire_pins=3`, `auto_stub_max_wire_dist`): decide wire-vs-port per NET by fanout/pin-count/span, degrade gracefully. Also `label_overlap_cost` into the packer so labels are a placement cost, not a `schreview` finding.
+2. **tscircuit `schematic-trace-solver`'s three post-passes**: overlap-shift (addresses collinear overlap our lint only detects), label placement with facing directions and "spot along the trace" fallback, label-pair→wire upgrade when a clear path exists (the inverse of our port fallback).
+3. **diodeinc's net-driver-kind rule and anchored `GridPacker`** (keeps blocks on shared rows/columns — our `PANCAKE`/`PARALLEL-INLINE` review rules exist because our shelf packer doesn't). Its reconciliation model (preserve any user reorganisation whose connectivity is equivalent; repair by minimum node cut) is the most mature version of our absorb loop.
+4. **Weave's safe-mode ladder** as the control loop around `schgen`'s rip-up repair: try pretty patterns first, progressively disable until the verifier passes.
+5. SKiDL's switchbox router: **not** worth porting (3,236 lines; maintainer doubts it scales). Its *snap* pass (2-pin parts snapped onto IC pins, supply-cap bus-fan) is what `passive-row`/`series-tap` already produce.
+
+**Cheap experiment:** elkjs layered + `edgeRouting=ORTHOGONAL` for signal-chain blocks only (analog front-ends, power chains), via `node -e`, ports fixed on symbol sides from the metrics cache; score with `schreview`; expect it to lose on the MCU hub sheet.
+
+**Not worth it:** libavoid (no wheel, Windows build broken); SchGen/PCBSchemaGen/EEschematic/CircuitLM/Schemato (LLM generators, not layout engines — PCBSchemaGen's deterministic verifier overlaps `circuitcheck.py` and may be mined for rules); circuit-synth / kicad-tools blocks / kicad-sch-api routing; dagre/Graphviz; kiutils/kicad-skip. If a `.kicad_sch` emitter is ever vendored, SKiDL's `tools/kicad10/sexp_schematic.py` (MIT, Python) is the one — [the fork's `kicadsch.py` now covers this].
+
+Sources: https://github.com/devbisme/skidl (discussion #242, PR #309, issues #316/#318/#322) · https://github.com/microsoft/SchGen · https://arxiv.org/abs/2605.30345 · https://github.com/diodeinc/pcb (crates/pcb-kicad-sch/DESIGN.md, placement.rs, compose.rs) · https://github.com/rjwalters/kicad-tools · https://github.com/circuit-synth/circuit-synth · https://github.com/circuit-synth/kicad-sch-api · https://github.com/tscircuit/core · https://github.com/tscircuit/schematic-trace-solver · https://github.com/tscircuit/matchpack · https://github.com/tscircuit/bpc-graph · https://github.com/tscircuit/schematic-corpus · https://github.com/tscircuit/circuit-json-to-kicad · https://github.com/kieler/elkjs · https://github.com/mjwybrow/adaptagrams · https://github.com/Aksem/libavoid-js · https://github.com/nturley/netlistsvg · https://arxiv.org/abs/2607.03835 · https://github.com/senolgulgonul/weave · https://arxiv.org/abs/2602.00510 · https://github.com/HZou9/PCBSchemaGen_v2 · https://github.com/mvnmgrx/kiutils · https://github.com/psychogenic/kicad-skip
