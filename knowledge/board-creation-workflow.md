@@ -443,6 +443,28 @@ Two things to check that the solver cannot:
    draws designators synthetically at part centres and cannot see real silk.
    `preview/scripts/capture-window.ps1`.
 
+### Two things a designator-only silk pass cannot see
+
+A silk pass that measures the 135 **designators** -- height, stroke, pad overlap,
+off-board, overlap with each other -- reads as complete and still misses two whole
+classes. Both bit stratos2-comms at stage G (§23.33/§23.34):
+
+1. **A required legend that was never drawn.** The ICD demanded a `STACK BUS v1.5`
+   string and a **bottom-face** pin-1 mark. `BOTTOM_SILKSCREEN` held **zero
+   primitives** -- every part was top-side, so nothing had ever put copy there.
+   **Ask whether each required layer is non-empty**, not just whether what exists
+   is legible. Silk is free before the panel is made and impossible after.
+2. **Standalone `pcb_PrimitiveString` legends are not `pcb_PrimitiveAttribute`s**
+   and a lock pass over Component/Line/Region/Fill does not touch them. All 11
+   board legends were unlocked after a pass that reported everything locked.
+
+**And when you do place one: `alignMode 3` is `LEFT_BOTTOM`, not centre.**
+`EPCB_PrimitiveStringAlignMode` = LEFT_TOP 1 / LEFT_MIDDLE 2 / **LEFT_BOTTOM 3** /
+CENTER_TOP 4 / CENTER 5 / CENTER_BOTTOM 6 / RIGHT_TOP 7 / RIGHT_MIDDLE 8 /
+RIGHT_BOTTOM 9. A free-space scan yields a box for the text BODY; converting that
+to a `create()` coordinate needs the anchor, or the string lands half a text-width
+away -- here 5.75 mm to the right, straight over two vias and ten tracks.
+
 ### Connector legends — the OTHER silkscreen pass (USER DIRECTIVE 2026-08-25)
 
 > "I had forgotten to add silkscreen for the connectors. This should also be one
