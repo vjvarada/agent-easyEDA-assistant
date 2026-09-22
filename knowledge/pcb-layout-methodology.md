@@ -859,6 +859,137 @@ schema is the automation-facing contract either way.
 5. **`intentc`** — §7.3 compiler, after one board has hand-written all three
    consumer outputs so the target shape is proven.
 
+## 10. PROPOSED (owner idea, 2026-09-22) — routing failure should escalate into placement, automatically
+
+> Owner: *"After we have done the floorplan and we start the routing, in case some
+> routings are not possible and cannot be routed, I want you to then iteratively
+> change: the positions of the components, satellite components, footprints,
+> location of the components... also, pads and pins, so that we might be able to
+> escape."*
+
+**The instinct is right and it is the standard answer everywhere: when routing
+fails, fix the PLACEMENT, not the router.** This repo has the measurement that
+proves it — mid-route on the reference board Top was **89 % consumed within 6 mm of
+the QFN while the board was 74 % free overall**. It was never too dense, it was
+*tangled*, and no router can untangle a placement.
+
+### 10.1 Most of this is already built — the gap is that it is advisory, not automatic
+
+| the owner's lever | what exists today | state |
+|---|---|---|
+| component positions | `pcbopt.py` (local improvement against the ROUTING objective: `HPWL + 8·crossings + 40·decap-excess + 2000·courtyard-overlap`), `pcbfloor.py` (rigid block moves), `placeloop_k.py` (bounded AI-in-the-loop: MAX_ITER 8, MAX_MINUTES 45, stall = 3) | **built** |
+| satellite components | `decappull.py` (pull each decap to the pin it serves), `passalign.py`, `tidyrows_k.py`, `ringdesign_k.py` (datasheet distance per pin FUNCTION) | **built** |
+| **pins** | `pinswap.py` ("which MCU pins to REASSIGN so the board becomes placeable — the placement→schematic feedback step"), `netmove.py` (one guarded command), **stage C** | **built, but see 10.3** |
+| **footprints** | — | **not built, and mostly should not be (10.3)** |
+| **pads** | — | **deliberately absent (10.3)** |
+
+And the loop itself already exists as a **documented manual procedure** — §"The stage
+E loop, as a procedure" is literally the owner's idea:
+
+```
+0. routequality --save before      1. routeseq --list-blocks
+2. routeseq --block B              3. pinaccess / routequality --compare before
+4. a net over 1.6x -> MOVE A PART; a pin cut off -> tracepush / hand fix
+5. re-route, compare again         6. only then: the cross-block passes
+```
+
+with `routability.py` (width-aware placement gate, run BEFORE accepting a
+placement), `escapecheck.py` (is there room to route OUT of each pin),
+`fanout_k.py` (escape stubs before any router — the QFN escape ORDER is what
+routers get wrong), `tracepush.py`, `gridroute.py` (clearance-exact last-resort
+finisher for trapped pins), and `autolayout_k --candidates N` (route N placements,
+keep the best) writing `route-feedback.json` back into the next placement.
+
+**So the delta is not "build a feedback loop" — it is "make the existing one fire
+automatically on a routing failure, in a defined order, with bounds."**
+
+### 10.2 The escalation ladder — cheapest and least destructive first
+
+The ORDER is the whole design. An unordered search over positions × footprints ×
+pins is a combinatorial explosion against a route that costs minutes to evaluate.
+
+| # | rung | tool | cost |
+|---|---|---|---|
+| 0 | re-run the router with a different net order / layer preference | `routeseq` | free, no design change |
+| 1 | finish trapped pins directly | `gridroute` | no design change |
+| 2 | push existing copper aside | `tracepush` | copper only |
+| 3 | fan-out / escape stubs FIRST | `fanout_k` | copper only |
+| 4 | nudge **satellites** inside their datasheet distance budget | `decappull`, bounded by `dsrules` | cheapest real move |
+| 5 | **rotate** a part — often opens a whole side | `pcbplace` | cheap, position preserved |
+| 6 | move a **whole block** rigidly | `pcbfloor` / `pcbcompose` | preserves intra-block geometry AND the designed look |
+| 7 | move individual unlocked parts | `pcbopt` | **must keep `tidyscore` + `placereview` in the objective** |
+| 8 | **pin swap**, priced in mm | `pinswap` -> `netmove` | schematic change; **needs the gate in 10.3**; user approves each |
+| 9 | **footprint change — passives only** | — (to build) | BOM change; `dsrules` must re-pass |
+| 10 | modify a PAD | **never — escalate to the owner** | see 10.3 |
+
+Bounds, non-negotiable, and `placeloop_k.py` already implements exactly this
+contract: max iterations, max wall-clock, stall detection, **never touch a locked
+part**, and `--apply` refuses unless the last scorecard has **0 hard violations**.
+
+### 10.3 What to be careful about — three of these can make a worse board
+
+**PADS: do not.** A land pattern is the vendor's or IPC's, not a free variable
+(memory `a-fetched-footprint-is-not-the-vendor-land-pattern`). Shrinking a pad to
+open a channel degrades the solder joint — on a −40 °C flight board with thermal
+cycling that is a real failure mode — and it is **invisible to every gate we have**,
+because DRC checks clearance, not solderability. If an escape genuinely needs a
+smaller pad, the honest answers are another layer, via-in-pad, a finer-pitch
+stackup, or a different part.
+
+**FOOTPRINTS: passives only, and re-run `dsrules`.** An 0402→0603 changes the BOM
+line, the courtyard, the thermal mass, and possibly a datasheet proximity rule. For
+an IC a footprint change IS a different part — a stage-A decision, not a routing
+escape.
+
+**PINS: the missing gate is the blocker.** `pinswap.py`'s own docstring says it
+*"does NOT know the per-peripheral GPIO tables"*, and memory
+`no-gate-checks-peripheral-pin-capability` records that **nothing in this toolchain
+verifies a GPIO can BE its assigned function**. An automated pin swap can therefore
+put I²C on a pin with no I²C hardware and pass every gate, failing at first boot.
+**Build the peripheral-capability table before automating rung 8** — it is the
+highest-value prerequisite in this whole proposal, and it also closes an existing
+known hole.
+
+**PLACEMENT: two owner directives bind.** A human lock is a decision, not a hint
+(`pcb-placement-pipeline` P3 / the co-pilot contract). And *"placement must look
+professionally designed"* — an optimiser that moves parts purely to win routes has
+already destroyed that once on this project ("randomly placed, no philosophy").
+`tidyscore.py` and `placereview.py` exist to score it; the loop must carry them in
+the objective, not just DRC and HPWL.
+
+### 10.4 Prior art — this is a named, solved problem elsewhere
+
+- **IC design solved it decades ago: routability-driven placement / place-and-route
+  co-optimisation.** Global route → congestion map → re-place → repeat. Every
+  commercial digital flow does this; the concept transfers directly.
+- **Commercial PCB tools** do the placement and pin half, never the pad half:
+  Altium (push-and-shove interactive router + Situs topological autorouter),
+  Cadence Allegro (constraint-driven place/route with congestion analysis), Zuken
+  CR-8000 (place/route co-design). **None of them auto-modifies a land pattern to
+  win a route.** That is the industry answer to rung 10.
+- **Pin swapping is standard practice** on FPGAs and MCUs — done at the schematic
+  level, gated by a pin-capability table. Rung 8, with the gate 10.3 demands.
+- **Freerouting** has rip-up-and-reroute optimisation but does not move parts, which
+  is why `autolayout_k --candidates N` wraps it rather than waiting on it.
+- The universal SOP, in every flow: **measure congestion BEFORE routing** (rat's-nest
+  density / congestion map) — which is what `routability.py` and `escapecheck.py`
+  already do here — and **when routing fails, change the placement, not the router.**
+
+### 10.5 Build order proposed
+
+1. **Peripheral-capability table + gate** (unblocks rung 8 *and* closes
+   `no-gate-checks-peripheral-pin-capability`). Highest value, independent of the
+   rest.
+2. **`escalate.py`** — the ladder as a driver: takes a routing failure (the
+   leftovers `autolayout_k` already reports), walks rungs 0→7 with bounds, stops and
+   asks at rung 8+.
+3. **Port `placeloop_k`'s bounded contract to the EasyEDA side** (today it is
+   KiCad-only), so the loop is available on both.
+4. **Footprint substitution for passives** (rung 9), last, gated on `dsrules`.
+
+**Try it on the next board from stage B, not retrofitted onto a routed one** — the
+whole point is that it runs before copper is committed.
+
 ## Sources (this file's verification pass)
 
 [Freerouting CLI args](https://github.com/freerouting/freerouting/blob/master/docs/command_line_arguments.md) ·
