@@ -335,6 +335,9 @@ Verified slice (2026-09-10): `boards/555-astable-kicad` runs plan → sheet (net
 - Heater/fan gate needs a **10 kΩ pulldown** so it stays off during MCU reset.
 - Mains (AC bed via SSR): ≥3–4 mm creepage + isolation slot; EasyEDA Pro has **no creepage DRC** — enforce via net-class clearance.
 - Thermistor = 100 kΩ NTC + 4.7 kΩ pull-up + RC filter, referenced to a **quiet analog ground** (single-point tie).
+- An ESD clamp on a **TRANSMIT** antenna must stand off the PA's **peak RF voltage**, not the DC rail: V_peak = √(2·P·50 Ω), so 2 W / 33 dBm = **14.1 V**. A receive-grade 3.3 V part conducts on every burst and destroys itself. Need >15 V standoff AND <1 pF (polymer suppressor class, **0603+ only**) — otherwise leave the land empty and record it.
+- An RF feed's keep-out is **COPLANAR — the signal's own layer only**. The plane under a 50 Ω microstrip is its reference and must stay solid; clearing it makes the line >100 Ω with no return path. (An **inductor's** keep-out is the opposite — all layers, for eddy currents. Clear ALL layers for an antenna only when the radiator is on the PCB.)
+- A **worst case is a product of every spread**: reference × tolerance × **tempco**. ±100 ppm/°C on a divider is ±1.3 % of ratio at −40 °C — as big as ±1 % parts. Name the temperature range before computing one.
 
 ## Live PCB preview panel (`preview/`)
 

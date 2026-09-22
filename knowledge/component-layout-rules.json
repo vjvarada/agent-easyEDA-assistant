@@ -412,6 +412,7 @@
      "severity": "error",
      "enforced_by": "MANUAL -- BOM review",
      "rule": "Output cap must have SOME ESR. Aluminium electrolytic or TANTALUM. Do NOT use an all-ceramic or polymer output bank: extremely low ESR can make this part OSCILLATE. Stable with 10uF at full load.",
+     "_the_load_sets_the_TARGET_esr_2026_09_22": "This rule gives a FLOOR, not a value. The part being powered usually states the target: SIM800C Hardware Design 4.1 asks for C_A = 100 uF tantalum with ESR = 0.7 Ohm. Parallel parts are how you land on it -- stratos2-comms fits 2 x TAJC107K010RNJ at 1.2 Ohm each = 0.6 Ohm, which satisfies BOTH datasheets at once. A reviewer seeing 1.2 Ohm in isolation reads it as a high-ESR defect and proposes a low-ESR swap that would oscillate the regulator; that proposal was raised and rejected on 2026-09-22. NEVER re-value a passive that sits between two ICs against one datasheet alone -- enumerate every part that constrains it first.",
      "source": {
       "section": "4.1 Capacitor Requirements",
       "quote": "This capacitor need not be an expensive low-ESR type; aluminum electrolytics are adequate. In fact, extremely low-ESR capacitors may contribute to instability. Tantalum capacitors are recommended for systems where fast load transient response is important. || The MIC29302A is stable with a 10 uF capacitor at full load."
@@ -440,7 +441,9 @@
       "section": "4.4 Adjustable Regulator Design, Equation 4-1",
       "quote": "R1 = R2 x (VOUT/1.240 - 1)"
      },
-     "_vref_precision_2026_09_21": "The datasheet's electrical table (p3) gives VREF as 1.215 MIN / 1.267 MAX with NO typical stated; 1.240 is a midpoint assumption, not a datasheet number. Size dividers against the RANGE: on stratos2-comms R1=220/R2=100 gives Vout 3.835 V worst-low to 4.111 V worst-high with +/-1 % resistors, against a 3.971 V midpoint."
+     "_vref_precision_2026_09_21": "The datasheet's electrical table (p3) gives VREF as 1.215 MIN / 1.267 MAX with NO typical stated; 1.240 is a midpoint assumption, not a datasheet number. Size dividers against the RANGE: on stratos2-comms R1=220/R2=100 gives Vout 3.835 V worst-low to 4.111 V worst-high with +/-1 % resistors, against a 3.971 V midpoint.",
+     "_worst_case_must_include_tempco_2026_09_22": "THAT RANGE WAS STILL NOT THE WORST CASE. A divider's worst case is VREF spread x resistor TOLERANCE x resistor TEMPCO over the board's stated temperature range -- and the third term was missing. Standard thick-film chips are +/-100 ppm/degC, so over -40..+85 degC each resistor moves +/-0.65 % and the RATIO can move +/-1.3 %, comparable to the +/-2 % the tolerance term contributes. On stratos2-comms it turned a recorded +120 mV VBAT margin into a real +85 mV. Include tempco whenever the board has a temperature range; omit it only for a bench-only board, and say so.",
+     "_place_the_margin_where_the_consequence_is_2026_09_22": "When the load states a WINDOW (SIM800C: 3.4-4.4 V, recommended 4.0), do not reflexively sit at the recommended midpoint. Ask which side hurts: nothing on the stratos2-comms board pushes VBAT UP, while falling under 3.4 V resets the module mid-transmission. Biasing the nominal to 4.117 V (R1 232R) spent ceiling margin that had no claimant and nearly tripled the floor margin, 85 -> 226 mV. SIMCom's own MIC29302 reference (Hardware Design Fig 7) runs 4.1 V for the same reason."
     },
     {
      "id": "MIC29302-CIN",

@@ -993,3 +993,165 @@ and the sign survived both passes. **Verify a derived geometry against the physi
 thing it references, not against the derivation.** Same family as
 [[a-bounding-box-is-a-claim-that-is-usually-false]] and the figure-datum trap in
 [[easyeda-sync-swap-migration-index]].
+
+---
+
+## 2026-09-22 (stratos2-comms pre-export: the owner asked for the recommendations to actually be taken up)
+
+### Observation 67: a worst-case margin computed without TEMPCO is not a worst case
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Session context:** stratos2-comms, answering "what the VBAT issue is and what is needed to fix it".
+**Skill:** `knowledge/datasheet-reading.md` §5, `knowledge/component-layout-rules.json` (MIC29302-ADJ-EQUATION)
+**Type:** internal
+**Phase/Area:** Stage G review / value rules
+
+**Issue:** §23.27 had re-derived the VBAT margin carefully and correctly *as far as
+it went*: V_REF spread (1.215–1.267 V, no typical published) × resistor tolerance
+(±1 %) → worst-low 3.835 V → +120 mV over the SIM800C's 3.4 V floor. It omitted the
+third multiplicand. Both divider resistors are **±100 ppm/°C** and this is a
+**−40 °C** high-altitude board: ±0.65 % each, **±1.3 % on the ratio** — comparable
+to the tolerance term that *was* included. Real worst case: **+85 mV, not +120 mV**.
+
+That pass had been run under the owner's explicit "verify the extraction, not just
+the application" directive and had *already caught one real defect* (the 3.0 → 3.4 V
+floor). It was a careful review that stacked two of three terms — which is exactly
+why this is worth recording: **the missing term is invisible from inside the
+calculation.** Every number present was correct and sourced.
+
+**Resolution:** Divider re-sized (R1 220 → 232 Ω, C23009) to move the margin to the
+floor: 85 → **226 mV**. `datasheet-reading.md` gained §5 with the three-term table;
+`component-layout-rules.json` gained `_worst_case_must_include_tempco_2026_09_22` on
+the rule that *produces* these dividers, so the next board meets it at the point of
+use rather than in prose.
+
+**Principle:** **Name the temperature range before computing any worst case.** A
+spread you did not multiply in does not announce itself. Same family as
+[[one-quantity-stated-twice-always-drifts]] — a correct-looking number whose error
+lives outside the thing that computed it.
+
+---
+
+### Observation 68: a reserved DNP land must FIT a real part, or it is a comment
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Skill:** `knowledge/circuit-support-rules.md` (new `SYS-DNP-LAND`)
+**Type:** process
+**Phase/Area:** Stage A schematic / Stage G review
+
+**Issue:** `R_ANTESD` is a DNP **0402** land from `GSM_ANT_FEED` to GND, kept so an
+ESD clamp could be fitted later. Asked to actually take the recommendation up, the
+qualifying constraints were worked out — bidirectional, **>15 V standoff** (33 dBm
+= 14.1 V peak), **<1 pF** — and the only part class that meets them is the polymer
+suppressor family (PGB1010603, C10677 / C142698), which **exists only in 0603 and
+larger.** The reserved option was never fittable. Nobody had checked, because a land
+that is deliberately empty passes every gate by construction.
+
+This is the second defect on the same land: B1 shipped it **populated** with a 0 Ω
+jumper across a 2 W PA, because the prose said "DNP land only" and no part carried
+`dnp: true`.
+
+**Resolution:** `SYS-DNP-LAND` added — the land's footprint must fit an orderable
+part of the class it reserves, that class must be named in the land's own `_why`,
+and it must carry `dnp: true`. Recorded in spec §23.32 that making this option real
+needs an **0603** land in a future revision.
+
+**Principle:** An option nobody has priced is not an option. A "fit later" land is a
+design commitment and takes the same footprint and sourcing check as a fitted part.
+
+---
+
+### Observation 69: a keep-out's LAYER SET is a physics question, and "all layers" can be the destructive answer
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Session context:** Owner: *"Should the antenna keepout region only be on the top layer, or should all other layers also have the same keepout region for the antenna?"*
+**Skill:** `knowledge/circuit-support-rules.md` (`RF-50R` sharpened, `RF-ANT-ONBOARD` added)
+**Type:** internal
+**Phase/Area:** Stage F copper
+
+**Issue:** The instinct that more keep-out is safer is wrong for a feed line and
+right for an inductor — and **this board carries one of each**:
+
+| zone | layers | why |
+|---|---|---|
+| GSM antenna corridor | **Top only** (correct) | the feed is a 0.356 mm microstrip whose 50 Ω comes from Inner1 GND at 0.2104 mm. Clearing Inner1 makes it >100 Ω with no return path |
+| L1 buck inductor | **all four** (correct) | the leakage field induces eddy currents in *any* nearby copper |
+
+Extending the antenna keep-out to Inner1 would have been the most damaging change
+available on an otherwise finished board — and it is the natural reading of the word
+"keep-out". Verified the plane is in fact intact: Inner1 carries 21 routed tracks and
+**none is within 16 mm** of the corridor.
+
+**Resolution:** `RF-50R` now states the keep-out is **coplanar — the feed's own layer
+only** — and names the inductor as the contrasting case. `RF-ANT-ONBOARD` added for
+the one situation where all-layer clearing IS correct: a radiator actually on the
+PCB. An off-board antenna on u.FL/SMA has no radiator, only a transmission line, and
+a transmission line needs its ground.
+
+**Principle:** A keep-out removes copper that something else may be *using*. Before
+adding a layer to one, name what that layer's copper does for the net being
+protected. Related: [[a-plane-is-judged-by-its-neck-not-its-area]].
+
+---
+
+### Observation 70: a component value that looks wrong may be the only value that satisfies BOTH its datasheets
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Skill:** `knowledge/datasheet-reading.md` §5.2, `knowledge/component-layout-rules.json` (MIC29302-COUT-NEEDS-ESR)
+**Type:** internal
+
+**Issue:** C44/C45 measured **1.2 Ω ESR each** (TAJC107K010RNJ). Against the
+SIM800C's 2.1 A burst that is 1.26 V across the 600 mΩ parallel pair — 3.6× the
+module's entire 350 mV droop budget. It was written up as a finding "more
+consequential than the divider margin", and a low-ESR swap proposed.
+
+**Both datasheets refused it.** MIC29302A §4.1: *"extremely low-ESR capacitors may
+contribute to instability."* SIM800C §4.1: *"C_A = 100 µF tantalum capacitor
+(**ESR = 0.7 Ω**)."* Two 1.2 Ω parts in parallel give **0.6 Ω — deliberately landing
+on SIMCom's stated target**, satisfying both constraints at once. The swap would
+have destabilised the regulator to fix a number that was already right.
+
+The board's own spec §9.2 *already said this* ("the LDO and the module happen to
+constrain the same capacitor from opposite directions, and they agree") — read after
+the finding was written, not before.
+
+**Resolution:** Proposal withdrawn and recorded as REJECTED in spec §23.32 so it is
+not re-raised. `MIC29302-COUT-NEEDS-ESR` gained `_the_load_sets_the_TARGET_esr`: the
+rule is a FLOOR, the load states the target, parallel parts are how you hit it.
+
+**Principle:** **Before re-valuing any passive, enumerate every part that constrains
+it.** A component between two ICs has two datasheets, and optimising against one is
+how you break the other. Related: [[check-the-spec-before-believing-the-failure]].
+
+---
+
+### Observation 71: when a geometry question can be settled by LOOKING, look first
+
+**Status:** ACTIONED
+**Date:** 2026-09-22
+**Skill:** stage G review habit; `preview/scripts/capture-window.ps1`
+**Type:** process
+
+**Issue:** The logo placement had been carried as the board's one open manufacturing
+unknown for two sessions — "the renderer doesn't draw image primitives" — and
+reported to the owner as *"may hang 4.9 mm off the west edge"*. That figure came from
+reading the stored `startX` / `startY` as the image's **centre**. The document source
+names them `start`: they are a **corner**, and a rotated image pivots there. The mark
+was always fully on the board, 0.92 mm inside the west edge.
+
+The decisive check took one command — `capture-window.ps1` against the already-open
+EasyEDA window, then a crop — and answered in seconds what arithmetic on an assumed
+anchor convention had got wrong twice.
+
+**Resolution:** Verified visually and closed. Anchor convention recorded in memory
+[[easyeda-image-places-from-its-corner]].
+
+**Principle:** A stored coordinate is meaningless without its anchor convention, and
+the convention is rarely written down. **If the artifact can be rendered, render
+it** — and when a flag rests on an assumed convention, say which convention it
+assumed. Same family as [[dont-assert-live-properties-from-plan-data]] and
+[[a-solvers-self-report-is-not-evidence]].
