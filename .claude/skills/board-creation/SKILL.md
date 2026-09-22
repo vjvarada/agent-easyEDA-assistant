@@ -111,8 +111,8 @@ through a decision that was not its to make.
 | **D** | Widths + rules | measure per-net width ceilings, install, verify, **write the routing ladder** (`routeorder.py --write`) | — |
 | **E** | Routing | walk the ladder: tier 1 by hand, then **one router pass per tier**, brief the dialog each time, finish leftovers | **hand-routes tier 1 (the dense part's critical nets) first, locks** |
 | **F** | Copper | pours → verify fill → stitch → orphan audit | — |
-| **G** | Pre-fab review | run every gate, triage every finding | accepts or defers each |
-| **H** | Silkscreen ×2 → ship | designators, then **connector legends** | places legends, confirms the order |
+| **G** | Pre-fab review | run every gate, **drive every `dsrules` row class to zero**, re-derive the value rules from the PDFs, triage every finding | accepts or defers each |
+| **H** | Silkscreen ×2 → **lock** → ship | designators, then **connector legends**, then the lock pass | places legends, confirms the order |
 
 Two stages are where the time actually goes, and both are commonly skipped:
 
@@ -165,6 +165,28 @@ came apart, or a rail too narrow for its load.
 Report every finding with its severity *and* whether it blocks fabrication, and
 **read the failures before believing them** — several gates threshold-graze on
 correct work, and reporting a graze as a defect is how a review gets ignored.
+
+**Three things stage G is not, and each cost a defect on stratos2-comms:**
+
+1. **It is not a gate run.** `dsrules` prints five row classes and closes only
+   one of them by itself. **FIGURE** rows must be *rendered and looked at* (a
+   keep-out came back mirrored in Y after two careful text re-readings),
+   **MANUAL** rows are worked one by one, **GAP** rows mean the rule database has
+   nothing and you must go write the rule.
+2. **It is not only about the board.** Every gate compares the board to the
+   rules; **nothing compares the rules to the datasheets.** Re-derive every rule
+   that sets a value. Two defects were found this way, both in the rule file —
+   and one was in a *shared* file, in the permissive direction, so it would have
+   made wrong boards pass on **every** project using that part.
+3. **It does not end when the gates are green.** It ends when every accepted
+   deviation carries a **number**, ranked in two separate columns —
+   manufacturing risk and functional risk — and the closing question has been
+   asked out loud. Record **rejected** proposals with their numbers too, or the
+   next reviewer raises them again.
+
+Also review your OWN fix batch before starting the next one (user directive): an
+agent's edits are unreviewed changes like any other, and a write is not evidence
+— only a later read that measures the property you actually claimed.
 
 Then stop. `placePcbOrder()` and `placeSmtComponentsOrder()` **spend real money
 and need explicit per-order confirmation every time**, even if the user

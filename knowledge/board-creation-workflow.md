@@ -484,6 +484,40 @@ being `false` is not a defect.
 
 ---
 
+### The lock pass — and the one thing you cannot lock retroactively
+
+Once placement, routing and copper are all final, lock the board. It is the cheap
+insurance against a stray drag, a late router run, or a script that enumerates more
+than you meant.
+
+```js
+// works for Component, Line, Region, Fill
+await eda.pcb_PrimitiveComponent.modify(id, { primitiveLock: true });
+```
+
+**`modify({primitiveLock: true})` does NOT work for a Via.** A via's lock is the
+**9th positional argument of `create()`** and nothing else sets it (memory
+`easyeda-via-lock-only-works-at-create`). So a board that is already routed cannot
+be fully via-locked without **deleting and recreating every via** — which is a far
+worse risk than the lock is worth on a finished board.
+
+Two consequences, and they are both decisions to take early:
+
+1. **Decide the via lock at DRAW time.** `tracegen.py --lock` and `powervias.py`
+   write their drops locked. Anything the autorouter placed is unlocked for good.
+2. **If the gap is already there, accept it explicitly and say so in the ledger.**
+   On stratos2-comms: components **135/135**, lines **1063/1063**, regions
+   **14/14**, fills **10/10** — and vias **23/369, deliberately**, guarded instead
+   by `isKeep:1` and by the standing decision that no further autoroute will run.
+
+Two traps while locking:
+
+- **`getState_Lock()` reads `false` for every primitive**, always. To count what is
+  actually locked, use the `primitiveLock` filter argument on `getAll` /
+  `getAllPrimitiveId` (memory `easyeda-getstate-lock-always-reads-false`).
+- **Locking is not exclusion.** A lock stops the router *deleting* copper; it does
+  not stop it *adding* copper. Both are needed before any autoroute run.
+
 ## 4b. Stage G — the pre-fabrication review (MANDATORY, USER DIRECTIVE 2026-08-25)
 
 > "You should also end the development with this re-check of all the schematics
@@ -510,7 +544,23 @@ python .claude/scripts/fillcheck.py  --board <b>
 python .claude/scripts/groupcheck.py --board <b>
 python .claude/scripts/stitchvias.py --board <b> --audit-only
 python .claude/scripts/netrules.py --board <b> --verify
+
+# --- once ANY power copper is poured, these two are blocking, and they are NOT
+#     interchangeable (skill-observation 65):
+python .claude/scripts/netconnect.py --board <b>   # CONNECTIVITY: is every net one piece?
+python .claude/scripts/planecheck.py  --board <b>  # QUALITY: neck, ampacity, IR drop, vias/terminal
 ```
+
+**`netconnect` answers "is it connected", `planecheck` answers "is the connection
+good enough".** Reading one for the other cost a wrong verdict on this board: a pad
+was reported disconnected from +3V3 on planecheck's evidence while `netconnect` had
+the rail in **one piece the whole time**. planecheck walks segment *endpoints* out
+from a pad and counts a via only where one coincides, so a pad fed through a track
+that merely *crosses* a via reads as "reaches the plane by NOTHING" — which is a
+statement about plane-access quality, not about connectivity. The attempted "fix"
+put a via covering **67 % of the pad** (an untented via-in-pad solder thief) and had
+to be backed out. **Never act on a planecheck access row without confirming the
+break in `netconnect` first.**
 
 ### Read the failures before believing them
 
@@ -691,6 +741,112 @@ with the number — 8 mil is 0.75 A at 10 °C and 1.02 A at 20 °C, and a figure
 without its ΔT is meaningless.
 
 ---
+
+### The datasheet-rule campaign — drive EVERY row class to zero (2026-09-21)
+
+`dsrules.py` is a **work-item printer, not a pass/fail gate** — it exits 0 while
+telling you about dozens of unclosed rows (memory
+`a-green-exit-on-a-todo-list-gate-is-not-a-pass`). It emits five row classes and
+**each is closed by a different method**:
+
+| class | what it means | how it is closed |
+|---|---|---|
+| **CHECKED** | measured against real geometry | believe it — the only class the tool closes by itself |
+| **FAILING** | a datasheet requirement is not met | fix the board |
+| **FIGURE** | the rule lives in a **diagram** — an orientation, a keep-out rectangle, a pinout | **render the page to PNG and LOOK.** Never reconstruct a figure from the text layer |
+| **MANUAL** | real, but needs a human or a later stage | work each row individually and write the verdict beside it. Expect some to be parts that are not on this board |
+| **GAP** | the rule **database** has no rule for this part | fetch the section and write the rule, or record precisely why it cannot be closed |
+
+On stratos2-comms the counts were **12 / 0 / 4 / 47 / 6**, and working them took six
+spec sections (§23.22–23.28). The campaign found the defect the gates could not:
+the SIM800C RF keep-out was applied **mirrored in Y**, sitting 7.101 mm from the
+pin it protects, with **75.5 % of the real zone under GND pour — over a 33 dBm RF
+feed.** DRC is blind to it by construction: **EasyEDA never checks a track or a
+pour against a region.**
+
+Two standing checks came out of that, both cheap:
+
+1. **Measure every keep-out to the PIN, PAD or PART named in its own `_why`.** A
+   zone that does not touch its subject is misplaced, whatever the transform says.
+   Run on this board it cleared the four M3 zones (0.017 mm), the GSM corridor and
+   the LX cut-out, and isolated the one bad zone **in a single measurement**.
+2. **A FIGURE row cannot be closed by reading the text more carefully.** That
+   keep-out survived two careful re-readings at 200 dpi — the datum *sign* was
+   wrong, because the datasheet figure's Y axis runs opposite to the fetched
+   footprint's frame. Only measuring against the footprint exposed it. Verify a
+   derived geometry against the physical thing it references, never against the
+   derivation.
+
+### Verify the EXTRACTION, not just the application (USER DIRECTIVE 2026-09-21)
+
+> "I want to ensure that all the aspects of your design rules extracted from data
+> sheets, **which I hope you've extracted properly**, are taken into consideration
+> while designing the board."
+
+Every gate in this repo compares the **board** to the **rules**. **Nothing compares
+the rules to the datasheets.** That layer has to be walked by hand, and on this
+board it found two defects — both in the rule file, **neither on the board**:
+
+| rule | recorded | the datasheet actually says | direction |
+|---|---|---|---|
+| `SIM800C-VBAT-FLOOR` | 3.0 V | **3.4 V** — p10, p17 §4.1 and the p40 DC table, three independent places | **permissive** |
+| `MIC29302-ADJ-EQUATION` | "Vref = 1.240 V" | p3 gives **1.215 min / 1.267 max, no typical stated** | a midpoint presented as a spec |
+
+The first lived in `knowledge/component-layout-rules.json` — a **shared** file. The
+error would have propagated to **every board that uses a SIM800C**, and it made
+wrong boards *pass*. **A permissive error in a shared rule file is the
+highest-leverage defect this toolchain can carry.** It is silent, it is
+cross-project, and no gate can find it because the gate is the thing that is wrong.
+
+**Method.** For every rule that decides a **value** — a floor, a ceiling, an
+equation, a tolerance — open the PDF and put the clause **verbatim** next to the
+rule, with its page and section. Rules that merely constrain geometry can be
+spot-checked. Prefer re-deriving over re-reading: the 3.0 V floor had been read and
+re-read; it was only caught by going back to the source and looking for the number
+independently.
+
+### Review your OWN fix pass before starting the next one (USER DIRECTIVE 2026-09-21)
+
+> "First review the changes that you've just made to ensure that everything is
+> proper and there are no issues with the DRC; then you can proceed with the next
+> step."
+
+An agent's fix batch is an unreviewed change like any other. On this board the
+self-review caught a claim that a rebuilt keep-out was *"geometry identical"* — a
+claim made by verifying the source array's **length** (33 tokens) rather than its
+**shape**. `primitiveLock: true` passed to `pcb_PrimitiveRegion.create` silently
+**mangles the polygon** (13 vertices / 11.5069 mm² instead of 15 / 10.4898). Create
+with `false`, lock afterwards, and prove it with a **symmetric difference against
+the source**, not a token count.
+
+The general form: **a write is not evidence; only a later read is** — and the read
+must measure the property you actually claimed.
+
+### Closing stage G — the accepted-deviations ledger, ranked by consequence
+
+Stage G does not end when the gates go green. It ends when every **accepted**
+deviation carries a **number** and a disposition, and the closing question has been
+asked out loud: *"is any of this actually serious?"*
+
+Answer it in **two separate columns**, because they have different audiences and
+different remedies:
+
+- **manufacturing risk** — will the fab or the assembler get this wrong?
+- **functional risk** — will the board misbehave once it is built?
+
+Do not merge them. A cosmetic silkscreen unknown and a 50 mV supply margin are both
+"open items" and nothing else about them is alike.
+
+On stratos2-comms the closing pass produced: **zero** manufacturing risks; **three**
+functional items worth knowing (a bench-only CAN VCC margin, a VBAT floor margin, an
+unclamped 2 W antenna port); and about a dozen items each carrying a number that
+shows it has no practical risk — 4.09 fF of keep-out clip, λ/34 ground slivers, 23×
+and 800× ampacity margins, 0.8 nH of extra return path.
+
+**An item with a number attached stops being re-litigated. An item carried as a
+worry is re-raised every session.** That is the whole reason the ledger exists —
+and the reason a *rejected* proposal must be recorded with its numbers too, or the
+next reviewer proposes it again (§23.32 records two).
 
 ## 5. The back-and-forth, stated plainly
 
