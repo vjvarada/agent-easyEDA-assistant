@@ -575,8 +575,9 @@
     },
     {
      "id": "R_ADJ1",
-     "lcsc": "C2907014",
-     "search_query": "resistor 220R 0603 1%",
+     "lcsc": "C23009",
+     "search_query": "resistor 232R 0603 1%",
+     "_why_2026_09_22": "Tracks the EasyEDA flight board: 232R sets +4V0 to 4.117 V, not 3.968 V. See stratos2-comms/spec.md 23.32. NOTE: this twin's GENERATED artifacts (ir.json, .kicad_sch, .kicad_pcb, live.json, baseline.json, lib/) still carry C2907014 until it is regenerated -- do not use them as a reference for the flight board until then.",
      "side": "right"
     },
     {

@@ -630,9 +630,9 @@
   },
   "R_ADJ1": {
    "ref": "R1",
-   "value": "220R",
-   "lcsc": "C2907014",
-   "description": "-55℃~+155℃ 100mW 220Ω 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
+   "value": "232R",
+   "lcsc": "C23009",
+   "description": "-55℃~+155℃ 100mW 232Ω 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
    "block": "gsm_pwr",
    "value_from": "mirror"
   },
