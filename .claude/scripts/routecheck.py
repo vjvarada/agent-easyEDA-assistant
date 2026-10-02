@@ -55,7 +55,11 @@ for(const p of ps||[]){ const a=p.pad; if(!Array.isArray(a)) continue;
               (typeof a[1]==='number'?a[1]:0),(typeof a[2]==='number'?a[2]:0),
               p.rotation||0,p.layer,p.hole?1:0,
               a[0]==='POLYGON'?(a[1]||[]).filter(z=>typeof z==='number'):[]]); }
-for(const l of ls||[]) out.l.push([l.net||'',l.layer,l.startX,l.startY,l.endX,l.endY,l.lineWidth]);
+// COPPER layers only (TOP 1, BOTTOM 2, INNER_1..32 = 15..46): pcb_PrimitiveLine also returns
+// DOCUMENT/mechanical/silk lines, and blockframes' frames (layer 13) reached the hub as red
+// "tracks" with no net (2026-10-02)
+for(const l of ls||[]){ const y=l.layer; if(!(y===1||y===2||(y>=15&&y<=46))) continue;
+  out.l.push([l.net||'',l.layer,l.startX,l.startY,l.endX,l.endY,l.lineWidth]); }
 for(const v of vs||[]) out.v.push([v.net||'',v.x,v.y,v.diameter||24]);
 return JSON.stringify(out);
 """, timeout=300)
