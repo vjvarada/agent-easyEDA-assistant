@@ -2097,16 +2097,23 @@ def draw_frames(frames: list[dict], group: bool = False) -> list[str]:
         code = (
             "const F = " + json.dumps(payload) + "; const errs = [];"
             f"const S = '{stroke}', C = '{fill_col}', W = {width}, FS = {font};"
+            # one retry after a pause: late in a long redraw (stratos2-comms-v2,
+            # 2026-09-30, 209 parts) Text.create returned null for the last 12
+            # of 32 titles while every wire had drawn -- a settling refusal,
+            # the same class _draw_chunk retries for wires
+            "const once = async (fn) => { let v = null;"
+            "  try { v = await fn(); } catch(e) {}"
+            "  if (!v) { await new Promise(r => setTimeout(r, 600));"
+            "    try { v = await fn(); } catch(e) { return 'err ' + e; } }"
+            "  return v ? '' : 'null'; };"
             "for (const f of F) {"
-            "  try { const r = await eda.sch_PrimitiveRectangle.create("
-            "          f.x, f.y, f.w, f.h, 0, 0, S, 'none', W, 1);"
-            "        if (!r) errs.push('frame '+f.t+' null'); }"
-            "  catch(e){ errs.push('frame '+f.t+': '+e); }"
-            "  try { const t = await eda.sch_PrimitiveText.create("
+            "  const a = await once(() => eda.sch_PrimitiveRectangle.create("
+            "          f.x, f.y, f.w, f.h, 0, 0, S, 'none', W, 1));"
+            "  if (a) errs.push('frame '+f.t+' '+a);"
+            "  const b = await once(() => eda.sch_PrimitiveText.create("
             "          f.tx, f.ty, f.t, 0, C, null, FS, true,"
-            "          false, false, 1);"
-            "        if (!t) errs.push('title '+f.t+' null'); }"
-            "  catch(e){ errs.push('title '+f.t+': '+e); } }"
+            "          false, false, 1));"
+            "  if (b) errs.push('title '+f.t+' '+b); }"
             "return JSON.stringify(errs);"
         )
         errs += json.loads(ex_retry(code, "group frames" if group else "frames"))
@@ -2879,9 +2886,14 @@ def main(argv: list[str]) -> int:
         frames = fit_frames(frames, parts, placed, wires,
                             extra_ports, flags, labels)
         gf = group_frames(ir.get("groups") or [], frames)
-        errs += draw_frames(gf, group=True)
-        errs += draw_frames(frames)
+        # frames/titles are COSMETIC (no connectivity): a refused one is reported,
+        # never allowed to abort the run before markers and designators -- which
+        # left a 209-part sheet wired but with no net symbols (2026-09-30)
+        ferrs = draw_frames(gf, group=True) + draw_frames(frames)
         print(f"drew {len(frames)} block frames" + (f" in {len(gf)} master frames" if gf else ""))
+        if ferrs:
+            print(f"  warn - {len(ferrs)} frame/title primitive(s) refused (cosmetic, "
+                  f"continuing): {ferrs}")
     if errs:
         print("DRAW ERRORS:", errs)
         return 1

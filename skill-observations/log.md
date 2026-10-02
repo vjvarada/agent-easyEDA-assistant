@@ -1229,3 +1229,27 @@ differ silently. The check is one `stat` against the clock and costs nothing.
 **Before committing any artifact whose freshness matters, compare its mtime to when
 the work was done.** Related: [[a-solvers-self-report-is-not-evidence]],
 [[dont-assert-live-properties-from-plan-data]].
+
+## 2026-09-30 (stratos2-comms-v2: 209-part redraw)
+
+### Observation 74: a cosmetic primitive aborted a redraw before its net markers
+
+**Status:** ACTIONED
+**Date:** 2026-09-30
+**Session context:** V2 redraw after the B4377 SAW + TPS62933 bench-buck changes.
+**Skill:** schematic-generation, `schgen.py`
+**Type:** tool defect
+
+**Issue:** `sch_PrimitiveText.create` returned null for the last 12 of 32 block titles, late in a
+209-part draw in which every part and wire had drawn. `schgen` counted those as DRAW ERRORS and
+exited before the marker write, designators and label thinning, leaving a wired sheet with no net
+symbols. A frame or title carries no connectivity.
+
+**Resolution:** `draw_frames` retries each rectangle and title once after 600 ms; whatever is still
+refused is printed as a warning and the run continues. The first patch left a duplicated `for (`
+header in the generated JS, which cost a wiped sheet and a run on an HTTP 500. The generated JS is
+now checked with `node --check` before a live run.
+
+**Principle:** separate the errors that change the netlist from the ones that change the picture;
+only the first may abort a destructive run. And **syntax-check generated JS offline** before a
+live draw that wipes the sheet first.
