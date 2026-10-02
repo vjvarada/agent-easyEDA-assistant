@@ -55,6 +55,8 @@ scratch-server.log
 #   boards/stratos2-comms  -> Stratos-2-hab-Comms/hardware/design/stratos2-comms
 /boards/stratos2-pdb/
 /boards/stratos2-comms/
+# stratos2-comms-v2 is a JUNCTION to the same repo (hardware/design/stratos2-comms-v2), 2026-09-29
+/boards/stratos2-comms-v2/
 
 # --- datasheet databases (.claude/scripts/dsdb.py) ---
 # The converted markdown, index.md and sources.json ARE tracked: they are the

@@ -163,6 +163,15 @@ most boot-critical component on the board had never been read. Run
 **APPLIES-WHEN:** any MCU input that can float (absent connector, uninserted
 card, peripheral that powers up high-Z).
 
+> **Stepping matters (corrected 2026-09-30, stratos2-comms-v2 independent review).** RP2350-E9 is **fixed
+> from stepping A3**: *"[Fix][RP2350-E9]: … The pad circuit is modified to eliminate the erroneous leakage
+> path through the input buffer"* (rp2350.md:60126), and **A4 is the production version** (rp2350.md:488).
+> The rule below is therefore mandatory only for A2 silicon. On A3/A4 it is still good practice, because
+> it defines the pin on every stepping at no cost, but it is not a defect gate. What remains on every
+> stepping is the **watchdog-reset case**: pads keep their last driven state until firmware re-initialises
+> them, so a pin that disables its own driver must be re-driven first thing after boot. That is a firmware
+> obligation, and no resistor fixes it. Read `CHIP_ID.REVISION` on delivered parts before invoking E9.
+
 Check the silicon errata for input-leakage behaviour. RP2350: a Bank-0 input
 sitting between V_IL and V_IH sources **~120 µA** and self-holds near 2.2 V; the
 internal pull-down cannot overcome it, the pull-up can. That is both a logic
