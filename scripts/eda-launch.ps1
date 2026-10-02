@@ -23,6 +23,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# V3 installs to easyeda-pro-3. PREFER it whenever it exists and no -Exe was given: a machine can have both, and
+# the V2 default path silently launched V2.2.47 against a V3 project on 2026-10-01 (openProject then failed).
+if (-not $PSBoundParameters.ContainsKey('Exe') -and (Test-Path "C:\Program Files\easyeda-pro-3\easyeda-pro.exe")) {
+    $Exe = "C:\Program Files\easyeda-pro-3\easyeda-pro.exe"
+}
+# A shell spawned from VS Code (Claude Code's terminal) inherits ELECTRON_RUN_AS_NODE=1, which makes
+# easyeda-pro.exe start as bare Node: it rejects --remote-debugging-port and exits with code 9
+# before any window appears (2026-09-30). Clear it so the child starts as the Electron app.
+$env:ELECTRON_RUN_AS_NODE = $null
+
 if (-not (Test-Path $Exe)) {
     throw "EasyEDA Pro not found at '$Exe'. Pass -Exe with the correct path."
 }
