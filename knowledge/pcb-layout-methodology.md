@@ -677,8 +677,10 @@ Every one of these is computable from document-source geometry + netlist:
    projection onto the reference plane crosses no void wider than ~2× the
    dielectric height. This is the return-path walk, made mechanical.
 4. **Stitch coverage**: fragments/pour pairs on opposite layers stitched on a
-   λ/20 grid — ~15 mm pitch covers to ~1 GHz (SOP §9); perimeter/edge
-   fencing at the same pitch **[practice]**.
+   λ/20 grid of the GUIDED wavelength (FR4: ~7 mm at 1 GHz; free space gave
+   the old, twice-too-coarse "~15 mm") (SOP §9); perimeter/edge fencing at the
+   same pitch **[practice]**. An RF zone: rf-plan.json + `rfcheck.py` (fence
+   room at placement, Inner1 continuity, fence gaps, stitch density, can ring).
 5. **Edge clearance**: pour-to-outline ≥0.3 mm (JLC min 0.2 mm), ≥1 mm at
    mounting holes.
 6. **Spoke count**: every relief-connected pad on a plane net has ≥2 spokes

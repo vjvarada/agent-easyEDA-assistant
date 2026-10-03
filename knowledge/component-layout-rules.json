@@ -1361,6 +1361,115 @@
      }
     }
    ]
+  },
+  {
+   "match": {
+    "mpn": "CC1101",
+    "family": "TI sub-1 GHz transceiver, QFN-20 (RGP)"
+   },
+   "datasheet": "CC1101 SWRS061I (TI), cached .tmp/openlst-fit/ds/cc1101rgpr.txt sec. 7.8",
+   "_why_here": "Added 2026-10-03 with rfcheck.py and boards/stratos2-comms-v2/rf-plan.json, at the owner's direction to plan the RF section's ground plane, via fencing/stitching and shielding BEFORE the OpenLST radio is placed.",
+   "rules": [
+    {
+     "id": "CC1101-TOP-GND-FILL",
+     "kind": "copper",
+     "severity": "error",
+     "enforced_by": "rfcheck.py C3 (zone stitch) + stage F pour",
+     "rule": "Top layer: signals plus a GND fill over every open area, tied down with several vias.",
+     "source": {
+      "section": "7.8 PCB Layout Recommendations",
+      "quote": "The top layer should be used for signal routing, and the open areas should be filled with metallization connected to ground using several vias."
+     }
+    },
+    {
+     "id": "CC1101-EP-VIAS",
+     "kind": "via",
+     "severity": "error",
+     "enforced_by": "MANUAL -- footprint / coppergen thermal-via array",
+     "rule": "Exposed pad: 5 vias, TENTED on the component side (solder would otherwise migrate down them), paste coverage below 100 %.",
+     "source": {
+      "section": "7.8 PCB Layout Recommendations",
+      "quote": "In the CC1101EM reference designs ([1] and [2]), 5 vias are placed inside the exposed die attached pad. These vias should be \u201ctented\u201d (covered with solder mask) on the component side of the PCB to avoid migration of solder through the vias during the solder reflow process. || The solder paste coverage should not be 100%."
+     }
+    },
+    {
+     "id": "CC1101-EP-GROUND",
+     "kind": "via",
+     "severity": "error",
+     "enforced_by": "MANUAL -- rfcheck P2 covers the pad vias' ROOM, not the EP array",
+     "rule": "The area under the chip is ground, stitched to the ground plane with several vias for heat and low inductance.",
+     "source": {
+      "section": "7.8 PCB Layout Recommendations",
+      "quote": "The area under the chip is used for grounding and shall be connected to the bottom ground plane with several vias for good thermal performance and sufficiently low inductance to ground."
+     }
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "CC1190",
+    "family": "TI 850-950 MHz RF front end (PA + LNA), QFN-16 (RGV)"
+   },
+   "datasheet": "CC1190 SWRS089A (TI, rev Feb 2010), cached .tmp/openlst-fit/cc1190.txt; system layout from AN094 (SWRA356, CC1101 + CC1190 869 MHz under EN 300 220, boards/stratos2-comms-v2/reference/ti-an094-swra356.pdf) and AN096 (SWRA361A, 915 MHz FCC, ti-an096-swra361.pdf)",
+   "_why_here": "Added 2026-10-03 with rfcheck.py (see CC1101 entry).",
+   "rules": [
+    {
+     "id": "CC1190-EP-SOLID-PLANE",
+     "kind": "via",
+     "severity": "error",
+     "enforced_by": "MANUAL -- EP via array (3 x 3 at 0.8 mm, block-references.md); rfcheck C1 keeps Inner1 whole",
+     "rule": "The exposed pad is the PRIMARY ground: to a solid plane, with via inductance minimised. Pin 1 (GND) shorted to the pad on the top layer.",
+     "source": {
+      "section": "Device information note / pin functions",
+      "quote": "The exposed die attach pad must be connected to a solid ground plane as this is the primary ground connection for the chip. Inductance in vias to the pad should be minimized. || Secondary ground connection. Should be shorted to the die attach pad on the top PCB layer."
+     }
+    },
+    {
+     "id": "CC1190-COPY-REFERENCE",
+     "kind": "placement",
+     "severity": "error",
+     "needs_figure": true,
+     "enforced_by": "MANUAL -- reference/floorplans/openlst-rf-from-ti-cc1101-cc1190em.py reproduces TI's slots",
+     "rule": "Follow the CC1190EM / CC1101-CC1190EM reference layout: the match and filter values are only valid for that geometry.",
+     "source": {
+      "section": "Device information note; AN096 (SWRA361A) sec. 7.2",
+      "quote": "Following the CC1190EM reference layout is recommended. Changes will alter the performance. || The layout and component values need to be copied exactly to obtain the same performance as presented in this application note."
+     }
+    },
+    {
+     "id": "CC1190-LAYER2-GROUND",
+     "kind": "copper",
+     "severity": "error",
+     "enforced_by": "rfcheck.py C1 (no Inner1 track in the RF zone; no other-net via under an RF trace)",
+     "rule": "Layer 2 is a complete ground plane carrying no routing; layer 3 power; top and bottom open areas GND-filled and stitched.",
+     "source": {
+      "section": "AN094 (SWRA356) sec. 9.6; identical in AN096 (SWRA361A) sec. 7.5",
+      "quote": "Layer two is a complete ground plane and is not used for any routing. This is done to ensure short return current paths. The low impedance of the ground plane prevents any unwanted signal coupling between any of the nodes that are decoupled to it. || Layer four is used for routing, and as for layer one, open areas are filled with metallization connected to ground using several vias."
+     }
+    },
+    {
+     "id": "CC1190-SHIELDING",
+     "kind": "placement",
+     "severity": "warn",
+     "enforced_by": "rfcheck.py P4 once rf-plan.json declares the can outline; OWNER decision (review-2026-09-30.md)",
+     "rule": "Radiated harmonics may need RF shielding to meet the limits: REQUIRED by TI for 915 MHz/FCC, where the 3rd-6th harmonics fall in restricted bands (AN096); NOT stated for 869 MHz/EN 300 220 (AN094; TI's 869 MHz EM is unshielded). Decide per band and per board -- and plan the frame before the block is placed.",
+     "source": {
+      "section": "AN096 (SWRA361A, 915 MHz FCC) sec. 7.6 -- AN094 (869 MHz, EN 300 220) has NO shielding section",
+      "quote": "RF shielding is necessary to keep the radiated harmonics below the regulatory limits."
+     }
+    },
+    {
+     "id": "CC1190-PA-DECOUPLING",
+     "kind": "placement",
+     "severity": "error",
+     "enforced_by": "MANUAL -- TI slot order kept by the floorplan template",
+     "rule": "The caps after the PA choke make a good RF ground there and keep RF out of the supply; the supply filter fixes the impedance looking back.",
+     "source": {
+      "section": "AN094 (SWRA356) sec. 9.1; identical in AN096 (SWRA361A) sec. 7.1",
+      "quote": "The capacitors C27-C29 ensure good RF ground after L21 and thus prevent RF leakage into the power supply lines causing oscillations."
+     }
+    }
+   ]
   }
  ],
  "_gaps": {

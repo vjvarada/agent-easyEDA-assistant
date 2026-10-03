@@ -220,7 +220,8 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `tracewiden.py` | Different widths within one net: widen a routed net segment by segment where clearance allows (`--net X --width 16 --apply`), the taper the router never draws. |
 | `tracegen.py` | Routing plan JSON → deliberate traces + vias for named nets (power feeds, kelvin sense, hot loops — the nets the SOPs say to route with intent). |
 | `plancheck.py` | Offline gate for any tracegen plan — run BEFORE --apply, every time. |
-| `routecheck.py` | Clearance-check a proposed route against the LIVE board — the companion `plancheck.py` cannot do. |
+| `routecheck.py` | Clearance-check a proposed route against the LIVE board — the companion `plancheck.py` cannot do. Pass `--board <b>` for net-class clearance (the bare matrix is 6 mil). |
+| `rfcheck.py` | Is the RF section laid out so its return path, via fence and shield can EXIST? `boards/<b>/rf-plan.json` + snapshot/copper: fence room, GND-pad vias, stitch room, can band at placement; Inner1 continuity, fence gaps, stitch density once copper exists. Stage B/E/F gate. |
 | `gridroute.py` | Clearance-exact residual finisher for trapped pins — the last-resort router for nets an autorouter refuses. |
 | `netclass.py` | Net classes / diff pairs / per-net rule bindings. |
 | `netrules.py` | Configures the BUILT-IN EasyEDA autorouter end-to-end — `--install` writes the width tiers + the router's own config into the live document, `--apply` binds every net to... |

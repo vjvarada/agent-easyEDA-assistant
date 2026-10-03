@@ -137,8 +137,13 @@ holes.
   legacy for ≤50 MHz mixed-signal; separation comes from placement, not cuts.
 - Legitimate exceptions: mains/safety creepage barriers, true galvanic
   isolation — *barriers*, crossed only by isolators.
-- Stitching: λ/20 grid (~15 mm covers to ~1 GHz); every pour fragment stitched
-  or deleted — floating copper is worse than none.
+- Stitching: λ/20 grid of the GUIDED wavelength, not free space (FR4 εr 4.4:
+  ~7 mm at 1 GHz, ~8 mm at 868 MHz; the old "~15 mm covers to ~1 GHz" used free
+  space and was twice too coarse); every pour fragment stitched or deleted —
+  floating copper is worse than none. An RF ZONE is stitched to its vendor
+  board's density and sized to the PA's harmonics, not the carrier
+  (boards/<b>/rf-plan.json, `rfcheck.py`: TI CC1101-CC1190EM, 90 % of vias
+  within 2.4 mm of the next).
 
 ## 10. Pre-fab review checklist (run before EVERY export)
 
