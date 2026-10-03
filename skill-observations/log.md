@@ -1253,3 +1253,65 @@ now checked with `node --check` before a live run.
 **Principle:** separate the errors that change the netlist from the ones that change the picture;
 only the first may abort a destructive run. And **syntax-check generated JS offline** before a
 live draw that wipes the sheet first.
+
+## 2026-10-03 (stratos2-comms-v2: bench buck placement review)
+
+### Observation 75: the hub turned already-axis-aligned pads a second time
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** `boardview_k.py --snapshot` (the hub's EasyEDA board render)
+**Type:** tool defect
+
+**Issue:** for a part missing from the footprint cache, the snapshot fallback drew each pad at the
+part's rotation. EasyEDA snapshot pads (`placescore._pad_mm`) are already the axis-aligned box, so a
+90-degree SOT-583 (U14) and SC-70 (U15) drew their pin rows as two solid bars -- a pin-level review
+of the buck was impossible from the hub.
+**Resolution:** angle 0 when the pad has no `rot_deg` (EasyEDA); kicadsnap's absolute angle unchanged.
+Same class as the double swap fixed in the placement checkers on 2026-10-02.
+
+### Observation 76: routecheck and plancheck judge every net at the board-wide 6 mil
+
+**Status:** ACTIONED (2026-10-03, same session)
+**Date:** 2026-10-03
+**Skill:** `routecheck.py`, `plancheck.py`
+**Type:** gate blind spot
+
+**Issue:** both score a plan with plancheck's global DRC matrix (R_TT/R_TP/...), not the net-class
+clearances in `netclasses.json`: a TPS62933 switch-node segment 6.19 mil from the BST pin was a
+"note", while pwr-buck needs 8 mil. Separately, plancheck's default `--pads .tmp/all-pads.json` was
+a 2026-09-19 file from another board: it reported pads (net +5V, BENCH_3V3) that do not exist there.
+**Workaround used:** inflate every 8-mil-class trace/via by 2 mil a side and re-run routecheck (the
+6 mil check then equals 8 mil against live pads); `--pads` an empty list so plancheck judges only the
+plan against itself (for a pair where BOTH nets are inflated the proxy demands 10 mil -- read those by hand).
+**Fix wanted:** per-class clearance (max of the two classes) from `netclasses.json` in both, and
+plancheck refusing a pads file older than the board's snapshot.
+**Actioned:** `routecheck --board <b>` takes each pair's net-class clearance from `netclasses.json` (max of the
+two, matrix as the floor) and prints which rule set it used; a synthetic +3V3 via 7 mil from a BENCH_3V3 pad
+passes without `--board` and FAILS with it. routecheck also prints its geometry cache's age and re-reads the live
+board past 15 min (the cache is not refreshed by placement writes). plancheck warns when its pads file is > 24 h old.
+
+**Principle:** a clearance gate must say WHICH rule it applied and HOW OLD its picture of the board is -- "0
+violations" from a global-minimum check on a cached snapshot is two unstated assumptions, and both were false here.
+
+### Observation 77: a vendor layout reproduced "near" is not the vendor layout
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** placement (staging composer, rigid-tile fit), `dsrules.py`
+**Type:** gate blind spot / method
+
+**Issue:** the TPS62933 bench buck tile was composed from TI's Fig. 12-2 and every satellite measured "near" its
+pin -- yet the 0.1 uF EMI cap sat half a pitch off (its VIN pad over the GND pin), the 10 uF was 2.3-2.7 mm out,
+and the output caps formed a row past the inductor so their GND return was 7.2 mm from the input caps'. No gate
+ran: dsrules had no TPS62933 entry. The LM66100's pose was then chosen on its VIN gap alone and boxed its only
+VOUT pin in (via 6.1 of 8 mil) -- pin 3, which looked like a second output, is CE.
+
+**Resolution:** a pad-edge audit against the datasheet's own layout bullets (`.tmp/bench-fit/benchaudit.py`),
+recomposition to TI's topology (CIN straddling VIN/GND, COUT beside the inductor sharing CIN's GND), keep-clear
+zones for every pin's escape in the tile search, and a DRAFT of the critical copper proven with routecheck at
+class clearance before anything was written. dsrules now carries TPS62933 + LM66100 rule sets, verified to fail
+the first placement and pass the corrected one.
+
+**Principle:** judge a power stage by its LOOPS and its pins' escapes, not by satellite distances -- and prove a
+placement routable by drafting the copper and running the live clearance gate on it, not by measuring gaps.

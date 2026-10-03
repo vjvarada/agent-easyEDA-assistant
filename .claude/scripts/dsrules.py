@@ -269,7 +269,12 @@ def main():
                         # rule needs a ROLE, or it is not measured and the board reads green
                         "SIM800C-VBAT-BYPASS": "VBAT",
                         "SIM800C-VBAT-RF-ZENER": "VBAT",
-                        "RA01SH-SUPPLY-DECAP": "3V3"}.get(rid)
+                        "RA01SH-SUPPLY-DECAP": "3V3",
+                        # 2026-10-03: the TPS62933 bench buck read "near" on every satellite while CIN sat half
+                        # a pitch off and COUT's return 7 mm from CIN's -- the vendor's rules, now measured
+                        "TPS62933-CIN-HF": "VIN", "TPS62933-CIN-BULK": "VIN",
+                        "TPS62933-SS-CAP": "SS", "TPS62933-FB-DIVIDER": "FB",
+                        "LM66100-CIN": "VIN", "LM66100-COUT": "VOUT"}.get(rid)
                 pm = spec.get("pin_map") or {}
                 anchor_pads = None
                 if ROLE:

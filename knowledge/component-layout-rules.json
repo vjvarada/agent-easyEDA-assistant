@@ -1174,6 +1174,193 @@
      4
     ]
    }
+  },
+  {
+   "match": {
+    "mpn": "TPS62933",
+    "family": "TI 3.8-30 V 3 A synchronous buck, SOT-583 (DRL)"
+   },
+   "datasheet": "TPS62933 SLUSEA4D (TI, rev August 2022), cached .tmp/openlst-fit/usb/tps62933.pdf; Fig. 12-2 rendered at .tmp/openlst-fit/tps62933-layout.png",
+   "_why_here": "Added 2026-10-03 after the stratos2-comms-v2 bench buck was placed with every satellite 'near' and still departed from TI's own layout in three ways no gate could see: the 0.1 uF EMI cap offset half a pitch (its VIN pad over the GND pin), the 10 uF 2.3-2.7 mm off, and the output caps' GND 7.2 mm from the input caps' GND. The datasheet gives no millimetres; max_mm values are CENTRE-to-CENTRE (dsrules measures pad centres) and are set from the corrected placement, which reproduces Fig. 12-2.",
+   "pin_map": {
+    "RT": [
+     "1"
+    ],
+    "EN": [
+     "2"
+    ],
+    "VIN": [
+     "3"
+    ],
+    "GND": [
+     "4"
+    ],
+    "SW": [
+     "5"
+    ],
+    "BST": [
+     "6"
+    ],
+    "SS": [
+     "7"
+    ],
+    "FB": [
+     "8"
+    ]
+   },
+   "rules": [
+    {
+     "id": "TPS62933-CIN-HF",
+     "kind": "value+proximity",
+     "severity": "error",
+     "enforced_by": "dsrules.py",
+     "rule": "A 0.1 uF ceramic straight across VIN (pin 3) and GND (pin 4), its VIN pad at pin 3 and its GND pad at pin 4 -- the EMI cap closes the fast-edge loop, so it goes closest of all.",
+     "max_mm": 1.3,
+     "max_nf": 220,
+     "_max_mm_why": "centre to centre from pin 3. The part exists only in SOT-583 (DRL): a 0402 straddling pins 3/4 at the Level-B minimum off the pin row measures 1.13 mm (corrected comms-v2 tile); the same cap offset half a pitch, its VIN pad over the GND pin, measured 1.48 mm and read 'ok' at a 1.5 mm limit. 1.3 mm separates straddling from offset (verified both ways, 2026-10-03).",
+     "source": {
+      "section": "12.1 Layout Guidelines",
+      "quote": "Place a 0.1-uF ceramic decoupling capacitor or capacitors as close as possible to VIN and GND pins, which is key to EMI reduction. || In a buck converter, the most critical PCB feature is the loop formed by the input capacitors and power ground ... the loop area as small as possible to reduce the parasitic inductance."
+     }
+    },
+    {
+     "id": "TPS62933-CIN-BULK",
+     "kind": "value+proximity",
+     "severity": "error",
+     "enforced_by": "dsrules.py",
+     "rule": "The bulk input cap (>= 4.7 uF) on the same VIN/GND pair, directly outside the 0.1 uF (TI's C2/C1 progression away from the IC).",
+     "max_mm": 2.5,
+     "min_nf": 4700,
+     "_max_mm_why": "centre to centre from pin 3; 2.34 mm corrected (3.2 before).",
+     "source": {
+      "section": "7 Pin Functions (VIN) / 12.1",
+      "quote": "Input bypass capacitors must be directly connected to this pin and GND. || Place the input and output capacitors as close as possible to the IC."
+     }
+    },
+    {
+     "id": "TPS62933-SS-CAP",
+     "kind": "value+proximity",
+     "severity": "warn",
+     "enforced_by": "dsrules.py",
+     "rule": "Soft-start cap at SS (pin 7), minimal trace.",
+     "max_mm": 2.0,
+     "source": {
+      "section": "12.1 Layout Guidelines",
+      "quote": "Place the SS capacitor and RT resistor close to the IC and routed with minimal lengths of trace. A > 10-mil width trace is recommended for heat dissipation."
+     }
+    },
+    {
+     "id": "TPS62933-FB-DIVIDER",
+     "kind": "value+proximity",
+     "severity": "error",
+     "enforced_by": "dsrules.py",
+     "rule": "The feedback divider at FB (pin 8): the high-impedance node is the short one; the VOUT end may run long on its own trace.",
+     "max_mm": 2.0,
+     "source": {
+      "section": "12.1 Layout Guidelines",
+      "quote": "Place the feedback divider as close as possible to the FB pin. A > 10-mil width trace is recommended for heat dissipation. Connect a separate VOUT trace to the upper feedback resistor. Place the voltage feedback loop away from the high-voltage switching trace. The voltage feedback loop preferably has ground shield."
+     }
+    },
+    {
+     "id": "TPS62933-BST-CAP",
+     "kind": "placement",
+     "severity": "error",
+     "enforced_by": "MANUAL -- .tmp/bench-fit/benchaudit.py (BST rows)",
+     "rule": "BST cap between BST (6) and SW (5), its pads at those pins (it has no GND terminal, so the value+proximity machinery cannot pick it).",
+     "source": {
+      "section": "12.1 Layout Guidelines",
+      "quote": "Place a BST capacitor and resistor close to the BST pin and SW node. A > 10-mil width trace is recommended to reduce the parasitic inductance."
+     }
+    },
+    {
+     "id": "TPS62933-SW-SHORT",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "MANUAL -- hand-route (netclasses pwr-buck 20 mil, hand_route_first)",
+     "rule": "SW pin -> inductor short and wide, no vias, nothing sensitive beside it; inductor, input and output caps and the IC on ONE layer.",
+     "source": {
+      "section": "12.1 Layout Guidelines",
+      "quote": "Place the inductor, input and output capacitors, and the IC on the same layer. || Keep the SW trace as physically short and wide as practical to minimize radiated emissions."
+     }
+    },
+    {
+     "id": "TPS62933-COUT-SHARES-CIN-GND",
+     "kind": "placement",
+     "severity": "error",
+     "needs_figure": true,
+     "enforced_by": "MANUAL -- look at Fig. 12-2; measure with .tmp/bench-fit/benchaudit.py (RETURN rows)",
+     "rule": "Output caps BESIDE the inductor with their GND pads toward the IC/input-cap GND, so one copper area and one via field carry the IC GND, CIN and COUT returns. A row of output caps past the inductor's far end meets every distance rule and still puts the output return 7+ mm from the input return.",
+     "source": {
+      "section": "12.2 Layout Example, Figure 12-2 (read by eye)",
+      "quote": "Figure 12-2. TPS62933 Top Layout Example || Place the input and output capacitors as close as possible to the IC. The VIN and GND traces must be as wide as possible and provide sufficient vias on them to minimize trace impedance."
+     }
+    }
+   ]
+  },
+  {
+   "match": {
+    "mpn": "LM66100",
+    "family": "TI 1.5 A ideal diode, SC-70-6 (DCK)"
+   },
+   "datasheet": "LM66100 SLVSEZ8A (TI, rev June 2019), cached .tmp/openlst-fit/usb/lm66100.pdf",
+   "_why_here": "Added 2026-10-03 (stratos2-comms-v2 bench path). Pin 3 is CE, not a second VOUT: a pose search that scored only the VIN gap boxed pin 6 (the only VOUT) in between the buck inductor and an output cap.",
+   "pin_map": {
+    "VIN": [
+     "1"
+    ],
+    "GND": [
+     "2"
+    ],
+    "CE": [
+     "3"
+    ],
+    "NC": [
+     "4"
+    ],
+    "ST": [
+     "5"
+    ],
+    "VOUT": [
+     "6"
+    ]
+   },
+   "rules": [
+    {
+     "id": "LM66100-CIN",
+     "kind": "value+proximity",
+     "severity": "warn",
+     "enforced_by": "dsrules.py",
+     "rule": "Input capacitance (1 uF is usually enough) close to VIN (pin 1).",
+     "max_mm": 3.0,
+     "source": {
+      "section": "10 / 11.1",
+      "quote": "In most situations, using an input capacitance (CIN) of 1 uF is sufficient to prevent the supply voltage from dipping when the switch is turned on. || To be most effective, the input and output capacitors must be placed close to the device"
+     }
+    },
+    {
+     "id": "LM66100-COUT",
+     "kind": "value+proximity",
+     "severity": "warn",
+     "enforced_by": "dsrules.py",
+     "rule": "An output capacitor close to VOUT (pin 6).",
+     "max_mm": 3.0,
+     "source": {
+      "section": "11.1 Layout Guidelines",
+      "quote": "For best performance, all traces must be as short as possible. To be most effective, the input and output capacitors must be placed close to the device to minimize the effects that parasitic trace inductances may have on normal operation."
+     }
+    },
+    {
+     "id": "LM66100-CE-ST",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "MANUAL -- schematic review",
+     "rule": "CE (3) never floats -- tie to VOUT for reverse-current blocking; ST (5) to GND when unused. Every pin needs an escape at its class clearance, not just VIN.",
+     "source": {
+      "section": "Pin Functions",
+      "quote": "CE ... Active-low chip enable. Can be connected to VOUT for reverse current protection. Do not leave floating. || ST ... Active-low open-drain output ... Connect to GND if not required."
+     }
+    }
+   ]
   }
  ],
  "_gaps": {
