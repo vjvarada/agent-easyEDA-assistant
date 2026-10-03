@@ -356,7 +356,10 @@ class SnapBoard:
                 built = []
                 for q in spads:
                     w, h = float(q.get("w_mm") or 0.0), float(q.get("h_mm") or 0.0)
-                    ang = float(q["rot_deg"]) if q.get("rot_deg") is not None else rot      # kicadsnap: absolute; EasyEDA: unknown
+                    # kicadsnap: absolute angle. EasyEDA (placescore._pad_mm): w/h are ALREADY the axis-aligned box,
+                    # so the angle is 0 -- turning them by the part's rotation again drew a 90-degree SOT-583's
+                    # eight pins as two solid bars in the hub (U14, stratos2-comms-v2, 2026-10-03)
+                    ang = float(q["rot_deg"]) if q.get("rot_deg") is not None else 0.0
                     hole = bool(q.get("hole"))
                     built.append({"n": str(q["n"]), "x": float(q["at_mm"][0]), "y": float(q["at_mm"][1]), "w": w, "h": h,
                                   "rot": ang, "shape": _snap_shape(q.get("shape"), w, h),
