@@ -102,7 +102,8 @@ def check_active_document():
     try:
         info = ex("const i = await eda.dmt_SelectControl."
                   "getCurrentDocumentInfo();"
-                  "return i ? {uuid: i.uuid, type: i.documentType} : null;",
+                  "return i ? {uuid: i.uuid, type: i.documentType, "
+                  "project: i.parentProjectUuid} : null;",
                   timeout=20)
     except Exception as e:                              # noqa: BLE001
         return ("fail", f"could not read the active document: {e}",
@@ -117,7 +118,12 @@ def check_active_document():
 
 
 def _known_bindings() -> dict:
-    """uuid -> (board, slot) from every boards/*/board.json."""
+    """uuid -> [(board, slot, projectUuid), ...] from every boards/*/board.json.
+
+    A LIST: a Save-As copy keeps every document uuid of its parent
+    (stratos2-comms-v2 = stratos2-comms' 4b066ab5 / 7ec7e5cc), so one uuid can
+    belong to two boards and only the board.json `projectUuid` tells them apart.
+    A plain dict let whichever board sorted last win in silence."""
     out = {}
     if not BOARDS.is_dir():
         return out
@@ -131,7 +137,8 @@ def _known_bindings() -> dict:
             continue
         for slot in ("schUuid", "pcbUuid"):
             if rec.get(slot):
-                out[rec[slot]] = (rec.get("board", d.name), slot)
+                out.setdefault(rec[slot], []).append(
+                    (rec.get("board", d.name), slot, rec.get("projectUuid")))
     return out
 
 
@@ -140,13 +147,24 @@ def check_board_identity():
     error: a healthy chain pointed at somebody else's sheet."""
     doc = state["doc"]
     known = _known_bindings()
-    state["bindings"] = {k: v[0] for k, v in known.items()}
+    state["bindings"] = {k: [h[0] for h in v] for k, v in known.items()}
     if not known:
         return ("warn", "no boards/*/board.json bindings recorded",
                 "the watcher records one on its first sync; until then "
                 "nothing can tell which board the open document is")
-    names = {b for b, _ in known.values()}
-    hit = known.get(doc["uuid"])
+    names = {h[0] for v in known.values() for h in v}
+    hits = known.get(doc["uuid"]) or []
+    if len(hits) > 1:
+        mine = [h for h in hits if h[2] and h[2] == doc.get("project")]
+        if len(mine) != 1:
+            return ("warn",
+                    f"{doc['uuid'][:8]} belongs to {len(hits)} boards "
+                    f"({', '.join(sorted({h[0] for h in hits}))}) -- a Save-As "
+                    f"copy keeps its parent's document uuids",
+                    "record projectUuid in each of those board.json files so "
+                    "the open PROJECT decides which board this is")
+        hits = mine
+    hit = hits[0][:2] if hits else None
     if not hit:
         return ("warn",
                 f"{doc['uuid'][:8]} belongs to no known board "

@@ -1368,3 +1368,43 @@ violations here (the existing fine-pitch copper sits under its clearance model) 
 and rolled the rest back -- the deliberate clearance-exact router routed everything that physically fits.
 **Principle:** an obstacle export or raster is part of the gate -- check it reproduces the board (counts per class) and
 that it is EXACT at the pitch that matters, before reading "no path" as a placement fact.
+
+### Observation 81: a pin swap whose verify counted stubs, not markers, shipped a merged net
+
+**Status:** ACTIONED
+**Date:** 2026-10-04
+**Skill:** `netmove.py` (new `--swap`), `edacheck.py`, board identity on a Save-As copy
+**Type:** unverified write + verify blind spot + identity ambiguity
+
+**Issue:** (1) `netmove` could not swap two pins: it refuses a target that carries a net, and the spare-pin detour's
+plan edit is a text replace that also rewrites the spare's no-connect entry and history lists. (2) The first `--swap`
+apply (stratos2-comms-v2, U1.35 <-> U1.37) ran modify-wire then `delete(port)`: both old net ports survived while every
+return looked fine, so each stub carried TWO names and schlint found STACK_PRES_MCU merged into FEM_LNA_EN_MCU. The
+tool's own VERIFY passed -- it counted stubs per pin, and a stub count cannot see a second marker. The same `delete(id)`
+issued alone a minute later returned true and took. (3) The recreated ports were hard-coded `BI` in a sheet where every
+port is `Netport-IN`. (4) The PCB write's loss check reported "DESTROYED 2" for two USB_DM segments EasyEDA merged
+into one straight run between the same endpoints (a 6 um kink) -- a count, not evidence of loss. (5) v2 shares v1's
+document uuids (Save-As), so a uuid-only `board.json` cannot say which board is open; edacheck let the last-sorted win.
+**Resolution:** `--swap` renames each pin's stub in place and recreates its port (no geometry moves), swaps the two
+PAD_NET strings in one write, edits plan/expected/ir structurally. `restub()` deletes the old port FIRST, reads it back,
+retries once, and stops before the PCB write if it survives; ports are recreated with the old marker's direction; the
+swap verify requires exactly one marker per stub carrying the wanted net. `board.json` takes `projectUuid`; netmove
+refuses a mismatched project and edacheck narrows shared uuids by the open project.
+**Principle:** verify the property that would be WRONG, not a proxy: a short between two labels lives in the marker
+count on the wire, so count markers. And diff a loss counter's primitives before believing or dismissing it.
+
+### Observation 82: a synchronous DOM click held the bridge reply; the tool called it "could not open"
+
+**Status:** ACTIONED
+**Date:** 2026-10-04
+**Skill:** `copperrebuild.py` (Tools > Copper Manager > Rebuild All through the DOM)
+**Type:** tool failure misread as an app state
+
+**Issue:** three runs printed "could not open the Copper Manager: None". The window was visible and focused and a
+100 ms timer took 102 ms, so nothing was throttled; the DOM helpers worked. The injected script's synchronous
+`clickEl(tools)` did not return before the bridge's 30 s limit, so the request failed with HTTP 500 and the tool
+reported `None` as if the menu were missing. The same click scheduled with `setTimeout(() => clickEl(el), 0)` opened
+the menu at once, and the full open + Rebuild All + close sequence then ran clean.
+**Resolution:** every click in OPEN_JS / REBUILD_JS is deferred and the script waits on its own timer.
+**Principle:** when a UI call times out, separate "the script never returned" from "the element is not there" before
+believing the message -- they print the same `None`.
