@@ -11,8 +11,8 @@ PLACEMENT (snapshot)
   P1 fence room   -- along every RF link (straight pad-to-pad MST segment of a non-lumped RF net, >= min_link),
                      fence-via sites at `pitch` on both sides, centre = trace hw + gap + via r off the axis, clear
                      of every non-GND pad by 8 mil. Coverage per net; FAIL below min_coverage.
-  P2 GND-pad vias -- every GND pad of a zone part has a via spot within reach_mm (clear of foreign pads and of the
-                     RF trace keep-out). FAIL per starved pad.
+  P2 GND-pad vias -- every GND pad of a zone part has a via spot within reach_mm, clear of foreign pads, of the RF
+                     trace keep-out, and of existing other-net copper on EVERY layer. FAIL per starved pad.
   P3 intruders    -- non-RF, non-GND pads inside the fence corridor of an RF link (they are what P1 is losing to).
   P5 stitch room  -- from every open point of the zone, a legal GND stitch-via site (clear of non-GND pads by 8 mil
                      and of the RF fence line) within zone_stitch.max_gap / 2: can the zone be stitched at TI's density?
@@ -107,6 +107,17 @@ def main(argv):
         rows.append((tag, verdict, text))
 
     zpads = [(d, p) for d in zone for p in comp[d]["pads"]]
+    # existing copper of other nets, ALL layers (a via goes through every one): tracks + vias, grown by 8 mil
+    from shapely.geometry import LineString as _LS, Point as _P0
+    from shapely.ops import unary_union as _uu
+    from shapely.prepared import prep as _prep
+    _cu_obs = []
+    if cu is not None:
+        _cu_obs = [_LS([g["a"], g["b"]]).buffer(g["hw"] + CL8, 6) for g in cu["segs"] if g["net"] != "GND"]
+        _cu_obs += [_P0(v["x"], v["y"]).buffer(v["r"] + CL8, 12) for v in cu["vias"] if v["net"] != "GND"]
+    CU_OBS = _prep(_uu(_cu_obs)) if _cu_obs else None
+    def cu_clear(x, y, r):
+        return CU_OBS is None or not CU_OBS.intersects(_P0(x, y).buffer(r, 8))
     allpads = [(c["des"], p) for c in snap["components"] for p in c["pads"]]
     nongnd = [(d, p, rect(p)) for d, p in allpads if p["net"] != "GND"]
     axes = {n: mst([tuple(p["at_mm"]) for d, p in zpads if p["net"] == n]) for n in RF}
@@ -131,6 +142,8 @@ def main(argv):
                     vx, vy = cx + sg * nx * OFF, cy + sg * ny * OFF
                     hit = [(pt_rect(vx, vy, r), d, p["net"]) for d, p, r in nongnd
                            if math.dist((vx, vy), p["at_mm"]) < 4 and pt_rect(vx, vy, r) < CL8 + VR]
+                    if not hit and not cu_clear(vx, vy, VR):
+                        hit = [(0.0, "copper", "existing track/via")]
                     if not hit:
                         good += 0.5
                     else:
@@ -165,6 +178,7 @@ def main(argv):
                 x, y = p["at_mm"][0] + ux * t, p["at_mm"][1] + uy * t
                 if any(pt_rect(x, y, rr) < gvr + gcl for _, q, rr in nongnd if math.dist((x, y), q["at_mm"]) < 2): continue
                 if any(pt_seg(x, y, *s) < rf_ax for s in allsegs): continue
+                if not cu_clear(x, y, gvr): continue
                 found = True; break
             if found: break
         if not found: starved.append(f"{d}.{p['n']}")
@@ -204,7 +218,7 @@ def main(argv):
             q = (x0 + 0.3 * i, y0 + 0.3 * j)
             if not _hull.contains(_Pt(q)): continue
             dpad = min((pt_rect(*q, r) for r, _ in near), default=9)
-            if dpad >= CL8 + VR and all(pt_seg(*q, *s_) >= OFF - 0.05 for s_ in rfax):
+            if dpad >= CL8 + VR and all(pt_seg(*q, *s_) >= OFF - 0.05 for s_ in rfax) and cu_clear(q[0], q[1], VR):
                 sites.append(q)
             if dpad > 0.3: opens.append(q)
     worst = (0.0, None)

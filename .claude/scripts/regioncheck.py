@@ -104,8 +104,10 @@ def load_vias(path):
     rec = json.load(open(path, encoding="utf-8"))
     out = []
     for v in rec.get("vias", []):
-        if isinstance(v, dict):
+        if isinstance(v, dict) and "at" in v:  # tracegen / powervias plan
             out.append({"net": v["net"], "x": v["at"][0], "y": v["at"][1], "d": v.get("diameter", 0.6)})
+        elif isinstance(v, dict):  # coppersnap <b>.copper.json: {net, x, y, r} in mm
+            out.append({"net": v["net"], "x": v["x"], "y": v["y"], "d": 2 * v["r"]})
         else:  # copper record: [net, x_mil, y_mil, hole_mil, dia_mil, locked, id]
             out.append({"net": v[0], "x": v[1] * MIL, "y": v[2] * MIL, "d": v[4] * MIL})
     return out

@@ -311,8 +311,14 @@ return out;"""
     fixed = 0
     if segs:
         L.append("  (wiring")
+        plane_ko = []
         for lay, net, w, x1, y1, x2, y2 in segs:
             if net not in routable:
+                # a PLANE net's tracks (GND drops, rail stubs) are still copper every routable net must clear:
+                # ship them as keepouts, or the router lays copper across them and the SES import shorts
+                # (stratos2-comms-v2 2026-10-04: 761 routable segments exported, ~300 GND/rail ones silently not)
+                if net in PLANE_NETS:
+                    plane_ko.append((lay, w * MIL, x1 * MIL, y1 * MIL, x2 * MIL, y2 * MIL))
                 continue
             lname = "F.Cu" if lay == 1 else "B.Cu"
             q = net.replace('"', "")
@@ -329,12 +335,15 @@ return out;"""
 const out = [];
 for (const id of await eda.pcb_PrimitiveVia.getAllPrimitiveId()) {
   const v = await eda.pcb_PrimitiveVia.get(id);
-  if (v && v.net) out.push([v.net, v.x, v.y]);
+  if (v && v.net) out.push([v.net, v.x, v.y, v.diameter]);
 }
 return out;"""
         fvias = 0
-        for net, x, y in (exj(via_js, timeout=300) or []):
+        plane_vias = []
+        for net, x, y, *dia in (exj(via_js, timeout=300) or []):
             if net not in routable:
+                if net in PLANE_NETS:
+                    plane_vias.append((x * MIL, y * MIL, (dia[0] if dia and dia[0] else 24) * MIL))
                 continue
             q = net.replace('"', "")
             L.append(f"    (via V600 {u(x * MIL)} {u(y * MIL)}"
@@ -343,6 +352,29 @@ return out;"""
         L.append("  )")
         print(f"  {fixed} existing segment(s) + {fvias} via(s) "
               "exported as fixed wiring")
+        # plane-net copper as keepouts, inserted into the structure section (before its closing paren)
+        ko = []
+        for lay, w, x1, y1, x2, y2 in plane_ko:
+            lname = "F.Cu" if lay == 1 else "B.Cu"
+            dx, dy = x2 - x1, y2 - y1
+            ln = (dx * dx + dy * dy) ** 0.5
+            hw = w / 2
+            if ln < 1e-6:
+                ko.append(f"    (keepout \"pl\" (circle {lname} {u(w)} {u(x1)} {u(y1)}))")
+                continue
+            nx, ny = -dy / ln * hw, dx / ln * hw
+            ex, ey = dx / ln * hw, dy / ln * hw
+            pts = [(x1 - ex + nx, y1 - ey + ny), (x2 + ex + nx, y2 + ey + ny),
+                   (x2 + ex - nx, y2 + ey - ny), (x1 - ex - nx, y1 - ey - ny)]
+            ko.append(f"    (keepout \"pl\" (polygon {lname} 0 " + " ".join(f"{u(a)} {u(b)}" for a, b in pts)
+                      + f" {u(pts[0][0])} {u(pts[0][1])}))")
+        for x, y, d in plane_vias:
+            for lname in ("F.Cu", "B.Cu"):
+                ko.append(f"    (keepout \"pv\" (circle {lname} {u(d)} {u(x)} {u(y)}))")
+        if ko:
+            si = next(i for i, ln_ in enumerate(L) if ln_.strip().startswith("(via \"V600\")"))
+            L[si:si] = ko
+        print(f"  {len(plane_ko)} plane-net segment(s) + {len(plane_vias)} plane-net via(s) exported as keepouts")
     L.append(")")
     out_path.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"-> {out_path}  ({out_path.stat().st_size} bytes)")

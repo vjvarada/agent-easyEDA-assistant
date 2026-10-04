@@ -1315,3 +1315,56 @@ the first placement and pass the corrected one.
 
 **Principle:** judge a power stage by its LOOPS and its pins' escapes, not by satellite distances -- and prove a
 placement routable by drafting the copper and running the live clearance gate on it, not by measuring gaps.
+
+### Observation 78: an RF via-room check that saw pads but not copper
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** `rfcheck.py` P1/P2/P5
+**Type:** gate blind spot (caught by the owner's eye)
+
+**Issue:** the OpenLST block was placed with rfcheck green; the owner saw its east end sitting over the bottom-layer
+SPI/LoRa column. P2 (a via per RF GND pad) and P5 (stitch sites) tested candidate vias against PADS only -- a via is
+on every layer, so existing tracks and vias of other nets on Inner1/Inner2/Bottom are obstacles too. With them
+counted, two CC1101 decaps had no legal GND via and the east end's stitch gap was 8 mm.
+**Resolution:** P1/P2/P5 sites must clear existing other-net copper on all layers (tracks + vias, 8 mil); the block
+moved 150 mil west (now 52/52, clear of every bottom track).
+**Principle:** a via site is judged against copper on EVERY layer it pierces -- the same lesson as the pull-up via
+drops, now in the gate rather than in one search.
+
+### Observation 79: an aggressor x victim crosstalk review missed victim x victim
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** RF / crosstalk review (`.tmp/rfreview/review.py`)
+**Type:** method gap
+
+**Issue:** the review paired aggressor nets (SPI, QSPI, USB, switch nodes) with victims (PPS, resets, RF) and flagged
+SPI0_MISO beside PPS. Fixing it showed PPS itself running 24 mm beside the MCU reset at a 0.15 mm edge gap -- a GNSS
+PPS edge is fast even at 1 Hz, so a "victim" can be the aggressor of another. The first reroute of RST_ASSERT then
+landed 7.9 mm beside SPI0_MOSI; re-running the same review caught it.
+**Resolution:** column re-spread; a keep-apart penalty in the router; review re-run after every fix.
+**Principle:** classify nets by EDGE RATE, not by function -- any net with fast edges is an aggressor to any
+high-impedance or edge-sensitive neighbour -- and re-run the review on the fix, because a reroute moves the coupling
+rather than removing it unless the router is told what to keep away from.
+
+### Observation 80: dsngen shipped no plane-net copper; a raster that rounds outward seals 0.4 mm escapes
+
+**Status:** ACTIONED (dsngen); OPEN (promote the exact-raster router out of .tmp)
+**Date:** 2026-10-04
+**Skill:** `dsngen.py`, `regioncheck.py`, routing on a dense fine-pitch board (`.tmp/autoroute/miniroute.py`)
+**Type:** obstacle-set gap + solver resolution bug
+
+**Issue:** (1) `dsngen` exported existing copper only for ROUTABLE nets, so with `--planes "GND,+3V3,..."` every GND
+drop, rail stub and plane via (259 segments, 175 vias on stratos2-comms-v2) was invisible to Freerouting. (2) A grid
+router that drew obstacles with PIL rectangles/lines rounded each one outward by up to a cell, which closed every
+0.4 mm-pitch QFN pin channel: 8 RP2350 nets reported "no path" that existed. (3) Seeding a net from its existing copper
+as ONE piece called CANH finished while its header end and its transceiver end were two pieces. (4) `regioncheck
+--vias` could not read the coppersnap via format (`{net,x,y,r}`).
+**Resolution:** dsngen now ships plane-net tracks as keepout polygons and plane vias as keepout circles; regioncheck
+reads both via formats; the router rasterises at cell centres (numpy distance), labels existing copper into pieces
+(joined through vias / TH pads) and treats unjoined pieces as targets. Freerouting still scored 12 unrouted / 622
+violations here (the existing fine-pitch copper sits under its clearance model) and EasyEDA's router added 2 segments
+and rolled the rest back -- the deliberate clearance-exact router routed everything that physically fits.
+**Principle:** an obstacle export or raster is part of the gate -- check it reproduces the board (counts per class) and
+that it is EXACT at the pitch that matters, before reading "no path" as a placement fact.
