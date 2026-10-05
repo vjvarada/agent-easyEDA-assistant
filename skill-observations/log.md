@@ -1472,3 +1472,78 @@ part of it. The line count read 32 instead of 30.
 
 **Principle:** delete first, then create. Or re-read every same-net segment within a few mm afterwards, never only the
 ids you deleted.
+
+### Observation 86: the copper cache cannot say whether a via sits in a foreign fill; it reported 68 of 131 vias "inside"
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** `coppersnap.py` / `copper.json` pour rings, used for an ad-hoc "via inside foreign copper" test
+
+**Issue:** after the owner hand-moved 9 vias inside existing pours, a point-in-polygon test of each via against the
+cached Inner1 GND fill said the moved VDD_CC1101 via sat in GND copper (a short). The same test on every long-standing
+non-GND via said 68 of 131 were "inside". The cached fill has 23 rings in one piece, not one anti-pad per via. The
+rings do not carry the via clearance holes, so the test was meaningless. It was not reported as a finding.
+
+**Resolution:** the question was answered from the Gerber inner-layer film instead. Its regions are cut-in contours;
+decode them and test, with a control point known to be copper. The pours were re-made by the standing workflow
+(delete + coppergen + Rebuild All) rather than trusting the cache.
+
+**Proposed:** coppersnap should record each fill's clearance holes, or say in its header that the rings omit them.
+Until then, judge via-in-fill on the exported film.
+
+**Principle:** calibrate a new geometric test on objects whose answer is known (here: vias that have had anti-pads
+since the last re-pour) before believing its first positive.
+
+### Observation 87: EasyEDA's mask Gerber uses RoundRect macro apertures; a naive parser reads every pad opening as a speck
+
+**Status:** OPEN (reference)
+**Date:** 2026-10-05
+**Skill:** ad-hoc Gerber census (paste/mask coverage on exposed pads)
+
+**Issue:**
+- `GTS` openings are `%ADD..RoundRect,r,x1,y1,x2,y2...%` (the corner offsets plus a radius, 0.102 mm on this board).
+- A parser that treats the first two parameters as width × height drew 0.1 × 1.7 mm slivers. It reported the RP2350 / CC1101 / CC1190 centre pads as 1-4 % open, i.e. covered by mask.
+- The paste layer (`GTP`) uses plain `R`/`C` apertures plus G36 regions. Aperture selection is `G54Dnn`, which a `^Dnn$` regex misses, and that silently drops 315 of 515 shapes.
+
+**Resolution:** with RoundRect decoded (opening = pad rectangle grown by r), every exposed pad has a full mask
+opening. Paste is RP2350 89 %, CC1190 64 %, CC1101 100 %.
+
+**Principle:** a Gerber reader must handle `G54` aperture selects and the RoundRect macro. Sanity-check its shape count
+against the pad count before reading any coverage number.
+
+### Observation 88: "Tented" on a fab order cannot cover a via inside a pad's mask opening
+
+**Status:** ACTIONED (stratos2-comms-v2 ORDER-SPEC.md)
+**Date:** 2026-10-05
+**Skill:** stage G / fab order guidance (`mfgexport` README template)
+
+**Issue:**
+- The fab README offered "Tented vias" next to "via-in-pad: filled & capped, or accept wicking".
+- The owner reasonably read TI's "vias should be tented" (SWRS061I p26, CC1101 exposed-pad vias) as satisfied by JLC's Tented option. It is not: tenting leaves mask over a via, and inside a pad's opening there is no mask.
+- The option that meets TI's intent on a board order is Epoxy Filled & Capped (POFV). On JLC it is charged on 4-layer boards and free on 6-20 layers (jlcpcb.com, 2026-10-05).
+- The re-count also showed the README's "8 vias in pads" was 26 in 11 pads. 18 of them are exposed-pad vias, which cannot move.
+
+**Resolution:** the owner chose POFV; it is now a standing per-board `ORDER-SPEC.md` beside the export folders.
+
+**Proposed:**
+- mfgexport's README should count vias in pads by drill vs mask opening (pad grown by the mask expansion), not by centre-in-pad.
+- When any exist, it should write the via-covering choice as one decision, POFV or accept, never "Tented" beside it.
+
+### Observation 89: dsrules LM66100-COUT measures straight-line distance to a cap, blind to a plane-fed output
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** `dsrules.py`, rule LM66100-COUT (and any "cap close to pin" rule on a plane net)
+
+**Issue:**
+- The FAIL said the nearest +3V3 capacitor is 27.97 mm from U15.6.
+- In fact U15.6 reaches the Inner2 +3V3 plane, 4543 mm² and directly under the part, through 1.2 mm of track and one via. The plane carries 40.7 µF.
+- The datasheet sets no value, only "close to minimise parasitic trace inductance". The real path is about 1.5 nH, so the spike at the 2 µs turn-off is under 1 mV.
+- The row stayed open as D4 for a day and was raised as a ground-station worry.
+
+**Proposed:** for a pin whose net is a poured plane, dsrules should measure pin → plane via (track length + via
+count) and report the cap distance as information, not as a FAIL.
+
+**Also logged here (from the verifier):** rule RA01SH-FOOTPRINT-NO-INSET reads the Ra-01SH p12 13.83 mm dimension as
+pad centre-to-centre; the arrows end on the inner pad edges. The rule needs re-deriving from the rendered drawing
+before it judges another board; on that reading the board passes.
