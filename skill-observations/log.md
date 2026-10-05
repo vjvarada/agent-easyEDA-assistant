@@ -1408,3 +1408,67 @@ the menu at once, and the full open + Rebuild All + close sequence then ran clea
 **Resolution:** every click in OPEN_JS / REBUILD_JS is deferred and the script waits on its own timer.
 **Principle:** when a UI call times out, separate "the script never returned" from "the element is not there" before
 believing the message -- they print the same `None`.
+
+### Observation 83: a "short" through pad holes that the drill file never contains, and post holes no pad query can see
+
+**Status:** OPEN (gate change proposed)
+**Date:** 2026-10-05
+**Skill:** board-verifier stage-G sweep; `review-2026-10-05-prefab.md` B1
+**Type:** false blocking finding from reading the model instead of the manufacturing output
+
+**Issue:** the sweep reported J4 (USB-C, `USB-C_SMD-TYPE-C-31-M-12_1`) as a board-killing short:
+- four Top-only power pads carry a 0.36 mm `metallization:true` hole;
+- the Inner1 GND, Inner2 +3V3 and Bottom GND pours cover each drill 100 %.
+
+It also reported that the HRO locating-post holes were missing. The agent re-measured the pads and the pour coverage
+(both true), endorsed the finding, added two NPTH holes and six keep-out regions, and called it the top blocker.
+
+The exported Excel/Gerber says otherwise:
+- `Drill_PTH_Through.DRL` has NO hit at those pads. EasyEDA's generator does not drill a hole defined on a single-layer SMD pad.
+- `Drill_NPTH_Through.DRL` already held the two Ø0.60 post holes at (±2.900, 31.560). They are footprint "Slot Regions", invisible to `getAllPinsByPrimitiveId` / `pcb_PrimitivePad`.
+
+The added holes duplicated them exactly and were the only DRC rows on the board.
+
+**Resolution:** the duplicates and keep-outs were removed; B1 was withdrawn in the review and the fab README.
+
+**Proposed:** a fab-truth check that exports to scratch (`mfgexport --out .tmp/... --no-archive`) and judges hole
+findings against the drill files, and copper findings against the Gerbers, before any finding is called blocking.
+
+**Principle:** a manufacturing defect is a property of the MANUFACTURING FILES. Verify it there. Two true model facts
+(the pad has a hole; the plane covers it) composed into a false fab claim, because the step between the model and the
+film was assumed, not read.
+
+### Observation 84: an occluded EasyEDA window freezes setTimeout; every DOM tool then reports "None"
+
+**Status:** ACTIONED (workaround), tool change proposed
+**Date:** 2026-10-05
+**Skill:** `copperrebuild.py` and every DOM-driven tool
+
+**Issue:** after the owner switched back to VS Code, `copperrebuild` printed "could not open the Copper Manager: None"
+three times. A bare `await setTimeout(200)` did not resolve within the bridge's 30 s.
+- `document.visibilityState` was `hidden` although the window was neither minimized nor invisible. VS Code fully covered it, and Chromium's native occlusion tracking treats a covered window as hidden.
+- API calls with no timer kept working, so it looked like an app fault.
+
+**Resolution:** `SetWindowPos(hwnd, HWND_TOPMOST, ..., SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW)` made the
+document visible without taking keyboard focus. Rebuild All, DRC and the export then ran.
+
+**Proposed:** a 200 ms timer probe in edacheck and in each DOM tool, which names the cause ("EasyEDA window
+hidden/occluded") instead of printing None.
+
+### Observation 85: creating a track that overlaps a same-net collinear track splits the old one; deleting it leaves a stub
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** ad-hoc track replacement (the +5V Inner2 edge-track shift)
+
+**Issue:** this order left two 0.15 mm dangling stubs at the old corner points:
+1. new segments created first;
+2. the 13 old ones deleted by id.
+
+EasyEDA had split each old vertical segment where the new collinear one overlapped it, so the deleted id covered only
+part of it. The line count read 32 instead of 30.
+
+**Resolution:** deleted the two stubs by id + net + geometry; the count is back to 30.
+
+**Principle:** delete first, then create. Or re-read every same-net segment within a few mm afterwards, never only the
+ids you deleted.
