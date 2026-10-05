@@ -1484,9 +1484,10 @@ cached Inner1 GND fill said the moved VDD_CC1101 via sat in GND copper (a short)
 non-GND via said 68 of 131 were "inside". The cached fill has 23 rings in one piece, not one anti-pad per via. The
 rings do not carry the via clearance holes, so the test was meaningless. It was not reported as a finding.
 
-**Resolution:** the question was answered from the Gerber inner-layer film instead. Its regions are cut-in contours;
-decode them and test, with a control point known to be copper. The pours were re-made by the standing workflow
-(delete + coppergen + Rebuild All) rather than trusting the cache.
+**Resolution:** the question was never settled from the cache. The owner reverted the hand moves: the committed .eprj2,
+which is the state the fab files were exported from, was restored. The exported board was checked on the Gerber
+Inner2 film instead. Its regions are cut-in contours: decode them and test, with a control point known to be copper.
+Had the moves stayed, the standing workflow applies (delete + coppergen + Rebuild All) before any export.
 
 **Proposed:** coppersnap should record each fill's clearance holes, or say in its header that the rings omit them.
 Until then, judge via-in-fill on the exported film.
