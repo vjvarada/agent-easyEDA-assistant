@@ -1548,3 +1548,21 @@ count) and report the cap distance as information, not as a FAIL.
 **Also logged here (from the verifier):** rule RA01SH-FOOTPRINT-NO-INSET reads the Ra-01SH p12 13.83 mm dimension as
 pad centre-to-centre; the arrows end on the inner pad edges. The rule needs re-deriving from the rendered drawing
 before it judges another board; on that reading the board passes.
+
+### Observation 90: pcb_PrimitivePad.modify in a footprint document corrupts padAngle and mask expansion; the PCB caches the old footprint until its tab is reopened
+
+**Status:** ACTIONED (`fppad.py` writes the source instead)
+**Date:** 2026-10-05
+**Skill:** `edaapi` / footprint editing (new `fppad.py`)
+
+**Issue:**
+- `pcb_PrimitivePad.modify(id, {pad:['RECT', w, h, 0]})` on the five pads of stratos2-comms-v2 U12's footprint returned the new pad and `save()` returned true.
+- The saved document source was wrong in two other fields on every pad. `padAngle` 270 (degrees) became **4.7124**, the getter's radians written back. `topSolderExpansion`/`bottomSolderExpansion` 1.969 mil became **0.1969**. A `connectMode: DIRECT` field was also added.
+- It re-serialises the whole record from getter values, and two getters use other units. Only a field-by-field diff of the document source against a pre-edit backup showed it; the API read-back looked right.
+- Separately, the open PCB kept the old pads after the footprint was saved: same uuid, no "update" in this version's PCB Design menu. **Closing and reopening the PCB tab** reloaded the project-library footprint. `Update Project Library...` was deliberately not used, because it pulls system-library versions over project copies.
+
+**Resolution:**
+- `fppad.py` edits only `defaultPad.width/height` in the PAD lines (base64 → `setDocumentSource` → `save`), then diffs every PAD field against the backup.
+- The corrupted records were repaired from the backup in the same write.
+
+**Proposed:** any tool that modifies pads or other primitives with angle or expansion fields should diff the document source before and after, not trust the API return.
