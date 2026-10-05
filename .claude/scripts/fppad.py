@@ -28,6 +28,20 @@ reads the component's pads there. EasyEDA may not refresh a placed footprint by 
 still shows the old size the script says so -- then run Design > Update Components from Library
 (or right-click the part) in the app and re-run with --verify.
 
+WINDOWPANE PASTE on one pad (stratos2-comms-v2 U11, CC1101 RGP0020H stencil, 2026-10-05):
+
+    python .claude/scripts/fppad.py --ref U11 --pads 21 --paste-windows 2x2 --window-mm 1.0 --pitch-mm 1.2 --on-board --apply
+
+  closes the pad's own paste the way the system library's windowpane footprints do (ALL FOUR
+  expansions explicit: mask 2 mil, paste -3937 mil top+bottom -- topPasteExpansion alone is ignored),
+  then, with --on-board, draws the windows as Top Paste FILLs in the PCB centred on the PLACED pad
+  (a symmetric window set, so the footprint->board transform cannot misplace it). Without
+  --on-board it tries to keep the windows in the footprint, which EasyEDA V3.2.149 does NOT
+  persist (source-added FILLs are dropped on save; pcb_PrimitiveFill.create throws in a footprint
+  document) -- the script then reports NOT PERSISTED. Verify on a fresh paste Gerber either way.
+  Source-write rules learned on the way: every record's ticket must equal its line index, and new
+  records go inside their type's group, not at the end of the file.
+
 Never calls lib_Footprint.modify/update*/create/delete. The library entry's metadata is untouched;
 only the footprint document's PAD primitives change.
 """
@@ -137,6 +151,301 @@ def gaps(pads: list[dict], size: dict[str, tuple[float, float]]) -> list[tuple[s
     return sorted(out, key=lambda t: t[2])
 
 
+PASTE_LAYER = 7      # Top Paste Mask layer id in an EasyEDA Pro footprint document
+
+
+def push_source(fp: dict, text: str) -> dict:
+    """setDocumentSource + save on the open footprint document (base64: the bridge mangles \\n)."""
+    b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    code = f"""
+const info = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if (!info || info.documentType !== 4 || info.uuid !== {js_str(fp['uuid'])}) return {{err: 'wrong document ' + JSON.stringify(info)}};
+const bin = atob({js_str(b64)});
+const bytes = new Uint8Array(bin.length);
+for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+const ok = await eda.sys_FileManager.setDocumentSource(new TextDecoder('utf-8').decode(bytes));
+await new Promise(r => setTimeout(r, 1500));
+const saved = await eda.pcb_Document.save();
+return {{ok, saved}};
+"""
+    r = ex(code, timeout=90)
+    if r.get("err"):
+        sys.exit(f"fppad: {r['err']}")
+    return r
+
+
+def reopen_pcb(pcb_tab: str, fp_uuid: str) -> None:
+    """The open PCB keeps a footprint it has already loaded; closing and reopening its tab reloads it."""
+    proj = pcb_tab.split("@", 1)[1]
+    ex(f"return await eda.dmt_EditorControl.closeDocument({js_str(fp_uuid + '@' + proj)});", timeout=30)
+    ex(f"return await eda.dmt_EditorControl.closeDocument({js_str(pcb_tab)});", timeout=30)
+    time.sleep(2)
+    ex(f"return await eda.dmt_EditorControl.openDocument({js_str(pcb_tab.split('@', 1)[0])});", timeout=60)
+    time.sleep(5)
+
+
+def _rec(line: str) -> tuple[dict, dict]:
+    head, _, body = line.partition("||")
+    return json.loads(head), json.loads(body.rstrip("|"))
+
+
+def board_windows(a, comp: dict, fp: dict, p: dict, wins: list, problems: list) -> None:
+    """Footprint FILLs on the paste layer do not persist (setDocumentSource-added ones are dropped on
+    save, pcb_PrimitiveFill.create throws in a footprint document; 2026-10-05). So the windows are
+    drawn in the PCB, relative to the PLACED pad's centre, which the footprint-to-board transform
+    cannot get wrong for a window set symmetric about that centre (checked here)."""
+    cx, cy = p["x"], p["y"]
+    rel = [((x0 + x1) / 2 - cx, (y0 + y1) / 2 - cy, x1 - x0, y1 - y0) for x0, y0, x1, y1 in wins]
+    sym = all(any(abs(dx + ex_) < 1e-3 and abs(dy + ey) < 1e-3 for ex_, ey, _, _ in rel) for dx, dy, _, _ in rel)
+    if not sym:
+        sys.exit("fppad: --on-board needs a window set symmetric about the pad centre (rotation-proof)")
+    proj = comp["pcbTab"].split("@", 1)[1]
+    ex(f"return await eda.dmt_EditorControl.closeDocument({js_str(fp['uuid'] + '@' + proj)});", timeout=30)
+    reopen_pcb(comp["pcbTab"], fp["uuid"])
+    comp2 = read_component(a.ref)
+    pin = [q for q in comp2["pins"] if q[0] == p["num"]]
+    if len(pin) != 1:
+        sys.exit(f"fppad: pad {p['num']} not found on the placed part")
+    bx, by = pin[0][2], pin[0][3]
+    hw = max(abs(dx) + w / 2 for dx, dy, w, h in rel)
+    hh = max(abs(dy) + h / 2 for dx, dy, w, h in rel)
+    polys = json.dumps([[bx + dx - w / 2, by + dy + h / 2, "L", bx + dx + w / 2, by + dy + h / 2,
+                         bx + dx + w / 2, by + dy - h / 2, bx + dx - w / 2, by + dy - h / 2,
+                         bx + dx - w / 2, by + dy + h / 2] for dx, dy, w, h in rel])
+    r = ex(f"""
+const info = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if (!info || info.documentType !== 3) return {{err: 'not on the PCB'}};
+const L = {PASTE_LAYER};
+const nums = (o, acc) => {{ if (typeof o === 'number') acc.push(o); else if (Array.isArray(o)) o.forEach(v => nums(v, acc)); else if (o && typeof o === 'object') Object.values(o).forEach(v => nums(v, acc)); return acc; }};
+const inBox = f => {{ try {{ const n = nums(f.complexPolygon || f.polygon || [], []);
+  const xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2 === 1);
+  return xs.length > 0 && xs.every(x => Math.abs(x - {bx}) <= {hw} + 1) && ys.every(y => Math.abs(y - {by}) <= {hh} + 1); }} catch (e) {{ return false; }} }};
+const old = (await eda.pcb_PrimitiveFill.getAll(L)).filter(inBox).map(f => f.primitiveId);
+if (old.length) await eda.pcb_PrimitiveFill.delete(old);
+const made = [];
+for (const src of {polys}) {{
+  const poly = eda.pcb_MathPolygon.createComplexPolygon(src);
+  const f = poly ? await eda.pcb_PrimitiveFill.create(L, poly, '') : null;
+  made.push(f ? f.primitiveId : null);
+}}
+const saved = await eda.pcb_Document.save();
+const now = (await eda.pcb_PrimitiveFill.getAll(L)).filter(inBox).length;
+return {{removed: old.length, made, saved, now}};
+""", timeout=120)
+    if r.get("err"):
+        sys.exit(f"fppad: {r['err']}")
+    print(f"board: pad {p['num']} of {a.ref} at ({bx:.3f}, {by:.3f}) mil; removed {r['removed']} old window(s), "
+          f"created {r['made']}, PCB saved {r['saved']}; Top Paste fills over the pad now: {r['now']}")
+    if r["now"] != len(wins) or None in r["made"]:
+        problems.append(f"board windows: {r['now']} present, expected {len(wins)}")
+    print("board windows: " + ("OK" if not problems else "PROBLEM: " + "; ".join(problems)))
+    print("Verify on a fresh Gerber: the pad's own GTP flash gone, the windows present.")
+    sys.exit(1 if problems else 0)
+
+
+def paste_windows(a, comp: dict, fp: dict) -> None:
+    """Windowpane paste on ONE pad: the pad's own paste opening is closed (topPasteExpansion = -half
+    the pad's smaller side) and NXxNY square/rect FILLs are drawn on the Top Paste layer inside it.
+
+    The vendor's stencil drawing is the source of the numbers (CC1101 RGP0020H: 2x2 windows of
+    1.0 mm at 1.2 mm pitch, 69 % coverage). Re-running replaces windows an earlier run drew."""
+    sel = [s.strip() for s in a.pads.split(",") if s.strip()]
+    if len(sel) != 1:
+        sys.exit("fppad: --paste-windows needs exactly one pad (--pads N)")
+    nx, ny = (int(v) for v in a.paste_windows.lower().split("x"))
+    ww_mm, wh_mm = (float(v) for v in (a.window_mm.lower().split("x") * 2)[:2])
+    ww, wh, pitch = ww_mm * MIL_PER_MM, wh_mm * MIL_PER_MM, a.pitch_mm * MIL_PER_MM
+
+    open_footprint(fp)
+    pads, src = read_fp_pads()
+    tgt = [p for p in pads if p["num"] == sel[0]]
+    if len(tgt) != 1:
+        sys.exit(f"fppad: pad {sel[0]} not found once in the footprint")
+    p = tgt[0]
+    pw, ph = extent(p, p["w"], p["h"])
+    cx, cy = p["x"], p["y"]
+    wins = []
+    for i in range(nx):
+        for j in range(ny):
+            x = cx + (i - (nx - 1) / 2) * pitch
+            y = cy + (j - (ny - 1) / 2) * pitch
+            wins.append((round(x - ww / 2, 3), round(y - wh / 2, 3), round(x + ww / 2, 3), round(y + wh / 2, 3)))
+    inside = all(x0 >= cx - pw / 2 - 1e-6 and x1 <= cx + pw / 2 + 1e-6 and y0 >= cy - ph / 2 - 1e-6
+                 and y1 <= cy + ph / 2 + 1e-6 for x0, y0, x1, y1 in wins)
+    gap = (pitch - ww) / MIL_PER_MM
+    cover = nx * ny * ww * wh / (pw * ph)
+    print(f"\npad {p['num']}: {pw/MIL_PER_MM:.3f} x {ph/MIL_PER_MM:.3f} mm at ({cx:.3f}, {cy:.3f}) mil")
+    print(f"windows {nx}x{ny} of {ww_mm:.3f} x {wh_mm:.3f} mm, pitch {a.pitch_mm:.3f} mm, gap {gap:.3f} mm, "
+          f"edge margin {(pw - (nx - 1) * pitch - ww) / 2 / MIL_PER_MM:.3f} mm")
+    print(f"paste coverage {cover*100:.1f} % of the pad (was 100 %); every window inside the pad: {inside}")
+    if not inside:
+        sys.exit("fppad: REFUSED -- a window falls outside the pad")
+    if not a.apply:
+        ex(f"return await eda.dmt_EditorControl.activateDocument({js_str(comp['pcbTab'])});", timeout=30)
+        print("\ndry run: nothing written (--apply to write). Back on the PCB tab.")
+        return
+
+    bdir = REPO / ".tmp" / "fppad"
+    bdir.mkdir(parents=True, exist_ok=True)
+    bfile = bdir / f"{fp['uuid']}-{time.strftime('%Y%m%d-%H%M%S')}.src"
+    bfile.write_text(src, encoding="utf-8")
+    print(f"\nbackup: {bfile}")
+
+    lines = src.splitlines()
+    tickets = [_rec(l)[0].get("ticket", 0) for l in lines if l.startswith("{")]
+    t = max(tickets) + 1
+    # Closing a pad's own paste: copy what the working windowpane footprints in the system library do
+    # (CC1190 VQFN-16 EP): ALL FOUR expansions explicit -- mask 2 mil, paste -3937 mil (100 mm), top
+    # and bottom. Setting topPasteExpansion alone while the others stay null ("follow the rule") is
+    # silently ignored by setDocumentSource (2026-10-05, tried at -0.5 mm and -1.2 mm).
+    exp = -3937.0 if a.pad_paste_exp_mm is None else round(a.pad_paste_exp_mm * MIL_PER_MM, 3)
+    want_pad = {"topPasteExpansion": exp, "bottomPasteExpansion": exp}
+
+    def in_pad_paste_fill(line: str) -> bool:
+        if not line.startswith('{"type":"FILL"'):
+            return False
+        _, b = _rec(line)
+        if b.get("layerId") != PASTE_LAYER:
+            return False
+        xs = [v for v in b["path"][0] if isinstance(v, (int, float))]
+        pts = list(zip(xs[0::2], xs[1::2]))
+        return all(abs(x - cx) <= pw / 2 + 0.01 and abs(y - cy) <= ph / 2 + 0.01 for x, y in pts)
+
+    out, removed, last_fill = [], 0, None
+    for line in lines:
+        if in_pad_paste_fill(line):
+            removed += 1
+            continue
+        if line.startswith('{"type":"PAD"') and _rec(line)[0]["id"] == p["id"]:
+            h, b = _rec(line)
+            b.update(want_pad)
+            for k in ("topSolderExpansion", "bottomSolderExpansion"):
+                if b.get(k) is None:
+                    b[k] = a.pad_mask_exp_mil
+                    want_pad[k] = a.pad_mask_exp_mil
+            line = json.dumps(h, separators=(",", ":")) + "||" + json.dumps(b, ensure_ascii=False, separators=(",", ":")) + "|"
+        out.append(line)
+        if line.startswith('{"type":"FILL"'):
+            last_fill = len(out)
+    new = []
+    for k, (x0, y0, x1, y1) in enumerate(wins):
+        h = {"type": "FILL", "ticket": t + k, "id": f"e{t + k}"}
+        b = {"groupId": 0, "netName": "", "layerId": PASTE_LAYER, "width": 0.2, "fillStyle": "SOLID",
+             "path": [[x0, y1, "L", x1, y1, x1, y0, x0, y0, x0, y1]], "locked": False, "zIndex": t + k,
+             "isBridgingCopper": False, "networkList": [], "refs": None}
+        new.append(json.dumps(h, separators=(",", ":")) + "||" + json.dumps(b, separators=(",", ":")) + "|")
+    # Records are grouped by type: new FILLs go right after the last FILL (appended at the end of
+    # the file they were silently dropped although setDocumentSource returned true), and every
+    # ticket is then renumbered to its line index (with stale tickets it returned false), 2026-10-05.
+    # ...and NOT through the source at all: FILLs written by setDocumentSource show in the editor's
+    # source but are dropped on save (persisted pad changes, zero persisted windows, 2026-10-05).
+    # The source write below only changes the pad and removes earlier windows; the windows are
+    # created through the app's own model (pcb_PrimitiveFill.create) after it.
+    # Every record's ticket is its line index (DOCHEAD = line 0, no ticket); a source whose tickets
+    # do not match is rejected (setDocumentSource -> false). Renumber after any add/remove.
+    for idx in range(1, len(out)):
+        if out[idx].startswith("{"):
+            hh, _, bb = out[idx].partition("||")
+            hd = json.loads(hh)
+            if "ticket" in hd and hd["ticket"] != idx:
+                hd["ticket"] = idx
+                out[idx] = json.dumps(hd, separators=(",", ":")) + "||" + bb
+    nl = chr(10)
+    r = push_source(fp, nl.join(out) + (nl if src.endswith(nl) else ""))
+    print(f"setDocumentSource: {r['ok']}  save: {r['saved']}  (removed {removed} earlier window(s))")
+    polys = json.dumps([[x0, y1, "L", x1, y1, x1, y0, x0, y0, x0, y1] for x0, y0, x1, y1 in wins])
+    if a.on_board:
+        return board_windows(a, comp, fp, p, wins, [] if r["ok"] is True else ["footprint setDocumentSource returned " + repr(r["ok"])])
+    rc = ex(f"""
+const info = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if (!info || info.documentType !== 4 || info.uuid !== {js_str(fp['uuid'])}) return {{err: 'wrong document ' + JSON.stringify(info)}};
+const made = [];
+for (const src of {polys}) {{
+  const L = (typeof EPCB_LayerId !== 'undefined' && EPCB_LayerId.TOP_PASTE_MASK) || (eda.EPCB_LayerId && eda.EPCB_LayerId.TOP_PASTE_MASK) || {PASTE_LAYER};
+  // the call forms, in order; the first one the app accepts is used (and reported)
+  const forms = [
+    ['polygon,2', () => eda.pcb_PrimitiveFill.create(L, eda.pcb_MathPolygon.createPolygon(src))],
+    ['complex,2', () => eda.pcb_PrimitiveFill.create(L, eda.pcb_MathPolygon.createComplexPolygon(src))],
+    ['polygon,net', () => eda.pcb_PrimitiveFill.create(L, eda.pcb_MathPolygon.createPolygon(src), undefined)],
+  ];
+  let f = null, used = null, errs = [];
+  for (const [name, fn] of forms) {{
+    try {{ f = await fn(); if (f) {{ used = name; break; }} errs.push(name + ': undefined'); }}
+    catch (e) {{ errs.push(name + ': ' + String(e).slice(0, 60)); }}
+  }}
+  made.push(f ? [f.primitiveId, used] : ['FAILED', errs]);
+}}
+await new Promise(r => setTimeout(r, 1000));
+const saved = await eda.pcb_Document.save();
+return {{made, saved}};
+""", timeout=90)
+    if rc.get("err"):
+        sys.exit(f"fppad: {rc['err']}")
+    print(f"windows created through the model: {rc['made']}  save: {rc['saved']}")
+    if r["ok"] is not True:
+        problems_pre = ["setDocumentSource returned " + repr(r["ok"]) + ": the app rejected the source"]
+    else:
+        problems_pre = []
+
+    time.sleep(3)
+    _, src2 = read_fp_pads()
+    pl = [l for l in src2.splitlines() if l.startswith('{"type":"PAD"') and _rec(l)[0]["id"] == p["id"]]
+    print(f"read-back: pad {p['num']} topPasteExpansion={_rec(pl[0])[1].get('topPasteExpansion') if pl else None}, "
+          f"layer-{PASTE_LAYER} fills inside the pad={sum(1 for l in src2.splitlines() if in_pad_paste_fill(l))}")
+    def body_set(s):
+        return {l for l in s.splitlines() if l.startswith("{") and not l.startswith('{"type":"DOCHEAD"')}
+    gone, came = body_set(src) - body_set(src2), body_set(src2) - body_set(src)
+    problems = []
+    for l in gone:
+        if in_pad_paste_fill(l):
+            continue
+        if l.startswith('{"type":"PAD"') and _rec(l)[0]["id"] == p["id"]:
+            continue
+        if l.startswith(('{"type":"ATTR"', '{"type":"RULE_SELECTOR"')):
+            continue      # the app re-tickets by line order and normalises rule selectors
+        problems.append("lost: " + l[:120])
+    pad_now = [l for l in src2.splitlines() if l.startswith('{"type":"PAD"') and _rec(l)[0]["id"] == p["id"]]
+    if pad_now:
+        b_old = _rec([l for l in lines if l.startswith('{"type":"PAD"') and _rec(l)[0]["id"] == p["id"]][0])[1]
+        b_new = _rec(pad_now[0])[1]
+        diff = sorted(k for k in set(b_old) | set(b_new) if b_old.get(k) != b_new.get(k))
+        if sorted(diff) != sorted(want_pad) or any(b_new.get(k) != v for k, v in want_pad.items()):
+            problems.append(f"pad {p['num']} fields changed: {diff}, wanted {want_pad}, got "
+                            f"{ {k: b_new.get(k) for k in want_pad} }")
+    else:
+        problems.append(f"pad {p['num']} missing")
+    fills = [l for l in src2.splitlines() if in_pad_paste_fill(l)]   # what is THERE, not what changed
+    others = [l for l in came if not in_pad_paste_fill(l) and not (l.startswith('{"type":"PAD"') and _rec(l)[0]["id"] == p["id"])
+              and not l.startswith(('{"type":"ATTR"', '{"type":"RULE_SELECTOR"'))]
+    if len(fills) != len(wins):
+        problems.append(f"{len(fills)} paste windows read back, expected {len(wins)}")
+    problems += ["unexpected: " + l[:120] for l in others]
+    problems = problems_pre + problems
+    print("footprint read-back: " + ("OK -- pad paste closed, " + f"{len(fills)} windows on layer {PASTE_LAYER}, nothing else changed"
+                                     if not problems else "MISMATCH" + nl + "  " + (nl + "  ").join(problems)))
+    # A second save once the read-back shows the new records: the first save can run before the app
+    # has taken the new FILLs into its model, and closing the tab then discards them (2026-10-05:
+    # the pad change persisted, the four windows did not).
+    print(f"second save: {ex('return await eda.pcb_Document.save();', timeout=60)}")
+    time.sleep(2)
+    proj = comp["pcbTab"].split("@", 1)[1]
+    ex(f"return await eda.dmt_EditorControl.closeDocument({js_str(fp['uuid'] + '@' + proj)});", timeout=30)
+    time.sleep(2)
+    open_footprint(fp)
+    _, src3 = read_fp_pads()
+    persisted = sum(1 for l in src3.splitlines() if in_pad_paste_fill(l))
+    pl3 = [l for l in src3.splitlines() if l.startswith('{"type":"PAD"') and _rec(l)[0]["id"] == p["id"]]
+    pad3 = {k: _rec(pl3[0])[1].get(k) for k in want_pad} if pl3 else None
+    print(f"after close + reopen from the library: {persisted} window(s), pad {p['num']} {pad3}")
+    if persisted != len(wins) or pad3 != want_pad:
+        problems.append("NOT PERSISTED in the library copy")
+    if a.no_reopen:
+        sys.exit(1 if problems else 0)
+    reopen_pcb(comp["pcbTab"], fp["uuid"])
+    print("PCB tab reopened so it reloads the footprint. Verify the stencil on a fresh Gerber (GTP).")
+    sys.exit(1 if problems else 0)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--ref", required=True, help="designator of the placed component, e.g. U12")
@@ -147,6 +456,15 @@ def main() -> None:
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--verify", action="store_true", help="only read the PCB pads of --ref")
     ap.add_argument("--base", help="footprint source whose PAD records are the reference (a .tmp/fppad backup)")
+    ap.add_argument("--paste-windows", help="NXxNY windowpane paste on ONE pad (--pads N), e.g. 2x2")
+    ap.add_argument("--window-mm", default="1.0", help="paste window W or WxH in mm (with --paste-windows)")
+    ap.add_argument("--pitch-mm", type=float, default=1.2, help="window centre-to-centre pitch in mm")
+    ap.add_argument("--pad-paste-exp-mm", type=float, default=None, help="paste expansion for the pad itself (default: -half its smaller side = closed)")
+    ap.add_argument("--pad-mask-exp-mil", type=float, default=2.0,
+                    help="mask expansion written when the pad's is null (rule-following); 2 mil = the board's 0.051 mm")
+    ap.add_argument("--on-board", action="store_true",
+                    help="draw the paste windows as Top Paste FILLs in the PCB over the placed pad (the footprint keeps only the closed pad paste)")
+    ap.add_argument("--no-reopen", action="store_true", help="do not close/reopen the PCB tab afterwards")
     a = ap.parse_args()
 
     comp = read_component(a.ref)
@@ -156,14 +474,17 @@ def main() -> None:
         print(f"  PCB pad {n:>3} {net or '-':<10} ({x:.3f}, {y:.3f}) {pad}")
     if a.verify:
         return
-    if not a.size:
-        sys.exit("fppad: --size WxH (mm) is required unless --verify")
+    if not a.size and not a.paste_windows:
+        sys.exit("fppad: --size WxH (mm) or --paste-windows NXxNY is required unless --verify")
 
     if fp["libraryUuid"] != comp["projectUuid"]:
         sys.exit(f"fppad: REFUSED -- footprint lives in library {fp['libraryUuid']}, not this project "
                  f"({comp['projectUuid']}). A shared library is the owner's to edit.")
     if len(comp["users"]) > 1 and not a.all_users:
         sys.exit(f"fppad: REFUSED -- footprint used by {comp['users']}; pass --all-users if every one should change")
+
+    if a.paste_windows:
+        return paste_windows(a, comp, fp)
 
     w_mm, h_mm = (float(v) for v in a.size.lower().split("x"))
     w, h = round(w_mm * MIL_PER_MM, 3), round(h_mm * MIL_PER_MM, 3)

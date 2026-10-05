@@ -1566,3 +1566,70 @@ before it judges another board; on that reading the board passes.
 - The corrupted records were repaired from the backup in the same write.
 
 **Proposed:** any tool that modifies pads or other primitives with angle or expansion fields should diff the document source before and after, not trust the API return.
+
+### Observation 91: paste fills do not persist inside an EasyEDA footprint; a footprint source write needs tickets equal to line indices
+
+**Status:** ACTIONED (`fppad.py --paste-windows ... --on-board`)
+**Date:** 2026-10-05
+**Skill:** `fppad.py` (footprint source editing), any `setDocumentSource` writer
+
+**Issue:** adding TI's four 1.0 mm paste windows to the CC1101 footprint (stratos2-comms-v2 U11) took five attempts.
+1. **Tickets.** Every record's `ticket` equals its line index (DOCHEAD = line 0). Adding or removing lines without renumbering made `setDocumentSource` return false. The app then re-ticketed records onto the new ones' numbers.
+2. **Grouping.** New FILL lines appended at the end of the file were silently dropped, although the write returned true. Inserted after the last FILL, they loaded.
+3. **A single paste field is ignored.** `topPasteExpansion` alone (−0.5 mm or −1.2 mm) never changed while the other three expansions were null ("follow the rule"). It took when all four were explicit: mask 2 mil, paste −3937 mil, top and bottom. That is what the system library's windowpane footprints (CC1190 VQFN-16 EP) carry.
+4. **FILLs in a footprint do not persist.** They show in the editor's source after `setDocumentSource`, and `pcb_PrimitiveFill.create` in a footprint document even throws "cannot create fill" while adding them. After save + close + reopen from the library, **zero** were left, while the pad change persisted.
+5. `eda.EPCB_LayerId` is undefined at runtime; layer ids have to be numeric (TOP_PASTE_MASK = 7).
+
+**Resolution:**
+- The pad's paste is closed in the footprint; the four windows are PCB Top Paste fills centred on the placed pad (`--on-board`).
+- Verified on the exported paste Gerber: the 2.40 mm flash is gone; four 1.000 mm windows sit on the pad centre to within 0.001 mm.
+
+**Proposed:**
+- Any tool that writes a document source should renumber tickets and keep type groups.
+- A footprint-level paste edit should always be judged on a Gerber after the footprint is reopened from the library, never on the editor's read-back.
+
+### Observation 92: a pour's copper sits half a stroke closer than its outline; the copper cache and DRC both report the outline
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** `copper.json` consumers (rfcheck, any clearance or impedance claim), EasyEDA DRC
+
+**Issue:**
+- The stratos2-comms-v2 response told the reviewer that the RF lines' gap to Top GND was "12.5–18 mil, never below the 12 mil design gap". That figure was measured on the pour rings in `copper.json`.
+- EasyEDA strokes each pour region's edge with an 8 mil line, so the Gerber copper is about 4 mil closer. The release Gerber measures 10.1 mil along the uniform runs and 8.5 mil at the tightest point.
+- DRC passed with the rf-50 class at 12 mil, so it also judges the region before the stroke.
+- A reviewer subagent caught it from the Gerber. The impedance cost was small (−0.7 Ω), but the claim was false.
+
+**Proposed:**
+- Any gap or clearance stated to a reviewer should be measured on the exported Gerber copper, as `verify-a-fab-finding-in-the-fab-files` already says for findings.
+- `copper.json` pour rings should carry the stroke width, or be grown by half of it, before any distance is taken from them.
+
+### Observation 93: adding parts to a placed board without Update-PCB; a dragged pour shows up only as a Gerber diff
+
+**Status:** OPEN (procedure proven; not yet a script)
+**Date:** 2026-10-05
+**Skill:** pcb-part-swap, netmove, mfgexport review
+
+**What worked (stratos2-comms-v2 rev A2: R14 re-netted and re-valued, C98/C99 added, DRC 0 incl. the netlist check):**
+1. **PCB side:**
+   - `pcb_PrimitiveComponent.create(device from lib_Device.getByLcscIds, 1, x, y, rot)` at clearance-searched sites.
+   - The new parts DO get `PAD_NET` records, with an empty `padNet`. Set nets by editing only those lines in the document source (line count unchanged), as netmove does.
+   - Re-netting an existing part (R14) is the same edit.
+2. **Device swap on the PCB:** change the part's `ATTR key=Device` value in the source. `pcb_PrimitiveComponent.modify` only changes supplierId/MPN, and a stale Device uuid alone keeps DRC's netlist row red.
+3. **Schematic side:**
+   - Delete and re-create the symbol from the new device. Pick the rotation by reading pins back: create(…, 90) put pin 2 on top for a 0402 R; 270 put pin 1 there.
+   - Rebuild a multi-segment wire without the dropped segment (`create([[...],[...]], net)`).
+   - Use `sch_PrimitiveWire.create(line, net)` stubs for new power pins (createNetFlag hangs).
+   - Pair the documents by setting the same `uniqueId` on both sides (`gge9001`…).
+4. **Import Changes:** `pcb_Document.importChanges()` opens the "Confirm Importing changes" dialog rather than applying.
+   - Its text in the DOM lists every pending action. Here: Update Property only (Channel ID, cleared library fields) on the two new parts.
+   - Applying it from a clean state moved nothing, which was checked with a full before/after state snapshot. DRC's netlist row then cleared.
+
+**Trap found on the way:**
+- **The board owner's hand-routing session had moved the whole Top GND pour outline by exactly (−10, +15) mil.** All 37 vertices moved by the same offset, which is a drag.
+- DRC, netconnect, fillcheck and planecheck all stayed green, because the pour still filled legally (0.47 mm from the north edge instead of 0.85).
+- **Only a geometric Gerber diff against the previous release showed it,** as a perimeter-wide area change on Top.
+
+**Proposed:**
+- Make "geometric diff against the previous export, every changed area explained" a standing gate before any re-export.
+- Diff POUR/REGION/RULE records against the last checkpoint after any owner hand-edit session. A uniform translation of a pour or region is almost always an accident.
