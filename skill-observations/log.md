@@ -1633,3 +1633,28 @@ before it judges another board; on that reading the board passes.
 **Proposed:**
 - Make "geometric diff against the previous export, every changed area explained" a standing gate before any re-export.
 - Diff POUR/REGION/RULE records against the last checkpoint after any owner hand-edit session. A uniform translation of a pour or region is almost always an accident.
+
+### Observation 94: the live board drifted from the release around an EasyEDA hang; only a re-export diff showed it
+
+**Status:** OPEN
+**Date:** 2026-10-06
+**Skill:** board-creation stage H (ship), mfgexport review; stratos2-comms-v2 after rev A2 (`export-2026-10-05-213626`)
+
+The owner restarted EasyEDA after it hung. The save around the restart (project history entry 227, 21:56) carried three moves nobody had asked for:
+- C98 10 mil south;
+- C98's GND via-in-pad 0.95 mm off its pad;
+- U15.6's +3V3 plane via dragged 1.3 mm south-west, with its track re-drawn to follow.
+
+C98.1 was left connected to nothing. `edacheck` still said "in sync with baseline", because schwatch watches the schematic, not the PCB. **A scratch re-export plus `gbrdiff` against the release found it in one step.** netconnect then confirmed C98.1 stranded.
+
+**How it was told apart from an intended edit:**
+- No object id or coordinate of the moved state appears anywhere in the session that built rev A2.
+- The committed `.eprj2`'s history ends at the 21:35:21 save, the one the release was exported from.
+
+**The restore:**
+- Component and line `modify`, plus delete and create for the vias (memory `easyeda-via-modify-xy-does-not-persist`). Then save, close, reopen and re-read.
+- Proof: the re-export has BOM/CPL byte-identical to the release, every drill, mask, paste and silk layer geometrically identical, and copper XOR 20–42 µm² (a 0.1 µm ring from re-creating a via at −974.409 instead of −974.40945 mil). DRC 0, netconnect 115/0.
+
+**Proposed:**
+- After any EasyEDA hang, restart or owner session on a released board, run `mfgexport --no-archive` to scratch plus `gbrdiff` against the release before claiming the board is unchanged.
+- `edacheck`'s "local edits" row should say it covers the schematic only.
