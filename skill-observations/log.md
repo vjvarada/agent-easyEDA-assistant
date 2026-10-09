@@ -2479,3 +2479,33 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 **Suggested improvement:** `boardstate.py gate` records each gate's verdict and first line per run in `build-state.json`; a gate that was already failing with the same first line prints "unchanged since <date>" and one that changes prints the old line beside the new. A board whose IR fails `schcheck` carries `regenerate: false` and `schgen` refuses with that reason.
 
 **Principle:** a red gate needs a date and an owner, or it will hide the next failure behind it.
+
+### Observation 148: `prune` deleted the owner's hand edits as "copper not in the plan"
+
+**Status:** OPEN (repaired from the checkpoint the tool takes first; the rule is not in any tool)
+**Date:** 2026-10-09
+**Session context:** stratos2-pdb, after the export. The owner smoothed two track corners by hand (a 0.19 mm neck on the stack I2C clock, a jog on CANH) while the agent was writing records
+**Skill:** `.tmp/fr/prune.py`, `.tmp/fr/livecheck.py`, board-creation (the human/agent loop)
+**Type:** process
+**Phase/Area:** any live write after an owner hand-off
+
+**Issue:** The read-back said "2 planned segments missing, 2 live segments not in the plan". Every earlier difference of that shape had been the agent's own stale copper, so the agent called it an accidental nudge and ran `prune --apply`, which also took a third track the owner had changed in the meantime. Asked afterwards, the owner said both edits were deliberate. They were restored from the checkpoint `prune` takes before deleting, to the last 0.06 mm piece, and the export was rebuilt. Two things made the mistake easy: the tool's wording ("live copper that is not in the plan") names the board as the thing that is wrong, and the plan was the only record of intent the agent had.
+
+**Suggested improvement:** `prune` and every other "make the board match the plan" step refuses when the board was handed to the owner since the plan was last applied, and prints the differences as "edits made on the board" with their shapes, to be absorbed or reverted by the owner's word. `livecheck` keeps the time of its last OK and says "changed since 17:34" instead of "DIFFERS". An absorb step (board shape into the plan, by net and window) belongs beside `prune` so that accepting an edit is as cheap as deleting it.
+
+**Principle:** after a hand-off, a difference between the board and the plan is the owner's edit until the owner says otherwise.
+
+### Observation 149: the last stage was reported as "DRC click, then order" with the connector legends never mentioned
+
+**Status:** OPEN (found before the order; the board has no free text at all)
+**Date:** 2026-10-09
+**Session context:** stratos2-pdb, stage H. `silkname --apply` and `mfgexport` were run and the owner was told two steps remained
+**Skill:** board-creation, `boardstate.py brief --stage H`, silkname.py
+**Type:** process
+**Phase/Area:** stage H
+
+**Issue:** The stage brief says it in its first line: designators AND connector legends, two record types, and no tool reports the second one missing. The agent ran the designator pass from the script table without printing the brief for the stage, exported, and wrote an order checklist. `pcb_PrimitiveString.getAll()` returns 0 on this board: no polarity marks at two un-keyed battery screw terminals, no names at seven test points, no board name or revision. The stage gate passed, because its one check is stroke width.
+
+**Suggested improvement:** `boardstate.py gate --stage H` counts free-standing silkscreen strings and FAILS at zero, and lists every connector, switch and test point that has no string within 4 mm. `mfgexport.py` prints the same count before it writes anything.
+
+**Principle:** run the brief for the stage you are in, not the tool you remember belongs to it.
