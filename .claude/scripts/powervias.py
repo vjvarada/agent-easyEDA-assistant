@@ -324,6 +324,11 @@ return out;""", timeout=120)
             # the same defect one size down. Use most of the pad's own width,
             # bounded by what the clearance check will accept.
             stub_hw = max(hw, min(hx, hy) * 0.8)
+            # THE STUB LIVES ON THE PAD'S OWN LAYER. Every stub used to be drawn
+            # on TOP: for a bottom-side pad that joins the via to nothing (the
+            # via clears the pad), so the pad was never fed (stratos2-pdb
+            # 2026-10-08: 31 of 91 stubs sat over bottom-side pads).
+            lay = 2 if comp.get("layer") == 2 else 1
             # via_ok only rejects FOREIGN copper -- a same-net via is not a
             # clearance error, so without this the top-up cheerfully proposes a
             # second via on top of the first (6 of 7 did, 2026-09-19).
@@ -366,20 +371,20 @@ return out;""", timeout=120)
                             reasons.append("hole-to-hole with a same-net via")
                             continue
                         w = stub_hw
-                        ok2, why2 = stub_ok((px, py), (vx, vy), w, net, 1, geom, extra)
+                        ok2, why2 = stub_ok((px, py), (vx, vy), w, net, lay, geom, extra)
                         if not ok2:
                             w = hw                    # fall back to the thin stub
-                            ok2, why2 = stub_ok((px, py), (vx, vy), w, net, 1, geom, extra)
+                            ok2, why2 = stub_ok((px, py), (vx, vy), w, net, lay, geom, extra)
                         if not ok2:
                             reasons.append("stub: " + why2)
                             continue
                         placed.append((vx, vy))
                         extra["vias"].append({"net": net, "x": vx, "y": vy, "r": r})
-                        extra["segs"].append({"net": net, "layer": 1, "a": (px, py),
+                        extra["segs"].append({"net": net, "layer": lay, "a": (px, py),
                                               "b": (vx, vy), "hw": w})
                         plan["vias"].append({"net": net, "at": [round(vx, 4), round(vy, 4)],
                                              "drill": drill, "diameter": dia})
-                        plan["traces"].append({"net": net, "layer": "TOP",
+                        plan["traces"].append({"net": net, "layer": "BOTTOM" if lay == 2 else "TOP",
                                                "width": round(w * 2, 4),
                                                "points": [[round(px, 4), round(py, 4)],
                                                           [round(vx, 4), round(vy, 4)]]})
@@ -425,11 +430,12 @@ return out;""", timeout=120)
     if not ck:
         return 1
     items = [(t["net"], t["points"][0][0] / MIL, t["points"][0][1] / MIL, t["points"][1][0] / MIL, t["points"][1][1] / MIL,
-              t["width"] / MIL, v["at"][0] / MIL, v["at"][1] / MIL, drill / MIL, dia / MIL)
+              t["width"] / MIL, v["at"][0] / MIL, v["at"][1] / MIL, drill / MIL, dia / MIL,
+              2 if t.get("layer") == "BOTTOM" else 1)
              for t, v in zip(plan["traces"], plan["vias"])]
     res = exj("""const items=%s; const out={seg:0, via:0, fails:[]};
-for (const [net,x1,y1,x2,y2,w,vx,vy,hole,d] of items) {
-  try { const s=await eda.pcb_PrimitiveLine.create(net, 1, x1, y1, x2, y2, w, true); if(s) out.seg++; else out.fails.push('seg '+net); } catch(e){ out.fails.push('seg '+net+': '+e.message); }
+for (const [net,x1,y1,x2,y2,w,vx,vy,hole,d,lay] of items) {
+  try { const s=await eda.pcb_PrimitiveLine.create(net, lay, x1, y1, x2, y2, w, true); if(s) out.seg++; else out.fails.push('seg '+net); } catch(e){ out.fails.push('seg '+net+': '+e.message); }
   try { const v=await eda.pcb_PrimitiveVia.create(net, vx, vy, hole, d, undefined, null, null, true); if(v) out.via++; else out.fails.push('via '+net); } catch(e){ out.fails.push('via '+net+': '+e.message); }
 }
 await new Promise(r=>setTimeout(r,800));

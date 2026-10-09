@@ -661,7 +661,8 @@ FINE_PITCH_MM = 0.65
 
 def is_fine(entry) -> bool:
     pads = [p for p in entry.get("pads", []) if p.get("kind", "smd") == "smd"]
-    small = [p for p in pads if float(p.get("w_mm", 1)) * float(p.get("h_mm", 1)) < 1.0]
+    # A POLYGON pad has no w/h in the EasyEDA cache (USB-C shell tabs, 4-lobe test points): null, not absent.
+    small = [p for p in pads if float(p.get("w_mm") or 1) * float(p.get("h_mm") or 1) < 1.0]
     if len(pads) < 8 or len(small) < 2:
         return False
     pts = [tuple(p["at_mm"]) for p in small]
@@ -1020,7 +1021,7 @@ def build_tiles(plan, snap, cache, netclasses, report=None, env=None, env_box=No
         for p in c["pads"]:
             if p["net"] in power_k:
                 pnets.add(p["net"])
-                area += p["w_mm"] * p["h_mm"]
+                area += (p.get("w_mm") or 0) * (p.get("h_mm") or 0)
         return area >= POWER_PAD_MM2
 
     tiles, sigs = [], {}

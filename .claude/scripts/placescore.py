@@ -678,11 +678,58 @@ def score(snap, args):
     shapes, n_exact = keepout_shapes(snap, args.courtyard_margin, cys)
     overlaps, cleared = [], []
     names = sorted(cys)
+    # A courtyard lives on ONE side. Two SMD parts on opposite sides of the
+    # board share x/y and never touch, and a scorer with no layer rule
+    # convicted 69 such pairs on the first double-sided board (stratos2-pdb,
+    # 2026-10-08: its "worst overlap", 43.6 mm2, was the 5 V and 19 V
+    # inductors stacked back to back). A through-hole part is the exception:
+    # its PADS exist on both sides, so they are tested against the far
+    # side's outline; its housing still counts on its own side only.
+    comp_by = {c["des"]: c for c in comps}
+    _cache = {}
+    if CACHE.exists():
+        _cache = json.loads(CACHE.read_text(encoding="utf-8")).get("footprints", {})
+    import pcbmetrics as _pm2
+    _cand = _pm2.fitted_transform()
+
+    def _is_th(c):
+        pads = _cache.get(c.get("footprint") or "", {}).get("pads", [])
+        return any((p.get("hole_mm_unverified") or p.get("hole_mm") or 0) > 0 for p in pads)
+
+    def _pad_shapes(c):
+        try:
+            from shapely.geometry import box as _sbox
+        except ImportError:
+            return []
+        out = []
+        for p in _cache.get(c.get("footprint") or "", {}).get("pads", []):
+            px, py = _pm2.apply_transform(tuple(p["at_mm"]), c["rot"], c["layer"] == BOTTOM, _cand)
+            r = max(p.get("w_mm") or 1.0, p.get("h_mm") or 1.0) / 2 + args.courtyard_margin
+            out.append(_sbox(c["at_mm"][0] + px - r, c["at_mm"][1] + py - r, c["at_mm"][0] + px + r, c["at_mm"][1] + py + r))
+        return out
+
+    def _same_side_or_th_contact(da, db):
+        ca, cb = comp_by[da], comp_by[db]
+        if ca["layer"] == cb["layer"]:
+            return True
+        for t, other in ((ca, db), (cb, da)):
+            if _is_th(t):
+                o = shapes.get(other)
+                if o is None:
+                    return True                          # no outline to clear it: keep the conservative verdict
+                if any(pz.intersects(o) for pz in _pad_shapes(t)):
+                    return True
+        return False
+
+    cross_side = 0
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
             a, b = cys[names[i]][0], cys[names[j]][0]
             ov = rect_overlap(a, b)
             if ov <= 1e-6:
+                continue
+            if not _same_side_or_th_contact(names[i], names[j]):
+                cross_side += 1
                 continue
             rec = {"pair": [names[i], names[j]], "area_mm2": round(ov, 4),
                    "shape": "bbox"}
@@ -710,6 +757,7 @@ def score(snap, args):
         "shape_exact": n_exact, "shape_total": len(shapes),
         "cleared_by_outline": len(cleared), "cleared": cleared[:10],
         "margin_mm": args.courtyard_margin,
+        "cross_side_skipped": cross_side,
         "margin_level": IPC_LEVEL.get(round(args.courtyard_margin, 3),
                                       "not an IPC-7351B level"),
         "at_other_levels": overlaps_at_levels(snap, overlaps)

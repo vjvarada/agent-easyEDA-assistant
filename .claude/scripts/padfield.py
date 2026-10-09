@@ -268,6 +268,9 @@ return out;""", timeout=120)
     for key in sorted(targets):
         p, (ccx, ccy), comp = pad_of[key]
         net = p.get("net")
+        # THE TAB LIVES ON THE PAD'S OWN LAYER (a bottom-side terminal's tab on
+        # TOP would join its vias to nothing -- stratos2-pdb 2026-10-08).
+        lay = 2 if comp.get("layer") == 2 else 1
         px, py = p["at_mm"]
         if net not in regions:
             print(f"  {key:<8} {net}: no region on this net -- skipped")
@@ -331,7 +334,7 @@ return out;""", timeout=120)
         via_pts = [(v["x"], v["y"]) for v in geom["vias"] if v["net"] == net]
         at_via = lambda q: any(math.hypot(q[0] - w[0], q[1] - w[1]) < 0.12 for w in via_pts)
         stubs = [sg for sg in geom["segs"]
-                 if sg.get("net") == net and sg.get("layer") == LAYER_TOP
+                 if sg.get("net") == net and sg.get("layer") == lay
                  and math.dist(tuple(sg["a"]), tuple(sg["b"])) <= 3.0
                  and (at_via(tuple(sg["a"])) or at_via(tuple(sg["b"])))]
         for _ in range(4):
@@ -480,7 +483,7 @@ return out;""", timeout=120)
                 if merged.geom_type == "Polygon":
                     pts = [(round(x, 4), round(y, 4))
                            for x, y in merged.exterior.coords[:-1]]
-            ok, why = poly_ok(pts, net, gsub, skip, own=owns)
+            ok, why = poly_ok(pts, net, gsub, skip, layer=lay, own=owns)
             if not ok:
                 bad = "tab: " + why
                 continue
@@ -508,7 +511,7 @@ return out;""", timeout=120)
         for vx, vy in vias:
             plan["vias"].append({"net": net, "at": [round(vx, 4), round(vy, 4)],
                                  "drill": drill, "diameter": dia})
-        plan["fills"].append({"net": net, "layer": "TOP", "pad": key,
+        plan["fills"].append({"net": net, "layer": "BOTTOM" if lay == 2 else "TOP", "pad": key,
                               "points": [[q[0], q[1]] for q in pts]})
         # keep the running geometry honest for the next terminal
         geom["vias"] = [v for v in geom["vias"] if (v["x"], v["y"]) not in skip]
@@ -581,7 +584,7 @@ for (const f of fills) {{
   src.push(f.points[0][0] / M, f.points[0][1] / M);
   const poly = eda.pcb_MathPolygon.createComplexPolygon(src);
   if (!poly) continue;
-  const prim = await eda.pcb_PrimitiveFill.create(1, poly, f.net);
+  const prim = await eda.pcb_PrimitiveFill.create(f.layer === 'BOTTOM' ? 2 : 1, poly, f.net);
   if (prim) madeF++;
 }}
 return {{killedV, killedS, killedF, madeV, madeF}};"""
