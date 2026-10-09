@@ -30,6 +30,15 @@ Usage:
     python silkname.py                # dry run: report solve + collisions
     python silkname.py --apply       # checkpoint, write, read-back verify
     python silkname.py --size 32 --lw 6 --gap 0.15
+    python silkname.py --match '^[RCL][0-9]+$' --size 30 --own-body-cost 60
+
+--match restyles and re-places ONLY the designators it matches (anchored
+regex); every other visible label keeps its position and size and is a FIXED
+obstacle the matched labels must clear. A label whose alignMode is not CENTER
+is blocked out over every anchor it could have (2w x 2h round its anchor).
+--own-body-cost prices a label over its OWN part's body (default 4 per mm2,
+which lets a big IC carry its name on itself); for passives "not obscured by
+the part" means price it like a foreign body (60).
 """
 from __future__ import annotations
 
@@ -37,6 +46,7 @@ import argparse
 import json
 import math
 import pathlib
+import re
 import sys
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
@@ -141,10 +151,22 @@ def solve(args):
 
     placed_labels = []                        # (box, des)
     result, misses = [], []
+    want = (lambda d: bool(args.match.search(d))) if args.match else (lambda d: True)
+    for a in attrs:                           # labels this run leaves alone
+        if want(a[2]):
+            continue
+        rot = 90 if int(round(a[7] or 0)) % 180 == 90 else 0
+        w_, h_ = label_wh(a[2], a[5] or args.size, rot)
+        ax, ay = a[3] * MM, a[4] * MM
+        if a[8] == ALIGN_CENTER:
+            placed_labels.append(((ax - w_ / 2, ay - h_ / 2,
+                                   ax + w_ / 2, ay + h_ / 2), a[2]))
+        else:                                 # anchor side unknown: block all
+            placed_labels.append(((ax - w_, ay - h_, ax + w_, ay + h_), a[2]))
     order = sorted((d for d in by_des if d in comps and d in cys
-                    and on_board(d)), key=crowding)
-    parked = [d for d in by_des if d in comps and (d not in cys
-              or not on_board(d))]
+                    and on_board(d) and want(d)), key=crowding)
+    parked = [d for d in by_des if d in comps and want(d)
+              and (d not in cys or not on_board(d))]
 
     for des in order:
         box = cys[des][0]
@@ -200,7 +222,7 @@ def solve(args):
                 for d2, (b2, _s) in cys.items():
                     _hit, a = boxes_overlap(lbox, b2)
                     if a:
-                        cost += (4 if d2 == des else 60) * a
+                        cost += (args.own_body_cost if d2 == des else 60) * a
                 if best is None or cost < best[0]:
                     best = (cost, cx, cy, rot, lbox)
         if best is None:
@@ -229,7 +251,7 @@ def solve(args):
                     for d2, (b2, _s) in cys.items():
                         a = boxes_overlap(lbox, b2)[1]
                         if a:
-                            cost += (4 if d2 == des else 60) * a
+                            cost += (args.own_body_cost if d2 == des else 60) * a
                     if best is None or cost < best[0]:
                         best = (cost, cx, cy, 0, lbox)
                 if best is not None:
@@ -256,6 +278,11 @@ def main(argv):
     p.add_argument("--lw", type=float, default=6, help="lineWidth, mil")
     p.add_argument("--gap", type=float, default=0.15,
                    help="label-to-part gap, mm")
+    p.add_argument("--match", type=re.compile, default=None,
+                   help="regex: restyle/re-place only these designators; "
+                        "the rest are fixed obstacles")
+    p.add_argument("--own-body-cost", type=float, default=4.0,
+                   help="cost per mm2 of a label over its own part's body")
     p.add_argument("--apply", action="store_true")
     args = p.parse_args(argv)
     preflight()

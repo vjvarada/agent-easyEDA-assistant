@@ -546,7 +546,9 @@ def build_pcb(board: str, dest: Path) -> tuple[bool, str]:
                         "--frames-json", str(dest / "pcbblocks.json")],
                        capture_output=True, text=True, cwd=str(ROOT), env=env)
     if r.returncode != 0:
-        return False, (r.stderr or r.stdout or "boardview_k failed").strip()[-300:]
+        # a native crash (a C extension faulting) exits non-zero with NO output; without the code the panel
+        # said only "boardview_k failed" while the identical command run from a shell worked (2026-10-03)
+        return False, (r.stderr or r.stdout or f"boardview_k failed (exit {r.returncode}, no output)").strip()[-300:]
     # Match the phrase, not the substring: a board called "st-RAT-os2" lives under a path
     # that contains "rat", and a bare `"rat" in line` returned the output FILE PATH as the
     # status note (seen 2026-09-13 on stratos2-avionics-kicad).

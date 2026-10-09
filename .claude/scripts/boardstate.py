@@ -100,6 +100,12 @@ STAGES = [
             "pcbplace rejects UNKNOWN PLAN KEYS as a hard error. A plan that said "
             "`rot` where the schema says `rotation` had its angles silently "
             "dropped and the read-back verifier still reported a match.",
+            "RF SECTION: plan it BEFORE placing it -- boards/<b>/rf-plan.json (zone, RF nets, "
+            "reference layer, fence offset/pitch, stitch gap, shield-can decision). A via fence "
+            "needs +-(trace hw + gap + via) of clear space beside every RF run, a can needs its "
+            "wall band and every RF part inside it, and stitching needs open GND area: all three "
+            "are PLACEMENT room that routing cannot add without re-placing the block (rfcheck "
+            "P1-P5; owner, 2026-10-03, before the OpenLST radio).",
         ],
         "gates": [
             {"label": "hard gates / cost ranks / domain intent",
@@ -117,6 +123,9 @@ STAGES = [
             {"label": "satellites at the pin they serve",
              "cmd": ["python", "{S}/servescheck.py", "--board", "{board}"],
              "doc": "pcb", "blocking": False},
+            {"label": "RF room: fence, GND-pad vias, stitch sites, shield-can band (rfcheck P1-P5)",
+             "cmd": ["python", "{S}/rfcheck.py", "--board", "{board}", "--snapshot", "{snap}"],
+             "doc": None, "blocking": False},
         ],
         "handoff": "USER fine-tunes the placement by hand and LOCKS what they "
                    "decide. Then run learnplace.py on the before/after pair and "
@@ -254,6 +263,12 @@ STAGES = [
             "duty heats copper like 0.74 A. The peak sets the IR DROP, a different "
             "test against a different budget. Gating thermals on the peak condemns "
             "correct copper; gating IR drop on the RMS passes a rail that sags.",
+            "RF lines go on TOP only, over an Inner1 that carries NO track anywhere in the RF "
+            "zone (TI AN094 9.6 / AN096 7.5: 'Layer two is a complete ground plane and is not used "
+            "for any routing'), and no other net's via within trace hw + 3 x dielectric of an RF "
+            "trace -- its antipad opens the plane under the line. Draw the fence GND vias WITH "
+            "the RF trace, at rf-plan's offset and pitch: added afterwards they find the space "
+            "already taken. And pass routecheck --board: the bare matrix is 6 mil.",
         ],
         "gates": [
             {"label": "routing ladder current (routeorder --check)",
@@ -265,6 +280,9 @@ STAGES = [
             {"label": "every power net in ONE piece (netconnect, from the copper)",
              "cmd": ["python", "{S}/netconnect.py", "--board", "{board}"],
              "doc": "pcb", "blocking": True},
+            {"label": "RF: lines on TOP over an unrouted Inner1, fence drawn with the line (rfcheck C1/C2)",
+             "cmd": ["python", "{S}/rfcheck.py", "--board", "{board}", "--refresh"],
+             "doc": "pcb", "blocking": False},
             {"label": "DRC (run pcb_Drc.check(false,true,true) -- all three args)",
              "cmd": None, "doc": "pcb", "blocking": True,
              "manual": "DRC must be 0 before leaving this stage."},
@@ -294,6 +312,11 @@ STAGES = [
             "The GND pours RE-CUT every power region (a plane pour claims the "
             "space between them, and its own vias anti-pad through them), so "
             "re-run planecheck AFTER this stage, not only in E.",
+            "Stitch an RF zone at the VENDOR board's density, not the board-wide lambda/20 "
+            "grid: TI's CC1101-CC1190EM 869 MHz has a GND via within 2.4 mm of the next for 90 % "
+            "of its 249 vias (lambda/20 at the PA's 3rd harmonic is 3.2 mm; at the carrier "
+            "8 mm). Every RF-part GND pad gets its own via; a shield-can frame gets a via ring "
+            "at the fence pitch. rfcheck C3 / P4.",
         ],
         "gates": [
             {"label": "no foreign-net pad on a fill",
@@ -304,6 +327,9 @@ STAGES = [
              "doc": "pcb", "blocking": False},
             {"label": "power planes still good after the GND pours (planecheck)",
              "cmd": ["python", "{S}/planecheck.py", "--board", "{board}"],
+             "doc": "pcb", "blocking": True},
+            {"label": "RF zone: Inner1 continuous, fence gaps, stitch density, can ring (rfcheck)",
+             "cmd": ["python", "{S}/rfcheck.py", "--board", "{board}", "--refresh"],
              "doc": "pcb", "blocking": True},
         ],
         "handoff": None,

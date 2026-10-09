@@ -238,6 +238,14 @@ def to_designators(d: dict, bd) -> dict:
     ref = {k: v["ref"] for k, v in (ann.get("parts") or {}).items() if v.get("ref")}
     if not ref or all(k == v for k, v in ref.items()):
         return d                                    # semantic board: nothing to rewrite
+    # An IR compiled with `designators_from` already carries DESIGNATORS, and mapping them again
+    # renames every designator that is also somebody's plan id: on stratos2-comms-v2 (2026-10-02)
+    # U13 (the CC1190) became U2 (the USB ESD part), U15 became U11, C3/C4/C7 changed block, and
+    # the hub drew the OpenLST front end round the wrong part. Ids already ALL designators -> leave.
+    ids = {b["anchor"] for b in d["blocks"]} | {q["id"] for b in d["blocks"] for q in b["parts"]}
+    if ids <= set(ref.values()):
+        d["_ids"] = "designators (ir.json designators_from), not plan ids"
+        return d
 
     def one(i):
         return ref.get(i, i)

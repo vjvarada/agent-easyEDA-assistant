@@ -161,6 +161,13 @@ def main(argv):
 
     plan = json.loads(pathlib.Path(args.plan).read_text(encoding="utf-8"))
     pads = json.loads(pathlib.Path(args.pads).read_text(encoding="utf-8"))
+    # the default pads file is whatever board last wrote it: on 2026-10-03 it was another board's from two
+    # weeks earlier and reported pads (+5V, BENCH_3V3) that do not exist on the board being routed
+    import time as _t
+    _age_h = (_t.time() - pathlib.Path(args.pads).stat().st_mtime) / 3600
+    if _age_h > 24 and not args.json:
+        print(f"WARNING: pads file {args.pads} is {_age_h / 24:.1f} days old -- its pad findings may be another "
+              f"board's; refresh it, or pass --pads with an empty list to check the plan against itself only")
 
     traces = plan.get("traces", [])
     vias = plan.get("vias", [])

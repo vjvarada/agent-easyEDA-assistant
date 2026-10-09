@@ -53,11 +53,25 @@ reach anything. That is what makes this surgical instead of a routing problem.
   editor, and a merge destroys the absorbed net silently)
 - accept a pin name the vendor symbol does not define (pin ROLES come from the
   symbol/datasheet, never from the net a board happens to put on a pin)
-- run when the live document is not the board's own (checks `board.json`)
+- run when the live document is not the board's own (checks `board.json`, and
+  its `projectUuid` when recorded: a Save-As copy keeps the parent's document
+  uuids, so only the PROJECT tells stratos2-comms from stratos2-comms-v2)
 - write anything without a checkpoint of BOTH documents
+
+## Swapping two pins (`--swap U1.35<->U1.37`)
+
+The move refuses a target pin that carries a net, so a swap could only go
+through a spare pin in three moves -- and the plan edit is a text replace, so
+the detour also rewrites that spare pin's no-connect entry and any history
+list naming it. A swap moves NO geometry: each pin keeps its stub and its port
+position, the stub is renamed to the other net and the port recreated with the
+other name; the two PAD_NET records trade strings in one write; plan.json,
+expected.json and ir.json are edited structurally (only the two nets' pin lists
+and U1's pin->net map), never by text replace.
 
 Usage:
   python netmove.py --board <b> --move "NET:U1.PINNAME->U1.PINNAME" [--move ...]
+  python netmove.py --board <b> --swap "U1.35<->U1.37"     # numbers or names
   python netmove.py --board <b> --move ... --apply
 Dry run is the default and prints every one of the four edits.
 """
@@ -98,17 +112,65 @@ def parse_move(s):
     return {"net": net.strip(), "des": d1, "from_pin": p1, "to_pin": p2}
 
 
+def parse_swap(s):
+    m = re.match(r"^\s*(\w+)\.(\S+?)\s*<->\s*(\w+)\.(\S+?)\s*$", s)
+    if not m:
+        sys.exit(f"--swap must look like U1.35<->U1.37   (got {s!r})")
+    d1, p1, d2, p2 = m.groups()
+    if d1 != d2:
+        sys.exit(f"swapping between different components ({d1}, {d2}) is a "
+                 f"netlist change, not a pin swap")
+    return {"des": d1, "pins": [p1, p2]}
+
+
+def resolve_pin(des, lcsc, by_name, by_num, nm):
+    """(number, name) for a pin given by either; exits on an unknown pin."""
+    if nm in by_name:
+        return by_name[nm], nm
+    if nm in by_num:
+        return nm, by_num[nm]
+    sys.exit(f"{des} ({lcsc}) has no pin named {nm!r}. Pin names come from "
+             f"the vendor symbol; check pinmap.json / symbol-metrics.json.")
+
+
 def symbol_pins(board, lcsc):
-    """{pin_name: pin_number} from the measured symbol cache (vendor names)."""
-    pm = json.loads((board_dir(board) / "pinmap.json").read_text(encoding="utf-8"))
-    if lcsc not in pm:
-        sys.exit(f"{lcsc} not in pinmap.json -- run schlayout --measure first")
+    """{pin_name: pin_number} from the measured symbol cache (vendor names).
+
+    boards/<b>/pinmap.json when the board has one, else the shared measured
+    cache (cache/symbol-metrics.json `pinnames`) -- neither comms board has a
+    pinmap.json, so without the fallback this tool could not run on them."""
     by_name, by_num = {}, {}
-    for entry in pm[lcsc]["pins"]:
-        num, name = str(entry[0]), str(entry[1])
+    pmf = board_dir(board) / "pinmap.json"
+    if pmf.exists():
+        pm = json.loads(pmf.read_text(encoding="utf-8"))
+        if lcsc not in pm:
+            sys.exit(f"{lcsc} not in pinmap.json -- run schlayout --measure first")
+        pairs = [(str(e[0]), str(e[1])) for e in pm[lcsc]["pins"]]
+    else:
+        sm = json.loads((pathlib.Path(__file__).resolve().parent / "cache" /
+                         "symbol-metrics.json").read_text(encoding="utf-8"))
+        if lcsc not in sm or not sm[lcsc].get("pinnames"):
+            sys.exit(f"{lcsc} has no pinmap.json entry and no measured pin "
+                     f"names in cache/symbol-metrics.json -- run "
+                     f"schlayout --measure {lcsc}")
+        pairs = [(str(k), str(v)) for k, v in sm[lcsc]["pinnames"].items()]
+    for num, name in pairs:
         by_name.setdefault(name, num)
         by_num[num] = name
     return by_name, by_num
+
+
+def check_project(bj):
+    """Refuse when board.json records a projectUuid and the open project is
+    another one (a Save-As copy shares every document uuid with its parent)."""
+    want = bj.get("projectUuid")
+    if not want:
+        return
+    got = exj("const p = await eda.dmt_Project.getCurrentProjectInfo();"
+              "return JSON.stringify(p ? p.uuid : null);")
+    if got != want:
+        sys.exit(f"the open project is {str(got)[:8]}..., not this board's "
+                 f"{want[:8]}... (board.json projectUuid) -- refusing")
 
 
 def lcsc_of(board, des):
@@ -189,7 +251,8 @@ for(let i=0;i<ids.length;i+=200){
   for(const c of (b||[])){
     if(!c) continue;
     if((c.subPartName||c.partId)!==%s) continue;
-    ports.push({id:c.primitiveId, x:c.x, y:c.y, rot:c.rotation});
+    ports.push({id:c.primitiveId, x:c.x, y:c.y, rot:c.rotation, net:c.net,
+                kind:(c.component&&c.component.name)||''});
   }
 }
 return JSON.stringify({comp:{x:comp.x,y:comp.y}, from:from, to:to,
@@ -216,6 +279,97 @@ def outward(pin):
     """Unit direction the stub leaves the pin, from the pin's own rotation."""
     r = int(round((pin.get("rot") or 0))) % 360
     return {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}.get(r, (1, 0))
+
+
+def port_dir(port):
+    """createNetPort direction of an existing marker ('Netport-IN' -> 'IN').
+
+    The replacement must be the SAME glyph: a hard-coded 'BI' turned two of
+    stratos2-comms-v2's Netport-IN markers into bidirectional pennants in a
+    sheet where every port is IN (schgen's convention)."""
+    kind = (port or {}).get("kind") or ""
+    d = kind.rsplit("-", 1)[-1].upper()
+    return d if d in ("IN", "OUT", "BI") else "BI"
+
+
+def restub(wire, line, net, port_id, px, py, rot, direction="BI"):
+    """Set a stub wire's line + net, recreate its net port, normalise the stub.
+
+    Shared by --move (new line on the target pin) and --swap (same line, other
+    net). Returns False when a zero-length segment survives."""
+    ok = True
+    # createNetPort REWRITES the wire it lands on: verified 2026-08-25, a
+    # stub set to [990,-335, 960,-335] came back as
+    # [995,-335, 995,-335, 960,-335, 995,-335] once the port was created --
+    # the port snapped to its own attach point (995, not the 990 asked for)
+    # and left a ZERO-LENGTH segment behind. A zero-length wire strands a
+    # pin in the schematic while the PCB still shows the net, and a later
+    # sync bricks it. The sibling move came out clean, so this is timing,
+    # not determinism -- which is exactly why the wire is re-read and
+    # normalised AFTER the port exists rather than before.
+    #
+    # The OLD PORT must be gone before anything else happens, proven by a read.
+    # 2026-10-04 (stratos2-comms-v2, swap U1.35<->U1.37): modify-wire THEN
+    # delete(port) left both old ports in place while every return looked fine,
+    # so each stub carried two names and schlint found STACK_PRES_MCU merged
+    # into FEM_LNA_EN_MCU. The same delete(id), issued on its own a minute
+    # later, returned true and took. Delete first, read back, retry once, and
+    # refuse to create the new port over a survivor.
+    r = exj("""
+const W=%s, LINE=%s, NET=%s, PORT=%s, PX=%s, PY=%s, ROT=%s, DIR=%s;
+const nap = ms => new Promise(r=>setTimeout(r,ms));
+if (PORT) {
+  await eda.sch_PrimitiveComponent.delete(PORT);
+  await nap(400);
+  if (await eda.sch_PrimitiveComponent.get(PORT)) {
+    await eda.sch_PrimitiveComponent.delete([PORT]);
+    await nap(600);
+  }
+  if (await eda.sch_PrimitiveComponent.get(PORT))
+    return JSON.stringify({portGone: false});
+}
+const w = await eda.sch_PrimitiveWire.modify(W, {line: LINE, net: NET});
+const p = await eda.sch_PrimitiveComponent.createNetPort(DIR, NET, PX, PY, ROT);
+await new Promise(r=>setTimeout(r,500));
+let back = await eda.sch_PrimitiveWire.get(W);
+const raw = back ? back.line : null;
+// normalise: keep the pin end, and take the far end the PORT actually chose
+let fixed = null;
+if (raw && raw.length > 4) {
+  const pin = LINE.slice(2);                       // [pinX, pinY]
+  let far = null, best = -1;
+  for (let k = 0; k + 1 < raw.length; k += 2) {
+    const d = Math.abs(raw[k]-pin[0]) + Math.abs(raw[k+1]-pin[1]);
+    if (d > best) { best = d; far = [raw[k], raw[k+1]]; }
+  }
+  fixed = [pin[0], pin[1], far[0], far[1]];
+  await eda.sch_PrimitiveWire.modify(W, {line: fixed, net: NET});
+  await new Promise(r=>setTimeout(r,400));
+  back = await eda.sch_PrimitiveWire.get(W);
+}
+const L = back ? back.line : [];
+let degenerate = false;
+for (let k = 0; k + 3 < L.length; k += 4)
+  if (L[k] === L[k+2] && L[k+1] === L[k+3]) degenerate = true;
+return JSON.stringify({wireOk: !!w, portOk: !!p, raw: raw, fixed: fixed,
+                       line: L, net: back ? back.net : null,
+                       degenerate: degenerate});
+""" % (json.dumps(wire), json.dumps(line), json.dumps(net),
+       json.dumps(port_id), px,
+       py, rot, json.dumps(direction)))
+    if r.get("portGone") is False:
+        sys.exit(f"  !! net port {port_id} would not delete -- nothing created "
+                 f"for {net}. Stopping before the PCB write: restore the "
+                 f"schematic checkpoint above if an earlier stub was changed.")
+    print(f"  {net}: wire={r['wireOk']} port={r['portOk']} "
+          f"line={r['line']} net={r['net']!r}")
+    if r.get("fixed"):
+        print(f"      port rewrote the stub to {r['raw']} -- normalised")
+    if r.get("degenerate"):
+        print(f"      !! ZERO-LENGTH SEGMENT REMAINS on {net} -- fix by "
+              f"hand before any PCB sync")
+        ok = False
+    return ok
 
 
 # ---------------------------------------------------------------------- PCB
@@ -337,18 +491,228 @@ def patch_expected(board, moves, apply_):
     return edits
 
 
+def _load(p):
+    txt = p.read_text(encoding="utf-8")
+    return json.loads(txt), txt.endswith("\n")
+
+
+def _dump(p, d, nl):
+    p.write_text(json.dumps(d, indent=1, ensure_ascii=False) + ("\n" if nl else ""),
+                 encoding="utf-8")
+
+
+def swap_files(board, des, a, b, net_a, net_b, apply_):
+    """Structural swap of pin a (net_a) <-> pin b (net_b) in plan.json (the two
+    nets' pin lists, by number or by name), expected.json and ir.json (the
+    part's pin->net map). Returns printable edit lines; a file that does not
+    hold exactly the expected assignment is reported, never guessed at."""
+    bd = board_dir(board)
+    out, bad = [], []
+    tok = {a[0]: b[0], b[0]: a[0], a[1]: b[1], b[1]: a[1]}   # number<->number, name<->name
+
+    p = bd / "plan.json"
+    plan, nl = _load(p)
+    for net, pin in ((net_a, a), (net_b, b)):
+        rows = [n for n in plan.get("nets", []) if n.get("name") == net]
+        hits = [(n, i) for n in rows for i, r in enumerate(n.get("pins", []))
+                if r in (f"{des}.{pin[0]}", f"{des}.{pin[1]}")]
+        if len(hits) != 1:
+            bad.append(f"plan.json: net {net} has {len(hits)} entries for "
+                       f"{des}.{pin[0]}/{pin[1]} (want exactly 1)")
+            continue
+        n, i = hits[0]
+        old = n["pins"][i]
+        new = f"{des}.{tok[old.split('.', 1)[1]]}"
+        out.append(f"plan.json     {net}: {old} -> {new}")
+        n["pins"][i] = new
+    if apply_ and not bad:
+        _dump(p, plan, nl)
+
+    p = bd / "expected.json"
+    if p.exists():
+        exp, nl = _load(p)
+        for net, pin, other in ((net_a, a, b), (net_b, b, a)):
+            refs = exp.get(net) or []
+            old, new = f"{des}.{pin[0]}", f"{des}.{other[0]}"
+            if refs.count(old) != 1:
+                bad.append(f"expected.json: {net} lists {old} "
+                           f"{refs.count(old)} time(s) (want 1)")
+                continue
+            out.append(f"expected.json {net}: {old} -> {new}")
+            exp[net] = sorted(new if r == old else r for r in refs)
+        if apply_ and not bad:
+            _dump(p, exp, nl)
+
+    p = bd / "ir.json"
+    if p.exists():
+        ir, nl = _load(p)
+        part = next((c for c in (ir.get("parts") or []) if c.get("id") == des), None)
+        m = (part or {}).get("nets") or {}
+        if m.get(a[0]) != net_a or m.get(b[0]) != net_b:
+            bad.append(f"ir.json: {des} pins {a[0]}/{b[0]} read "
+                       f"{m.get(a[0])!r}/{m.get(b[0])!r}, not {net_a}/{net_b}")
+        else:
+            out.append(f"ir.json       {des}.nets {a[0]}: {net_a} -> {net_b}, "
+                       f"{b[0]}: {net_b} -> {net_a}")
+            m[a[0]], m[b[0]] = net_b, net_a
+            if apply_ and not bad:
+                _dump(p, ir, nl)
+    return out, bad
+
+
+def run_swap(args, bj):
+    sw = parse_swap(args.swap)
+    des = sw["des"]
+    lcsc = lcsc_of(args.board, des)
+    by_name, by_num = symbol_pins(args.board, lcsc)
+    a, b = (resolve_pin(des, lcsc, by_name, by_num, nm) for nm in sw["pins"])
+    if a[0] == b[0]:
+        sys.exit("both sides of --swap are the same pin")
+    blocked = []
+
+    print("\n[PCB]")
+    activate(bj["pcbUuid"])
+    pn = pcb_padnets(des)
+    cid, pads = pn["cid"], pn["pads"]
+    print(f"  component {des} = {lcsc}, id {cid}, {len(pads)} PAD_NET records")
+    if a[0] not in pads or b[0] not in pads:
+        sys.exit(f"pad {a[0]} or {b[0]} has no PAD_NET record")
+    net_a, net_b = pads[a[0]][1], pads[b[0]][1]
+    if not net_a or not net_b or net_a == net_b:
+        sys.exit(f"a swap needs two pins on two different nets; pad {a[0]} "
+                 f"carries {net_a!r}, pad {b[0]} carries {net_b!r} "
+                 f"(use --move for an unconnected target)")
+    print(f"  pad {a[0]} ({a[1]}) {net_a!r} -> {net_b!r}")
+    print(f"  pad {b[0]} ({b[1]}) {net_b!r} -> {net_a!r}")
+    pcb_changes = {a[0]: net_b, b[0]: net_a}
+
+    print("\n[SCHEMATIC]")
+    activate(bj["schUuid"])
+    sch_plan = []
+    for pin, net, other in ((a, net_a, net_b), (b, net_b, net_a)):
+        st = sch_state(des, net, pin[0], pin[0])
+        if st.get("err"):
+            blocked.append(st["err"])
+            continue
+        fp = st.get("from")
+        if not fp:
+            blocked.append(f"pin {pin[0]} not found on the symbol")
+            continue
+        stubs = stub_for_pin(st["wires"], fp)
+        if len(stubs) != 1:
+            blocked.append(f"{net}: expected exactly 1 stub wire of net {net} "
+                           f"on pin {pin[0]}, found {len(stubs)} -- the sheet "
+                           f"disagrees with the PCB, or the pin is not a simple "
+                           f"stub; swap it by hand")
+            continue
+        dx, dy = outward(fp)
+        ox, oy = fp["x"] + dx * STUB, fp["y"] + dy * STUB
+        port = next((q for q in st["ports"]
+                     if abs(q["x"] - ox) < 6 and abs(q["y"] - oy) < 2), None)
+        if not port:
+            blocked.append(f"{net}: no net-port marker found outboard of pin "
+                           f"{pin[0]} near ({ox},{oy})")
+            continue
+        ln = stubs[0]["line"]
+        pts = ln if isinstance(ln[0], list) else [ln[i:i + 2] for i in range(0, len(ln), 2)]
+        far = max(pts, key=lambda q: abs(q[0] - fp["x"]) + abs(q[1] - fp["y"]))
+        rot = {(1, 0): 180, (-1, 0): 0, (0, 1): 270, (0, -1): 90}[(dx, dy)]
+        sch_plan.append({"net": other, "wire": stubs[0]["id"],
+                         "line": [far[0], far[1], fp["x"], fp["y"]],
+                         "port": port["id"], "port_xy": [port["x"], port["y"]],
+                         "port_rot": rot, "dir": port_dir(port)})
+        print(f"  pin {pin[0]} @{fp['x']},{fp['y']}: stub {stubs[0]['id']} "
+              f"{net} -> {other} (line kept {sch_plan[-1]['line']})")
+        print(f"      port {port['id']} @({port['x']},{port['y']}) -> recreate "
+              f"as {other} rot {rot} dir {port_dir(port)}")
+    activate(bj["pcbUuid"])          # hand the user's PCB tab back after the read
+
+    print("\n[FILES]")
+    edits, bad = swap_files(args.board, des, a, b, net_a, net_b, False)
+    for e in edits:
+        print(f"  {e}")
+    blocked += bad
+    if blocked:
+        print("\nREFUSING:")
+        for x in blocked:
+            print(f"  - {x}")
+        return 1
+    if not args.apply:
+        print("\ndry run -- nothing written. Re-run with --apply.")
+        return 0
+
+    print("\n[APPLY]")
+    ok = True
+    activate(bj["schUuid"])
+    ck = checkpoint(f"pre netmove swap (schematic): {args.swap}")
+    if not ck:
+        sys.exit("  refusing to write without a schematic checkpoint")
+    print(f"  schematic checkpoint {ck}")
+    for sp in sch_plan:
+        ok &= restub(sp["wire"], sp["line"], sp["net"], sp["port"],
+                     sp["port_xy"][0], sp["port_xy"][1], sp["port_rot"],
+                     sp["dir"])
+
+    activate(bj["pcbUuid"])
+    ck = checkpoint(f"pre netmove swap (PCB): {args.swap}")
+    if not ck:
+        sys.exit("  refusing to write without a PCB checkpoint")
+    print(f"  PCB checkpoint {ck}")
+    res = pcb_write_padnets(cid, pcb_changes)
+    print(f"  PAD_NET patched={res['patched']} setDocumentSource={res['setOk']}"
+          f"  copper {res['before']} -> {res['after']}")
+    if res["lost"]:
+        print(f"  !! the whole-document write DESTROYED {res['lost']} existing "
+              f"trace/via primitive(s) -- someone edited the board between the "
+              f"read and the write. RESTORE THE CHECKPOINT ABOVE.")
+        ok = False
+    swap_files(args.board, des, a, b, net_a, net_b, True)
+    print("  plan.json + expected.json + ir.json written")
+
+    print("\n[VERIFY]")
+    after = pcb_padnets(des)["pads"]
+    for pin, want in ((a, net_b), (b, net_a)):
+        got = after[pin[0]][1]
+        ok &= got == want
+        print(f"  PCB pad {pin[0]}={got!r}  {'ok' if got == want else 'MISMATCH'}")
+    activate(bj["schUuid"])
+    for pin, want in ((a, net_b), (b, net_a)):
+        st = sch_state(des, want, pin[0], pin[0])
+        n = len(stub_for_pin(st["wires"], st["from"])) if st.get("from") else 0
+        # the port count is the check that matters: two markers on one stub is
+        # a SHORT between their nets, and a stub count cannot see it
+        fp = st.get("from") or {}
+        dx, dy = outward(fp) if fp else (1, 0)
+        ox, oy = fp.get("x", 0) + dx * STUB, fp.get("y", 0) + dy * STUB
+        here = [q.get("net") for q in st["ports"]
+                if abs(q["x"] - ox) < 6 and abs(q["y"] - oy) < 2]
+        good = n == 1 and here == [want]
+        ok &= good
+        print(f"  sheet pin {pin[0]}: {n} stub(s) of {want}, port(s) {here}  "
+              f"{'ok' if good else 'MISMATCH'}")
+    activate(bj["pcbUuid"])
+    print("\nNow run:  python .claude/scripts/schlint.py "
+          f"boards/{args.board}/expected.json")
+    return 0 if ok else 1
+
+
 # ---------------------------------------------------------------------- main
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--board", required=True)
-    ap.add_argument("--move", action="append", required=True,
-                    help='"NET:U1.GPIO9->U1.GPIO25", repeatable')
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--move", action="append",
+                   help='"NET:U1.GPIO9->U1.GPIO25", repeatable')
+    g.add_argument("--swap", help='"U1.35<->U1.37" (numbers or vendor names)')
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args(argv)
 
     preflight()
     bj = json.loads((board_dir(args.board) / "board.json").read_text("utf-8"))
+    check_project(bj)
+    if args.swap:
+        return run_swap(args, bj)
     moves = [parse_move(s) for s in args.move]
 
     # resolve pin NAMES to numbers against the vendor symbol
@@ -473,55 +837,10 @@ def main(argv):
     print(f"  schematic checkpoint {ck}")
     for sp in sch_plan:
         net = sp["mv"]["net"]
-        # createNetPort REWRITES the wire it lands on: verified 2026-08-25, a
-        # stub set to [990,-335, 960,-335] came back as
-        # [995,-335, 995,-335, 960,-335, 995,-335] once the port was created --
-        # the port snapped to its own attach point (995, not the 990 asked for)
-        # and left a ZERO-LENGTH segment behind. A zero-length wire strands a
-        # pin in the schematic while the PCB still shows the net, and a later
-        # sync bricks it. The sibling move came out clean, so this is timing,
-        # not determinism -- which is exactly why the wire is re-read and
-        # normalised AFTER the port exists rather than before.
-        r = exj("""
-const W=%s, LINE=%s, NET=%s, PORT=%s, PX=%s, PY=%s, ROT=%s;
-const w = await eda.sch_PrimitiveWire.modify(W, {line: LINE, net: NET});
-if (PORT) await eda.sch_PrimitiveComponent.delete(PORT);
-const p = await eda.sch_PrimitiveComponent.createNetPort('BI', NET, PX, PY, ROT);
-await new Promise(r=>setTimeout(r,500));
-let back = await eda.sch_PrimitiveWire.get(W);
-const raw = back ? back.line : null;
-// normalise: keep the pin end, and take the far end the PORT actually chose
-let fixed = null;
-if (raw && raw.length > 4) {
-  const pin = LINE.slice(2);                       // [pinX, pinY]
-  let far = null, best = -1;
-  for (let k = 0; k + 1 < raw.length; k += 2) {
-    const d = Math.abs(raw[k]-pin[0]) + Math.abs(raw[k+1]-pin[1]);
-    if (d > best) { best = d; far = [raw[k], raw[k+1]]; }
-  }
-  fixed = [pin[0], pin[1], far[0], far[1]];
-  await eda.sch_PrimitiveWire.modify(W, {line: fixed, net: NET});
-  await new Promise(r=>setTimeout(r,400));
-  back = await eda.sch_PrimitiveWire.get(W);
-}
-const L = back ? back.line : [];
-let degenerate = false;
-for (let k = 0; k + 3 < L.length; k += 4)
-  if (L[k] === L[k+2] && L[k+1] === L[k+3]) degenerate = true;
-return JSON.stringify({wireOk: !!w, portOk: !!p, raw: raw, fixed: fixed,
-                       line: L, net: back ? back.net : null,
-                       degenerate: degenerate});
-""" % (json.dumps(sp["wire"]), json.dumps(sp["line"]), json.dumps(net),
-       json.dumps((sp["port"] or {}).get("id")), sp["port_xy"][0],
-       sp["port_xy"][1], sp["port_rot"]))
-        print(f"  {net}: wire={r['wireOk']} port={r['portOk']} "
-              f"line={r['line']} net={r['net']!r}")
-        if r.get("fixed"):
-            print(f"      port rewrote the stub to {r['raw']} -- normalised")
-        if r.get("degenerate"):
-            print(f"      !! ZERO-LENGTH SEGMENT REMAINS on {net} -- fix by "
-                  f"hand before any PCB sync")
-            ok_sch = False
+        ok_sch &= restub(sp["wire"], sp["line"], net,
+                         (sp["port"] or {}).get("id"), sp["port_xy"][0],
+                         sp["port_xy"][1], sp["port_rot"],
+                         port_dir(sp["port"]))
 
     activate(bj["pcbUuid"])
     ck = checkpoint(f"pre netmove (PCB): {args.move}")

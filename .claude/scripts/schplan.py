@@ -179,7 +179,29 @@ def check_devices_live(ir: dict) -> list[str]:
     lcsc = sorted({p["lcsc"] for p in ir.get("parts", []) if p.get("lcsc")})
     if not lcsc:
         return []
-    code = (
+    # Chunked by COST (2026-09-30, stratos2-comms-v2): one getByLcscIds per id costs ~0.55 s,
+    # so ~75 ids plus two personal-library searches (~5 s each) ran past the 60 s client
+    # timeout and aborted schgen before the wipe. A BATCHED getByLcscIds resolves 5 ids in
+    # ~0.5 s and drops unknown ids from its result, so map the answer back by supplierId.
+    # SYS: ids keep their per-id fallback chain, one bridge call each.
+    found: dict = {}
+    plain = [i for i in lcsc if not i.startswith("SYS:")]
+    for k in range(0, len(plain), 25):
+        chunk = plain[k:k + 25]
+        got = json.loads(ex(
+            "const d = await eda.lib_Device.getByLcscIds(" + json.dumps(chunk) + ");"
+            "return JSON.stringify((d||[]).map(x => x && x.supplierId));", timeout=60))
+        for i in chunk:
+            found[i] = i in got
+    lcsc = [i for i in lcsc if i.startswith("SYS:")]
+    for sid in lcsc:
+        found.update(json.loads(ex(_sys_device_code([sid]), timeout=60)))
+    return [f"LCSC id {i} does not resolve to a device"
+            for i in plain + lcsc if not found.get(i)]
+
+
+def _sys_device_code(lcsc: list) -> str:
+    return (
         "const ids = " + json.dumps(lcsc) + ";"
         "const out = {};"
         "for (const id of ids) {"
@@ -206,9 +228,6 @@ def check_devices_live(ir: dict) -> list[str]:
         "  catch(e) { out[id] = false; } }"
         "return JSON.stringify(out);"
     )
-    found = json.loads(ex(code, timeout=60))
-    return [f"LCSC id {i} does not resolve to a device" for i in lcsc
-            if not found.get(i)]
 
 
 def main(argv: list[str]) -> int:

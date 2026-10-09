@@ -1230,13 +1230,441 @@ differ silently. The check is one `stat` against the clock and costs nothing.
 the work was done.** Related: [[a-solvers-self-report-is-not-evidence]],
 [[dont-assert-live-properties-from-plan-data]].
 
+## 2026-09-30 (stratos2-comms-v2: 209-part redraw)
+
+### Observation 74: a cosmetic primitive aborted a redraw before its net markers
+
+**Status:** ACTIONED
+**Date:** 2026-09-30
+**Session context:** V2 redraw after the B4377 SAW + TPS62933 bench-buck changes.
+**Skill:** schematic-generation, `schgen.py`
+**Type:** tool defect
+
+**Issue:** `sch_PrimitiveText.create` returned null for the last 12 of 32 block titles, late in a
+209-part draw in which every part and wire had drawn. `schgen` counted those as DRAW ERRORS and
+exited before the marker write, designators and label thinning, leaving a wired sheet with no net
+symbols. A frame or title carries no connectivity.
+
+**Resolution:** `draw_frames` retries each rectangle and title once after 600 ms; whatever is still
+refused is printed as a warning and the run continues. The first patch left a duplicated `for (`
+header in the generated JS, which cost a wiped sheet and a run on an HTTP 500. The generated JS is
+now checked with `node --check` before a live run.
+
+**Principle:** separate the errors that change the netlist from the ones that change the picture;
+only the first may abort a destructive run. And **syntax-check generated JS offline** before a
+live draw that wipes the sheet first.
+
+## 2026-10-03 (stratos2-comms-v2: bench buck placement review)
+
+### Observation 75: the hub turned already-axis-aligned pads a second time
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** `boardview_k.py --snapshot` (the hub's EasyEDA board render)
+**Type:** tool defect
+
+**Issue:** for a part missing from the footprint cache, the snapshot fallback drew each pad at the
+part's rotation. EasyEDA snapshot pads (`placescore._pad_mm`) are already the axis-aligned box, so a
+90-degree SOT-583 (U14) and SC-70 (U15) drew their pin rows as two solid bars -- a pin-level review
+of the buck was impossible from the hub.
+**Resolution:** angle 0 when the pad has no `rot_deg` (EasyEDA); kicadsnap's absolute angle unchanged.
+Same class as the double swap fixed in the placement checkers on 2026-10-02.
+
+### Observation 76: routecheck and plancheck judge every net at the board-wide 6 mil
+
+**Status:** ACTIONED (2026-10-03, same session)
+**Date:** 2026-10-03
+**Skill:** `routecheck.py`, `plancheck.py`
+**Type:** gate blind spot
+
+**Issue:** both score a plan with plancheck's global DRC matrix (R_TT/R_TP/...), not the net-class
+clearances in `netclasses.json`: a TPS62933 switch-node segment 6.19 mil from the BST pin was a
+"note", while pwr-buck needs 8 mil. Separately, plancheck's default `--pads .tmp/all-pads.json` was
+a 2026-09-19 file from another board: it reported pads (net +5V, BENCH_3V3) that do not exist there.
+**Workaround used:** inflate every 8-mil-class trace/via by 2 mil a side and re-run routecheck (the
+6 mil check then equals 8 mil against live pads); `--pads` an empty list so plancheck judges only the
+plan against itself (for a pair where BOTH nets are inflated the proxy demands 10 mil -- read those by hand).
+**Fix wanted:** per-class clearance (max of the two classes) from `netclasses.json` in both, and
+plancheck refusing a pads file older than the board's snapshot.
+**Actioned:** `routecheck --board <b>` takes each pair's net-class clearance from `netclasses.json` (max of the
+two, matrix as the floor) and prints which rule set it used; a synthetic +3V3 via 7 mil from a BENCH_3V3 pad
+passes without `--board` and FAILS with it. routecheck also prints its geometry cache's age and re-reads the live
+board past 15 min (the cache is not refreshed by placement writes). plancheck warns when its pads file is > 24 h old.
+
+**Principle:** a clearance gate must say WHICH rule it applied and HOW OLD its picture of the board is -- "0
+violations" from a global-minimum check on a cached snapshot is two unstated assumptions, and both were false here.
+
+### Observation 77: a vendor layout reproduced "near" is not the vendor layout
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** placement (staging composer, rigid-tile fit), `dsrules.py`
+**Type:** gate blind spot / method
+
+**Issue:** the TPS62933 bench buck tile was composed from TI's Fig. 12-2 and every satellite measured "near" its
+pin -- yet the 0.1 uF EMI cap sat half a pitch off (its VIN pad over the GND pin), the 10 uF was 2.3-2.7 mm out,
+and the output caps formed a row past the inductor so their GND return was 7.2 mm from the input caps'. No gate
+ran: dsrules had no TPS62933 entry. The LM66100's pose was then chosen on its VIN gap alone and boxed its only
+VOUT pin in (via 6.1 of 8 mil) -- pin 3, which looked like a second output, is CE.
+
+**Resolution:** a pad-edge audit against the datasheet's own layout bullets (`.tmp/bench-fit/benchaudit.py`),
+recomposition to TI's topology (CIN straddling VIN/GND, COUT beside the inductor sharing CIN's GND), keep-clear
+zones for every pin's escape in the tile search, and a DRAFT of the critical copper proven with routecheck at
+class clearance before anything was written. dsrules now carries TPS62933 + LM66100 rule sets, verified to fail
+the first placement and pass the corrected one.
+
+**Principle:** judge a power stage by its LOOPS and its pins' escapes, not by satellite distances -- and prove a
+placement routable by drafting the copper and running the live clearance gate on it, not by measuring gaps.
+
+### Observation 78: an RF via-room check that saw pads but not copper
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** `rfcheck.py` P1/P2/P5
+**Type:** gate blind spot (caught by the owner's eye)
+
+**Issue:** the OpenLST block was placed with rfcheck green; the owner saw its east end sitting over the bottom-layer
+SPI/LoRa column. P2 (a via per RF GND pad) and P5 (stitch sites) tested candidate vias against PADS only -- a via is
+on every layer, so existing tracks and vias of other nets on Inner1/Inner2/Bottom are obstacles too. With them
+counted, two CC1101 decaps had no legal GND via and the east end's stitch gap was 8 mm.
+**Resolution:** P1/P2/P5 sites must clear existing other-net copper on all layers (tracks + vias, 8 mil); the block
+moved 150 mil west (now 52/52, clear of every bottom track).
+**Principle:** a via site is judged against copper on EVERY layer it pierces -- the same lesson as the pull-up via
+drops, now in the gate rather than in one search.
+
+### Observation 79: an aggressor x victim crosstalk review missed victim x victim
+
+**Status:** ACTIONED
+**Date:** 2026-10-03
+**Skill:** RF / crosstalk review (`.tmp/rfreview/review.py`)
+**Type:** method gap
+
+**Issue:** the review paired aggressor nets (SPI, QSPI, USB, switch nodes) with victims (PPS, resets, RF) and flagged
+SPI0_MISO beside PPS. Fixing it showed PPS itself running 24 mm beside the MCU reset at a 0.15 mm edge gap -- a GNSS
+PPS edge is fast even at 1 Hz, so a "victim" can be the aggressor of another. The first reroute of RST_ASSERT then
+landed 7.9 mm beside SPI0_MOSI; re-running the same review caught it.
+**Resolution:** column re-spread; a keep-apart penalty in the router; review re-run after every fix.
+**Principle:** classify nets by EDGE RATE, not by function -- any net with fast edges is an aggressor to any
+high-impedance or edge-sensitive neighbour -- and re-run the review on the fix, because a reroute moves the coupling
+rather than removing it unless the router is told what to keep away from.
+
+### Observation 80: dsngen shipped no plane-net copper; a raster that rounds outward seals 0.4 mm escapes
+
+**Status:** ACTIONED (dsngen); OPEN (promote the exact-raster router out of .tmp)
+**Date:** 2026-10-04
+**Skill:** `dsngen.py`, `regioncheck.py`, routing on a dense fine-pitch board (`.tmp/autoroute/miniroute.py`)
+**Type:** obstacle-set gap + solver resolution bug
+
+**Issue:** (1) `dsngen` exported existing copper only for ROUTABLE nets, so with `--planes "GND,+3V3,..."` every GND
+drop, rail stub and plane via (259 segments, 175 vias on stratos2-comms-v2) was invisible to Freerouting. (2) A grid
+router that drew obstacles with PIL rectangles/lines rounded each one outward by up to a cell, which closed every
+0.4 mm-pitch QFN pin channel: 8 RP2350 nets reported "no path" that existed. (3) Seeding a net from its existing copper
+as ONE piece called CANH finished while its header end and its transceiver end were two pieces. (4) `regioncheck
+--vias` could not read the coppersnap via format (`{net,x,y,r}`).
+**Resolution:** dsngen now ships plane-net tracks as keepout polygons and plane vias as keepout circles; regioncheck
+reads both via formats; the router rasterises at cell centres (numpy distance), labels existing copper into pieces
+(joined through vias / TH pads) and treats unjoined pieces as targets. Freerouting still scored 12 unrouted / 622
+violations here (the existing fine-pitch copper sits under its clearance model) and EasyEDA's router added 2 segments
+and rolled the rest back -- the deliberate clearance-exact router routed everything that physically fits.
+**Principle:** an obstacle export or raster is part of the gate -- check it reproduces the board (counts per class) and
+that it is EXACT at the pitch that matters, before reading "no path" as a placement fact.
+
+### Observation 81: a pin swap whose verify counted stubs, not markers, shipped a merged net
+
+**Status:** ACTIONED
+**Date:** 2026-10-04
+**Skill:** `netmove.py` (new `--swap`), `edacheck.py`, board identity on a Save-As copy
+**Type:** unverified write + verify blind spot + identity ambiguity
+
+**Issue:** (1) `netmove` could not swap two pins: it refuses a target that carries a net, and the spare-pin detour's
+plan edit is a text replace that also rewrites the spare's no-connect entry and history lists. (2) The first `--swap`
+apply (stratos2-comms-v2, U1.35 <-> U1.37) ran modify-wire then `delete(port)`: both old net ports survived while every
+return looked fine, so each stub carried TWO names and schlint found STACK_PRES_MCU merged into FEM_LNA_EN_MCU. The
+tool's own VERIFY passed -- it counted stubs per pin, and a stub count cannot see a second marker. The same `delete(id)`
+issued alone a minute later returned true and took. (3) The recreated ports were hard-coded `BI` in a sheet where every
+port is `Netport-IN`. (4) The PCB write's loss check reported "DESTROYED 2" for two USB_DM segments EasyEDA merged
+into one straight run between the same endpoints (a 6 um kink) -- a count, not evidence of loss. (5) v2 shares v1's
+document uuids (Save-As), so a uuid-only `board.json` cannot say which board is open; edacheck let the last-sorted win.
+**Resolution:** `--swap` renames each pin's stub in place and recreates its port (no geometry moves), swaps the two
+PAD_NET strings in one write, edits plan/expected/ir structurally. `restub()` deletes the old port FIRST, reads it back,
+retries once, and stops before the PCB write if it survives; ports are recreated with the old marker's direction; the
+swap verify requires exactly one marker per stub carrying the wanted net. `board.json` takes `projectUuid`; netmove
+refuses a mismatched project and edacheck narrows shared uuids by the open project.
+**Principle:** verify the property that would be WRONG, not a proxy: a short between two labels lives in the marker
+count on the wire, so count markers. And diff a loss counter's primitives before believing or dismissing it.
+
+### Observation 82: a synchronous DOM click held the bridge reply; the tool called it "could not open"
+
+**Status:** ACTIONED
+**Date:** 2026-10-04
+**Skill:** `copperrebuild.py` (Tools > Copper Manager > Rebuild All through the DOM)
+**Type:** tool failure misread as an app state
+
+**Issue:** three runs printed "could not open the Copper Manager: None". The window was visible and focused and a
+100 ms timer took 102 ms, so nothing was throttled; the DOM helpers worked. The injected script's synchronous
+`clickEl(tools)` did not return before the bridge's 30 s limit, so the request failed with HTTP 500 and the tool
+reported `None` as if the menu were missing. The same click scheduled with `setTimeout(() => clickEl(el), 0)` opened
+the menu at once, and the full open + Rebuild All + close sequence then ran clean.
+**Resolution:** every click in OPEN_JS / REBUILD_JS is deferred and the script waits on its own timer.
+**Principle:** when a UI call times out, separate "the script never returned" from "the element is not there" before
+believing the message -- they print the same `None`.
+
+### Observation 83: a "short" through pad holes that the drill file never contains, and post holes no pad query can see
+
+**Status:** OPEN (gate change proposed)
+**Date:** 2026-10-05
+**Skill:** board-verifier stage-G sweep; `review-2026-10-05-prefab.md` B1
+**Type:** false blocking finding from reading the model instead of the manufacturing output
+
+**Issue:** the sweep reported J4 (USB-C, `USB-C_SMD-TYPE-C-31-M-12_1`) as a board-killing short:
+- four Top-only power pads carry a 0.36 mm `metallization:true` hole;
+- the Inner1 GND, Inner2 +3V3 and Bottom GND pours cover each drill 100 %.
+
+It also reported that the HRO locating-post holes were missing. The agent re-measured the pads and the pour coverage
+(both true), endorsed the finding, added two NPTH holes and six keep-out regions, and called it the top blocker.
+
+The exported Excel/Gerber says otherwise:
+- `Drill_PTH_Through.DRL` has NO hit at those pads. EasyEDA's generator does not drill a hole defined on a single-layer SMD pad.
+- `Drill_NPTH_Through.DRL` already held the two Ø0.60 post holes at (±2.900, 31.560). They are footprint "Slot Regions", invisible to `getAllPinsByPrimitiveId` / `pcb_PrimitivePad`.
+
+The added holes duplicated them exactly and were the only DRC rows on the board.
+
+**Resolution:** the duplicates and keep-outs were removed; B1 was withdrawn in the review and the fab README.
+
+**Proposed:** a fab-truth check that exports to scratch (`mfgexport --out .tmp/... --no-archive`) and judges hole
+findings against the drill files, and copper findings against the Gerbers, before any finding is called blocking.
+
+**Principle:** a manufacturing defect is a property of the MANUFACTURING FILES. Verify it there. Two true model facts
+(the pad has a hole; the plane covers it) composed into a false fab claim, because the step between the model and the
+film was assumed, not read.
+
+### Observation 84: an occluded EasyEDA window freezes setTimeout; every DOM tool then reports "None"
+
+**Status:** ACTIONED (workaround), tool change proposed
+**Date:** 2026-10-05
+**Skill:** `copperrebuild.py` and every DOM-driven tool
+
+**Issue:** after the owner switched back to VS Code, `copperrebuild` printed "could not open the Copper Manager: None"
+three times. A bare `await setTimeout(200)` did not resolve within the bridge's 30 s.
+- `document.visibilityState` was `hidden` although the window was neither minimized nor invisible. VS Code fully covered it, and Chromium's native occlusion tracking treats a covered window as hidden.
+- API calls with no timer kept working, so it looked like an app fault.
+
+**Resolution:** `SetWindowPos(hwnd, HWND_TOPMOST, ..., SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW)` made the
+document visible without taking keyboard focus. Rebuild All, DRC and the export then ran.
+
+**Proposed:** a 200 ms timer probe in edacheck and in each DOM tool, which names the cause ("EasyEDA window
+hidden/occluded") instead of printing None.
+
+### Observation 85: creating a track that overlaps a same-net collinear track splits the old one; deleting it leaves a stub
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** ad-hoc track replacement (the +5V Inner2 edge-track shift)
+
+**Issue:** this order left two 0.15 mm dangling stubs at the old corner points:
+1. new segments created first;
+2. the 13 old ones deleted by id.
+
+EasyEDA had split each old vertical segment where the new collinear one overlapped it, so the deleted id covered only
+part of it. The line count read 32 instead of 30.
+
+**Resolution:** deleted the two stubs by id + net + geometry; the count is back to 30.
+
+**Principle:** delete first, then create. Or re-read every same-net segment within a few mm afterwards, never only the
+ids you deleted.
+
+### Observation 86: the copper cache cannot say whether a via sits in a foreign fill; it reported 68 of 131 vias "inside"
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** `coppersnap.py` / `copper.json` pour rings, used for an ad-hoc "via inside foreign copper" test
+
+**Issue:** after the owner hand-moved 9 vias inside existing pours, a point-in-polygon test of each via against the
+cached Inner1 GND fill said the moved VDD_CC1101 via sat in GND copper (a short). The same test on every long-standing
+non-GND via said 68 of 131 were "inside". The cached fill has 23 rings in one piece, not one anti-pad per via. The
+rings do not carry the via clearance holes, so the test was meaningless. It was not reported as a finding.
+
+**Resolution:** the question was never settled from the cache. The owner reverted the hand moves: the committed .eprj2,
+which is the state the fab files were exported from, was restored. The exported board was checked on the Gerber
+Inner2 film instead. Its regions are cut-in contours: decode them and test, with a control point known to be copper.
+Had the moves stayed, the standing workflow applies (delete + coppergen + Rebuild All) before any export.
+
+**Proposed:** coppersnap should record each fill's clearance holes, or say in its header that the rings omit them.
+Until then, judge via-in-fill on the exported film.
+
+**Principle:** calibrate a new geometric test on objects whose answer is known (here: vias that have had anti-pads
+since the last re-pour) before believing its first positive.
+
+### Observation 87: EasyEDA's mask Gerber uses RoundRect macro apertures; a naive parser reads every pad opening as a speck
+
+**Status:** OPEN (reference)
+**Date:** 2026-10-05
+**Skill:** ad-hoc Gerber census (paste/mask coverage on exposed pads)
+
+**Issue:**
+- `GTS` openings are `%ADD..RoundRect,r,x1,y1,x2,y2...%` (the corner offsets plus a radius, 0.102 mm on this board).
+- A parser that treats the first two parameters as width × height drew 0.1 × 1.7 mm slivers. It reported the RP2350 / CC1101 / CC1190 centre pads as 1-4 % open, i.e. covered by mask.
+- The paste layer (`GTP`) uses plain `R`/`C` apertures plus G36 regions. Aperture selection is `G54Dnn`, which a `^Dnn$` regex misses, and that silently drops 315 of 515 shapes.
+
+**Resolution:** with RoundRect decoded (opening = pad rectangle grown by r), every exposed pad has a full mask
+opening. Paste is RP2350 89 %, CC1190 64 %, CC1101 100 %.
+
+**Principle:** a Gerber reader must handle `G54` aperture selects and the RoundRect macro. Sanity-check its shape count
+against the pad count before reading any coverage number.
+
+### Observation 88: "Tented" on a fab order cannot cover a via inside a pad's mask opening
+
+**Status:** ACTIONED (stratos2-comms-v2 ORDER-SPEC.md)
+**Date:** 2026-10-05
+**Skill:** stage G / fab order guidance (`mfgexport` README template)
+
+**Issue:**
+- The fab README offered "Tented vias" next to "via-in-pad: filled & capped, or accept wicking".
+- The owner reasonably read TI's "vias should be tented" (SWRS061I p26, CC1101 exposed-pad vias) as satisfied by JLC's Tented option. It is not: tenting leaves mask over a via, and inside a pad's opening there is no mask.
+- The option that meets TI's intent on a board order is Epoxy Filled & Capped (POFV). On JLC it is charged on 4-layer boards and free on 6-20 layers (jlcpcb.com, 2026-10-05).
+- The re-count also showed the README's "8 vias in pads" was 26 in 11 pads. 18 of them are exposed-pad vias, which cannot move.
+
+**Resolution:** the owner chose POFV; it is now a standing per-board `ORDER-SPEC.md` beside the export folders.
+
+**Proposed:**
+- mfgexport's README should count vias in pads by drill vs mask opening (pad grown by the mask expansion), not by centre-in-pad.
+- When any exist, it should write the via-covering choice as one decision, POFV or accept, never "Tented" beside it.
+
+### Observation 89: dsrules LM66100-COUT measures straight-line distance to a cap, blind to a plane-fed output
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** `dsrules.py`, rule LM66100-COUT (and any "cap close to pin" rule on a plane net)
+
+**Issue:**
+- The FAIL said the nearest +3V3 capacitor is 27.97 mm from U15.6.
+- In fact U15.6 reaches the Inner2 +3V3 plane, 4543 mm² and directly under the part, through 1.2 mm of track and one via. The plane carries 40.7 µF.
+- The datasheet sets no value, only "close to minimise parasitic trace inductance". The real path is about 1.5 nH, so the spike at the 2 µs turn-off is under 1 mV.
+- The row stayed open as D4 for a day and was raised as a ground-station worry.
+
+**Proposed:** for a pin whose net is a poured plane, dsrules should measure pin → plane via (track length + via
+count) and report the cap distance as information, not as a FAIL.
+
+**Also logged here (from the verifier):** rule RA01SH-FOOTPRINT-NO-INSET reads the Ra-01SH p12 13.83 mm dimension as
+pad centre-to-centre; the arrows end on the inner pad edges. The rule needs re-deriving from the rendered drawing
+before it judges another board; on that reading the board passes.
+
+### Observation 90: pcb_PrimitivePad.modify in a footprint document corrupts padAngle and mask expansion; the PCB caches the old footprint until its tab is reopened
+
+**Status:** ACTIONED (`fppad.py` writes the source instead)
+**Date:** 2026-10-05
+**Skill:** `edaapi` / footprint editing (new `fppad.py`)
+
+**Issue:**
+- `pcb_PrimitivePad.modify(id, {pad:['RECT', w, h, 0]})` on the five pads of stratos2-comms-v2 U12's footprint returned the new pad and `save()` returned true.
+- The saved document source was wrong in two other fields on every pad. `padAngle` 270 (degrees) became **4.7124**, the getter's radians written back. `topSolderExpansion`/`bottomSolderExpansion` 1.969 mil became **0.1969**. A `connectMode: DIRECT` field was also added.
+- It re-serialises the whole record from getter values, and two getters use other units. Only a field-by-field diff of the document source against a pre-edit backup showed it; the API read-back looked right.
+- Separately, the open PCB kept the old pads after the footprint was saved: same uuid, no "update" in this version's PCB Design menu. **Closing and reopening the PCB tab** reloaded the project-library footprint. `Update Project Library...` was deliberately not used, because it pulls system-library versions over project copies.
+
+**Resolution:**
+- `fppad.py` edits only `defaultPad.width/height` in the PAD lines (base64 → `setDocumentSource` → `save`), then diffs every PAD field against the backup.
+- The corrupted records were repaired from the backup in the same write.
+
+**Proposed:** any tool that modifies pads or other primitives with angle or expansion fields should diff the document source before and after, not trust the API return.
+
+### Observation 91: paste fills do not persist inside an EasyEDA footprint; a footprint source write needs tickets equal to line indices
+
+**Status:** ACTIONED (`fppad.py --paste-windows ... --on-board`)
+**Date:** 2026-10-05
+**Skill:** `fppad.py` (footprint source editing), any `setDocumentSource` writer
+
+**Issue:** adding TI's four 1.0 mm paste windows to the CC1101 footprint (stratos2-comms-v2 U11) took five attempts.
+1. **Tickets.** Every record's `ticket` equals its line index (DOCHEAD = line 0). Adding or removing lines without renumbering made `setDocumentSource` return false. The app then re-ticketed records onto the new ones' numbers.
+2. **Grouping.** New FILL lines appended at the end of the file were silently dropped, although the write returned true. Inserted after the last FILL, they loaded.
+3. **A single paste field is ignored.** `topPasteExpansion` alone (−0.5 mm or −1.2 mm) never changed while the other three expansions were null ("follow the rule"). It took when all four were explicit: mask 2 mil, paste −3937 mil, top and bottom. That is what the system library's windowpane footprints (CC1190 VQFN-16 EP) carry.
+4. **FILLs in a footprint do not persist.** They show in the editor's source after `setDocumentSource`, and `pcb_PrimitiveFill.create` in a footprint document even throws "cannot create fill" while adding them. After save + close + reopen from the library, **zero** were left, while the pad change persisted.
+5. `eda.EPCB_LayerId` is undefined at runtime; layer ids have to be numeric (TOP_PASTE_MASK = 7).
+
+**Resolution:**
+- The pad's paste is closed in the footprint; the four windows are PCB Top Paste fills centred on the placed pad (`--on-board`).
+- Verified on the exported paste Gerber: the 2.40 mm flash is gone; four 1.000 mm windows sit on the pad centre to within 0.001 mm.
+
+**Proposed:**
+- Any tool that writes a document source should renumber tickets and keep type groups.
+- A footprint-level paste edit should always be judged on a Gerber after the footprint is reopened from the library, never on the editor's read-back.
+
+### Observation 92: a pour's copper sits half a stroke closer than its outline; the copper cache and DRC both report the outline
+
+**Status:** OPEN
+**Date:** 2026-10-05
+**Skill:** `copper.json` consumers (rfcheck, any clearance or impedance claim), EasyEDA DRC
+
+**Issue:**
+- The stratos2-comms-v2 response told the reviewer that the RF lines' gap to Top GND was "12.5–18 mil, never below the 12 mil design gap". That figure was measured on the pour rings in `copper.json`.
+- EasyEDA strokes each pour region's edge with an 8 mil line, so the Gerber copper is about 4 mil closer. The release Gerber measures 10.1 mil along the uniform runs and 8.5 mil at the tightest point.
+- DRC passed with the rf-50 class at 12 mil, so it also judges the region before the stroke.
+- A reviewer subagent caught it from the Gerber. The impedance cost was small (−0.7 Ω), but the claim was false.
+
+**Proposed:**
+- Any gap or clearance stated to a reviewer should be measured on the exported Gerber copper, as `verify-a-fab-finding-in-the-fab-files` already says for findings.
+- `copper.json` pour rings should carry the stroke width, or be grown by half of it, before any distance is taken from them.
+
+### Observation 93: adding parts to a placed board without Update-PCB; a dragged pour shows up only as a Gerber diff
+
+**Status:** OPEN (procedure proven; not yet a script)
+**Date:** 2026-10-05
+**Skill:** pcb-part-swap, netmove, mfgexport review
+
+**What worked (stratos2-comms-v2 rev A2: R14 re-netted and re-valued, C98/C99 added, DRC 0 incl. the netlist check):**
+1. **PCB side:**
+   - `pcb_PrimitiveComponent.create(device from lib_Device.getByLcscIds, 1, x, y, rot)` at clearance-searched sites.
+   - The new parts DO get `PAD_NET` records, with an empty `padNet`. Set nets by editing only those lines in the document source (line count unchanged), as netmove does.
+   - Re-netting an existing part (R14) is the same edit.
+2. **Device swap on the PCB:** change the part's `ATTR key=Device` value in the source. `pcb_PrimitiveComponent.modify` only changes supplierId/MPN, and a stale Device uuid alone keeps DRC's netlist row red.
+3. **Schematic side:**
+   - Delete and re-create the symbol from the new device. Pick the rotation by reading pins back: create(…, 90) put pin 2 on top for a 0402 R; 270 put pin 1 there.
+   - Rebuild a multi-segment wire without the dropped segment (`create([[...],[...]], net)`).
+   - Use `sch_PrimitiveWire.create(line, net)` stubs for new power pins (createNetFlag hangs).
+   - Pair the documents by setting the same `uniqueId` on both sides (`gge9001`…).
+4. **Import Changes:** `pcb_Document.importChanges()` opens the "Confirm Importing changes" dialog rather than applying.
+   - Its text in the DOM lists every pending action. Here: Update Property only (Channel ID, cleared library fields) on the two new parts.
+   - Applying it from a clean state moved nothing, which was checked with a full before/after state snapshot. DRC's netlist row then cleared.
+
+**Trap found on the way:**
+- **The board owner's hand-routing session had moved the whole Top GND pour outline by exactly (−10, +15) mil.** All 37 vertices moved by the same offset, which is a drag.
+- DRC, netconnect, fillcheck and planecheck all stayed green, because the pour still filled legally (0.47 mm from the north edge instead of 0.85).
+- **Only a geometric Gerber diff against the previous release showed it,** as a perimeter-wide area change on Top.
+
+**Proposed:**
+- Make "geometric diff against the previous export, every changed area explained" a standing gate before any re-export.
+- Diff POUR/REGION/RULE records against the last checkpoint after any owner hand-edit session. A uniform translation of a pour or region is almost always an accident.
+
+### Observation 94: the live board drifted from the release around an EasyEDA hang; only a re-export diff showed it
+
+**Status:** OPEN
+**Date:** 2026-10-06
+**Skill:** board-creation stage H (ship), mfgexport review; stratos2-comms-v2 after rev A2 (`export-2026-10-05-213626`)
+
+The owner restarted EasyEDA after it hung. The save around the restart (project history entry 227, 21:56) carried three moves nobody had asked for:
+- C98 10 mil south;
+- C98's GND via-in-pad 0.95 mm off its pad;
+- U15.6's +3V3 plane via dragged 1.3 mm south-west, with its track re-drawn to follow.
+
+C98.1 was left connected to nothing. `edacheck` still said "in sync with baseline", because schwatch watches the schematic, not the PCB. **A scratch re-export plus `gbrdiff` against the release found it in one step.** netconnect then confirmed C98.1 stranded.
+
+**How it was told apart from an intended edit:**
+- No object id or coordinate of the moved state appears anywhere in the session that built rev A2.
+- The committed `.eprj2`'s history ends at the 21:35:21 save, the one the release was exported from.
+
+**The restore:**
+- Component and line `modify`, plus delete and create for the vias (memory `easyeda-via-modify-xy-does-not-persist`). Then save, close, reopen and re-read.
+- Proof: the re-export has BOM/CPL byte-identical to the release, every drill, mask, paste and silk layer geometrically identical, and copper XOR 20–42 µm² (a 0.1 µm ring from re-creating a via at −974.409 instead of −974.40945 mil). DRC 0, netconnect 115/0.
+
+**Proposed:**
+- After any EasyEDA hang, restart or owner session on a released board, run `mfgexport --no-archive` to scratch plus `gbrdiff` against the release before claiming the board is unchanged.
+- `edacheck`'s "local edits" row should say it covers the schematic only.
 ---
 
 ## 2026-09-22 (merged from the EasyEDA line)
 
 Five observations captured on the EasyEDA branch while the KiCad fork was being built upstream. **Both lines independently numbered 62-65**, with different content, so these are renumbered 74-78 here; their original numbers are noted per entry. They have not been through a review sweep, so they stay in the live log as OPEN.
 
-### Observation 74: Bringing up a SECOND board — four gaps that only appear when the pipeline is not being re-run on an existing board
+### Observation 95: Bringing up a SECOND board — four gaps that only appear when the pipeline is not being re-run on an existing board
 
 *(was Observation 62 on the EasyEDA line)*
 
@@ -1252,7 +1680,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A pipeline validated only by re-running it on an existing board has never been tested against the state it assumes. The second instance is where "already there" turns into "silently wrong" — and the failures surface as confusing data (number==name, a stale active tab, a part that exists in one catalogue), not as errors.
 
-### Observation 75: `edaConnected:false` has two causes and the process count separates them in one command
+### Observation 96: `edaConnected:false` has two causes and the process count separates them in one command
 
 *(was Observation 63 on the EasyEDA line)*
 
@@ -1268,7 +1696,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** When a status field has more than one cause, diagnose by the evidence that DISCRIMINATES between them, not by the most familiar cause. And after killing a process to restart it, prove it came back before interpreting anything downstream.
 
-### Observation 76: Two classifier defects that made a correct board look wrong — and why the second hid behind the first
+### Observation 97: Two classifier defects that made a correct board look wrong — and why the second hid behind the first
 
 *(was Observation 64 on the EasyEDA line)*
 
@@ -1284,7 +1712,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A vendor taxonomy describes commerce, not electronics — "Battery Management IC" and "Global Sourcing Parts" are answers to *where does this sit in the catalogue*, not *what is it*. Classify from the field that describes the part. And when a guard appears to have no effect, check for a second unguarded branch downstream before concluding the guard is wrong.
 
-### Observation 77: Symbol native orientation is per-package and must be found empirically, not reasoned from the rule text
+### Observation 98: Symbol native orientation is per-package and must be found empirically, not reasoned from the rule text
 
 *(was Observation 65 on the EasyEDA line)*
 
@@ -1300,7 +1728,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A remedy embedded in a lint message is a hypothesis about the common case, not a fact about this instance. When the fix is a discrete parameter with few values, sweeping it and re-scoring is faster and more reliable than reasoning about the convention — and the score is the arbiter.
 
-### Observation 78: The board's 3D view cannot be reached by script on V3.2.149 — neither the export API nor a synthetic menu click
+### Observation 99: The board's 3D view cannot be reached by script on V3.2.149 — neither the export API nor a synthetic menu click
 
 *(was Observation 66 on the EasyEDA line)*
 
@@ -1316,7 +1744,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A null from a BETA export is a failed call, not an empty board — and a UI click that "returned" proves nothing until an independent read (here, a window capture) shows the state changed.
 
-### Observation 79: `partswap` mishandles a ROTATED two-pin part twice — a false "wire will dangle", then a 180° flip on create
+### Observation 100: `partswap` mishandles a ROTATED two-pin part twice — a false "wire will dangle", then a 180° flip on create
 
 **Date:** 2026-10-05
 **Session context:** stratos2-pdb, swapping the 3V3 feedback divider (R_3V3FT, R_3V3FB) to 0.1 % parts; both symbols sit at rotation 270 on the sheet
@@ -1330,7 +1758,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A read-back that compares positions without identities proves the part is somewhere sensible, not that it is the right way round. Verify the property the plan actually states (pin N on net X), not a proxy for it.
 
-### Observation 80: The first DOUBLE-SIDED board — the placement chain is single-plane, and four things broke on contact
+### Observation 101: The first DOUBLE-SIDED board — the placement chain is single-plane, and four things broke on contact
 
 **Date:** 2026-10-06
 **Session context:** stratos2-pdb, 184 parts on 75x75 mm. Parts take 52 % of one side; rigid blocks with fine-pitch routing bands need 118 % (still 99 % at a 0.6 mm band, and that version fails placescore and escapecheck). Owner chose double-sided.
@@ -1344,7 +1772,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A solver that has only ever run on single-sided boards has the single side built into every gate, not just the placer. On the first board that breaks an unstated assumption, check the transform against the app before believing any offline prediction.
 
-### Observation 81: A mating dimension copied from another board's file went stale in two days, and every gate still passed
+### Observation 102: A mating dimension copied from another board's file went stale in two days, and every gate still passed
 
 **Date:** 2026-10-06
 **Session context:** stratos2-pdb, copying the avionics RP2350 arrangement onto the PDB; the stack connector J1 was used as a cross-check of the two boards' frames
@@ -1358,7 +1786,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** "Verified against X on date D" certifies the past. For anything two boards must agree on, the check has to be repeatable and has to run against the other board as it is now -- ideally as it was built.
 
-### Observation 82: A structural edit to a populated live sheet without a redraw -- the "real merge" works when the edit is DATA, checked offline, and proven by netlist read-back
+### Observation 103: A structural edit to a populated live sheet without a redraw -- the "real merge" works when the edit is DATA, checked offline, and proven by netlist read-back
 
 **Status:** OPEN
 **Date:** 2026-10-07
@@ -1373,7 +1801,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** On a sheet the user co-owns, a structural change is a DELTA proven against the live netlist, not a redraw proven against a plan.
 
-### Observation 83: circuitcheck has no waiver for a justified exception, and a diode symbol with unnamed pins is a polarity hazard the cache cannot see
+### Observation 104: circuitcheck has no waiver for a justified exception, and a diode symbol with unnamed pins is a polarity hazard the cache cannot see
 
 **Status:** OPEN
 **Date:** 2026-10-07
@@ -1388,7 +1816,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A gate that cannot record a justified exception does not stop bad designs, it bends good ones; and a polar part's pin NUMBER is not its polarity until something has read the name or the band.
 
-### Observation 84: When the footprint library will not open, the body is still measurable -- the selection bounds say which way a connector faces, and `api_bbox_mm` was in the cache all along
+### Observation 105: When the footprint library will not open, the body is still measurable -- the selection bounds say which way a connector faces, and `api_bbox_mm` was in the cache all along
 
 **Status:** OPEN -- item (2) ACTIONED 2026-10-08: `placescore.score()` now skips cross-side SMD pairs and tests a through-hole part's PADS against the far side (`cross_side_skipped` in the report; stratos2-pdb went 80 -> 8 pairs, all real); items (1), (3), (4) still open
 **Date:** 2026-10-07
@@ -1403,7 +1831,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** The library is one oracle for a footprint's body; the live board holds the same part and will answer by selection when the library will not -- and a through-hole part lives on one side with its housing and on both with its pins, which is two different courtyards.
 
-### Observation 85: powervias and padfield drew every stub and tab on TOP -- a bottom-side terminal's drop joined its via to nothing
+### Observation 106: powervias and padfield drew every stub and tab on TOP -- a bottom-side terminal's drop joined its via to nothing
 
 **Status:** FIXED 2026-10-08 (both scripts now use the pad's own layer: `lay = 2 if comp["layer"] == 2 else 1` feeds `stub_ok`, the plan's `layer`, and the create call)
 **Date:** 2026-10-08
@@ -1418,7 +1846,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A tool that writes copper must know which side the pad is on; a one-sided reference board hides that assumption completely.
 
-### Observation 86: a pour reaches its pads through the rule's thermal spokes unless the copper-zone rule says DIRECT -- four 10 mil spokes is a 1 mm connection on an 8 A polygon
+### Observation 107: a pour reaches its pads through the rule's thermal spokes unless the copper-zone rule says DIRECT -- four 10 mil spokes is a 1 mm connection on an 8 A polygon
 
 **Status:** OPEN -- rule changed on the PDB: `Plane / Copper Zone / copperRegion / form / singleLayerPadModel / data / 1 / connectMode = 1`, written with `pcb_Drc.overwriteCurrentRuleConfiguration(cfg.config)` (the INNER `config` object; passing the full `{config, name}` wrapper returns undefined and changes nothing). Through-hole pads keep spokes and the two 8 A / 5 A inputs got solid fill squares instead.
 **Date:** 2026-10-08
@@ -1433,7 +1861,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** The pour outline is not the copper; the rule that joins it to the pad is. Measure the fill, not the plan.
 
-### Observation 87: `rebuildCopperRegion()` DOES rebuild on V3.2.149 -- and the DOM route to the Copper Manager hangs the bridge
+### Observation 108: `rebuildCopperRegion()` DOES rebuild on V3.2.149 -- and the DOM route to the Copper Manager hangs the bridge
 
 **Status:** OPEN
 **Date:** 2026-10-08
@@ -1448,7 +1876,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A rebuild is verified by the fill count of EVERY pour, not by which button was pressed.
 
-### Observation 88: the gateway's 30 s request cap fires on big create batches while the app finishes them -- a "timed out" apply is not a failed apply
+### Observation 109: the gateway's 30 s request cap fires on big create batches while the app finishes them -- a "timed out" apply is not a failed apply
 
 **Status:** OPEN
 **Date:** 2026-10-08
@@ -1463,7 +1891,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** A timeout is the absence of an answer, not a negative one -- read the board.
 
-### Observation 89: a checkpoint restore brought back vias deleted before the checkpoint was taken -- and the active tab silently became a footprint
+### Observation 110: a checkpoint restore brought back vias deleted before the checkpoint was taken -- and the active tab silently became a footprint
 
 **Status:** OPEN
 **Date:** 2026-10-08
@@ -1478,7 +1906,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** The document you restored, and the document you are writing to, are both things to verify by reading them, not by the call that put you there.
 
-### Observation 90: the EasyEDA-side Freerouting chain cannot route any board but the avionics one -- an offline chain now exists in `.tmp/fr/` and should be promoted
+### Observation 111: the EasyEDA-side Freerouting chain cannot route any board but the avionics one -- an offline chain now exists in `.tmp/fr/` and should be promoted
 
 **Status:** OPEN
 **Date:** 2026-10-09
@@ -1495,7 +1923,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a tool that hard-codes one board is that board's script, whatever its name says.
 
-### Observation 91: what Freerouting 2.5.0 actually does -- eight behaviours measured on toy boards, four of them contrary to what the repo's tools assume
+### Observation 112: what Freerouting 2.5.0 actually does -- eight behaviours measured on toy boards, four of them contrary to what the repo's tools assume
 
 **Status:** OPEN
 **Date:** 2026-10-09
@@ -1520,7 +1948,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** an autorouter's option that is accepted is not an option that is honoured; every modelling assumption gets a ten-line toy board before a real one.
 
-### Observation 92: powervias puts a decoupler's via in the escape ring of the part it decouples
+### Observation 113: powervias puts a decoupler's via in the escape ring of the part it decouples
 
 **Status:** OPEN
 **Date:** 2026-10-09
@@ -1535,7 +1963,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a signal has one way out of a fine-pitch part; a plane via can go anywhere. Place the one with no freedom first.
 
-### Observation 93: a shunt's LOW side must face its eFuse, and a sense track is never a landing place -- two rules nothing encodes
+### Observation 114: a shunt's LOW side must face its eFuse, and a sense track is never a landing place -- two rules nothing encodes
 
 **Status:** OPEN
 **Date:** 2026-10-09
@@ -1550,7 +1978,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a Kelvin connection is a topology, and topology does not survive a tool that only knows nets.
 
-### Observation 94: the 2 mm test-point footprint reads as through-hole to half the tools and as SMD to the other half
+### Observation 115: the 2 mm test-point footprint reads as through-hole to half the tools and as SMD to the other half
 
 **Status:** OPEN -- needs one live look at the drill file
 **Date:** 2026-10-09
@@ -1565,7 +1993,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** one fact about a footprint must have one home; four tools guessing is four answers.
 
-### Observation 95: a rating table with merged cells cannot be read from extracted text -- the input fuse's breaking capacity was mis-stated for three weeks
+### Observation 116: a rating table with merged cells cannot be read from extracted text -- the input fuse's breaking capacity was mis-stated for three weeks
 
 **Status:** OPEN (plan note corrected 2026-10-09)
 **Date:** 2026-10-09
@@ -1580,7 +2008,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a number copied out of a table inherits the table's structure; lose the structure and the number changes meaning.
 
-### Observation 96: the designator rename silently switched off the placement INTENT gate -- and the rule it was hiding fails
+### Observation 117: the designator rename silently switched off the placement INTENT gate -- and the rule it was hiding fails
 
 **Status:** FIXED for stratos2-pdb 2026-10-09 (placement-intent.json translated to designators, plan ids kept as `_plan_id_*`); the tooling gap is OPEN
 **Date:** 2026-10-09
@@ -1595,7 +2023,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a gate that cannot find its subject must fail, not abstain; a rename is complete when a grep for the old names is empty.
 
-### Observation 97: the order that works for a negotiated router on a mixed board -- shapes, wide rails, the dense part's own critical nets, then ALL plain signals at once, then loose power pads, plane vias LAST
+### Observation 118: the order that works for a negotiated router on a mixed board -- shapes, wide rails, the dense part's own critical nets, then ALL plain signals at once, then loose power pads, plane vias LAST
 
 **Status:** OPEN
 **Date:** 2026-10-09
@@ -1617,7 +2045,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a negotiated router can only trade nets it holds at the same time; priority is expressed by what is already fixed when it starts, and everything of equal claim must go in together.
 
-### Observation 98: the RP2350's pin map was chosen before placement and its left column and bottom row are full -- four moves to the unused right-column pins is the difference between 57 and 64 of 64
+### Observation 119: the RP2350's pin map was chosen before placement and its left column and bottom row are full -- four moves to the unused right-column pins is the difference between 57 and 64 of 64
 
 **Status:** OPEN -- owner decision (stage C)
 **Date:** 2026-10-09
@@ -1632,12 +2060,12 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a pin map is a placement decision made too early; the package side a signal leaves from matters more than its length.
 
-### Observation 99: two-pad parts placed "the wrong way round" cost more routing than any other placement fault on this board
+### Observation 120: two-pad parts placed "the wrong way round" cost more routing than any other placement fault on this board
 
 **Status:** OPEN
 **Date:** 2026-10-09
 **Session context:** stratos2-pdb: R37, R38 (shunts), C29 (input capacitor), C47/C54 (decouplers), R52-R56 (stack pull-ups)
-**Skill:** pcblayout.py / pcbplan.json `serves`, placescore, obs 93
+**Skill:** pcblayout.py / pcbplan.json `serves`, placescore, obs 114
 **Type:** method
 **Phase/Area:** stage B
 
@@ -1647,22 +2075,22 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a satellite's rotation is half of its placement; a distance rule that ignores which pad it measured is satisfied by the wrong answer.
 
-### Observation 100: a supply pad fenced in by its own neighbours' tracks closes only when those tracks are LOOSE in the same router run
+### Observation 121: a supply pad fenced in by its own neighbours' tracks closes only when those tracks are LOOSE in the same router run
 
 **Status:** OPEN (works as `.tmp/fr/localfix.py`; not a repo script yet)
 **Date:** 2026-10-09
 **Session context:** stratos2-pdb stage E tail, both variants: divider tops (R25.1, R29.1, R32.1, R67.1), stack pull-ups (R52..R56), a decoupler group
-**Skill:** `.tmp/fr/localfix.py`, `.tmp/fr/routewhole.py`, obs 97
+**Skill:** `.tmp/fr/localfix.py`, `.tmp/fr/routewhole.py`, obs 118
 **Type:** method (measured)
 **Phase/Area:** stage E, leftovers
 
 **Issue:** After the ordered passes, every pad still open was a SUPPLY pad of a divider or pull-up whose own mid-point or signal track wraps it. Retrying them as their own pass (60 router passes, small vias) closed none: everything round them was fixed copper. Moving the signal-width tracks of the OTHER nets inside a 3.5 mm window round each open pad into the retry pass as unprotected wiring (`fr.py --resume` exports a pass's own copper loose) closed 4 of 12 pads on variant B and 14 of 17 on variant A in one run each, 0 violations. Two traps: (1) the rip-up left branches of previously complete nets loose (STK_I2C_SDA, EF3V3_DVDT, EF3V3_ILIM, SYS_RST_N), and a total-count acceptance test kept the result anyway -- the test must be per net; (2) re-attaching such a branch in "attach" mode picked an RP2350 pin 20 mm away as the landing pad and failed, while routing the net WHOLE with its copper protected landed it on its own track in 7 s.
 
-**Suggested improvement:** make the local rip-up a standing last step of the router recipe (after obs 97 step 7): window per open pad, rails/fills/Kelvin/crystal/escape ring fixed, accept only if no previously complete net opens, and finish any opened branch as a whole net. Attach mode keeps its place for nets that own FILLS; a net that owns only tracks is finished whole.
+**Suggested improvement:** make the local rip-up a standing last step of the router recipe (after obs 118 step 7): window per open pad, rails/fills/Kelvin/crystal/escape ring fixed, accept only if no previously complete net opens, and finish any opened branch as a whole net. Attach mode keeps its place for nets that own FILLS; a net that owns only tracks is finished whole.
 
 **Principle:** a retry that holds the same things fixed is the same attempt; and an acceptance test on a total hides the one net it broke.
 
-### Observation 101: a router session echoes fixed wiring back -- protected vias and mixed paths were saved twice
+### Observation 122: a router session echoes fixed wiring back -- protected vias and mixed paths were saved twice
 
 **Status:** FIXED in `.tmp/fr` 2026-10-09 (`dedupe.py`; `localfix.py`/`routewhole.py` drop echoed vias)
 **Date:** 2026-10-09
@@ -1677,7 +2105,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** an import is a merge, and a merge without identity doubles whatever both sides hold.
 
-### Observation 102: a plane via for a fine-pitch supply pin belongs on the island's own TRACK, nearest the decoupler -- a pad-side stub cannot exist there
+### Observation 123: a plane via for a fine-pitch supply pin belongs on the island's own TRACK, nearest the decoupler -- a pad-side stub cannot exist there
 
 **Status:** OPEN (works as `.tmp/fr/trackdrop.py`)
 **Date:** 2026-10-09
@@ -1692,7 +2120,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** legality picks the set; the circuit picks the member.
 
-### Observation 103: a MINIMIZED EasyEDA window freezes its timers -- every in-app wait hangs and it reads as a bridge timeout
+### Observation 124: a MINIMIZED EasyEDA window freezes its timers -- every in-app wait hangs and it reads as a bridge timeout
 
 **Status:** OPEN (guarded in `.tmp/fr/apply.py`; `edabridge.preflight` does not check it yet)
 **Date:** 2026-10-09
@@ -1701,13 +2129,13 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 **Type:** environment trap (measured)
 **Phase/Area:** any live call that waits
 
-**Issue:** `netmove.py` timed out twice at its first call (`openDocument` + `activateDocument` + a 1200 ms wait) while each API call on its own answered in 4 ms. Measured: with the window minimized `document.hidden` is true and a 50 ms `setTimeout` had not fired after 30 s; plain reads (740 pads, document info) answered in 0.25 s throughout. Restored, the same 300 ms timer took 300 ms. So everything that only READS keeps working and hides the condition, and everything that waits inside the app hangs until the gateway's 30 s cap. This is the likely cause of yesterday's "copperrebuild DOM route hung" (obs 87) as well.
+**Issue:** `netmove.py` timed out twice at its first call (`openDocument` + `activateDocument` + a 1200 ms wait) while each API call on its own answered in 4 ms. Measured: with the window minimized `document.hidden` is true and a 50 ms `setTimeout` had not fired after 30 s; plain reads (740 pads, document info) answered in 0.25 s throughout. Restored, the same 300 ms timer took 300 ms. So everything that only READS keeps working and hides the condition, and everything that waits inside the app hangs until the gateway's 30 s cap. This is the likely cause of yesterday's "copperrebuild DOM route hung" (obs 108) as well.
 
 **Suggested improvement:** `edabridge.preflight()` reads `document.hidden` and fails with "EasyEDA is minimized: its timers are frozen, restore the window" (one cheap call); `edacheck.py` gets a `window visible` row. In-app waits that only yield (not real delays) become timer-free. Tell the user up front that the EasyEDA window must stay on screen during a run.
 
 **Principle:** a system that still answers reads is not thereby alive; test the thing the next step depends on.
 
-### Observation 104: the editor NORMALISES tracks as they are created -- read-back by segment identity reports copper as missing
+### Observation 125: the editor NORMALISES tracks as they are created -- read-back by segment identity reports copper as missing
 
 **Status:** FIXED in `.tmp/fr` 2026-10-09 (coverage read-back, resumable passes); the same assumption lives in tracegen/powervias read-backs
 **Date:** 2026-10-09
@@ -1722,7 +2150,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** compare what was meant, not how it happened to be stored.
 
-### Observation 105: per-pour `rebuildCopperRegion()` is REAL on this board -- and piece counts cannot tell you so
+### Observation 126: per-pour `rebuildCopperRegion()` is REAL on this board -- and piece counts cannot tell you so
 
 **Status:** OPEN (contradicts the `copperrebuild.py` contract row, written from stratos2-comms 2026-09-19)
 **Date:** 2026-10-09
@@ -1731,13 +2159,13 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 **Type:** verified behaviour
 **Phase/Area:** pass P / stage F
 
-**Issue:** After the rebuild every pour reported exactly the piece count it had before (GND 115, VBENCH 5, ...), which reads as "nothing happened" and is what the contract row predicts. It had worked: the GND plane grew 5.0 mm2 (15 antipads closed), the three inner power regions shrank 1.3 to 2.6 mm2, every one of the 7 new foreign vias is cleared by every inner pour and the 5 same-net ones are joined. Whether the comms board's failure was the minimized-window freeze (obs 103) is not known.
+**Issue:** After the rebuild every pour reported exactly the piece count it had before (GND 115, VBENCH 5, ...), which reads as "nothing happened" and is what the contract row predicts. It had worked: the GND plane grew 5.0 mm2 (15 antipads closed), the three inner power regions shrank 1.3 to 2.6 mm2, every one of the 7 new foreign vias is cleared by every inner pour and the 5 same-net ones are joined. Whether the comms board's failure was the minimized-window freeze (obs 124) is not known.
 
 **Suggested improvement:** the rebuild proof is (a) area per pour before and after and (b) a point test of every via created since the last rebuild against every inner pour; put both in `planecheck` as a "pours are current" row. Try the per-pour API first, the DOM route second.
 
 **Principle:** a count that cannot change is not evidence.
 
-### Observation 106: `pcb_Drc.check` does not return on stratos2-pdb -- 300 s, then a rejection with no reason
+### Observation 127: `pcb_Drc.check` does not return on stratos2-pdb -- 300 s, then a rejection with no reason
 
 **Status:** OPEN -- blocks the stage E DRC gate
 **Date:** 2026-10-09
@@ -1746,13 +2174,13 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 **Type:** blocker
 **Phase/Area:** DRC
 
-**Issue:** Run detached inside the app and polled: `check(false, false, true)` and `check(false, false, false)` both stayed pending and rejected with `undefined` at 300 001 ms. Design > Check DRC clicked through the DOM left the DRC panel at `All (0)` for eight minutes (the synthetic click on the panel's own button did not land at all). Obs 88 saw the same on 2026-10-08 but waited only 30 s. Not yet known: whether the check is merely slow on this copper or is stuck on one primitive.
+**Issue:** Run detached inside the app and polled: `check(false, false, true)` and `check(false, false, false)` both stayed pending and rejected with `undefined` at 300 001 ms. Design > Check DRC clicked through the DOM left the DRC panel at `All (0)` for eight minutes (the synthetic click on the panel's own button did not land at all). Obs 109 saw the same on 2026-10-08 but waited only 30 s. Not yet known: whether the check is merely slow on this copper or is stuck on one primitive.
 
 **Suggested improvement:** have the owner run Design > Check DRC by hand once and time it; if it also hangs, bisect by layer (hide/remove pours one at a time on a checkpoint) to find the primitive. Until then the stage E/G DRC gate cannot be claimed from the API.
 
 **Principle:** a gate that cannot answer is open, not passed.
 
-### Observation 107: `netmove.py` reported a pin move done while the SCHEMATIC had not moved -- no-connect flags, a reverting modify, and a verify step that only read the PCB
+### Observation 128: `netmove.py` reported a pin move done while the SCHEMATIC had not moved -- no-connect flags, a reverting modify, and a verify step that only read the PCB
 
 **Status:** OPEN (repaired by hand with `.tmp/fr/schmove.py`; `netmove.py` itself is unchanged)
 **Date:** 2026-10-09
@@ -1767,9 +2195,9 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a verify step must read the thing that was written -- both halves of it -- and late enough for a revert to have happened.
 
-### Observation 108: EasyEDA's DRC starts only from a real click on this board, and its result does not speak for connectivity
+### Observation 129: EasyEDA's DRC starts only from a real click on this board, and its result does not speak for connectivity
 
-**Status:** OPEN -- supersedes the open question in obs 106
+**Status:** OPEN -- supersedes the open question in obs 127
 **Date:** 2026-10-09
 **Session context:** stratos2-pdb with the whole routing plan applied
 **Skill:** pcb_Drc.check, easyeda-ui-dom, boardstate stage E/G DRC gate
@@ -1782,7 +2210,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** know what a green light was wired to before trusting it.
 
-### Observation 109: an owner decision gets asked as ONE structured question that names the change -- "do the next 5 steps" was not an answer to it
+### Observation 130: an owner decision gets asked as ONE structured question that names the change -- "do the next 5 steps" was not an answer to it
 
 **Status:** OPEN
 **Date:** 2026-10-09
@@ -1797,7 +2225,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a decision that belongs to the owner is asked in a form that can only be answered on purpose.
 
-### Observation 110: a two-layer router model does not see the inner planes -- its vias cut a 2 mm plane strip down to 0.57 mm
+### Observation 131: a two-layer router model does not see the inner planes -- its vias cut a 2 mm plane strip down to 0.57 mm
 
 **Status:** PARTLY FIXED on stratos2-pdb 2026-10-09 (`planevia.py --avoid-narrow`, 8 ground vias re-placed); 9 signal/+3V3 vias remain; the rule is not in any repo script
 **Date:** 2026-10-09
@@ -1812,7 +2240,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a via is drawn on two layers and paid for on all of them.
 
-### Observation 111: the board's test point is four quadrants round a NON-PLATED hole -- every tool read it as a through pad
+### Observation 132: the board's test point is four quadrants round a NON-PLATED hole -- every tool read it as a through pad
 
 **Status:** FIXED for the offline chain 2026-10-09 (`grpads.py`, `tprings.py`); netconnect/planecheck/routecheck still read it as a through pad
 **Date:** 2026-10-09
@@ -1827,12 +2255,12 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** ask the fabrication output what a pad is; the footprint's attributes are an opinion.
 
-### Observation 112: nets whose only other end is a test point were left for last -- and were sealed in by the nets routed first
+### Observation 133: nets whose only other end is a test point were left for last -- and were sealed in by the nets routed first
 
 **Status:** FIXED on stratos2-pdb 2026-10-09 by a local re-route; the ordering rule is open
 **Date:** 2026-10-09
 **Session context:** stratos2-pdb, SWCLK/SWDIO from RP2350 pins 24/25 to TP6/TP7
-**Skill:** routeorder.py, `.tmp/fr/passes.py`, obs 97
+**Skill:** routeorder.py, `.tmp/fr/passes.py`, obs 118
 **Type:** method
 **Phase/Area:** stage E
 
@@ -1842,7 +2270,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** leaving a pin for later is a routing decision, and the other nets will make it for you.
 
-### Observation 113: "big pad, so a via may go inside it" put vias in seventeen capacitor and diode lands
+### Observation 134: "big pad, so a via may go inside it" put vias in seventeen capacitor and diode lands
 
 **Status:** FIXED 2026-10-09 (`planevia.py`: in-pad vias only in an IC's exposed pad; 27 vias re-placed)
 **Date:** 2026-10-09
@@ -1857,9 +2285,9 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a size threshold is a guess at a role; ask for the role.
 
-### Observation 114: a FULLY COVERED EasyEDA window freezes exactly like a minimized one
+### Observation 135: a FULLY COVERED EasyEDA window freezes exactly like a minimized one
 
-**Status:** OPEN (same guard as obs 103)
+**Status:** OPEN (same guard as obs 124)
 **Date:** 2026-10-09
 **Session context:** stratos2-pdb; the user had a maximized browser over a maximized EasyEDA
 **Skill:** edabridge.py, every live write
@@ -1872,7 +2300,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** visible means visible to the compositor, not open in the taskbar.
 
-### Observation 115: a proximity rule passed or failed by distance says nothing about how the pin is actually fed
+### Observation 136: a proximity rule passed or failed by distance says nothing about how the pin is actually fed
 
 **Status:** OPEN -- stratos2-pdb RP2350 regulator corner awaits the owner's decision
 **Date:** 2026-10-09
@@ -1887,7 +2315,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** distance is the placement's promise; the copper is what was delivered.
 
-### Observation 116: the BOM and placement-file exports leave EasyEDA's modal progress window open -- the app "freezes"
+### Observation 137: the BOM and placement-file exports leave EasyEDA's modal progress window open -- the app "freezes"
 
 **Status:** FIXED 2026-10-09 in `mfgexport.py` (`close_progress()` after every export call)
 **Date:** 2026-10-09
@@ -1902,7 +2330,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a read-only call can still leave the user locked out; look at what is on top of the window.
 
-### Observation 117: `pcb_PrimitiveRegion.create` (BETA) does cut a pour -- proven on the poured copper, not on its return value
+### Observation 138: `pcb_PrimitiveRegion.create` (BETA) does cut a pour -- proven on the poured copper, not on its return value
 
 **Status:** DONE for stratos2-pdb 2026-10-09 (`.tmp/fr/cutout.py`); coppergen has no cut-out item
 **Date:** 2026-10-09
@@ -1917,7 +2345,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** for a BETA call, the only evidence is the property you wanted, measured afterwards.
 
-### Observation 118: a proximity rule written before the figure was looked at contradicted the layout it was meant to enforce
+### Observation 139: a proximity rule written before the figure was looked at contradicted the layout it was meant to enforce
 
 **Status:** FIXED for stratos2-pdb 2026-10-09 (`placement-intent.json`); the practice is open
 **Date:** 2026-10-09
@@ -1932,7 +2360,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** three numbers taken from a sentence are a guess at a picture; measure the picture.
 
-### Observation 119: a sense pin wired through the load path passes every gate -- same net, so no DRC and no netlist can see it
+### Observation 140: a sense pin wired through the load path passes every gate -- same net, so no DRC and no netlist can see it
 
 **Status:** FIXED on stratos2-pdb 2026-10-09 (`vreg.py` `kelvin()`); no repo gate
 **Date:** 2026-10-09
@@ -1947,7 +2375,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** where two parts of one net must not meet, you have a rule no netlist will ever enforce for you.
 
-### Observation 120: pad gaps were set by the DRC number until the solder-mask web was counted
+### Observation 141: pad gaps were set by the DRC number until the solder-mask web was counted
 
 **Status:** FIXED on stratos2-pdb 2026-10-09 (0.25 mm gaps); no gate
 **Date:** 2026-10-09
@@ -1962,7 +2390,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** the copper rule is not the smallest number in the stack-up; find the one that is.
 
-### Observation 121: a polarity-marked part whose library footprint draws no mark
+### Observation 142: a polarity-marked part whose library footprint draws no mark
 
 **Status:** MITIGATED on stratos2-pdb 2026-10-09 (silkscreen dot, order-time check recorded); needs the fab's placement preview
 **Date:** 2026-10-09
@@ -1977,7 +2405,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a requirement that only the datasheet states is not on the board until something on the board states it.
 
-### Observation 122: relinking a part's supplier code strands the plan's symbol lookup
+### Observation 143: relinking a part's supplier code strands the plan's symbol lookup
 
 **Status:** WORKED AROUND on stratos2-pdb 2026-10-09 (`resolve_pins.py` `SYMBOL_OF`); the true symbol is unmeasured
 **Date:** 2026-10-09
@@ -1992,7 +2420,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** one field doing two jobs breaks the moment the two jobs get different answers.
 
-### Observation 123: `netconnect` reads pad positions from the SAVED snapshot -- a moved part is reported stranded at its old place
+### Observation 144: `netconnect` reads pad positions from the SAVED snapshot -- a moved part is reported stranded at its old place
 
 **Status:** OPEN (worked round by refreshing the snapshot; the tool should not depend on it)
 **Date:** 2026-10-09
@@ -2007,7 +2435,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** a gate that mixes a live read with a cached one checks the board that existed at the time of the cache.
 
-### Observation 124: nothing checked that a pour re-flowed round a via dropped into it afterwards
+### Observation 145: nothing checked that a pour re-flowed round a via dropped into it afterwards
 
 **Status:** DONE for stratos2-pdb 2026-10-09 (`.tmp/fr/pourclear.py`); not a repo script
 **Date:** 2026-10-09
@@ -2022,7 +2450,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** check the property that would hurt (a short), with a reader that could see it.
 
-### Observation 125: `dsrules` failed three correct capacitors and matched another board's rule set -- all three causes were in the inputs
+### Observation 146: `dsrules` failed three correct capacitors and matched another board's rule set -- all three causes were in the inputs
 
 **Status:** FIXED for stratos2-pdb 2026-10-09 (board files); the designator-keyed match is OPEN in `dsrules.py`
 **Date:** 2026-10-09
@@ -2037,7 +2465,7 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 
 **Principle:** before believing a failing row, check that the gate was looking at the part it names.
 
-### Observation 126: a blocking gate that fails for a reason nobody recorded reads as "always red"
+### Observation 147: a blocking gate that fails for a reason nobody recorded reads as "always red"
 
 **Status:** OPEN (recorded in the board README 2026-10-09)
 **Date:** 2026-10-09

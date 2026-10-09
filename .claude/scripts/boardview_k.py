@@ -26,6 +26,7 @@ exists in a snapshot, so the cache's measured package outline (`body_poly_mm`) s
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -355,7 +356,10 @@ class SnapBoard:
                 built = []
                 for q in spads:
                     w, h = float(q.get("w_mm") or 0.0), float(q.get("h_mm") or 0.0)
-                    ang = float(q["rot_deg"]) if q.get("rot_deg") is not None else rot      # kicadsnap: absolute; EasyEDA: unknown
+                    # kicadsnap: absolute angle. EasyEDA (placescore._pad_mm): w/h are ALREADY the axis-aligned box,
+                    # so the angle is 0 -- turning them by the part's rotation again drew a 90-degree SOT-583's
+                    # eight pins as two solid bars in the hub (U14, stratos2-comms-v2, 2026-10-03)
+                    ang = float(q["rot_deg"]) if q.get("rot_deg") is not None else 0.0
                     hole = bool(q.get("hole"))
                     built.append({"n": str(q["n"]), "x": float(q["at_mm"][0]), "y": float(q["at_mm"][1]), "w": w, "h": h,
                                   "rot": ang, "shape": _snap_shape(q.get("shape"), w, h),
@@ -990,6 +994,17 @@ def block_frames(pads: list[dict], plan: dict, pad_mm: float = 0.6, groups=None)
     return out
 
 
+def master_groups(board_dir: Path, pcbplan: dict) -> list[dict]:
+    """The MASTER blocks to frame: the schematic's groups (plan.json) plus any board-only group
+    pcbplan.json declares (a pair the schematic draws ungrouped but the layout treats as one
+    unit, e.g. stratos2-comms-v2's bench buck + its enable gate). A schematic group wins a name
+    clash, so a board-only entry can never re-title what the sheet already names."""
+    gp = board_dir / "plan.json"
+    groups = list((json.loads(gp.read_text(encoding="utf-8")).get("groups") or []) if gp.exists() else [])
+    have = {g.get("name") for g in groups}
+    return groups + [g for g in (pcbplan.get("groups") or []) if g.get("name") not in have]
+
+
 def draw_blocks(img, view: View, pads: list[dict], plan: dict, pad_mm: float = 0.6, groups=None):
     """Paint what `block_frames` computes: a rectangle and a name round each block, and round each
     schematic group the frame of the MASTER block its sub-blocks belong to."""
@@ -1145,9 +1160,8 @@ def main() -> int:
         plan_p = p["dir"] / "pcbplan.json"
         if plan_p.exists():
             import json as _json
-            gp = p["dir"] / "plan.json"
-            groups = (_json.loads(gp.read_text(encoding="utf-8")).get("groups") or []) if gp.exists() else []
-            img = draw_blocks(img, view, pads, _json.loads(plan_p.read_text(encoding="utf-8")), groups=groups)
+            pplan = _json.loads(plan_p.read_text(encoding="utf-8"))
+            img = draw_blocks(img, view, pads, pplan, groups=master_groups(p["dir"], pplan))
         else:
             print("--blocks: no pcbplan.json for this board; frames skipped")
     if a.frames_json:
@@ -1156,8 +1170,8 @@ def main() -> int:
         gp = p["dir"] / "plan.json"
         fr = []
         if plan_p.exists():
-            groups = (_json.loads(gp.read_text(encoding="utf-8")).get("groups") or []) if gp.exists() else []
-            fr = block_frames(pads, _json.loads(plan_p.read_text(encoding="utf-8")), groups=groups)
+            pplan = _json.loads(plan_p.read_text(encoding="utf-8"))
+            fr = block_frames(pads, pplan, groups=master_groups(p["dir"], pplan))
         Path(a.frames_json).write_text(_json.dumps({
             "img": [view.w, view.h], "s": view.s, "ox": view.ox, "oy": view.oy, "frames": fr}), encoding="utf-8")
         print(f"{len(fr)} frame(s) -> {a.frames_json}")

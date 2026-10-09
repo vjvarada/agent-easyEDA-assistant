@@ -30,20 +30,25 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "skills" / "easyeda-ui-dom" / "scripts"))
 
 OPEN_JS = """
+// Every click is DEFERRED (setTimeout 0) and the script waits on its own clock:
+// a synchronous clickEl on the menu blocked the bridge reply past its 30 s limit
+// on 2026-10-04 (twice, window visible and focused, timers unthrottled), while the
+// same click scheduled with setTimeout opened the menu at once.
 const tools = findText('Tools', 60);
 if (!tools) return 'no Tools menu';
-clickEl(tools);
-await new Promise(r=>setTimeout(r, 600));
+setTimeout(() => clickEl(tools), 0);
+await new Promise(r=>setTimeout(r, 900));
 const cm = findText('Copper Manager...') || findText('Copper Manager…') || findText('Copper Manager');
 if (!cm) { closeOverlay(); return 'no Copper Manager item'; }
-clickEl(cm.parentElement);
+setTimeout(() => clickEl(cm.parentElement), 0);
+await new Promise(r=>setTimeout(r, 300));
 return 'opened';
 """
 
 REBUILD_JS = """
 const btn = findText('Rebuild All');
 if (!btn) return 'no Rebuild All button';
-clickEl(btn);
+setTimeout(() => clickEl(btn), 0);
 return 'clicked';
 """
 
