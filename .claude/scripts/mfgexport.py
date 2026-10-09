@@ -75,6 +75,38 @@ def parse_rot(s):
     return out
 
 
+def close_progress():
+    """Close the progress window the export calls leave open.
+
+    getBomFile / getPickAndPlaceFile drive EasyEDA's own modal progress window
+    and never close it: the call returns its file in ~100 ms and the window
+    stays at 10% or 55% with a full-window mask over the editor, so the app
+    takes no clicks and looks frozen (measured 2026-10-09 on V3.2.149: a second
+    getBomFile moved the SAME window from 10% to 55% and left it there; the
+    owner reported "EasyEDA is frozen"). Its own close tool dismisses it."""
+    try:
+        n = exj("""
+          let n = 0;
+          for (const c of document.querySelectorAll('[id^=progress-barwin] [class*=progress-tool-close]')) {
+            const r = c.getBoundingClientRect();
+            for (const t of ['pointerdown','mousedown','pointerup','mouseup','click'])
+              c.dispatchEvent(new MouseEvent(t, {bubbles:true, cancelable:true, view:window,
+                              clientX:r.left+r.width/2, clientY:r.top+r.height/2}));
+            n++;
+          }
+          await new Promise(res => setTimeout(res, 600));
+          return {closed:n, left:document.querySelectorAll('[id^=progress-barwin]').length};
+        """, timeout=30)
+    except Exception as e:      # never fail an export over a cosmetic window
+        print("WARNING: could not check for a leftover progress window:", str(e)[:80])
+        return
+    if n and n.get("closed"):
+        print("closed %d leftover export progress window(s)" % n["closed"])
+    if n and n.get("left"):
+        print("WARNING: %d progress window(s) still open -- EasyEDA will look "
+              "frozen until its close tool (bottom right) is clicked" % n["left"])
+
+
 def bom_designators(bom_text):
     """Every designator named in the BOM CSV.
 
@@ -155,6 +187,7 @@ def main():
           return JSON.stringify({cpl: cpl ? await cpl.text() : '',
                                  bom: bom ? await bom.text() : ''});
         """, timeout=400)
+        close_progress()
 
         if "bom" not in skip and res.get("bom"):
             p = os.path.join(outdir, "%s_bom.csv" % a.name)
@@ -233,6 +266,7 @@ def main():
           return JSON.stringify({ok:1, name:String(f.name||'gerber.zip'),
                                  size:b.length, b64:btoa(s)});
         """, timeout=400)
+        close_progress()
         if g.get("ok"):
             data = base64.b64decode(g["b64"])
             assert len(data) == g["size"], "gerber size mismatch"

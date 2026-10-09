@@ -51,6 +51,22 @@ FIGURES = {
     "ads1115-application-information-p23":          ("ads1115", 23, "ADS1115 datasheet, Absolute Maximum Ratings / Application Information"),
     "mmc5983ma-connection-diagram-p10":             ("mmc5983ma", 10, "MMC5983MA datasheet, pin table + connection diagrams"),
     "ws2812b-typical-application-p4":               ("ws2812b", 4, "WS2812B V5 datasheet, Typical Application Circuit"),
+    # --- stratos2-pdb: the reference circuit each power block was designed from.
+    # Every one of these was rendered from the PDF page named here and LOOKED at
+    # before being cited -- captions in the converted markdown sit on the wrong
+    # side of their image often enough that the caption alone is not evidence
+    # (the TPS26631 "9.2 Typical Application" page is a system block diagram, and
+    #  the AP63205 image labelled Figure 20 in the text is in fact Figure 21).
+    "lmr33630addar-example-application-circuit-400khz-p18": ("lmr33630addar", 18, "LMR33630 datasheet SNVSAQ9F, Fig 9-1 (Example Application Circuit, 400 kHz)"),
+    "tps54560ddar-typical-application-p24":         ("tps54560ddar", 24, "TPS54560 datasheet SLVSCM3, S8.2 (Typical Application)"),
+    "ap63205wu-7-typical-application-circuit-p9":   ("ap63205wu-7", 9, "AP63205 datasheet, Fig 21 (Typical Application Circuit of AP63203/AP63205)"),
+    "tps25942arvcr-typical-application-active-oring-p30": ("tps25942arvcr", 30, "TPS25942 datasheet SLVSCS4, Fig 55 (Typical Application Schematics: Active ORing)"),
+    "tps26631pwpr-efuse-input-protection-circuit-p31": ("tps26631pwpr", 31, "TPS26631 datasheet SLVSFE6, Fig 9-2 (24-V, 2-A eFuse Input Protection Circuit)"),
+    "ina226aidgsr-typical-application-p28":         ("ina226aidgsr", 28, "INA226 datasheet SBOS547, S8.2 (Typical Application)"),
+    "lm74610qdgkrq1-typical-application-p12":       ("lm74610qdgkrq1", 12, "LM74610-Q1 datasheet SNOSCZ4, S8.2 Fig 12 (Typical Application)"),
+    "sn65hvd230dr-typical-can-node-p26":            ("sn65hvd230dr", 26, "SN65HVD230 datasheet SLOS346, Fig 36 (Details of a Typical CAN Node)"),
+    "sn65hvd230dr-can-network-termination-p26":     ("sn65hvd230dr", 26, "SN65HVD230 datasheet SLOS346, Fig 37 (typical CAN network, 120 ohm at each end)"),
+    "usblc6-2sc6-functional-diagram-p1":            ("usblc6-2sc6", 1, "USBLC6-2SC6 datasheet DS2764, Fig 1 (functional diagram)"),
 }
 
 

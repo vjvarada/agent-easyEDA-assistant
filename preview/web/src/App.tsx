@@ -191,6 +191,35 @@ export function App() {
     const [error, setError] = useState<string | null>(null);
     const [cachedAt, setCachedAt] = useState<number>(0);
     const [tab, setTab] = useState<Tab>('pcb');
+    // Boards the PCB view can switch between. Unlike Plan/Live -- which render
+    // files on disk -- the PCB view reads the LIVE app, so the switchable set is
+    // whatever is actually OPEN. One window per project, because openDocument
+    // does not cross projects in local-projects mode.
+    const [pcbTargets, setPcbTargets] = useState<Array<{ windowId: string; project?: string;
+        docType?: number; boards?: Array<{ name: string; pcb?: string }>; error?: string }>>([]);
+    const [pcbKnown, setPcbKnown] = useState<Array<{ board: string; open: boolean;
+        windowId?: string | null; pcb?: string | null }>>([]);
+    const [pcbTarget, setPcbTarget] = useState<string>('');
+    const [pcbBusy, setPcbBusy] = useState(false);
+    const loadPcbTargets = async () => {
+        try {
+            const r = await fetch('/api/pcb/boards');
+            const d = await r.json();
+            setPcbTargets(d.windows || []);
+            setPcbKnown(d.known || []);
+            if (d.target) setPcbTarget(d.target);
+        } catch { /* bridge down -- selector stays empty */ }
+    };
+    const selectPcb = async (windowId: string, pcb?: string) => {
+        setPcbBusy(true);
+        try {
+            await fetch('/api/pcb/select', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ windowId, pcb }),
+            });
+            setPcbTarget(windowId);
+        } finally { setPcbBusy(false); }
+    };
     const [schTs, setSchTs] = useState(() => Date.now());
     const [schState, setSchState] = useState<'loading' | 'ok' | 'error'>('loading');
     const [planTs, setPlanTs] = useState(() => Date.now());
@@ -534,7 +563,7 @@ export function App() {
             )}
 
             <div style={styles.toolbar}>
-                <button style={{ ...styles.tab, ...(tab === 'pcb' ? styles.tabActive : {}) }} onClick={() => setTab('pcb')}>PCB</button>
+                <button style={{ ...styles.tab, ...(tab === 'pcb' ? styles.tabActive : {}) }} onClick={() => { setTab('pcb'); loadPcbTargets(); }}>PCB</button>
                 <button
                     style={{ ...styles.tab, ...(tab === 'sch' ? styles.tabActive : {}) }}
                     onClick={() => { setTab('sch'); setSchState('loading'); setSchTs(Date.now()); }}
@@ -584,6 +613,50 @@ export function App() {
                     />
                     <datalist id="comps">{designators.map(d => <option key={d} value={d} />)}</datalist>
                 </>}
+                {tab === 'pcb' && (() => {
+                    const opts: Array<{ key: string; label: string; win: string;
+                                        pcb?: string; open: boolean }> = [];
+                    for (const k of pcbKnown) {
+                        opts.push({
+                            key: k.open && k.windowId ? k.windowId : 'closed:' + k.board,
+                            label: k.board + (k.open ? '' : '  (not open)'),
+                            win: k.windowId || '', pcb: k.pcb || undefined, open: k.open,
+                        });
+                    }
+                    // any open window the boards/ scan did not match by name
+                    for (const w of pcbTargets) {
+                        if (w.error || opts.some(o => o.win === w.windowId)) continue;
+                        for (const b of (w.boards || [])) {
+                            opts.push({
+                                key: w.windowId, label: (w.project || 'project') + ' / ' + b.name,
+                                win: w.windowId, pcb: b.pcb, open: true,
+                            });
+                        }
+                    }
+                    if (!opts.length) return null;
+                    const cur = opts.find(o => o.open && o.win === pcbTarget)
+                        || opts.find(o => o.open) || opts[0];
+                    return (
+                        <select
+                            style={styles.select} value={cur.key} disabled={pcbBusy}
+                            title="Switch which open board the PCB view reads"
+                            onChange={e => {
+                                const o = opts.find(x => x.key === e.target.value);
+                                if (o && o.open && o.win) selectPcb(o.win, o.pcb);
+                            }}
+                        >
+                            {opts.map(o => (
+                                <option key={o.key} value={o.key} disabled={!o.open}>{o.label}</option>
+                            ))}
+                        </select>
+                    );
+                })()}
+                {tab === 'pcb' && (
+                    <button
+                        style={styles.tab} disabled={pcbBusy} onClick={loadPcbTargets}
+                        title="Re-scan EasyEDA for open boards (use after opening a project or reconnecting the bridge)"
+                    >{pcbBusy ? '...' : 'Rescan'}</button>
+                )}
                 {tab === 'live' && (<>
                     {liveBoards.length > 1 && (
                         <select

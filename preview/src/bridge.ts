@@ -34,14 +34,40 @@ export async function health(): Promise<BridgeHealth> {
     return body;
 }
 
+/**
+ * Which EasyEDA window /execute targets. null = whichever the bridge has
+ * active. The bridge accepts an optional windowId per call, so several boards
+ * can be open at once and each read names its own window -- without this every
+ * call lands on the bridge's active window, which is how a read meant for one
+ * board silently answers about another.
+ */
+let targetWindowId: string | null = null;
+
+export function setTargetWindow(id: string | null): void { targetWindowId = id; }
+export function getTargetWindow(): string | null { return targetWindowId; }
+
+export interface EdaWindow { windowId: string; connected?: boolean; active?: boolean }
+
+/** Every window currently registered with the bridge. */
+export async function listWindows(): Promise<EdaWindow[]> {
+    try {
+        const r = await fetch(`${BRIDGE}/eda-windows`, { signal: AbortSignal.timeout(3000) });
+        const b = await r.json() as { windows?: EdaWindow[] };
+        return b.windows || [];
+    } catch {
+        return [];
+    }
+}
+
 /** Execute JS in the live EasyEDA app and return the parsed result. */
-export async function ex<T = unknown>(code: string, timeoutMs = 35000): Promise<T> {
+export async function ex<T = unknown>(code: string, timeoutMs = 35000, windowId?: string | null): Promise<T> {
     let res: Response;
+    const wid = windowId === undefined ? targetWindowId : windowId;
     try {
         res = await fetch(`${BRIDGE}/execute`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code }),
+            body: JSON.stringify(wid ? { code, windowId: wid } : { code }),
             signal: AbortSignal.timeout(timeoutMs),
         });
     } catch (err) {

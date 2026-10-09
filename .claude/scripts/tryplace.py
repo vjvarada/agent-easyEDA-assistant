@@ -67,7 +67,14 @@ for p in plan["placements"]:
     mirrored = c.get("layer") == 2
     dth = math.radians(nrot - orot)
     cos, sin = math.cos(dth), math.sin(dth)
-    if mirrored:                  # y-flip before rotation => delta sense flips
+    # A rotation CHANGE on a bottom-side part: with the mirror applied BEFORE the
+    # rotation (the fitted transform, measured by `pcbmetrics probe` on both
+    # sides: 0.0026 mm; mirror-AFTER is the runner-up at 3-13 mm) the pads turn by
+    # plain +delta, exactly like a top-side part. Only a mirror-after convention
+    # reverses the sense. This branch used to flip unconditionally, which put
+    # every rotated bottom part's pads up to 8 mm from where the app draws them
+    # (found 2026-10-06 on the first two-sided board; pcbcompose refused the snapshot).
+    if mirrored and CAND.get("order") == "after":
         cos, sin = cos, -sin
     for pad in c["pads"]:
         rx, ry = pad["at_mm"][0] - ox, pad["at_mm"][1] - oy
