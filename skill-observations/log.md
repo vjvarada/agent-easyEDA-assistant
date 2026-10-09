@@ -2509,3 +2509,33 @@ Five observations captured on the EasyEDA branch while the KiCad fork was being 
 **Suggested improvement:** `boardstate.py gate --stage H` counts free-standing silkscreen strings and FAILS at zero, and lists every connector, switch and test point that has no string within 4 mm. `mfgexport.py` prints the same count before it writes anything.
 
 **Principle:** run the brief for the stage you are in, not the tool you remember belongs to it.
+
+### Observation 150: a clear spot is not a correct spot -- two legends landed legally beside the wrong part
+
+**Status:** OPEN (the rules live in a board-local script; no shared legend tool exists)
+**Date:** 2026-10-09
+**Session context:** stratos2-pdb, stage H. 24 connector legends and 16 polarity marks solved offline against pads, vias, existing silkscreen, part bodies, mounting holes and the edge
+**Skill:** board-creation (stage H), `knowledge/board-creation-workflow.md` "Connector legends"
+**Type:** design
+**Phase/Area:** silkscreen legends
+
+**Issue:** The first solve ranked candidates by distance to the legend's own part and passed every geometric check. Looked at, two were wrong in meaning: `GND` for a test point sat 0.35 mm from the stack header's outline, level with its raw-battery pins, and `SWCLK` sat midway between the SWCLK and SWDIO test points. Neither overlaps anything; both would be read as naming the neighbour. The workflow's "verify the legend against the net" step would have passed both, because the nearest part by centre distance was still the right one.
+
+**Suggested improvement:** when a legend tool is promoted into `.claude/scripts/`, it carries three placement rules beside the clearances: a name is at least 0.6 mm nearer its own part than any other connector, button or test point; it is never within 1.2 mm of another labelled part; a pin mark is at least 1.2 mm nearer its own pin than its neighbour. In line with its own row, beside its designator, counts as its own at any distance. The net check then measures the string as placed, not the plan.
+
+**Principle:** a legend is read by proximity, so legality is necessary and ownership is the test.
+
+### Observation 151: three ways a scripted silkscreen pass misreads its own result, and one settled fact
+
+**Status:** FIXED in the board-local tool (`legends.py`, archived with the board); the facts belong in `easyeda-pro-automation.md`
+**Date:** 2026-10-09
+**Session context:** stratos2-pdb, stage H, EasyEDA Pro V3.2.149. Strings by `pcb_PrimitiveString.create`, strokes by `pcb_PrimitiveLine.create` on layers 3 and 4, checked on a Gerber set fetched afterwards
+**Skill:** easyeda-ui-dom, board-creation (stage H)
+**Type:** tooling
+**Phase/Area:** silkscreen, read-back
+
+**Issue:** (1) The editor SPLITS silkscreen lines where they cross or meet, as it does tracks: a plus sign drawn as two strokes reads back as four, an outline edge is cut where the pin 1 box joins it. A read-back that matches end points reported 18 of 31 strokes missing while every millimetre of ink was on the board, and the ids recorded at creation no longer name what is there. Match by coverage of the planned length. (2) A stroke's ink is its length plus its width, because the ends are round: clearing the centre line by 0.15 mm left 0.10 mm to a neighbouring outline. (3) A check that gives each text a window and takes "the new strokes inside it" took the pin 1 box of the outline for part of the numeral beside it, and then reported the outline incomplete. Exact-geometry items must claim their strokes first, and text takes only strokes of its own width. Settled fact: a free string on the BOTTOM silkscreen is mirrored by its layer. Created with `mirror` false it reads correctly from the bottom, like the 98 bottom designators, which also carry `mirror: false`. The one earlier bottom string in this project was created with `mirror` true and was the numeral 1, which looks the same either way, so that record proves nothing.
+
+**Suggested improvement:** one line each in `knowledge/easyeda-pro-automation.md` under the string and line creation calls; the stage H trap list gains "read the legends back from a fresh Gerber, drawn as seen from each face".
+
+**Principle:** the editor is allowed to rewrite what you drew; verify the ink, not the primitives.
