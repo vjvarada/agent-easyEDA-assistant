@@ -93,3 +93,6 @@ boards/_replica-*/
 
 # stratos2-comms is a JUNCTION to the same avionics-stack repo (hardware/design/stratos2-comms)
 /boards/stratos2-comms/
+
+# Python virtual environment
+.venv/

@@ -37,9 +37,10 @@ export async function gatewayConnect(): Promise<void> {
 	}
 	else {
 		eda.sys_Dialog.showInformationMessage(
-			'No bridge found on 127.0.0.1 or localhost, ports 49620-49629.\n\n'
-			+ 'Check that the bridge server is running, and that the browser is '
-			+ 'allowed to reach localhost.',
+			`No bridge found on 127.0.0.1 or localhost, ports 49620-49629.\n\n`
+			+ `Check that the bridge server is running, and that the browser is `
+			+ `allowed to reach localhost.\n\n${
+				gateway.diagnostics().join('\n')}`,
 			'API Gateway',
 		);
 	}

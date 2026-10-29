@@ -29,3 +29,5 @@
 debug.log
 /inputs/
 /boards/
+
+/.venv/

@@ -4,7 +4,7 @@
 			"type": "stdio",
 			"command": "node",
 			"args": [
-				"C:\\Users\\VijayRaghavVarada\\Documents\\Github\\extension-dev-mcp-tools\\dist\\index.js"
+				"C:\\Users\\atira\\.claude\\tools\\extension-dev-mcp-tools\\dist\\index.js"
 			],
 			"env": {}
 		},
