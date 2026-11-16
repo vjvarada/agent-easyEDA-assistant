@@ -2717,17 +2717,58 @@ def _draw_pass(ir: dict, parts: list[dict], frames: list[dict],
              + [{"kind": f["kind"], "net": f["net"], "x": f["x"],
                  "y": f["y"], "rot": f.get("rot", 0)} for f in flags])
     keep_one_final = {w["net"] for w in wires} - {m["net"] for m in marks}
+    still_missing: list = []
     if marks:
         import schsource
         if schsource.add_markers(marks, keep_one_final):
             print(f"  bulk-wrote {len(marks)} markers")
         elif not create_markers_api(marks):
-            raise SystemExit("MARKER CREATION FAILED (source write and API)")
+            still_missing = retry_missing_markers(marks)
     _hid, _left = finish_sheet(parts, placed, keep_one_final)
     print(f"  hid {_hid} wire label(s)"
           + (f", {_left} STILL VISIBLE" if _left else " (settled: 0 left)"))
     enforce_dnp({p["id"] for p in parts if p.get("dnp")})
+    if still_missing:
+        # raised AFTER the page is finished: labels hidden and DNP applied,
+        # so a rerun of retry_missing_markers is all that is left to do
+        raise SystemExit(
+            f"MARKER CREATION FAILED: {len(still_missing)} marker(s) still "
+            "missing after a per-marker retry (page otherwise finished): "
+            + ", ".join(f"{m['net']}@({m['x']},{m['y']})"
+                        for m in still_missing[:10]))
     return placed
+
+
+def _marker_key(net, x, y) -> tuple:
+    return (net, round(float(x)), round(float(y)))
+
+
+def retry_missing_markers(marks: list) -> list:
+    """Diff the expected markers against the ACTIVE page and create only the
+    missing ones, one per call. Returns those that are still missing.
+
+    Why (stratos2-compute 2026-11-16, page 4): the batched API fallback
+    reported 150/157 -- one chunk hit a bridge timeout, one GND flag was
+    refused ("数据不符合规范") -- and the old code then raised SystemExit
+    before labels/DNP ran. A read-back showed only 4 truly missing (the
+    "timed-out" chunk had partly landed), and creating those 4 singly,
+    the refused GND flag included, succeeded. A chunk's return value is
+    not evidence of what is on the sheet; the sheet is.
+    """
+    import schsync
+    have = {_marker_key(m["net"], m["x"], m["y"])
+            for m in schsync.live_markers()}
+    missing = [m for m in marks
+               if _marker_key(m["net"], m["x"], m["y"]) not in have]
+    print(f"  marker read-back: {len(marks) - len(missing)}/{len(marks)} "
+          f"on the sheet; retrying {len(missing)} singly")
+    if not missing:
+        return []
+    create_markers_api(missing, chunk=1)
+    have = {_marker_key(m["net"], m["x"], m["y"])
+            for m in schsync.live_markers()}
+    return [m for m in missing
+            if _marker_key(m["net"], m["x"], m["y"]) not in have]
 
 
 def main(argv: list[str]) -> int:
