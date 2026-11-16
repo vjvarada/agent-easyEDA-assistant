@@ -10,13 +10,21 @@
  *   eda -> bridge   {type:'register', windowId}
  *                   {type:'result', id, result}
  *                   {type:'error',  id, error}
+ *                   {type:'ping', id}
  *
- * Discovery is pure WebSocket: we try each port in range and accept the first
- * one that answers with a handshake carrying the expected service id. There is
- * deliberately no HTTP health probe — in the browser editor an `http://`
- * subresource from an `https://` page is a mixed-content risk, whereas the
- * `ws://localhost` connection is exempt because loopback counts as a
- * potentially-trustworthy origin.
+ * Transport is `eda.sys_WebSocket`, not the global `WebSocket`. On the macOS
+ * desktop client (EasyEDA Pro 3.x) a global `new WebSocket('ws://127.0.0.1...')`
+ * from extension code never reaches the bridge — no connection is logged at all —
+ * while the host-provided API is the supported path for extensions that hold the
+ * "Allow interactive with external" permission (it throws without it).
+ *
+ * `sys_WebSocket` exposes no error/close callbacks, so:
+ *   - a port is "dead" when no valid handshake arrives within CONNECT_TIMEOUT_MS;
+ *   - a live link is "dropped" when no pong arrives for HEARTBEAT_TIMEOUT_MS,
+ *     after which we close it and rescan.
+ *
+ * Discovery tries each port in range and accepts the first that answers with a
+ * handshake carrying the expected service id.
  *
  * NOTE: `console.log` is forbidden in extension code; only warn/error.
  */
@@ -26,27 +34,31 @@ const PORT_START = 49620;
 const PORT_END = 49629;
 const CONNECT_TIMEOUT_MS = 1500;
 const RECONNECT_DELAY_MS = 4000;
+const HEARTBEAT_INTERVAL_MS = 10000;
+const HEARTBEAT_TIMEOUT_MS = 25000;
 
 /**
- * `127.0.0.1` FIRST, deliberately.
- *
- * The bridge binds IPv4 loopback only (`LISTEN_HOST = '127.0.0.1'`), but browsers
- * resolve `localhost` to IPv6 `::1` ahead of IPv4. Asking for `ws://localhost` in
- * the web editor therefore hits an address nothing is listening on and every port
- * in the range appears dead. `localhost` is kept as a fallback for hosts where
- * `127.0.0.1` is unavailable.
+ * `127.0.0.1` FIRST, deliberately: the bridge binds IPv4 loopback only, and
+ * `localhost` may resolve to IPv6 `::1` first. `localhost` stays as a fallback.
  */
 const HOSTS = ['127.0.0.1', 'localhost'];
 
 /** Build an async function from a code string so snippets may `await` and `return`. */
 const AsyncFunction = Object.getPrototypeOf(
 	async (): Promise<void> => {},
-).constructor as new (...args: string[]) => () => Promise<unknown>;
+).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<unknown>;
 
-let socket: WebSocket | null = null;
-let connectedHost: string | null = null;
-let connectedPort: number | null = null;
+interface Link {
+	id: string;
+	host: string;
+	port: number;
+}
+
+let link: Link | null = null;
+let lastPong = 0;
+let seq = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let connecting = false;
 let stopped = false;
 
@@ -72,6 +84,26 @@ function errorMessage(err: unknown): string {
 	}
 }
 
+function send(id: string, payload: string): boolean {
+	try {
+		eda.sys_WebSocket.send(id, payload);
+		return true;
+	}
+	catch (err) {
+		console.warn(`[gateway] send failed on ${id}: ${errorMessage(err)}`);
+		return false;
+	}
+}
+
+function closeId(id: string): void {
+	try {
+		eda.sys_WebSocket.close(id);
+	}
+	catch {
+		// already closed or never opened
+	}
+}
+
 /** JSON.stringify that degrades gracefully instead of throwing on circular values. */
 function safeEnvelope(id: string, value: unknown): string {
 	try {
@@ -82,11 +114,13 @@ function safeEnvelope(id: string, value: unknown): string {
 	}
 }
 
-async function onExecute(ws: WebSocket, id: string, code: string): Promise<void> {
+async function onExecute(socketId: string, id: string, code: string): Promise<void> {
 	let payload: string;
 	try {
-		const fn = new AsyncFunction(code);
-		payload = safeEnvelope(id, await fn());
+		// `new AsyncFunction` compiles in GLOBAL scope, where the host does not define
+		// `eda` (it is only in this module's scope), so hand it in as a parameter.
+		const fn = new AsyncFunction('eda', code) as (api: typeof eda) => Promise<unknown>;
+		payload = safeEnvelope(id, await fn(eda));
 	}
 	catch (err) {
 		payload = JSON.stringify({
@@ -96,11 +130,10 @@ async function onExecute(ws: WebSocket, id: string, code: string): Promise<void>
 			timestamp: Date.now(),
 		});
 	}
-	if (ws.readyState === WebSocket.OPEN)
-		ws.send(payload);
+	send(socketId, payload);
 }
 
-function handleMessage(ws: WebSocket, raw: unknown, onHandshake?: () => void): void {
+function handleMessage(socketId: string, raw: unknown, onHandshake?: () => void): void {
 	let msg: Record<string, unknown>;
 	try {
 		msg = JSON.parse(String(raw)) as Record<string, unknown>;
@@ -112,72 +145,91 @@ function handleMessage(ws: WebSocket, raw: unknown, onHandshake?: () => void): v
 	if (msg.type === 'handshake') {
 		if (msg.service !== SERVICE_ID) {
 			// Something else is squatting on this port — do not talk to it.
-			try {
-				ws.close();
-			}
-			catch {
-				// ignore
-			}
+			closeId(socketId);
 			return;
 		}
-		ws.send(JSON.stringify({ type: 'register', windowId }));
-		onHandshake?.();
+		if (send(socketId, JSON.stringify({ type: 'register', windowId })))
+			onHandshake?.();
 		return;
 	}
+
+	// Ignore traffic from sockets we have already abandoned.
+	if (link === null || link.id !== socketId)
+		return;
 
 	if (msg.type === 'execute' && typeof msg.code === 'string' && typeof msg.id === 'string') {
-		void onExecute(ws, msg.id, msg.code);
+		void onExecute(socketId, msg.id, msg.code);
 		return;
 	}
 
-	if (msg.type === 'ping' && ws.readyState === WebSocket.OPEN)
-		ws.send(JSON.stringify({ type: 'pong', id: msg.id, timestamp: Date.now() }));
+	if (msg.type === 'pong') {
+		lastPong = Date.now();
+		return;
+	}
+
+	if (msg.type === 'ping')
+		send(socketId, JSON.stringify({ type: 'pong', id: msg.id, timestamp: Date.now() }));
 }
 
-function tryPort(host: string, port: number): Promise<WebSocket | null> {
+function tryPort(host: string, port: number): Promise<string | null> {
 	return new Promise((resolve) => {
-		let ws: WebSocket;
-		try {
-			ws = new WebSocket(`ws://${host}:${port}/eda`);
-		}
-		catch {
-			resolve(null);
-			return;
-		}
-
+		const id = `aea-bridge-${++seq}`;
 		let settled = false;
-		let timer: ReturnType<typeof setTimeout>;
-		const finish = (value: WebSocket | null): void => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const finish = (value: string | null): void => {
 			if (settled)
 				return;
 			settled = true;
 			clearTimeout(timer);
+			if (value === null)
+				closeId(id);
 			resolve(value);
 		};
-		timer = setTimeout(() => {
-			try {
-				ws.close();
-			}
-			catch {
-				// ignore
-			}
-			finish(null);
-		}, CONNECT_TIMEOUT_MS);
+		timer = setTimeout(() => finish(null), CONNECT_TIMEOUT_MS);
 
-		ws.addEventListener('message', (ev: MessageEvent) => {
-			handleMessage(ws, ev.data, () => finish(ws));
-		});
-		ws.addEventListener('error', () => finish(null));
-		ws.addEventListener('close', () => {
+		try {
+			eda.sys_WebSocket.register(
+				id,
+				`ws://${host}:${port}/eda`,
+				(ev: MessageEvent) => handleMessage(id, ev.data, () => finish(id)),
+			);
+		}
+		catch (err) {
+			// Throws when the extension lacks "Allow interactive with external".
+			console.warn(`[gateway] sys_WebSocket.register failed: ${errorMessage(err)}`);
 			finish(null);
-			if (socket === ws) {
-				socket = null;
-				connectedHost = null;
-				connectedPort = null;
-				scheduleReconnect();
-			}
-		});
+		}
 	});
+}
+
+function stopHeartbeat(): void {
+	if (heartbeatTimer !== null) {
+		clearInterval(heartbeatTimer);
+		heartbeatTimer = null;
+	}
+}
+
+function dropLink(): void {
+	stopHeartbeat();
+	if (link)
+		closeId(link.id);
+	link = null;
+}
+
+function startHeartbeat(): void {
+	stopHeartbeat();
+	lastPong = Date.now();
+	heartbeatTimer = setInterval(() => {
+		if (link === null)
+			return;
+		const alive = Date.now() - lastPong < HEARTBEAT_TIMEOUT_MS
+			&& send(link.id, JSON.stringify({ type: 'ping', id: `hb-${Date.now()}`, timestamp: Date.now() }));
+		if (!alive) {
+			console.warn('[gateway] bridge stopped answering; reconnecting');
+			dropLink();
+			scheduleReconnect();
+		}
+	}, HEARTBEAT_INTERVAL_MS);
 }
 
 function scheduleReconnect(): void {
@@ -192,8 +244,8 @@ function scheduleReconnect(): void {
 /** Scan the port range and keep the first bridge that answers correctly. */
 export async function connect(): Promise<boolean> {
 	if (connecting)
-		return socket !== null;
-	if (socket !== null && socket.readyState === WebSocket.OPEN)
+		return link !== null;
+	if (link !== null)
 		return true;
 
 	connecting = true;
@@ -201,11 +253,10 @@ export async function connect(): Promise<boolean> {
 	try {
 		for (const host of HOSTS) {
 			for (let port = PORT_START; port <= PORT_END; port++) {
-				const ws = await tryPort(host, port);
-				if (ws) {
-					socket = ws;
-					connectedHost = host;
-					connectedPort = port;
+				const id = await tryPort(host, port);
+				if (id) {
+					link = { id, host, port };
+					startHeartbeat();
 					return true;
 				}
 			}
@@ -227,17 +278,7 @@ export function disconnect(): void {
 		clearTimeout(reconnectTimer);
 		reconnectTimer = null;
 	}
-	if (socket) {
-		try {
-			socket.close();
-		}
-		catch {
-			// ignore
-		}
-	}
-	socket = null;
-	connectedHost = null;
-	connectedPort = null;
+	dropLink();
 }
 
 export function status(): {
@@ -247,9 +288,9 @@ export function status(): {
 	windowId: string;
 } {
 	return {
-		connected: socket !== null && socket.readyState === WebSocket.OPEN,
-		host: connectedHost,
-		port: connectedPort,
+		connected: link !== null,
+		host: link?.host ?? null,
+		port: link?.port ?? null,
 		windowId,
 	};
 }
