@@ -57,6 +57,10 @@ scratch-server.log
 /boards/stratos2-comms/
 # stratos2-comms-v2 is a JUNCTION to the same repo (hardware/design/stratos2-comms-v2), 2026-09-29
 /boards/stratos2-comms-v2/
+# stratos2-compute is a JUNCTION to a WORKTREE of the same repo on branch compute-board-cm5
+# (2026-11-16): ../Constellation-Aerospace/Stratos-2-compute-wt/hardware/design/stratos2-compute
+# -- a worktree, so the main checkout (EasyEDA open, comms edits) never switches branch.
+/boards/stratos2-compute/
 
 # --- datasheet databases (.claude/scripts/dsdb.py) ---
 # The converted markdown, index.md and sources.json ARE tracked: they are the

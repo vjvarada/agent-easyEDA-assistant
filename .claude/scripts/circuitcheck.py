@@ -255,6 +255,43 @@ class Board:
                     if n.cls == "ground" or n.name.upper().startswith("GND")}
         self.rails = {n.name for n in self.nets.values()
                       if n.cls == "power" and n.name not in self.gnd}
+        self.rail_alias = self._strap_aliases()
+        self.rails |= set(self.rail_alias)
+
+    @staticmethod
+    def _is_zero_ohm(p):
+        """A FITTED 0R link. parse_res() does not read '0Ω' (it returns None,
+        the same as an unknown value), so test the catalogue text itself."""
+        if p.cls != "R" or not p.pop:
+            return False
+        if p.value == 0:
+            return True
+        txt = f"{p.desc} {p.query}"
+        return bool(re.search(r"(?<![\d.])0\s*(Ω|ohm\b|R\b)", txt, re.I))
+
+    def _strap_aliases(self):
+        """Nets joined to a power rail through a FITTED 0R are that rail.
+
+        stratos2-compute 2026-11-16: GPIO_VREF = CM5_3V3 through R_VREF1 (0R,
+        fitted; the 1V8 option R_VREF2 is DNP). GPIO_VREF is drawn as a port,
+        so it is not power-class, and the camera-1 I2C pull-ups to it were
+        reported as "NO populated pull-up" -- two false errors. Only a fitted
+        0R counts (a DNP strap is an option, not a connection), and a net
+        strapped to two DIFFERENT rails is left alone: that is a short to
+        report, not an alias to invent. Returns {alias_net: rail}."""
+        alias: dict = {}
+        for p in self.parts.values():
+            if not self._is_zero_ohm(p) or len(set(p.pins.values())) != 2:
+                continue
+            a, b = sorted(set(p.pins.values()))
+            for rail, other in ((a, b), (b, a)):
+                if rail in self.rails and other not in self.rails \
+                        and other not in self.gnd:
+                    if alias.get(other, rail) != rail:
+                        alias[other] = None      # two rails: not an alias
+                    else:
+                        alias[other] = rail
+        return {k: v for k, v in alias.items() if v}
 
     def _enrich(self):
         codes = sorted({p.lcsc for p in self.parts.values() if p.lcsc})
@@ -380,7 +417,8 @@ def check_power(bd: Board, rep: Report):
     # bulk per rail
     bat_rails = {net for p in bd.parts.values() if p.cls == "BAT"
                  for net in p.pins.values() if net not in bd.gnd}
-    for rail in sorted(bd.rails):
+    # a 0R-strapped alias IS its parent rail, whose bulk is judged once there
+    for rail in sorted(bd.rails - set(bd.rail_alias)):
         consumers = [
             p for p, pin in bd.parts_on(rail)
             if p.cls == "IC" and not OUTPUT_PIN.match(pin)]

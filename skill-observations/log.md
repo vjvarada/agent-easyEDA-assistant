@@ -1658,3 +1658,18 @@ C98.1 was left connected to nothing. `edacheck` still said "in sync with baselin
 **Proposed:**
 - After any EasyEDA hang, restart or owner session on a released board, run `mfgexport --no-archive` to scratch plus `gbrdiff` against the release before claiming the board is unchanged.
 - `edacheck`'s "local edits" row should say it covers the schematic only.
+
+### Observation 101: the first 4-page sheet broke three checkers that had only ever seen one page
+
+**Status:** ACTIONED (three fixes) + OPEN (schgen marker recovery)
+**Date:** 2026-11-16
+**Skill:** `schreview.py`, `schlint.py`, `circuitcheck.py`, `schgen.py`
+
+stratos2-compute was the first board drawn as four schematic pages (195 parts). Four tools failed in ways a one-page board could never show:
+
+1. **`schreview` scored every block against the wires of all four pages.** Pages restart at the origin, so it reported "CAN_RX runs through J10's body", and CAN_RX is not on J10's page. Fixed with `page_irs()`, the same per-page split `schcheck`/`schpreview` already used. The score fell from 295 to 131, and every finding that went was a phantom.
+2. **`schlint` failed 8 of 172 nets with identical pins.** The PADS export UPPERCASES net names: `nRPIBOOT` came back as `NRPIBOOT`, `LED_nACT` as `LED_NACT`. `diff()` now folds case only when the fold is unique on the expected side. Membership is still compared exactly, and two expected nets that differ only by case are never merged.
+3. **`circuitcheck` reported "NO populated pull-up" on camera-1 I2C, but the 2.2k pull-ups are there.** They go to GPIO_VREF, which reaches CM5_3V3 through a FITTED 0R. `parse_res()` reads "0Ω" as None, and a port-drawn net is not power-class. A fitted 0R strap from a rail now makes that net a rail alias (a DNP strap does not, and a net strapped to two different rails is not aliased). The bulk-cap rule skips aliases. Findings on comms-v2, avionics, comms v1 and n600 are byte-identical before and after.
+4. **OPEN: `schgen` aborts the whole run when one page's markers are short, and leaves that page half-finished.** The source write did not persist on ANY of the four pages ("reported True but did NOT persist", 3 retries each). The API fallback created 64 + 144 + 199 markers on pages 1-3 (93-308 s per page). On page 4, one chunk hit a bridge timeout and one GND flag was refused ("数据不符合规范"), so 150/157 were created and `MARKER CREATION FAILED` exited before labels/designators/DNP ran on that page. A read-back diff then found only 4 truly missing (the "timed-out" chunk had partly landed). Creating those 4 one by one worked, the refused GND flag included. **Wanted:** after `create_markers_api`, diff the live markers against the expected set and retry only the missing ones, singly, before giving up. Also finish the page (labels, DNP) either way and report the shortfall, instead of `SystemExit`.
+
+**Principle:** a checker that has only met one shape of board is untested on the next shape. The first multi-page, multi-module sheet is a test of the TOOLS as much as of the circuit.

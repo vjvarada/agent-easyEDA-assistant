@@ -27,6 +27,7 @@ to gate a generation run.
 """
 from __future__ import annotations
 
+import collections
 import json
 import sys
 import pathlib
@@ -260,6 +261,18 @@ def diff(expected: dict[str, list[str]],
     errs: list[str] = []
     exp = {k: set(v) for k, v in expected.items()}
     act = {k: set(v) for k, v in actual.items()}
+    # The live side comes from the PADS export, and PADS UPPERCASES net names:
+    # CM5 names like nRPIBOOT / LED_nACT came back as NRPIBOOT / LED_NACT and
+    # failed 8 of 172 nets with identical pins (stratos2-compute 2026-11-16).
+    # Fold case only where it is unambiguous -- never when two expected nets
+    # differ only by case (that would be a real merge) -- and still compare
+    # membership exactly.
+    upper = collections.Counter(k.upper() for k in exp)
+    for net in list(exp):
+        if net not in act and upper[net.upper()] == 1:
+            alias = [k for k in act if k.upper() == net.upper() and k not in exp]
+            if len(alias) == 1:
+                act[net] = act.pop(alias[0])
     for net, want in exp.items():
         got = act.get(net)
         if got is None:

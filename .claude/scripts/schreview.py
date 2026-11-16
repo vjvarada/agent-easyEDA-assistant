@@ -651,6 +651,26 @@ def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60]
 
 
+def page_irs(ir: dict) -> list:
+    """[(page_key, sub_ir)] -- the page split schpreview renders and schcheck
+    gates (parts by part `page`, frames by frame `page`); [(None, ir)] for a
+    single-page IR."""
+    pages = ir.get("pages")
+    if not pages:
+        return [(None, ir)]
+    first = pages[0]["key"]
+    out = []
+    for pg in pages:
+        sub = dict(ir)
+        sub["parts"] = [p for p in ir["parts"]
+                        if (p.get("page") or first) == pg["key"]]
+        sub["frames"] = [f for f in ir.get("frames") or []
+                         if f.get("page") == pg["key"]]
+        if sub["parts"]:
+            out.append((pg["key"], sub))
+    return out
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("board")
@@ -663,22 +683,33 @@ def main(argv):
     ir = json.loads((bdir / "ir.json").read_text(encoding="utf-8"))
     plan = json.loads((bdir / "plan.json").read_text(encoding="utf-8"))
     cache = schpreview.load_cache()
-    report, _frames = analyse(ir, plan, cache)
+    png = not a.no_png
+    pm, pin_names = bdir / "pinmap.json", {}
+    if png and pm.is_file():
+        raw = json.loads(pm.read_text(encoding="utf-8"))
+        pin_names = {cid: {p[0]: p[1] for p in v.get("pins", [])}
+                     for cid, v in raw.items() if isinstance(v, dict)}
+    # PER PAGE: a multi-page IR restarts every page at the sheet origin, so
+    # one combined analysis scored each block against the wires of all the
+    # other pages (stratos2-compute 2026-11-16: "CAN_RX runs through J10's
+    # body" -- CAN_RX is not on J10's page). Same split as schcheck/schpreview.
+    report, fulls = [], {}
+    for key, sub in page_irs(ir):
+        rep, _frames = analyse(sub, plan, cache)
+        for b in rep:
+            b["page"] = key
+        report += rep
+        if png:
+            fulls[key] = schpreview.render(sub, cache, pin_names)
+    report.sort(key=lambda b: -b["score"])
     if a.only:
         report = [b for b in report if a.only.lower() in b["name"].lower()]
 
     dest = OUT / a.board
     (dest / "blocks").mkdir(parents=True, exist_ok=True)
-    png = not a.no_png
     if png:
-        pm, pin_names = bdir / "pinmap.json", {}
-        if pm.is_file():
-            raw = json.loads(pm.read_text(encoding="utf-8"))
-            pin_names = {cid: {p[0]: p[1] for p in v.get("pins", [])}
-                         for cid, v in raw.items() if isinstance(v, dict)}
-        full = schpreview.render(ir, cache, pin_names)
         for b in report:
-            rasterise(crop(full, b["bbox"]),
+            rasterise(crop(fulls[b["page"]], b["bbox"]),
                       dest / "blocks" / f"{slug(b['name'])}.png", a.dpi)
     (dest / "report.json").write_text(
         json.dumps(report, indent=1), encoding="utf-8")
