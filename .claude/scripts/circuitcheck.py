@@ -216,8 +216,27 @@ def classify(part):
 # ------------------------------------------------------------------- model
 
 class Net:
-    def __init__(self, name, cls, pins):
+    def __init__(self, name, cls, pins, pullup_declared=None):
         self.name, self.cls, self.pins = name, cls, pins  # pins: [(des,pin)]
+        # A pull-up that EXISTS but is not a part on this board -- inside a
+        # module (CM5 SDA0/SCL0: 1.8k to CM5_3.3V on the module). Plan field
+        # `pullup_declared: {"where","value","rail","cite"}`. Honoured only
+        # WITH a citation (see declared_pullup); without one the finding
+        # stays an ERROR, so a bare assertion cannot silence the gate.
+        self.pullup_declared = pullup_declared or None
+
+
+def declared_pullup(net):
+    """(ok, text) for a net's pullup_declared, or (False, None) if absent.
+    ok only when `cite` is a non-empty string -- the declaration is a claim
+    about a datasheet and has to say which one."""
+    d = getattr(net, "pullup_declared", None)
+    if not d:
+        return False, None
+    cite = str(d.get("cite") or "").strip()
+    text = (f"{d.get('value', '?')} to {d.get('rail', '?')} "
+            f"{d.get('where', 'off-board')}")
+    return bool(cite), (f"{text} [{cite}]" if cite else text)
 
 
 def rail_voltage(name):
@@ -247,7 +266,8 @@ class Board:
                 pins.append((des, pin))
                 if des in self.parts:
                     self.parts[des].pins[pin] = n["name"]
-            self.nets[n["name"]] = Net(n["name"], n.get("class"), pins)
+            self.nets[n["name"]] = Net(n["name"], n.get("class"), pins,
+                                       n.get("pullup_declared"))
         self._enrich()
         for p in self.parts.values():
             classify(p)
@@ -419,9 +439,17 @@ def check_power(bd: Board, rep: Report):
                  for net in p.pins.values() if net not in bd.gnd}
     # a 0R-strapped alias IS its parent rail, whose bulk is judged once there
     for rail in sorted(bd.rails - set(bd.rail_alias)):
+        # A J-designator part is a connector, never a CONSUMER of the rail it
+        # carries: an unrecognised catalogue category makes it cls "IC" (the
+        # XT30 "Plug", the CM5 receptacles "Global Sourcing Parts"), and then
+        # the supply side of a rail -- +5V_IN at the input connector, CM5_1V8
+        # which only the module drives -- was asked for bulk (stratos2-compute
+        # 2026-11-16). Scoped to this rule: reclassifying J parts as CONN
+        # globally made the CM5's I2C/UART/SPI checks go N/A, so it was not done.
         consumers = [
             p for p, pin in bd.parts_on(rail)
-            if p.cls == "IC" and not OUTPUT_PIN.match(pin)]
+            if p.cls == "IC" and not OUTPUT_PIN.match(pin)
+            and re.match(r"[A-Za-z]+", p.id).group(0).upper() != "J"]
         if not consumers:
             rep.add(dom, "PWR-BULK-RAIL", "WARN", "INFO",
                     f"{rail}: no IC consumers (pass-through/bias rail) -- "
@@ -518,9 +546,17 @@ def check_i2c(bd: Board, rep: Report):
             net = lines[kind]
             pus = bd.pull_to(net, bd.rails)
             if not pus:
+                ok, decl = declared_pullup(bd.nets.get(net))
+                if ok:
+                    rep.add(dom, "I2C-PU-PRESENT", "INFO", "DECLARED",
+                            f"{net}: no part on this board; pull-up "
+                            f"declared: {decl}")
+                    continue
                 rep.add(dom, "I2C-PU-PRESENT", "ERROR", "FAIL",
                         f"{net}: NO populated pull-up (devices: "
-                        f"{', '.join(sorted(devs)) or 'master only'})")
+                        f"{', '.join(sorted(devs)) or 'master only'})"
+                        + (f" -- pullup_declared has NO citation ({decl})"
+                           if decl else ""))
                 continue
             if len(pus) > 1:
                 rep.add(dom, "I2C-PU-PRESENT", "WARN", "FAIL",
@@ -1078,11 +1114,13 @@ def main():
     print(f"circuitcheck: {args.board} -- {len(bd.parts)} parts "
           f"({ndev} ICs), {len(bd.nets)} nets, "
           f"{len(bd.rails)} rails\n")
-    order = {"FAIL": 0, "MANUAL": 1, "INFO": 2, "PASS": 3, "NA": 4}
+    order = {"FAIL": 0, "DECLARED": 1, "MANUAL": 2, "INFO": 3, "PASS": 4,
+             "NA": 5}
     for domain in dict.fromkeys(r["domain"] for r in rep.rows):
         rows = [r for r in rep.rows if r["domain"] == domain]
         shown = rows if args.all else [
-            r for r in rows if r["status"] in ("FAIL", "MANUAL", "INFO")]
+            r for r in rows
+            if r["status"] in ("FAIL", "DECLARED", "MANUAL", "INFO")]
         npass = sum(1 for r in rows if r["status"] == "PASS")
         print(f"== {domain} ({npass} pass"
               f"{', ' + str(len(rows) - npass) + ' other' if len(rows) - npass else ''}) ==")
@@ -1091,6 +1129,7 @@ def main():
             flag = {"FAIL": {"ERROR": "ERROR", "WARN": "WARN ",
                              "INFO": "note "}.get(r["sev"], "FAIL"),
                     "MANUAL": "manual", "INFO": "info ",
+                    "DECLARED": "decl ",
                     "PASS": "pass ", "NA": "n/a  "}[r["status"]]
             print(f"  [{flag}] {r['rule']}: {r['msg']}")
         print()
@@ -1098,6 +1137,12 @@ def main():
     err = sum(1 for r in fails if r["sev"] == "ERROR")
     wrn = sum(1 for r in fails if r["sev"] != "ERROR")
     man = sum(1 for r in rep.rows if r["status"] == "MANUAL")
+    dec = sum(1 for r in rep.rows if r["status"] == "DECLARED")
+    if dec:
+        # never silent: every finding closed by a plan declaration is counted
+        # in the verdict, not just listed in its domain
+        print(f"accepted by declaration: {dec} (each one cites its source "
+              "above -- re-check the citation, not the board)")
     print(f"VERDICT: {err} error(s), {wrn} warning(s), "
           f"{man} manual check(s) listed. "
           + ("FIX ERRORS before layout." if err else

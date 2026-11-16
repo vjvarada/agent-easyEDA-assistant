@@ -1673,3 +1673,17 @@ stratos2-compute was the first board drawn as four schematic pages (195 parts). 
 4. **OPEN: `schgen` aborts the whole run when one page's markers are short, and leaves that page half-finished.** The source write did not persist on ANY of the four pages ("reported True but did NOT persist", 3 retries each). The API fallback created 64 + 144 + 199 markers on pages 1-3 (93-308 s per page). On page 4, one chunk hit a bridge timeout and one GND flag was refused ("数据不符合规范"), so 150/157 were created and `MARKER CREATION FAILED` exited before labels/designators/DNP ran on that page. A read-back diff then found only 4 truly missing (the "timed-out" chunk had partly landed). Creating those 4 one by one worked, the refused GND flag included. **Wanted:** after `create_markers_api`, diff the live markers against the expected set and retry only the missing ones, singly, before giving up. Also finish the page (labels, DNP) either way and report the shortfall, instead of `SystemExit`.
 
 **Principle:** a checker that has only met one shape of board is untested on the next shape. The first multi-page, multi-module sheet is a test of the TOOLS as much as of the circuit.
+
+### Observation 102: circuitcheck could not say "the pull-up is inside the module", and counted connectors as rail consumers
+
+**Status:** ACTIONED
+**Date:** 2026-11-16
+**Skill:** `circuitcheck.py`
+
+stratos2-compute's last stage-A gate failure was 2 errors and 4 warnings. None of them needed a part removed, and none of them was a real defect as reported:
+
+1. **CAM0_SDA/SCL "NO populated pull-up".** The CM5 has 1.8k to CM5_3.3V on the module (CM5 DS 8 June 2026 p.20, pins 80/82). The checker had no way to know that. The fix is a net-level `pullup_declared {where, value, rail, cite}`. It is honoured ONLY with a citation (without one the finding stays an ERROR), the row prints its citation, and the verdict prints `accepted by declaration: N`, so no acceptance is silent. Proven: with the citation removed, both errors return. Before writing the declaration, the claim was checked in the datasheet itself rather than in the board's own pin map. Pins 35/36 (camera 1) have only weak GPIO pulls, so that bus keeps its 2.2k parts.
+2. **PWR-BULK-RAIL on +5V_IN and CM5_1V8.** Any part with an unrecognised LCSC category became cls "IC": the XT30 ("Plug") and the CM5 receptacles ("Global Sourcing Parts"). The supply side was then counted as a consumer. **The first fix was wrong:** reclassifying every J part as CONN cleared the warnings, but it also made the CM5's I2C/UART/SPI checks go N/A, and it added a new failure on n600. It was reverted. The rule now skips J parts as consumers in the bulk rule only. Before/after on all five boards: compute changes only those two rows. n600's VBAT_RAW warning goes too, and it was the same misread (a screw terminal counted as a consumer).
+3. **CM5_3V3 and 3V3_AON were real:** the rails feed ICs and had only 1 uF. Both caps became 10 uF, after checking that neither source limits output capacitance.
+
+**Principle:** when a gate fails, the fix can be the design, the checker, or a cited declaration, and each of the three needs its own proof. A checker fix must be diffed on every board, both for what it ADDS and for what it SILENCES.
