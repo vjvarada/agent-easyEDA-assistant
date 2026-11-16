@@ -2743,6 +2743,27 @@ def _marker_key(net, x, y) -> tuple:
     return (net, round(float(x)), round(float(y)))
 
 
+def _wait_bridge_idle(timeout: float = 300.0, poll: float = 5.0) -> None:
+    """Block until the bridge reports no request in flight (pendingRequests
+    == 0), or raise after `timeout`: a read-back taken while the app is
+    still executing a timed-out call is not evidence of the final sheet."""
+    import urllib.request
+    t0 = time.time()
+    while True:
+        try:
+            with urllib.request.urlopen("http://localhost:49620/health",
+                                        timeout=10) as r:
+                h = json.loads(r.read())
+            if h.get("edaConnected") and not h.get("pendingRequests"):
+                return
+        except Exception:                                  # noqa: BLE001
+            pass
+        if time.time() - t0 > timeout:
+            raise SystemExit("bridge still busy after "
+                             f"{timeout:.0f}s -- not reading back markers")
+        time.sleep(poll)
+
+
 def retry_missing_markers(marks: list) -> list:
     """Diff the expected markers against the ACTIVE page and create only the
     missing ones, one per call. Returns those that are still missing.
@@ -2755,9 +2776,20 @@ def retry_missing_markers(marks: list) -> list:
     the refused GND flag included, succeeded. A chunk's return value is
     not evidence of what is on the sheet; the sheet is.
     """
+    import collections
     import schsync
-    have = {_marker_key(m["net"], m["x"], m["y"])
-            for m in schsync.live_markers()}
+    # A timed-out chunk may STILL be executing in the app (the bridge gave up,
+    # the app did not -- pendingRequests stayed 1 for ~3 min on 2026-11-16).
+    # Reading back before it lands would "find" missing markers that are
+    # about to appear, and re-creating them duplicates them.
+    _wait_bridge_idle()
+    live = schsync.live_markers()
+    have = {_marker_key(m["net"], m["x"], m["y"]) for m in live}
+    dup = [k for k, n in collections.Counter(
+        _marker_key(m["net"], m["x"], m["y"]) for m in live).items() if n > 1]
+    if dup:
+        print(f"  warn - {len(dup)} marker position(s) DUPLICATED on the "
+              f"sheet already: {dup[:5]}")
     missing = [m for m in marks
                if _marker_key(m["net"], m["x"], m["y"]) not in have]
     print(f"  marker read-back: {len(marks) - len(missing)}/{len(marks)} "
