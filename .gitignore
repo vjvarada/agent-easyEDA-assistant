@@ -61,6 +61,9 @@ scratch-server.log
 # (2026-11-16): ../Constellation-Aerospace/Stratos-2-compute-wt/hardware/design/stratos2-compute
 # -- a worktree, so the main checkout (EasyEDA open, comms edits) never switches branch.
 /boards/stratos2-compute/
+# stratos2-eps is a JUNCTION to a WORKTREE of the same repo on branch eps-solar (2026-11-17):
+# ../Constellation-Aerospace/Stratos-2-eps-solar-wt/hardware/design/stratos2-eps
+/boards/stratos2-eps/
 
 # --- datasheet databases (.claude/scripts/dsdb.py) ---
 # The converted markdown, index.md and sources.json ARE tracked: they are the
@@ -97,3 +100,8 @@ boards/_replica-*/
 
 # stratos2-comms is a JUNCTION to the same avionics-stack repo (hardware/design/stratos2-comms)
 /boards/stratos2-comms/
+
+# Local secrets (API keys) -- never commit
+.env
+.env.*
+!.env.example

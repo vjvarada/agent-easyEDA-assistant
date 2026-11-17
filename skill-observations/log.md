@@ -1636,7 +1636,7 @@ before it judges another board; on that reading the board passes.
 
 ### Observation 94: the live board drifted from the release around an EasyEDA hang; only a re-export diff showed it
 
-**Status:** OPEN
+**Status:** ACTIONED (2026-10-09: gbrdiff/mfgexport --no-archive in the stage-H trap and knowledge/fab-release-and-order.md section 2; edacheck now says "schematic in sync ... PCB not covered")
 **Date:** 2026-10-06
 **Skill:** board-creation stage H (ship), mfgexport review; stratos2-comms-v2 after rev A2 (`export-2026-10-05-213626`)
 
@@ -1658,6 +1658,117 @@ C98.1 was left connected to nothing. `edacheck` still said "in sync with baselin
 **Proposed:**
 - After any EasyEDA hang, restart or owner session on a released board, run `mfgexport --no-archive` to scratch plus `gbrdiff` against the release before claiming the board is unchanged.
 - `edacheck`'s "local edits" row should say it covers the schematic only.
+
+### Observation 95: the CPL "Device" column is the library device's name, not the part bought
+
+**Status:** ACTIONED
+**Date:** 2026-10-06
+**Skill:** `mfgexport.py`, board-creation stage H; stratos2-comms-v2 U12
+
+U12 (SAW, bought as B39871B4377P810 / C5446802) was drawn from a project-local library device named `B39871B4316P810`: the two parts share the 5-pad footprint. The BOM, the CPL Comment column, the component's Manufacturer Part and its supplier part all said B4377; the CPL **Device** column said B4316. Every gate passed it. The final adversarial review found it, and the independent reviewer asked for it to be corrected "in the source" with a new manifest.
+
+Correcting it in the source means renaming the library device: a library edit (plan-guard blocks `lib_Device.modify`) that can also re-sync the footprint, whose pads had been resized to the vendor land by a footprint source write. JLC identifies parts by the BOM's LCSC code and places from Designator / Mid X / Mid Y / Layer / Rotation, so the Device cell is a record, not an instruction.
+
+**Resolution:** `mfgexport.py --cpl-device DES:OLD=NEW`, guarded like `--rot RAW=NEW` (aborts if the exported name is not OLD). Every export compares Device against the BOM Manufacturer Part, ignoring EasyEDA's `_C<lcsc>` suffix, which would otherwise flag 30 system-library parts. It prints the exact flag to pass. `fabrelease.py check` runs the same comparison on a release folder. Replayed on the raw 2026-10-07 export, the corrected CPL is byte-identical to A4.1.
+
+**Principle:** a column that names something is only as right as the object it was read from. Check each identity column against the one the assembler actually uses.
+
+### Observation 96: a reviewed release is immutable; a one-cell fix is a new folder
+
+**Status:** ACTIONED
+**Date:** 2026-10-06
+**Skill:** board-creation stage H; new `fabrelease.py`, `knowledge/fab-release-and-order.md`
+
+The independent reviewer asked that the U12 correction "publish a new manifest, don't silently replace A4". The A4 README also still carried the withdrawn "PATABLE ≤ 0x54" line, and editing it in place would have erased the statement the response was correcting.
+
+**Resolution:** A4.1 was released as a new folder:
+- Gerber zip and BOM copied byte for byte, CPL 2 bytes different, proved by a byte diff.
+- A new README with the hashes and the deviation recorded.
+- A4's README got only a SUPERSEDED banner.
+
+`fabrelease.py` makes this one command each: `manifest`, `compare` (byte / CSV cell / Gerber geometry), `check`, `supersede`.
+
+**Principle:** the only durable answer to "which files did we order?" is a hash in a README nobody edited after it was released.
+
+### Observation 97: the JLCPCB order form's defaults are wrong in five places for an RF board with vias in pads
+
+**Status:** ACTIONED
+**Date:** 2026-10-09
+**Skill:** board-creation stage H; `knowledge/fab-release-and-order.md` §5
+
+The owner filled in the form for A4.1 and sent screenshots page by page. Against ORDER-SPEC, five defaults were wrong:
+- **Specify Stackup:** No. JLC's default thin stackup puts the 47–49 Ω CPWG at about 34 Ω.
+- **Impedance Control:** No requirement.
+- **Via Covering:** Plugged. 18 vias in QFN centre pads need Epoxy Filled & Capped.
+- **Min via:** 0.3 mm. The board has 0.20 mm drills.
+- **Confirm Production File:** No.
+
+On the assembly page:
+- **Confirm Parts Placement** and the **Assembly remark** both default to No. Without the remark, none of ORDER-SPEC's notes reach JLC.
+- "Edge rails on the shorter sides" is undefined on a 75 × 75 mm board, and J4 overhangs the north edge.
+
+Two options are forced by the others: filled vias force Horizontal Electroless Copper Plating, and the 0.2 mm via forces TG155 plus a 4-wire Kelvin test. Both are fine.
+
+**Resolution:** a field-by-field table in the knowledge file, and a stage-H trap in `boardstate.py` (both stage tables).
+
+**Principle:** the form is where a right design gets ordered wrong. Ask for every page and check each field against the written spec, not from memory.
+
+### Observation 98: nobody knew which part needed baking until the owner asked; the LED's own limit was 70–75 °C
+
+**Status:** ACTIONED
+**Date:** 2026-10-09
+**Skill:** new `mslcheck.py`; `knowledge/fab-release-and-order.md` §6
+
+The owner asked "one of the components needs to be baked, right? The LED." D6 is a WS2812B, MSL 5a (24 h floor life, datasheet §2.2). Worldsemi limits the bake to 70–75 °C for ≥ 12 h, so the generic 125 °C IC bake would damage it. The remark therefore had to name the part, its LCSC code, the temperature ceiling and the time.
+
+No gate looked at moisture sensitivity, and the dsdb database already held every datasheet needed to answer it.
+
+**Resolution:** `mslcheck.py` reads MSL and bake text from each BOM part's datasheet (md, else PDF).
+- First run missed D6, because PDF extraction breaks "rating … is:\nLEVEL 5a." across a line. Fixed by searching whitespace-collapsed text and taking the first prose statement, so the J-STD-020 table that follows, which lists every level, is not read as the rating.
+- The bake regex then missed "70℃": U+2103 is one character. Fixed.
+
+It now prints D6 MSL 5a with both 70–75 °C sentences, CC1101 and CC1190 MSL 3, and the 12 parts whose datasheets state no MSL as an UNKNOWN gap.
+
+**Principle:** any assembly option with a free-text remark needs a gate that writes the remark from the datasheet. Otherwise the remark is written from memory, or not at all.
+
+### Observation 99: once the copper was right, the independent reviewer's findings were about our CLAIMS
+
+**Status:** ACTIONED
+**Date:** 2026-10-06
+**Skill:** new `knowledge/design-review-and-response.md`; board-creation stage G
+
+The A4 follow-up review found no copper defect. It found four claims that said more than we knew:
+- "PATABLE ≤ 0x57" as a power cap. CC1101 codes are not monotonic in power (0x54 = +20 dBm), so the inequality permitted the code it meant to forbid.
+- A reset margin computed from inputs that were half typical values, assumptions or extrapolations, stated as unconditional.
+- "Fixed" for 75 stitching vias along an Inner1 slot that still exists.
+- "+20 dBm is where harmonics exceed the limit", which was TI's board, not ours.
+
+**Resolution:** the knowledge file records:
+- the five-area adversarial review on released files;
+- the response structure, with a separate STATUS column;
+- a status vocabulary, never "fixed" for what a bench test owns;
+- the G/T/A/X labels on every worst-case input, now in `nreset_wc.py`;
+- "never silently replace what was reviewed";
+- firmware limits written as explicit staged tables, never byte inequalities, stated once and pointed to.
+
+**Principle:** a reviewer can only verify what you claim. State exactly what has been established, and the review converges.
+
+### Observation 100: the release tools lived in one board's analysis folder
+
+**Status:** ACTIONED
+**Date:** 2026-10-09
+**Skill:** `.claude/scripts/` (new: `gbrdiff.py`, `gbr2shp.py`, `fabdfm.py`, `jlcsearch.py`)
+
+Four releases (A2, A3, A4, A4.1) were each verified with `gbrdiff.py`, `gbr2shp.py` and `dfm_revA2.py`, which sat in `stratos2-comms-v2/analysis-2026-10-05/`. The JLC part search was a one-off `.tmp/sawsearch.py`. None of them was in the harness, so the next board would have re-derived them.
+
+**Resolution:** all four were promoted and generalised:
+- `gbrdiff` gained the copper-XOR verdict, `--window` and an exit code.
+- `fabdfm` handles any layer count and named arguments.
+- `jlcsearch` takes any keywords and a regex filter.
+
+Each was checked against its recorded result: A4 DFM number for number, live board equal to A4.1, A3 → A4 diff, U12 stock 5.
+
+**Principle:** a tool used on a second release is no longer analysis; it is infrastructure, and belongs where the next board will find it.
 
 ### Observation 101: the first 4-page sheet broke three checkers that had only ever seen one page
 

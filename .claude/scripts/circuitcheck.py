@@ -173,7 +173,10 @@ def classify(part):
         part.cls = "LED"
     elif "diode" in s or "schottky" in s:
         part.cls = "D"
-    elif "battery" in s:
+    elif "battery" in s and des != "U":
+        # des U: a battery-MANAGEMENT IC (charger, eFuse) is catalogued under
+        # "battery" too; classed BAT it fired the coin-cell rule on every one
+        # of its nets (30 false errors on stratos2-eps, 2026-11-17)
         part.cls = "BAT"
     elif "wire to board" in s:
         part.cls = "CONN"
@@ -187,7 +190,7 @@ def classify(part):
     elif "header" in s or "ffc" in s or "connector" in s:
         part.cls = "CONN"
         part.tags.add("header")
-    elif "battery" in s:
+    elif "battery" in s and des != "U":
         part.cls = "BAT"
     elif "test point" in q or des == "TP":
         part.cls = "TP"
@@ -216,7 +219,8 @@ def classify(part):
 # ------------------------------------------------------------------- model
 
 class Net:
-    def __init__(self, name, cls, pins, pullup_declared=None):
+    def __init__(self, name, cls, pins, pullup_declared=None,
+                 bulk_exempt=None):
         self.name, self.cls, self.pins = name, cls, pins  # pins: [(des,pin)]
         # A pull-up that EXISTS but is not a part on this board -- inside a
         # module (CM5 SDA0/SCL0: 1.8k to CM5_3.3V on the module). Plan field
@@ -224,6 +228,21 @@ class Net:
         # WITH a citation (see declared_pullup); without one the finding
         # stays an ERROR, so a bare assertion cannot silence the gate.
         self.pullup_declared = pullup_declared or None
+        # Bulk DELIBERATELY absent: the input node of an inrush limiter (hot-
+        # swap / ideal-diode controller), where bulk would charge straight
+        # from the connector with nothing limiting it. Plan field
+        # `bulk_exempt: {"reason","cite"}`; same contract -- no cite, no pass.
+        self.bulk_exempt = bulk_exempt or None
+
+
+def declared_bulk_exempt(net):
+    """(ok, text) for a net's bulk_exempt, or (False, None) if absent."""
+    d = getattr(net, "bulk_exempt", None)
+    if not d:
+        return False, None
+    cite = str(d.get("cite") or "").strip()
+    text = str(d.get("reason") or "bulk deliberately absent")
+    return bool(cite), (f"{text} [{cite}]" if cite else text)
 
 
 def declared_pullup(net):
@@ -267,7 +286,8 @@ class Board:
                 if des in self.parts:
                     self.parts[des].pins[pin] = n["name"]
             self.nets[n["name"]] = Net(n["name"], n.get("class"), pins,
-                                       n.get("pullup_declared"))
+                                       n.get("pullup_declared"),
+                                       n.get("bulk_exempt"))
         self._enrich()
         for p in self.parts.values():
             classify(p)
@@ -467,9 +487,16 @@ def check_power(bd: Board, rep: Report):
             rep.add(dom, "PWR-BULK-RAIL", "WARN", "PASS",
                     f"{rail}: bulk {'+'.join(p.id for p in bulk)} "
                     f"({'+'.join(fmt_val(p.value,'F') for p in bulk)})")
+            continue
+        ok, decl = declared_bulk_exempt(bd.nets.get(rail))
+        if ok:
+            rep.add(dom, "PWR-BULK-RAIL", "INFO", "DECLARED",
+                    f"{rail}: no bulk by design -- {decl}")
         else:
             rep.add(dom, "PWR-BULK-RAIL", "WARN", "FAIL",
-                    f"{rail}: no bulk cap >=4.7uF on the rail")
+                    f"{rail}: no bulk cap >=4.7uF on the rail"
+                    + (f" -- bulk_exempt has NO citation ({decl})"
+                       if decl else ""))
     # dual-supply meet point: an MCU module with its own USB (VBUS->VSYS
     # diode on-module) whose VSYS/VIN is tied to a system rail back-feeds
     # that rail when USB is plugged

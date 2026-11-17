@@ -363,15 +363,28 @@ def redo_diff(st: dict, board: str) -> None:
         payload = {"board": board}
     payload["changes"] = changes
     payload["at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    # this diff WAS against a baseline (the read above would have returned
+    # otherwise); a payload from before the first rebaseline still says false
+    payload["baseline"] = True
     (bd / "changes.json").write_text(json.dumps(payload, indent=1),
                                      encoding="utf-8")
+    # ...and the PAGE-addressed copies sync_schematic writes beside it. Without
+    # them a multi-page board's per-page verdict (the :3838 hub's page tabs,
+    # the :3737 page switcher) kept the pre-rebaseline edit count for ever:
+    # nothing re-pulls a page whose document hash never moved.
+    u8 = ((live.get("doc") or {}).get("uuid") or "")[:8]
+    if u8:
+        (bd / f"changes-{u8}.json").write_text(json.dumps(payload, indent=1),
+                                               encoding="utf-8")
     rec = st["boards"].setdefault(board, {})
     rec["changes"] = len(changes)
     rec["absorb"] = sorted({c["absorb"] for c in changes})
     try:
         import schlive
-        (bd / "live-preview.svg").write_text(
-            schlive.render_live(live, changes), encoding="utf-8")
+        svg = schlive.render_live(live, changes)
+        (bd / "live-preview.svg").write_text(svg, encoding="utf-8")
+        if u8:
+            (bd / f"live-preview-{u8}.svg").write_text(svg, encoding="utf-8")
     except Exception:                                      # noqa: BLE001
         pass
 

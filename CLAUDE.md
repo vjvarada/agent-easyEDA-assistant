@@ -144,6 +144,8 @@ One line per file here; the full contract (why it exists, the traps it encodes) 
 | `board-creation-workflow.md` | THE ORDER OF WORK FOR A WHOLE BOARD — read this first on any new board, before the per-stage docs. |
 | `pcb-layout-methodology.md` | The end-to-end layout playbook — §0.1 is THE HUMAN/AGENT LOOP, the standing division of labour for every board: agent rough-places → user fine-tunes by hand → agent re-me... |
 | `blocks/` (+ `.claude/scripts/blocks.py`) | Reusable parametric subcircuits — verified plan fragments with {PORT_*} templates, bounded parameters, recalc formulas, LCSC search queries. |
+| `fab-release-and-order.md` | Read when a board becomes files someone will order, and before the owner fills in the JLCPCB form. |
+| `design-review-and-response.md` | Read when the owner asks "will it work first time?", and whenever an independent reviewer's findings arrive. |
 
 ## Project skills (`.claude/skills/`)
 
@@ -168,7 +170,13 @@ One line per script; the full contract is the same row in `.claude/scripts/AGENT
 | `boardstate.py` | The board build state machine — run `status` alongside `edacheck` at the start of any session on a board. |
 | `edacheck.py` | Full-chain diagnostic — run it FIRST in any session that will touch a board, and before any destructive run. |
 | `edabridge.py` | Canonical bridge client. |
-| `mfgexport.py` | One-command manufacturing export of the live PCB — Gerber + BOM + CPL in one call, with the guarded EAGLE CPL-rotation fix (`--rot DES:RAW=NEW`, aborts if the raw rotatio... |
+| `mfgexport.py` | One-command manufacturing export of the live PCB — Gerber + BOM + CPL in one call, with the guarded EAGLE CPL-rotation fix (`--rot DES:RAW=NEW`, aborts if the raw rotatio... Also the guarded CPL Device fix (`--cpl-device DES:OLD=NEW`): the CPL Device column is the LIBRARY device's name, so every run compares it with the BOM Manufacturer Part (ignoring the `_C<lcsc>` suffix) and prints the flag to pass (U12 on stratos2-comms-v2). |
+| `fabrelease.py` | Release bookkeeping for a fab package folder: `manifest` (SHA-256 table for the README), `compare OLD NEW` (byte / CSV-cell / Gerber-geometry diff), `check` (BOM<->CPL, LCSC codes, CPL Device vs BOM part, `--forbid TEXT`), `supersede OLD NEW --reason` (the banner; old README otherwise untouched). |
+| `gbrdiff.py` | Geometric diff of two Gerber/Excellon zips (primitives by aperture shape, then copper XOR in mm2) -- "is this still the release?" after a hang and before upload; exit 0 = same board. |
+| `gbr2shp.py` | RS-274X -> shapely renderer (apertures, macros, arcs, regions, polarity) used by gbrdiff and fabdfm. |
+| `fabdfm.py` | DFM measured on the exported zip itself: drills + via count (sets the order form's min-via option), min trace, distinct-piece copper gaps (net-labelled with a copper.json), copper-edge, rings, silk < 6 mil, BOM/CPL reconciliation. |
+| `mslcheck.py` | Each BOM part's moisture-sensitivity level and bake limit from its own datasheet (dsdb md, else PDF) -> which parts go in the assembler's bake remark; UNKNOWN printed as a gap. |
+| `jlcsearch.py` | Live JLCPCB parts search (stock, Basic/Extended, price) over many keywords + a regex filter -- the substitute hunt for a part JLC barely stocks. |
 | `schsync.py` | Live-sheet reader + differ — but prefer `schwatch.py status`, which answers the same question for free. |
 | `schwatch.py` | The change DETECTOR — EasyEDA is the source of truth. |
 | `schlive.py` | Renders the LIVE sheet (`live.json`) to SVG — the local mirror, as opposed to `schpreview.py` which renders the *plan*. |

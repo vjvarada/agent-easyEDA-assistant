@@ -188,6 +188,33 @@ Also review your OWN fix batch before starting the next one (user directive): an
 agent's edits are unreviewed changes like any other, and a write is not evidence
 — only a later read that measures the property you actually claimed.
 
+**"Will it work first time?" is an adversarial review of the RELEASED files**
+(five parallel areas, each finding re-measured before it drives a change), and an
+independent reviewer's findings are answered by saying exactly what is
+established — "implemented", "mitigation", "documents corrected", "pending
+<bench test>" — never "fixed" for what a bench test owns. Method:
+`knowledge/design-review-and-response.md`.
+
+**Shipping is a release, not an export** (`knowledge/fab-release-and-order.md`):
+
+```bash
+S=.claude/scripts
+python $S/mfgexport.py --name <b> --out <release dir> [--rot ...] [--cpl-device DES:OLD=NEW]
+python $S/fabrelease.py manifest <release dir>          # hash table for the README
+python $S/fabrelease.py compare  <previous> <release dir>   # what changed, measured
+python $S/fabrelease.py check    <release dir>          # BOM<->CPL, LCSC, CPL Device vs part
+python $S/fabdfm.py <zip> <bom> <cpl>                   # DFM on the files the fab receives
+python $S/mslcheck.py --bom <bom> --datasheets <board>/datasheets   # the bake remark
+python $S/gbrdiff.py <release zip> <fresh scratch zip>  # before upload / after any hang
+```
+
+A released folder is immutable once reviewed or ordered — a fix is a new folder
+and `fabrelease.py supersede` banners the old one. Then check the owner's JLC
+form screenshots against `ORDER-SPEC.md` field by field: stackup, impedance
+control, via covering, min via size and confirm-production-file all default
+wrong for an RF / via-in-pad board, and Confirm Parts Placement and the Assembly
+remark both default to No.
+
 Then stop. `placePcbOrder()` and `placeSmtComponentsOrder()` **spend real money
 and need explicit per-order confirmation every time**, even if the user
 pre-approved the surrounding automation.

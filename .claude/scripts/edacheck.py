@@ -193,11 +193,12 @@ def check_watcher():
     rec = (st.get("boards") or {}).get(board or "", {})
     n = rec.get("changes", 0)
     if board and n:
-        return ("warn", f"{board}: {n} unabsorbed local edit(s)",
+        return ("warn", f"{board}: {n} unabsorbed schematic edit(s)",
                 "regenerating would REVERT them -- absorb first "
                 "(schlayout --absorb) or schgen will refuse without --force")
     if board:
-        return ("pass", f"{board}: in sync with baseline", None)
+        return ("pass", f"{board}: schematic in sync with baseline "
+                "(PCB not covered -- after a hang, re-export + gbrdiff vs the release)", None)
     return ("warn", "no board resolved -- watcher status not board-scoped",
             "see the board identity check above")
 

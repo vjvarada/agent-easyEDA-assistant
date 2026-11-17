@@ -368,6 +368,19 @@ STAGES = [
             "MODE and check the worst rail against the highest load minimum.",
             "Check the CURRENT PATH, not the net's width histogram: widest-path "
             "bottleneck, then drop-below-W reachability to tell leaf from trunk.",
+            "'WILL IT WORK FIRST TIME?' IS AN ADVERSARIAL REVIEW OF THE RELEASED "
+            "FILES, not of the document: five parallel areas (gates, circuit, RF, "
+            "power/thermal, assembly/DFM) reading Gerbers, BOM/CPL and rendered "
+            "datasheet figures; re-verify every finding with one measurement "
+            "before acting; one disposition table. That is how a CPL device-name "
+            "defect and a via on an isolated plane pad were found on a board "
+            "every gate passed. knowledge/design-review-and-response.md.",
+            "ANSWERING A REVIEWER: say exactly what is established -- "
+            "'implemented', 'mitigation implemented', 'documents corrected', "
+            "'pending <bench test>' -- never 'fixed' or 'validated' for what a "
+            "bench test owns; label every worst-case input Guaranteed / Typical "
+            "/ Assumption / eXtrapolation; never write a limit as an inequality "
+            "on a register code that is not monotonic (CC1101 PATABLE).",
         ],
         "gates": [
             {"label": "schematic: solver regression",
@@ -406,8 +419,34 @@ STAGES = [
         "id": "H", "name": "Silkscreen x2, then ship", "owner": "both",
         "summary": "Designators AND connector legends -- two different record "
                    "types, and no tool reports the second one missing.",
-        "chain": "silkname --apply -> connector legends -> verify vs nets -> mfgexport",
+        "chain": "silkname --apply -> connector legends -> verify vs nets -> mfgexport "
+                 "(--rot / --cpl-device) -> release folder + README (fabrelease "
+                 "manifest/compare/check, fabdfm, mslcheck) -> ORDER-SPEC.md -> owner "
+                 "fills the JLC form, agent checks it field by field "
+                 "(knowledge/fab-release-and-order.md)",
         "traps": [
+            "A RELEASE FOLDER IS IMMUTABLE once reviewed or ordered: a one-cell "
+            "fix is a NEW folder (fabrelease compare proves what changed) and "
+            "the old README gets only a SUPERSEDED banner (fabrelease "
+            "supersede). After any EasyEDA hang, and before upload, re-export "
+            "to scratch and gbrdiff against the release: copper XOR 0 or it is "
+            "not the release (observation 94). Order from the committed folder, "
+            "never a fresh export -- it drops the CSV corrections.",
+            "THE CPL 'Device' COLUMN IS THE LIBRARY DEVICE'S NAME, not the part: "
+            "mfgexport now prints a mismatch against the BOM part and the "
+            "guarded --cpl-device flag to fix it in the CSV. Renaming the "
+            "library device instead is owner-gated and can re-sync a "
+            "hand-edited footprint.",
+            "THE JLC FORM'S DEFAULTS ARE WRONG IN FIVE PLACES for an RF / "
+            "via-in-pad board: Specify Stackup (No), Impedance Control (No "
+            "requirement), Via Covering (Plugged), Min via size (0.3 mm), "
+            "Confirm Production File (No) -- plus Confirm Parts Placement and "
+            "Assembly remark both default to No, and 'rails on the shorter "
+            "sides' is undefined on a square board. Check every screenshot.",
+            "BAKE: mslcheck lists MSL>=4 parts with the datasheet's OWN bake "
+            "limit. WS2812B is MSL 5a and limited to 70-75 C; a standard 125 C "
+            "bake damages it. The bake remark names part, LCSC code, "
+            "temperature and time.",
             "TWO PASSES. Designators are ATTR records (silkname owns them); "
             "connector legends are free-standing pcb_PrimitiveString records, so "
             "silkname and pcb_attr never touch them and neither reports them "

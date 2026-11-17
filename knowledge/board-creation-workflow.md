@@ -880,6 +880,29 @@ worry is re-raised every session.** That is the whole reason the ledger exists �
 and the reason a *rejected* proposal must be recorded with its numbers too, or the
 next reviewer proposes it again (§23.32 records two).
 
+### "Will it work first time?" — the adversarial review, and the independent reviewer
+
+When the owner asks for a final review, run it on the **released files**, not the document:
+five reviewers in parallel (gates, circuit function, RF/interference, power/thermal,
+placement/assembly/DFM), every finding re-measured before it drives a change, one
+disposition table. On stratos2-comms-v2 that pass found three layout weaknesses, five
+order-document errors and six missing firmware rules on a board every gate passed.
+When an independent reviewer answers, the defects move from copper to **claims**:
+"fixed" for a mitigation, a limit written as an inequality on a non-monotonic register
+code, a margin whose inputs were half assumptions. Method, status vocabulary and the
+response structure: `knowledge/design-review-and-response.md`.
+
+## 4c. Stage H's end — the release, and the order form
+
+A board that passed stage G becomes an **immutable release folder** (Gerber zip, BOM,
+CPL, README with hashes and gates) in the product repo; a later fix is a new folder and
+the old README only gets a SUPERSEDED banner. Before upload: re-export to scratch and
+`gbrdiff` against the release (a hang moved parts once), `fabdfm` on the zip,
+`fabrelease check`, `mslcheck` for the bake remark. Then `ORDER-SPEC.md` and a
+field-by-field check of the owner's JLC form screenshots — its defaults were wrong in
+five places for an RF board with vias in pads. Everything:
+`knowledge/fab-release-and-order.md`. The agent never submits the order.
+
 ## 5. The back-and-forth, stated plainly
 
 The schematic and the layout are not two sequential phases. They are two views of

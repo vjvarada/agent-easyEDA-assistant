@@ -194,6 +194,9 @@ STAGES_KICAD = [
             "Read the failures before believing them: courtyard margin is a density class, not a fab limit.",
             "CPL rotations are UNVERIFIED until the E7 JLCPCB test order; mfgexport_k says so in its manifest.",
             "A rail's NAME is not its voltage; enumerate every power source mode.",
+            "'Will it work first time?' = an adversarial review of the RELEASED files in five parallel "
+            "areas, every finding re-verified before acting; answering a reviewer = say exactly what is "
+            "established (knowledge/design-review-and-response.md).",
         ],
         "gates": [
             {"label": "schematic: solver regression", "cmd": ["python", "{S}/kicadrun.py", "--board", "{board}", "--no-refresh", "schcheck.py"], "doc": None, "blocking": True},
@@ -221,6 +224,11 @@ STAGES_KICAD = [
             "Re-run silkname_k after ANY re-place; verify with a kicad-cli render, not by trusting the solver.",
             "mfgexport_k refuses on DRC errors/unconnected/parity unless --force; the CPL rotation is "
             "unverified until the E7 test order.",
+            "The release, the order and the review answer are tool-independent: an immutable release "
+            "folder + README (fabrelease manifest/compare/check/supersede, gbrdiff, fabdfm), "
+            "mslcheck for the bake remark, ORDER-SPEC.md, and the JLC form's five wrong defaults "
+            "(stackup, impedance, via covering, min via, confirm production file). "
+            "knowledge/fab-release-and-order.md.",
             "Ordering spends real money: explicit per-order confirmation, always.",
         ],
         "gates": [

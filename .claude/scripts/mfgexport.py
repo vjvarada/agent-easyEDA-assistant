@@ -12,6 +12,16 @@ knowledge/eagle-migration.md §5 and the memories easyeda-manufacture-data-over-
     form refuses to write if the raw rotation isn't what you validated (a part
     moved -> re-derive the offset). Native footprints / passives / crystals are
     left alone.
+  * The CPL "Device" column is the name of the LIBRARY DEVICE the part was drawn
+    from, not the part bought. A project-local device reused for a sibling part
+    (U12 on stratos2-comms-v2: device "B39871B4316P810", part B4377 / C5446802)
+    exports the wrong name while BOM, Comment and LCSC code are right. Every run
+    compares Device against the BOM's Manufacturer Part and prints mismatches;
+    `--cpl-device DES:OLD=NEW` corrects the cell, GUARDED like `--rot RAW=NEW`
+    (aborts if the exported name is not OLD). JLC identifies parts by the BOM
+    LCSC code and places from Designator/Mid X/Mid Y/Layer/Rotation, so this is
+    a record correction -- but reviewers read the CPL, and renaming the library
+    device instead can re-sync a hand-edited footprint.
 
 Exports the *currently open* PCB document (open it in EasyEDA first), so it
 works for any board with no docs.json. Output lands on the real on-screen
@@ -26,6 +36,7 @@ Usage:
   --rot  MAP      comma list of DES:SPEC; SPEC is either `+270`/`-90` (delta,
                   mod 360) or `RAW=NEW` (guarded: assert raw==RAW, set NEW).
                   TD Toolboard V2 preset: U2:0=270,U5:0=270,U6:180=90,U7:270=180
+  --cpl-device MAP  comma list of DES:OLD=NEW for the CPL Device cell (guarded)
   --pcb  UUID     force a specific PCB doc instead of the active one
   --out  DIR      output directory (default: resolved Desktop)
   --skip LIST     comma list of {gerber,bom,cpl} to skip
@@ -73,6 +84,66 @@ def parse_rot(s):
         else:
             out[des.strip()] = ("delta", int(spec))
     return out
+
+
+def parse_cpl_device(s):
+    out = {}
+    for tok in (s or "").split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        des, spec = tok.split(":", 1)
+        if "=" not in spec:
+            sys.exit("--cpl-device needs DES:OLD=NEW (guarded), got %r" % tok)
+        old, new = spec.split("=", 1)
+        out[des.strip()] = (old.strip(), new.strip())
+    return out
+
+
+def _norm_part(s):
+    """EasyEDA system-library device names carry an `_C<lcsc>` suffix
+    ("AO3400A_C20917"); compare without it, case-insensitively."""
+    import re
+    return re.sub(r"_C\d+$", "", (s or "").strip().strip('"')).upper()
+
+
+def bom_parts(bom_text):
+    """{designator: Manufacturer Part} from the BOM CSV ({} if no such column)."""
+    text = bom_text or ""
+    for sep in ("	", ","):
+        try:
+            rows = list(csv.reader(io.StringIO(text), delimiter=sep))
+        except csv.Error:
+            continue
+        if not rows:
+            continue
+        head = [h.strip() for h in rows[0]]
+        if "Designator" not in head or "Manufacturer Part" not in head:
+            continue
+        di, mi = head.index("Designator"), head.index("Manufacturer Part")
+        out = {}
+        for r in rows[1:]:
+            if max(di, mi) < len(r):
+                for d in r[di].split(","):
+                    if d.strip():
+                        out[d.strip()] = r[mi].strip()
+        return out
+    return {}
+
+
+def device_mismatches(rows, bom_mpn):
+    """CPL rows whose Device is not the BOM part: [(des, device, bom_part)]."""
+    head = [h.strip('"') for h in rows[0]]
+    if "Device" not in head or not bom_mpn:
+        return []
+    D, DES = head.index("Device"), head.index("Designator")
+    bad = []
+    for r in rows[1:]:
+        des = r[DES].strip('"')
+        dev, part = r[D].strip('"'), bom_mpn.get(des, "")
+        if part and _norm_part(dev) != _norm_part(part):
+            bad.append((des, dev, part))
+    return bad
 
 
 def bom_designators(bom_text):
@@ -124,6 +195,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="board")
     ap.add_argument("--rot", default="")
+    ap.add_argument("--cpl-device", default="",
+                    help="DES:OLD=NEW,... correct the CPL Device cell (guarded)")
     ap.add_argument("--pcb", default="")
     ap.add_argument("--out", default="")
     ap.add_argument("--skip", default="")
@@ -133,6 +206,7 @@ def main():
                          "(JLCPCB will warn that they are not in the BOM)")
     a = ap.parse_args()
     rot = parse_rot(a.rot)
+    cpldev = parse_cpl_device(a.cpl_device)
     skip = {s.strip() for s in a.skip.split(",") if s.strip()}
     outdir = a.out or resolve_desktop()
     os.makedirs(outdir, exist_ok=True)
@@ -210,7 +284,38 @@ def main():
                     newrot = (cur + rot[des][1]) % 360
                 r[ROT] = '"%d"' % newrot
                 changed.append("%s %d->%d" % (des, cur, newrot))
-            tag = "_corrected" if changed else ""
+            # ---- CPL Device cell: guarded correction, then the always-on check
+            devchanged = []
+            if cpldev:
+                if "Device" not in idx:
+                    sys.exit("ABORT: --cpl-device given but the CPL has no Device column")
+                DEV = idx["Device"]
+                for r in rows[1:]:
+                    des = r[DES].strip('"')
+                    if des not in cpldev:
+                        continue
+                    old, new = cpldev[des]
+                    cur = r[DEV].strip('"')
+                    if cur != old:
+                        sys.exit("ABORT: %s CPL Device %r != expected %r "
+                                 "(the library device changed; re-check --cpl-device)"
+                                 % (des, cur, old))
+                    r[DEV] = '"%s"' % new
+                    devchanged.append("%s %s->%s" % (des, old, new))
+                missing = [d for d in cpldev if d not in
+                           {r[DES].strip('"') for r in rows[1:]}]
+                if missing:
+                    sys.exit("ABORT: --cpl-device designators not in CPL: %s" % missing)
+            print("CPL Device corrected:", ", ".join(devchanged) or "(none)")
+            bad = device_mismatches(rows, bom_parts(res.get("bom") or ""))
+            if bad:
+                print("  WARNING: CPL Device differs from the BOM Manufacturer Part "
+                      "(the drawing device's name, not the part bought):")
+                for des, dev, part in bad:
+                    print("    %-6s Device %-24s BOM %s" % (des, dev, part))
+                print("  If the BOM part is right, re-export with --cpl-device \"%s\""
+                      % ",".join("%s:%s=%s" % b for b in bad))
+            tag = "_corrected" if (changed or devchanged) else ""
             p = os.path.join(outdir, "%s_cpl%s.csv" % (a.name, tag))
             open(p, "w", encoding="utf-8", newline="").write(
                 "\n".join("\t".join(r) for r in rows) + "\n")

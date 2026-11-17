@@ -31,6 +31,12 @@ than it. Board: `<b>.snapshot.json` (placescore --save) drawn by `boardview_k.py
 (pads from the EasyEDA footprint cache, the same `pcbblocks.json` frames). Search index: IR parts +
 frames + the svg's own <text>. Watched files: live.json, changes.json, ir.json, layout-preview.svg,
 <b>.snapshot.json. The status strip says LIVE or PLAN.
+
+MULTI-PAGE EASYEDA SHEETS (2026-11-16). An IR with `pages` is served page by page (see
+page_manifest / build_pages): each page from its own EasyEDA mirror (live-<uuid8>.json, matched to
+its plan page by the designators on it) or else from its plan render, with a tab strip, per-page
+view memory, a block list grouped by page and a search that spans every page. KiCad hierarchical
+sheets are not paged yet.
 """
 from __future__ import annotations
 
@@ -106,18 +112,130 @@ def discover() -> list[str]:
     return out
 
 
+PCB_SRC = {"snap", "copper", "pcb"}        # sources() keys that feed the BOARD; the rest feed the sheet
+
+
 def sources(board: str) -> dict[str, Path]:
     """The files whose mtime+size the watcher polls for this board."""
     d = BOARDS / board
     if board_kind(board) == "easyeda":
-        return {"live": d / "live.json", "changes": d / "changes.json", "ir": d / "ir.json",
-                "plan_svg": d / "layout-preview.svg", "snap": d / f"{board}.snapshot.json",
-                # the COPPER. A placement snapshot carries parts and the outline and
-                # nothing else, so without this the hub can only ever show an EasyEDA
-                # board unrouted -- which reads as "the hub is not updating" the moment
-                # anyone starts routing (user, 2026-09-20).
-                "copper": d / f"{board}.copper.json"}
+        src = {"live": d / "live.json", "changes": d / "changes.json", "ir": d / "ir.json",
+               "plan_svg": d / "layout-preview.svg", "snap": d / f"{board}.snapshot.json",
+               # the COPPER. A placement snapshot carries parts and the outline and
+               # nothing else, so without this the hub can only ever show an EasyEDA
+               # board unrouted -- which reads as "the hub is not updating" the moment
+               # anyone starts routing (user, 2026-09-20).
+               "copper": d / f"{board}.copper.json"}
+        # MULTI-PAGE inputs: schwatch mirrors each page it syncs to live-<uuid8>.json (+
+        # changes-<uuid8>.json) and schpreview writes layout-preview-<key>.svg for every page after
+        # the first. A glob and a stat each, so the 1.5 s poll stays cheap.
+        for pat in ("live-*.json", "changes-*.json", "layout-preview-*.svg"):
+            for p in d.glob(pat):
+                src[p.name] = p
+        return src
     return {"sch": d / f"{board}.kicad_sch", "pcb": d / f"{board}.kicad_pcb"}
+
+
+# ---- schematic PAGES (EasyEDA multi-page boards) ------------------------------------------
+# A multi-page plan (`ir.json` `pages`) is drawn as one EasyEDA document per page, and every page
+# restarts at the sheet origin. The hub used to read only `live.json` / `layout-preview.svg`, and
+# `live.json` is not "the schematic" -- it is WHICHEVER PAGE SYNCED LAST (schwatch follows the
+# active tab). So the panel showed one page out of four, with no hint the others existed, and
+# silently swapped it for another page whenever someone clicked a different tab in EasyEDA (seen
+# on stratos2-compute, 2026-11-16: Power, then CM5, a minute apart, under one unchanged view).
+#
+# Each page is now built on its own from its own inputs: the page's live mirror
+# (`live-<uuid8>.json`, rendered by schlive with its own `changes-<uuid8>.json`) when EasyEDA has
+# it, else the page's plan render. Which mirror is which page is decided by the PARTS on it --
+# schgen forces designator == IR id, so each mirror's designators vote for the plan page they
+# belong to (46 of 46 on the Compute power page). Page ORDER is the bridge's business, and the hub
+# never calls the bridge; a vote needs no order and survives a renamed or reordered tab.
+LIVE_MIRROR = re.compile(r"^live-([0-9a-f]{8})\.json$")
+_JSON_CACHE: dict[str, tuple[str, object]] = {}
+
+
+def _json(p: Path | None):
+    """Parsed JSON, cached on (mtime, size): the manifest re-reads the IR and every mirror."""
+    if p is None:
+        return None
+    s = sig(p)
+    if not s:
+        return None
+    hit = _JSON_CACHE.get(str(p))
+    if hit and hit[0] == s:
+        return hit[1]
+    try:
+        v = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        v = None
+    _JSON_CACHE[str(p)] = (s, v)
+    return v
+
+
+def safe_key(k: str) -> str:
+    """A page key as a file-name fragment (keys are plan identifiers, but they arrive in URLs)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(k))[:48] or "_"
+
+
+def page_manifest(board: str) -> list[dict]:
+    """The schematic's pages in plan order, each with the files that draw it; [] for one sheet.
+
+    Row: key, title, n (1-based), plan (its layout-preview svg), live / changes (the newest
+    mirror whose parts vote for this page, or None), u8. A mirror whose parts the plan does not
+    know at all becomes an extra row after the planned ones -- a page EasyEDA has and the plan
+    does not is worth seeing, not dropping. KiCad multi-sheet boards are not paged here yet.
+    """
+    if board_kind(board) != "easyeda":
+        return []
+    d = BOARDS / board
+    ir = _json(d / "ir.json") or {}
+    pages = [p for p in (ir.get("pages") or []) if isinstance(p, dict) and p.get("key")]
+    if not pages:
+        return []
+    keys = [p["key"] for p in pages]
+    page_of = {str(p["id"]): (p.get("page") or keys[0])
+               for p in ir.get("parts") or [] if p.get("id")}
+    out: list[dict] = []
+    for i, pg in enumerate(pages):
+        k = pg["key"]
+        out.append({"key": k, "title": pg.get("title") or k, "n": i + 1,
+                    "plan": d / ("layout-preview.svg" if i == 0 else f"layout-preview-{k}.svg"),
+                    "live": None, "changes": None, "u8": ""})
+    by = {e["key"]: e for e in out}
+    for m in sorted(d.glob("live-*.json")):
+        mm = LIVE_MIRROR.match(m.name)
+        live = _json(m) if mm else None
+        if not isinstance(live, dict) or not live.get("parts"):
+            continue
+        votes: dict[str, int] = {}
+        for p in live["parts"]:
+            k = page_of.get(str(p.get("des")))
+            if k:
+                votes[k] = votes.get(k, 0) + 1
+        u8 = mm.group(1)
+        if votes:
+            e = by[max(votes, key=lambda k: (votes[k], -keys.index(k)))]
+        else:
+            k = "live-" + u8
+            e = by.get(k) or {"key": k, "title": f"EasyEDA page {u8} (not in the plan)",
+                              "n": len(out) + 1, "plan": None, "live": None, "changes": None, "u8": ""}
+            if k not in by:
+                out.append(e)
+                by[k] = e
+        # two mirrors for one page (the sheet was regenerated as a new document): the newest wins
+        if e["live"] is None or m.stat().st_mtime > e["live"].stat().st_mtime:
+            ch = d / f"changes-{u8}.json"
+            e.update(live=m, u8=u8, changes=ch if ch.exists() else None)
+    # The unsuffixed changes.json always describes live.json's page, and a rebaseline re-diff
+    # used to rewrite only that one (schwatch.redo_diff, fixed 2026-11-16; a watcher started
+    # before the fix still does). For that page, the newer of the two is the verdict.
+    last = str(((_json(d / "live.json") or {}).get("doc") or {}).get("uuid", ""))[:8]
+    plain = d / "changes.json"
+    for e in out:
+        if last and e["u8"] == last and plain.exists() and \
+                (e["changes"] is None or plain.stat().st_mtime > e["changes"].stat().st_mtime):
+            e["changes"] = plain
+    return out
 
 
 def content_extent(sch: Path) -> tuple[float, float]:
@@ -205,15 +323,130 @@ def build_sch_easyeda(board: str, dest: Path) -> tuple[bool, str]:
             SCH_SRC[board] = "plan"
     if svg_txt is None:
         return False, "no live.json / ir.json / layout-preview.svg yet" + (" -- " + "; ".join(notes) if notes else "")
-    # An explicit size on the root, so the <img>'s natural size IS the viewBox and one sheet
-    # unit is one pixel; the index then points at the picture without guessing the browser's
-    # intrinsic-size rule for a size-less svg.
+    (dest / "sch.svg").write_text(_sized(svg_txt), encoding="utf-8")
+    return True, tag + (" · " + "; ".join(notes) if notes else "")
+
+
+def _sized(svg_txt: str) -> str:
+    """An explicit size on the root, so the <img>'s natural size IS the viewBox and one sheet
+    unit is one pixel; the index then points at the picture without guessing the browser's
+    intrinsic-size rule for a size-less svg."""
     m = SVG_BOX_ANY.search(svg_txt[:2000])
     if m and not re.search(r'<svg[^>]*\swidth=', svg_txt[:2000]):
         w, h = float(m.group(3)), float(m.group(4))
         svg_txt = svg_txt.replace("<svg ", f'<svg width="{w:.0f}" height="{h:.0f}" ', 1)
-    (dest / "sch.svg").write_text(svg_txt, encoding="utf-8")
-    return True, tag + (" · " + "; ".join(notes) if notes else "")
+    return svg_txt
+
+
+def _ir_page(ir: dict, key: str, first: str) -> dict:
+    """The IR restricted to one page: its parts and frames (untagged ones belong to page 1, as
+    schgen_k and schpreview's part filter have it). Pages restart at the origin, so an index
+    built from the whole IR puts every other page's parts on top of this one's."""
+    sub = dict(ir)
+    sub["parts"] = [p for p in ir.get("parts") or [] if (p.get("page") or first) == key]
+    sub["frames"] = [f for f in ir.get("frames") or [] if (f.get("page") or first) == key]
+    return sub
+
+
+def build_pages(board: str, dest: Path, man: list[dict], prev: dict) -> tuple[list[dict], dict, dict]:
+    """Build every page whose inputs moved; reuse the rest. Returns (public rows, sch state,
+    private rows keyed by page). Per-page files: p-<key>.svg + p-<key>.json in `dest`."""
+    d = BOARDS / board
+    ir_p = d / "ir.json"
+    ir = _json(ir_p) or {}
+    first = ((ir.get("pages") or [{}])[0] or {}).get("key", "")
+    work = dest / "_sheet"
+    work.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    env.pop("AGENT_CACHE_DIR", None)
+    notes: list[str] = []
+    irm = ir_p.stat().st_mtime if ir_p.exists() else 0.0
+
+    # PLAN pages whose svg is older than the IR: one schpreview run renders EVERY page into .tmp
+    # (plan.svg + plan-<key>.svg), and only when the IR changed since the last such run.
+    stale = [e for e in man if e["live"] is None and e["plan"] is not None
+             and not (e["plan"].exists() and e["plan"].stat().st_mtime >= irm)]
+    alt_ok = False
+    if stale and ir_p.exists():
+        stamp = work / "plan.irsig"
+        alt_ok = stamp.exists() and stamp.read_text(encoding="utf-8") == sig(ir_p)
+        if not alt_ok:
+            r = subprocess.run([sys.executable, str(HERE / "schpreview.py"), str(ir_p),
+                                "-o", str(work / "plan.svg")],
+                               capture_output=True, text=True, cwd=str(ROOT), env=env)
+            alt_ok = r.returncode == 0
+            if alt_ok:
+                stamp.write_text(sig(ir_p), encoding="utf-8")
+            else:
+                notes.append("schpreview failed: " + (r.stderr or r.stdout or "?").strip()[-160:])
+
+    last_u8 = str(((_json(d / "live.json") or {}).get("doc") or {}).get("uuid", ""))[:8]
+    rows, priv = [], {}
+    for e in man:
+        plan_src, plan_note = e["plan"], ""
+        if e in stale:
+            alt = work / ("plan.svg" if e["key"] == first else f"plan-{e['key']}.svg")
+            if alt_ok and alt.exists():
+                plan_src, plan_note = alt, f"rendered from ir.json {_hhmm(ir_p)}"
+            else:
+                plan_note = "OLDER than ir.json"
+        sk = safe_key(e["key"])
+        psig = "|".join([sig(e["live"]) if e["live"] else "", sig(e["changes"]) if e["changes"] else "",
+                         sig(plan_src) if plan_src else "", sig(ir_p), e["title"]])
+        old = prev.get(e["key"])
+        if old and old["sig"] == psig and (dest / f"p-{sk}.svg").exists():
+            row = dict(old["row"], n=e["n"], last=bool(e["u8"]) and e["u8"] == last_u8)
+            rows.append(row)
+            priv[e["key"]] = {"sig": psig, "row": row}
+            continue
+        svg_txt, src, msg, live = None, "", "", None
+        if e["live"] is not None:
+            out = work / f"live-{sk}.svg"
+            cmd = [sys.executable, str(HERE / "schlive.py"), str(e["live"]), "-o", str(out)]
+            if e["changes"] is not None:
+                cmd += ["--changes", str(e["changes"])]
+            r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(ROOT), env=env)
+            if r.returncode == 0 and out.exists():
+                svg_txt, src = out.read_text(encoding="utf-8", errors="replace"), "live"
+                live = _json(e["live"])
+                msg = f"LIVE -- EasyEDA mirror {e['u8']} synced {_hhmm(e['live'])}"
+            else:
+                notes.append(f"p{e['n']} schlive failed: " + (r.stderr or r.stdout or "?").strip()[-120:])
+        if svg_txt is None and plan_src is not None and plan_src.exists():
+            svg_txt, src = plan_src.read_text(encoding="utf-8", errors="replace"), "plan"
+            msg = (f"PLAN -- {plan_src.name} {_hhmm(plan_src)}" + (f" ({plan_note})" if plan_note else "") +
+                   " -- not mirrored from EasyEDA")
+        row = {"key": e["key"], "title": e["title"], "n": e["n"], "u8": e["u8"],
+               "last": bool(e["u8"]) and e["u8"] == last_u8,
+               "lat": round(e["live"].stat().st_mtime, 3) if src == "live" else 0}
+        if svg_txt is None:
+            row.update(ok=False, src="", tok="", edits=None, blocks=0,
+                       msg="nothing to draw yet -- no live mirror and no plan render for this page")
+        else:
+            svg_txt = _sized(svg_txt)
+            idx = easyeda_index(svg_txt, _ir_page(ir, e["key"], first), live, src) or \
+                {"w": 0, "h": 0, "frames": [], "labels": [], "units": "units", "src": src}
+            ib = json.dumps(idx).encode("utf-8")
+            sb = svg_txt.encode("utf-8")
+            (dest / f"p-{sk}.svg").write_bytes(sb)
+            (dest / f"p-{sk}.json").write_bytes(ib)
+            edits = None
+            if src == "live" and e["changes"] is not None:
+                ch = _json(e["changes"]) or {}
+                if ch.get("baseline"):
+                    edits = len(ch.get("changes") or [])
+            row.update(ok=True, src=src, msg=msg, edits=edits, blocks=len(idx["frames"]),
+                       tok=hashlib.sha1(sb + b"\0" + ib).hexdigest()[:12])
+        rows.append(row)
+        priv[e["key"]] = {"sig": psig, "row": row}
+
+    n_live = sum(1 for r in rows if r["src"] == "live")
+    n_plan = sum(1 for r in rows if r["src"] == "plan")
+    n_none = sum(1 for r in rows if not r["ok"])
+    summary = f"{len(rows)} pages: {n_live} LIVE, {n_plan} PLAN" + (f", {n_none} empty" if n_none else "")
+    sch = {"ok": any(r["ok"] for r in rows), "msg": summary + (" · " + "; ".join(notes) if notes else ""),
+           "index": f"{sum(r['blocks'] for r in rows)} blocks over {len(rows)} pages", "slim": ""}
+    return rows, sch, priv
 
 
 def build_sch(board: str, dest: Path) -> tuple[bool, str]:
@@ -386,10 +619,6 @@ def build_index_easyeda(board: str, dest: Path) -> tuple[bool, str]:
     if not svg.exists():
         return False, "no schematic"
     txt = svg.read_text(encoding="utf-8", errors="replace")
-    mb = SVG_BOX_ANY.search(txt[:2000])
-    if not mb:
-        return False, "svg has no viewBox"
-    vx, vy, w, h = (float(mb.group(i)) for i in range(1, 5))
     src = sources(board)
     ir = {}
     if src["ir"].exists():
@@ -397,6 +626,26 @@ def build_index_easyeda(board: str, dest: Path) -> tuple[bool, str]:
             ir = json.loads(src["ir"].read_text(encoding="utf-8"))
         except ValueError:
             ir = {}
+    live = None
+    if SCH_SRC.get(board) == "live" and src["live"].exists():
+        try:
+            live = json.loads(src["live"].read_text(encoding="utf-8"))
+        except ValueError:
+            live = {}
+    idx = easyeda_index(txt, ir, live, SCH_SRC.get(board, "plan"))
+    if idx is None:
+        return False, "svg has no viewBox"
+    (dest / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+    return True, f"{len(idx['labels'])} labels, {len(idx['frames'])} blocks"
+
+
+def easyeda_index(txt: str, ir: dict, live: dict | None, src: str) -> dict | None:
+    """index.json for one EasyEDA sheet (see build_index_easyeda): `ir` is the IR -- or one
+    page of it -- and `live` the mirror the svg was drawn from (None for a plan render)."""
+    mb = SVG_BOX_ANY.search(txt[:2000])
+    if not mb:
+        return None
+    vx, vy, w, h = (float(mb.group(i)) for i in range(1, 5))
     ir_frames = []
     for f in ir.get("frames") or []:
         b = f.get("bbox")
@@ -405,11 +654,7 @@ def build_index_easyeda(board: str, dest: Path) -> tuple[bool, str]:
         ir_frames.append({"n": f.get("title") or f.get("name") or "?",
                           "x1": b[0] - vx, "y1": -b[3] - vy, "x2": b[2] - vx, "y2": -b[1] - vy})
     frames: list[dict] = []
-    if SCH_SRC.get(board) == "live" and src["live"].exists():
-        try:
-            live = json.loads(src["live"].read_text(encoding="utf-8"))
-        except ValueError:
-            live = {}
+    if src == "live" and live is not None:
         texts = [t for t in (live.get("texts") or []) if t.get("x") is not None and t.get("text")]
         for i, f in enumerate(live.get("frames") or []):
             if f.get("x") is None:
@@ -463,10 +708,7 @@ def build_index_easyeda(board: str, dest: Path) -> tuple[bool, str]:
         if key not in seen and not any(L[0] == p["id"] for L in labels):
             seen.add(key)
             labels.append([str(p["id"]), x, y, frame_of(x, y)])
-    (dest / "index.json").write_text(
-        json.dumps({"w": w, "h": h, "frames": frames, "labels": labels, "units": "units",
-                    "src": SCH_SRC.get(board, "plan")}), encoding="utf-8")
-    return True, f"{len(labels)} labels, {len(frames)} blocks"
+    return {"w": w, "h": h, "frames": frames, "labels": labels, "units": "units", "src": src}
 
 
 def build_index(board: str, dest: Path) -> tuple[bool, str]:
@@ -607,7 +849,7 @@ STATE: dict[str, dict] = {}
 LOCK = threading.Lock()
 
 
-def artifact_token(dest: Path) -> str:
+def artifact_token(dest: Path, pages: list[dict] | None = None) -> str:
     """A short hash of everything this board's panel serves.
 
     It is the cache-busting token in every artifact URL, so it has to mean "these exact bytes"
@@ -615,12 +857,20 @@ def artifact_token(dest: Path) -> str:
     process and then re-issues URLs that a browser already holds -- immutably -- for different
     content. Hashing the built files makes the token survive a restart when nothing changed and
     change whenever anything did.
+
+    A paged sheet serves p-<key>.svg/.json instead of sch.svg/index.json; each page row already
+    carries the hash of its own bytes (`tok`), so those stand in for the single sheet.
     """
     h = hashlib.sha1()
-    for name in ("sch.svg", "pcb.png", "index.json", "pcbblocks.json"):
+    names = ("pcb.png", "pcbblocks.json") if pages else ("sch.svg", "pcb.png", "index.json", "pcbblocks.json")
+    for name in names:
         f = dest / name
         h.update(name.encode())
         h.update(f.read_bytes() if f.exists() else b"-")
+    # the whole public row, not just its picture's token: a re-sync with identical bytes still
+    # moves the row's sync time, and the page strip must say so (the PICTURE reloads on `tok` only)
+    for p in pages or []:
+        h.update(json.dumps(p, sort_keys=True).encode())
     return h.hexdigest()[:12]
 
 
@@ -688,31 +938,75 @@ def pcb_variant(board: str, layers: str, rev: str) -> Path | None:
     return out if r.returncode == 0 and out.exists() else None
 
 
+BUILD_LOCKS: dict[str, threading.Lock] = {}
+
+
 def refresh(board: str, force: bool = False) -> dict:
+    """Rebuild what moved, ONE build per board at a time. A plan re-render takes ~25 s inside a
+    request thread; without the lock every poll that arrived meanwhile (a second tab, a curl) saw
+    the inputs still stale and started its own copy of the same build into the same files. Now it
+    waits, then finds the signatures current and returns the fresh state."""
+    with LOCK:
+        bl = BUILD_LOCKS.setdefault(board, threading.Lock())
+    with bl:
+        return _refresh(board, force)
+
+
+def _refresh(board: str, force: bool = False) -> dict:
     dest = OUT / board
     dest.mkdir(parents=True, exist_ok=True)
     src = sources(board)
     cur = {k: sig(p) for k, p in src.items()}
     with LOCK:
         st = STATE.setdefault(board, {"sig": {}, "sch": {}, "pcb": {}, "rev": "0"})
-        stale = force or st["sig"] != cur
+        old = st["sig"]
+        stale = force or old != cur
     if not stale:
         return st
-    ok_s, msg_s = build_sch(board, dest)
-    ok_i, msg_i = build_index(board, dest) if ok_s else (False, "")
-    slim = slim_svg(dest) if ok_s else ""      # AFTER the index: it is built from what this drops
-    ok_p, msg_p = build_pcb(board, dest)
+    # The two halves rebuild on their OWN inputs: a page synced by schwatch must not re-rasterise
+    # the board (boardview_k, ~1.5 s), and a placement snapshot must not re-render four sheets.
+    moved = {k for k in set(old) | set(cur) if old.get(k) != cur.get(k)}
+    first = not old or force
+    do_s = first or bool(moved - PCB_SRC) or not st.get("sch")
+    do_p = first or bool(moved & PCB_SRC) or not st.get("pcb")
+    man = page_manifest(board)
+    pages = st.get("pages") or []
+    sch = st.get("sch") or {}
+    if do_s:
+        if man:
+            pages, sch, priv = build_pages(board, dest, man, {} if force else st.get("_pages", {}))
+            with LOCK:
+                st["_pages"] = priv
+            # the single-sheet artifacts of this board's un-paged past: left in place they are a
+            # frozen picture of ONE page that anything asking for the un-paged URL would be given
+            for stale in ("sch.svg", "index.json"):
+                (dest / stale).unlink(missing_ok=True)
+        else:
+            pages = []
+            ok_s, msg_s = build_sch(board, dest)
+            ok_i, msg_i = build_index(board, dest) if ok_s else (False, "")
+            slim = slim_svg(dest) if ok_s else ""      # AFTER the index: it is built from what this drops
+            sch = {"ok": ok_s, "msg": msg_s, "index": msg_i if ok_i else "", "slim": slim}
+    pcb = st.get("pcb") or {}
+    if do_p:
+        ok_p, msg_p = build_pcb(board, dest)
+        pcb = {"ok": ok_p, "msg": msg_p}
     with LOCK:
         st = STATE.setdefault(board, {"sig": {}, "sch": {}, "pcb": {}, "rev": "0"})
         st["sig"] = cur
-        st["sch"] = {"ok": ok_s, "msg": msg_s, "index": msg_i if ok_i else "",
-                     "slim": slim}
-        st["pcb"] = {"ok": ok_p, "msg": msg_p}
+        st["sch"] = sch
+        st["pcb"] = pcb
+        st["pages"] = pages
         st["kind"] = board_kind(board) or "kicad"
         # CONTENT, not a count. See the note on artifact_token().
-        st["rev"] = artifact_token(dest)
+        st["rev"] = artifact_token(dest, pages)
         st["built"] = time.strftime("%H:%M:%S")
         return st
+
+
+def public_state(st: dict) -> dict:
+    """What /api/state and /api/refresh return: no watcher signatures, no private page rows."""
+    return {k: v for k, v in st.items() if k not in ("sig", "_pages")}
 
 
 PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
@@ -788,16 +1082,46 @@ button:disabled{opacity:.4;cursor:default}
 #alogbox .t{color:var(--dim);margin-right:8px}
 #alogbox .b{color:var(--acc);margin-right:8px}
 
+/* ---- schematic pages: one tab per page of a multi-page sheet, numbered as EasyEDA numbers
+   them. Its own row, under the header: the header already wraps on a narrow pane, and the page
+   is a property of the SHEET, so the row hides in board-only mode. ---- */
+#pagebar{display:flex;align-items:center;gap:8px;padding:0 10px;flex:0 0 auto;min-height:35px;
+  border-bottom:1px solid var(--line);background:#171a1f;position:relative;z-index:55}
+#pagebar .plab{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);flex:0 0 auto}
+#ptabs{display:flex;gap:3px;overflow-x:auto;min-width:0;flex:1 1 auto;padding:4px 0;scrollbar-width:thin}
+.ptab{display:flex;align-items:center;gap:6px;flex:0 0 auto;max-width:300px;padding:4px 10px;
+  background:none;border:1px solid transparent;border-radius:6px;color:var(--dim);font-weight:400}
+.ptab:hover{background:#ffffff0d;color:var(--fg)}
+.ptab.cur{background:#232a35;border-color:#5aa9e688;color:var(--fg);box-shadow:inset 0 -2px 0 var(--acc)}
+.ptab.dead{opacity:.5}
+.ptab .pn{font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.ptab .pt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src{font-size:9.5px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:4px;flex:0 0 auto}
+.src.live{background:#4ec9a41f;color:var(--ok)}
+.src.plan{background:#e5c07b1f;color:var(--warn)}
+.src.none{background:#e06c751f;color:var(--bad)}
+.ptab .ed{flex:0 0 auto;font-size:10.5px;font-weight:700;color:#14161a;background:var(--warn);
+  border-radius:8px;padding:0 6px;line-height:16px}
+.ptab .last{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px #4ec9a433}
+#phint{flex:0 0 auto;display:flex;gap:6px;align-items:center;color:var(--dim);font-size:11px;white-space:nowrap}
+#phint .warn{color:var(--warn);cursor:help;margin-right:4px}
+#phint button{padding:1px 9px;font-size:14px;line-height:20px}
+aside .sec.pg.cur > .sech .blk{color:var(--acc)}
+aside .sech .pnum{display:inline-block;min-width:16px;color:var(--acc);font-variant-numeric:tabular-nums}
+.hit .pg{flex:0 0 auto;font-size:10px;color:var(--acc);border:1px solid #5aa9e655;border-radius:4px;
+  padding:0 5px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+
 /* ---- find ---- */
 .find{position:relative;flex:0 1 260px;min-width:120px}
 .find input{width:100%}
 .find input:focus{outline:none;border-color:var(--acc)}
-#hits{position:absolute;top:calc(100% + 5px);left:0;width:340px;max-height:60vh;overflow:auto;
+#hits{position:absolute;top:calc(100% + 5px);left:0;width:420px;max-width:calc(100vw - 24px);max-height:60vh;overflow:auto;
   background:var(--panel);border:1px solid var(--line);border-radius:8px;z-index:40;
   box-shadow:0 12px 32px #0009;padding:4px}
 .hit{display:flex;gap:8px;align-items:baseline;padding:5px 8px;border-radius:5px;cursor:pointer}
 .hit .t{font-family:ui-monospace,Consolas,monospace}
-.hit .b{color:var(--dim);font-size:11px;margin-left:auto;white-space:nowrap}
+.hit .b{color:var(--dim);font-size:11px;margin-left:auto;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:170px}
 .hit.sel,.hit:hover{background:#2b313b}
 #hits .none{color:var(--dim);padding:8px}
 
@@ -917,6 +1241,8 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
   <div id="alogbox" hidden></div>
 </div>
 
+<div id="pagebar" hidden><span class="plab">Sheet</span><div id="ptabs"></div><span id="phint"></span></div>
+
 <div id="body"><aside id="side"></aside><main id="panes"></main><aside id="rside"></aside></div>
 
 <div id="help" hidden><div class="card">
@@ -930,6 +1256,7 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
     <tr><td><kbd>/</kbd></td><td>search — jumps to a part, value or net label</td></tr>
     <tr><td><kbd>s</kbd> <kbd>p</kbd> <kbd>d</kbd></td><td>schematic / board / split view</td></tr>
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>previous / next board</td></tr>
+    <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>{</kbd> <kbd>}</kbd></td><td>previous / next schematic page (multi-page sheets)</td></tr>
     <tr><td><kbd>b</kbd> / <kbd>i</kbd> / <kbd>m</kbd></td><td>block list / invert colours / minimap</td></tr>
     <tr><td><kbd>x</kbd></td><td>block boxes on the board on/off (one at a time in the sidebar)</td></tr>
     <tr><td><kbd>r</kbd></td><td>force a rebuild</td></tr>
@@ -941,6 +1268,13 @@ kbd{background:#22262e;border:1px solid var(--line);border-bottom-width:2px;bord
      (a <code>plan.json</code> with no KiCad files) is drawn from <code>live.json</code> /
      <code>ir.json</code> and <code>&lt;b&gt;.snapshot.json</code>: refresh those (schwatch,
      placescore --save) and the panel follows; it never talks to the bridge itself.</p>
+  <p><b>Multi-page sheets</b> get a tab per page under the header, numbered as EasyEDA numbers
+     them. <span class="src live">LIVE</span> = drawn from schwatch's mirror of that page in
+     EasyEDA; <span class="src plan">PLAN</span> = EasyEDA has not been mirrored for that page,
+     so it is drawn from the plan (<code>schwatch.py sync-pages --board &lt;b&gt;</code> mirrors
+     every page). A yellow number = local edits on that page since its baseline; the green dot =
+     the page synced most recently. Search and the block list cover every page, and each page
+     keeps its own pan and zoom.</p>
 </div></div>
 
 <script>
@@ -1133,8 +1467,11 @@ class Viewer {
                   (ev.clientY - r.top) / r.height * this.nat[1], 0);
   }
 
-  // ---- view memory, so switching tab or board returns you where you were
-  key() { return 'kv:' + state.board + ':' + this.kind; }
+  // ---- view memory, so switching tab, PAGE or board returns you where you were
+  key() {
+    return 'kv:' + state.board + ':' + this.kind +
+           (this.kind === 'sch' && state.pages.length && state.page ? ':' + state.page : '');
+  }
   save() {
     if (!this.loaded || this.needFit) return;
     try { sessionStorage.setItem(this.key(),
@@ -1230,18 +1567,28 @@ class Viewer {
   }
 
   setEmpty(msg) {
+    this._seq = (this._seq || 0) + 1;          // a load still in flight must not paint over this
+    this.rev = '';
     this.loaded = false; this.img.removeAttribute('src'); this.img.hidden = true;
     this.boxes.setAttribute('hidden', '');
     this.emptyEl.hidden = false; this.emptyEl.textContent = msg;
     this.mini.classList.add('off'); this.tag.textContent = '';
   }
-  load(url, rev, idx) {
-    this.idx = idx || null;
-    if (idx) this.mm = [idx.w, idx.h];
+  // `then` runs once the picture is on screen and fitted/restored -- a jump to a part on ANOTHER
+  // page needs the new page's size before it can aim. Loads are sequenced: clicking through page
+  // tabs faster than the sheets decode must not let an older page land under a newer tab.
+  load(url, rev, idx, then) {
+    this._seq = (this._seq || 0) + 1;
+    const seq = this._seq;
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
+      if (seq !== this._seq) return;
       const first = !this.loaded;
+      // the index travels WITH its picture: set before onload, a jump fired while the old page
+      // was still showing would have aimed with the new page's size over the old page's pixels
+      this.idx = idx || null;
+      if (idx) this.mm = [idx.w, idx.h];
       this.nat = [img.naturalWidth, img.naturalHeight];
       this.img.src = url; this.img.hidden = false;
       this.emptyEl.hidden = true; this.loaded = true; this.rev = rev;
@@ -1249,20 +1596,30 @@ class Viewer {
       this.mini.classList.toggle('off', !ui.minimapOn);
       // an EasyEDA sheet is measured in its own units, not mm -- the index says which
       const units = (this.idx && this.idx.units) || 'mm';
-      this.tag.textContent = this.kind === 'sch'
+      let tag = this.kind === 'sch'
         ? (this.mm[0] ? Math.round(this.mm[0]) + ' x ' + Math.round(this.mm[1]) + ' ' + units +
            (this.idx && this.idx.src ? ' · ' + this.idx.src.toUpperCase() : '') : '')
         : 'board';
+      const pg = this.kind === 'sch' && pageRow(state.page);
+      if (pg) tag = 'page ' + pg.n + '/' + state.pages.length + ' · ' + pg.title + (tag ? ' · ' + tag : '');
+      this.tag.textContent = tag;
       if (first && !this.restore()) this.fit(); else this.apply();
+      if (then) then();
     };
-    img.onerror = () => this.setEmpty('could not load\n' + url);
+    img.onerror = () => { if (seq === this._seq) this.setEmpty('could not load\n' + url); };
     img.src = url;
   }
 }
 
 // ---------------------------------------------------------------- app state
 const state = { board: null, boards: [], mode: 'sch', rev: -1, index: null, focus: null,
-                act: { n: 0, events: [], last: null, follow: true } };
+                act: { n: 0, events: [], last: null, follow: true },
+                // multi-page sheets: the server's page rows ([] = one sheet), the key on screen,
+                // every page's index (key -> {tok, idx}) so the sidebar and search span them all,
+                // and a ?page= from the URL, used once
+                pages: [], page: null, pidx: {},
+                askPage: new URLSearchParams(location.search).get('page') };
+function pageRow(k) { return state.pages.find(p => p.key === k) || null; }
 const views = { sch: new Viewer('sch'), pcb: new Viewer('pcb') };
 function focused() { return state.focus || views[state.mode === 'pcb' ? 'pcb' : 'sch']; }
 function setFocus(v) {
@@ -1324,7 +1681,118 @@ function setMode(m) {
   }));
   try { sessionStorage.setItem('kmode', m); } catch (e) {}
   renderLayers();
+  renderPages();
 }
+
+// ---------------------------------------------------------------- schematic pages
+// A multi-page sheet is N pictures, not one: each page is built, cached (by its own content
+// token) and remembered (pan/zoom) on its own, and the page strip, the block list and the search
+// all span every page. A page whose picture has not changed is never re-downloaded when ANOTHER
+// page syncs -- the board rev moves, the page's own `tok` does not.
+function pickPage() {
+  if (state.page && pageRow(state.page)) return state.page;
+  const ask = state.askPage; state.askPage = null;
+  if (ask && pageRow(ask)) return ask;
+  let k = null;
+  try { k = sessionStorage.getItem('kpage:' + state.board); } catch (e) {}
+  if (k && pageRow(k)) return k;
+  // NOT the `last` page: `sync-pages` walks every page in order, so "synced most recently" is
+  // simply the last page, and a fresh open landed on 4/4. The green dot says which one it was.
+  const f = state.pages.find(p => p.ok) || state.pages[0];
+  return f ? f.key : null;
+}
+function syncUrl() {
+  history.replaceState(null, '', '?board=' + qb() +
+    (state.pages.length && state.page ? '&page=' + encodeURIComponent(state.page) : ''));
+}
+async function loadPageIndexes() {
+  const b = state.board, got = {};
+  await Promise.all(state.pages.map(async p => {
+    if (!p.ok) return;
+    const have = state.pidx[p.key];
+    if (have && have.tok === p.tok) { got[p.key] = have; return; }
+    const idx = await jget('/api/index?board=' + encodeURIComponent(b) + '&page=' +
+                           encodeURIComponent(p.key) + '&r=' + p.tok);
+    got[p.key] = { tok: p.tok, idx };
+  }));
+  if (b === state.board) state.pidx = got;
+}
+function showPage(then) {
+  const p = pageRow(state.page);
+  const ent = p && state.pidx[p.key];
+  state.index = ent ? ent.idx : null;
+  renderPages(); renderBlocks();
+  if (!p) return;
+  if (!p.ok) {
+    views.sch.setEmpty('Page ' + p.n + ' · ' + p.title + '\n\n' + (p.msg || 'nothing to draw yet'));
+    return;
+  }
+  const rev = p.key + ':' + p.tok;
+  if (views.sch.rev === rev && views.sch.loaded) { if (then) then(); return; }
+  views.sch.load('/sch.svg?board=' + qb() + '&page=' + encodeURIComponent(p.key) + '&r=' + p.tok,
+                 rev, state.index, then);
+}
+function selectPage(k, then) {
+  if (!pageRow(k)) return;
+  if (state.mode === 'pcb') setMode('sch');
+  if (k !== state.page) {
+    views.sch.save(); clearTimeout(views.sch._saveT);   // the view memory belongs to the OLD page
+    views.sch.loaded = false;                            // ...so the new one restores or fits
+    state.page = k;
+    try { sessionStorage.setItem('kpage:' + state.board, k); } catch (e) {}
+    syncUrl();
+  }
+  showPage(then);
+}
+function stepPage(d) {
+  if (!state.pages.length) return;
+  const i = state.pages.findIndex(p => p.key === state.page);
+  selectPage(state.pages[(i + d + state.pages.length) % state.pages.length].key);
+}
+function pageTip(p) {
+  const t = [p.msg || ''];
+  if (p.edits) t.push(p.edits + ' local edit(s) on this page in EasyEDA since its baseline');
+  else if (p.edits === 0) t.push('no local edits since this page\'s baseline');
+  else if (p.src === 'live') t.push('edits unknown: no baseline recorded for this page');
+  if (p.last) t.push('the page synced most recently (EasyEDA\'s active tab at that sync)');
+  return t.filter(Boolean).join('\n');
+}
+function renderPages() {
+  const bar = $('#pagebar');
+  const on = state.pages.length > 0 && state.mode !== 'pcb';
+  if (bar.hidden === on) {
+    bar.hidden = !on;
+    requestAnimationFrame(() => visible().forEach(v => { v.unbox(); v.apply(); }));
+  }
+  if (!on) return;
+  $('#ptabs').innerHTML = state.pages.map(p =>
+    '<button class="ptab' + (p.key === state.page ? ' cur' : '') + (p.ok ? '' : ' dead') +
+      '" data-k="' + esc(p.key) + '" title="' + esc(pageTip(p)) + '">' +
+      '<span class="pn">' + p.n + '</span><span class="pt">' + esc(p.title) + '</span>' +
+      (p.src ? '<span class="src ' + p.src + '">' + p.src.toUpperCase() + '</span>'
+             : '<span class="src none">EMPTY</span>') +
+      (p.edits ? '<span class="ed">' + p.edits + '</span>' : '') +
+      (p.last ? '<span class="last"></span>' : '') +
+    '</button>').join('');
+  const notLive = state.pages.filter(p => p.src !== 'live').length;
+  $('#phint').innerHTML =
+    (notLive ? '<span class="warn" title="' + esc(notLive + ' page(s) are drawn from the PLAN, not ' +
+      'from EasyEDA. Mirror every page with:\npython .claude/scripts/schwatch.py sync-pages --board ' +
+      state.board) + '">' + notLive + ' not mirrored</span>' : '') +
+    '<button data-step="-1" title="Previous page  ( PgUp / { )">&lsaquo;</button>' +
+    '<button data-step="1" title="Next page  ( PgDn / } )">&rsaquo;</button>';
+  const cur = $('#ptabs .ptab.cur');
+  if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+$('#ptabs').onclick = e => {
+  const b = e.target.closest('.ptab');
+  if (!b) return;
+  if (b.dataset.k === state.page) views.sch.fit(); else selectPage(b.dataset.k);
+};
+$('#phint').onclick = e => {
+  const b = e.target.closest('[data-step]');
+  if (b) stepPage(+b.dataset.step);
+};
 
 let sideWanted = true;
 function toggleSide() {
@@ -1338,6 +1806,7 @@ function toggleSide() {
 function renderBlocks() {
   const side = $('#side');
   if (state.mode === 'pcb') return renderBoardBlocks(side);
+  if (state.pages.length) return renderPageBlocks(side);
   const idx = state.index;
   if (!idx || !idx.frames.length) {
     side.innerHTML = '<h4>Blocks</h4><div style="padding:6px;color:#9aa3ad">none on this sheet</div>';
@@ -1357,7 +1826,53 @@ function renderBlocks() {
   });
 }
 function esc(s) {
-  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// A multi-page sheet's blocks, one folding section per PAGE (the board's accordion, a different
+// grouping): every block on every page is one click away, and a block on another page switches
+// to that page and then frames the block.
+function renderPageBlocks(side) {
+  const fr = p => ((state.pidx[p.key] || {}).idx || {}).frames || [];
+  const total = state.pages.reduce((a, p) => a + fr(p).length, 0);
+  let h = '<h4>' + state.pages.length + ' pages <span class="hint">' + total + ' blocks</span></h4>';
+  state.pages.forEach(p => {
+    const sk = 'p:' + state.board + ':' + p.key, shut = ui.secShut.has(sk), rows = fr(p);
+    h += '<div class="sec pg' + (p.key === state.page ? ' cur' : '') + (shut ? ' shut' : '') + '">' +
+           '<div class="sech">' +
+             '<button class="tw" data-tw="' + esc(sk) + '">' + (shut ? '▸' : '▾') + '</button>' +
+             '<button class="blk" data-pg="' + esc(p.key) + '" title="' + esc(pageTip(p)) + '">' +
+               '<span class="pnum">' + p.n + '</span>' + esc(p.title) + '</button>' +
+             '<span class="cnt">' + rows.length + '</span>' +
+           '</div>' +
+           '<div class="secbody">' + (rows.map((f, i) =>
+             '<button class="blk" data-pg="' + esc(p.key) + '" data-i="' + i + '">' + esc(f.n) + '</button>').join('') ||
+             '<div class="none">' + (p.ok ? 'no blocks on this page' : 'nothing drawn yet') + '</div>') +
+           '</div>' +
+         '</div>';
+  });
+  side.innerHTML = h;
+  side.querySelectorAll('[data-tw]').forEach(b => {
+    b.onclick = () => {
+      const k = b.dataset.tw;
+      if (ui.secShut.has(k)) ui.secShut.delete(k); else ui.secShut.add(k);
+      ui.saveBoxes(); renderBlocks();
+    };
+  });
+  side.querySelectorAll('.sech .blk[data-pg]').forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.pg === state.page) { setFocus(views.sch); views.sch.fit(); } else selectPage(b.dataset.pg);
+    };
+  });
+  side.querySelectorAll('.secbody .blk[data-pg]').forEach(b => {
+    b.onclick = () => {
+      const k = b.dataset.pg, i = +b.dataset.i;
+      selectPage(k, () => {
+        const f = ((state.pidx[k] || {}).idx || { frames: [] }).frames[i];
+        if (f) { setFocus(views.sch); views.sch.goToBoxMm(f.x1, f.y1, f.x2, f.y2); }
+      });
+    };
+  });
 }
 
 // The board's boxes are switchable one by one, the way the schematic's block list is a list of
@@ -1492,13 +2007,19 @@ function fmtScore(ev) {
 }
 function hhmm(ts) { return new Date(ts * 1000).toTimeString().slice(0, 8); }
 async function followTo(ev) {
-  if (!ev.board || ev.board === state.board) return;
+  if (!ev.board) return;
+  // a note naming a schematic PAGE (livehub.note(..., page="cm5")) takes the sheet to that page
+  if (ev.board === state.board) {
+    if (ev.page && ev.page !== state.page && pageRow(ev.page)) selectPage(ev.page);
+    return;
+  }
   if (!state.boards.includes(ev.board)) {
     const bs = await jget('/api/boards');           // a lab copy made since the page opened
     state.boards = bs.boards;
     $('#board').innerHTML = bs.boards.map(b => '<option>' + esc(b) + '</option>').join('');
     if (!state.boards.includes(ev.board)) return;   // not on disk (yet)
   }
+  if (ev.page) state.askPage = ev.page;
   await selectBoard(ev.board);
   if (ev.view === 'pcb' && state.mode === 'sch') setMode('pcb');
   if (ev.view === 'sch' && state.mode === 'pcb') setMode('sch');
@@ -1624,42 +2145,62 @@ $('#alogbtn').onclick = () => { $('#alogbox').hidden = !$('#alogbox').hidden; };
 
 // ---------------------------------------------------------------- search
 let hitList = [], hitSel = 0;
+// Every page of a multi-page sheet is searched, the page on screen first among equal matches:
+// a part on page 3 must not "not exist" because page 1 is showing.
 function search(term) {
-  const idx = state.index, box = $('#hits');
+  const box = $('#hits');
   const q = term.trim().toLowerCase();
-  if (!q || !idx) { box.hidden = true; hitList = []; return; }
+  const srcs = state.pages.length
+    ? state.pages.filter(p => state.pidx[p.key]).map(p => ({ p, idx: state.pidx[p.key].idx }))
+    : (state.index ? [{ p: null, idx: state.index }] : []);
+  if (!q || !srcs.length) { box.hidden = true; hitList = []; return; }
   const out = [];
-  for (const f of idx.frames) {
-    const n = f.n.toLowerCase();
-    const r = n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 3 : -1;
-    if (r >= 0) out.push({ r, t: f.n, b: 'block', box: f });
+  for (const { p, idx } of srcs) {
+    const page = p ? p.key : null, away = p && p.key !== state.page ? 1 : 0;
+    let n = 0;
+    for (const f of idx.frames) {
+      const s = f.n.toLowerCase();
+      const r = s === q ? 0 : s.startsWith(q) ? 1 : s.includes(q) ? 3 : -1;
+      if (r >= 0) out.push({ r, away, page, t: f.n, b: 'block', box: f });
+    }
+    for (const L of idx.labels) {
+      const s = L[0].toLowerCase();
+      const r = s === q ? 0 : s.startsWith(q) ? 2 : s.includes(q) ? 4 : -1;
+      if (r < 0) continue;
+      out.push({ r, away, page, units: idx.units, t: L[0], x: L[1], y: L[2],
+                 b: L[3] >= 0 && idx.frames[L[3]] ? idx.frames[L[3]].n : '' });
+      if (++n > 400) break;
+    }
   }
-  for (const L of idx.labels) {
-    const n = L[0].toLowerCase();
-    const r = n === q ? 0 : n.startsWith(q) ? 2 : n.includes(q) ? 4 : -1;
-    if (r < 0) continue;
-    out.push({ r, t: L[0], x: L[1], y: L[2],
-               b: L[3] >= 0 && idx.frames[L[3]] ? idx.frames[L[3]].n : '' });
-    if (out.length > 400) break;
-  }
-  out.sort((a, b) => a.r - b.r || a.t.length - b.t.length || a.t.localeCompare(b.t));
+  out.sort((a, b) => a.r - b.r || a.away - b.away || a.t.length - b.t.length || a.t.localeCompare(b.t));
   hitList = out.slice(0, 60); hitSel = 0;
   box.hidden = false;
+  const chip = h => {
+    const p = h.page && pageRow(h.page);
+    return p ? '<span class="pg" title="page ' + p.n + ' · ' + esc(p.title) + '">' + p.n + ' · ' +
+               esc(p.title) + '</span>' : '';
+  };
   box.innerHTML = hitList.length
     ? hitList.map((h, i) => '<div class="hit' + (i === 0 ? ' sel' : '') + '" data-i="' + i +
-        '"><span class="t">' + esc(h.t) + '</span><span class="b">' + esc(h.b) + '</span></div>').join('')
-    : '<div class="none">nothing matches “' + esc(term) + '”</div>';
+        '"><span class="t">' + esc(h.t) + '</span><span class="b">' + esc(h.b) + '</span>' + chip(h) + '</div>').join('')
+    : '<div class="none">nothing matches “' + esc(term) + '”' +
+      (state.pages.length ? ' on any of the ' + state.pages.length + ' pages' : '') + '</div>';
   box.querySelectorAll('.hit').forEach(el => { el.onclick = () => go(+el.dataset.i); });
 }
 function go(i) {
   const h = hitList[i]; if (!h) return;
-  if (state.mode === 'pcb') setMode('sch');
-  setFocus(views.sch);
-  if (h.box) views.sch.goToBoxMm(h.box.x1, h.box.y1, h.box.x2, h.box.y2);
-  // 55 mm across the pane on a KiCad sheet; an EasyEDA sheet is in its own units (a passive is
-  // ~40 of them, a block frame hundreds), so the same view is ~220 of those
-  else views.sch.goToMm(h.x, h.y, (state.index && state.index.units === 'units') ? 220 : 55);
   $('#hits').hidden = true; $('#q').blur();
+  const jump = () => {
+    setFocus(views.sch);
+    if (h.box) views.sch.goToBoxMm(h.box.x1, h.box.y1, h.box.x2, h.box.y2);
+    // 55 mm across the pane on a KiCad sheet; an EasyEDA sheet is in its own units (a passive is
+    // ~40 of them, a block frame hundreds), so the same view is ~220 of those
+    else views.sch.goToMm(h.x, h.y, (h.units || (state.index && state.index.units)) === 'units' ? 220 : 55);
+  };
+  // another page: switch, and aim only once that page's picture (and so its size) is in
+  if (h.page && h.page !== state.page) return selectPage(h.page, jump);
+  if (state.mode === 'pcb') setMode('sch');
+  jump();
 }
 function moveSel(d) {
   if (!hitList.length) return;
@@ -1689,10 +2230,25 @@ async function pull(force) {
   $('#dot').className = 'dot' + ((s.ok || p.ok) ? '' : ' bad');
   if (st.rev === state.rev) return st;
   state.rev = st.rev;
-  state.index = s.ok ? await jget('/api/index?board=' + qb() + '&r=' + st.rev) : null;
-  renderBlocks();
-  if (s.ok) views.sch.load('/sch.svg?board=' + qb() + '&r=' + st.rev, st.rev, state.index);
-  else views.sch.setEmpty('No schematic yet\n\n' + (s.msg || ''));
+  if ((st.pages || []).length) {
+    // A multi-page sheet. The board rev moved because SOMETHING changed -- maybe another page's
+    // sync, maybe the board; the strip and the indexes follow, but the picture on screen reloads
+    // only if its own page's bytes changed (showPage compares the page token).
+    const b = state.board;
+    state.pages = st.pages;
+    const want = pickPage();
+    if (want !== state.page) { views.sch.save(); views.sch.loaded = false; state.page = want; }
+    await loadPageIndexes();
+    if (b !== state.board) return st;
+    syncUrl();
+    showPage();
+  } else {
+    if (state.pages.length) { state.pages = []; state.pidx = {}; state.page = null; renderPages(); syncUrl(); }
+    state.index = s.ok ? await jget('/api/index?board=' + qb() + '&r=' + st.rev) : null;
+    renderBlocks();
+    if (s.ok) views.sch.load('/sch.svg?board=' + qb() + '&r=' + st.rev, st.rev, state.index);
+    else views.sch.setEmpty('No schematic yet\n\n' + (s.msg || ''));
+  }
   if (p.ok) {
     views.pcb.load('/pcb.png?board=' + qb() + '&r=' + st.rev + layerParam(),
                    st.rev + ':' + state.lhidden.join(','), null);
@@ -1706,6 +2262,7 @@ async function pull(force) {
 
 async function selectBoard(b) {
   state.board = b; state.rev = -1;
+  state.pages = []; state.pidx = {}; state.page = null;
   $('#board').value = b;
   views.sch.loaded = views.pcb.loaded = false;
   history.replaceState(null, '', '?board=' + qb());
@@ -1746,6 +2303,8 @@ document.addEventListener('keydown', e => {
       Object.values(views).forEach(x => x.mini.classList.toggle('off', !ui.minimapOn || !x.loaded));
       break;
     case 'r': pull(true); break;
+    case 'PageUp': case '{': if (state.pages.length) { e.preventDefault(); stepPage(-1); } break;
+    case 'PageDown': case '}': if (state.pages.length) { e.preventDefault(); stepPage(1); } break;
     case 'ArrowLeft': v.ox += step; v.apply(); e.preventDefault(); break;
     case 'ArrowRight': v.ox -= step; v.apply(); e.preventDefault(); break;
     case 'ArrowUp': v.oy += step; v.apply(); e.preventDefault(); break;
@@ -1921,12 +2480,21 @@ class Handler(BaseHTTPRequestHandler):
             if board not in self.boards:
                 return self._send(404, json.dumps({"error": "unknown board"}), "application/json")
             st = refresh(board)
-            return self._send(200, json.dumps({k: v for k, v in st.items() if k != "sig"}),
-                              "application/json")
+            return self._send(200, json.dumps(public_state(st)), "application/json")
 
         if u.path in ("/sch.svg", "/pcb.png", "/api/index", "/api/pcbblocks"):
             name = {"/sch.svg": "sch.svg", "/pcb.png": "pcb.png", "/api/pcbblocks": "pcbblocks.json",
                     "/api/index": "index.json"}[u.path]
+            page = (q.get("page") or [""])[0]
+            if not page and name in ("sch.svg", "index.json"):
+                # a paged board asked for its un-paged sheet (a tab still running the pre-paging
+                # page, a script): page 1, never a 404 and never a frozen leftover
+                rows = (STATE.get(board) or {}).get("pages") or []
+                page = next((r["key"] for r in rows if r.get("ok")), "")
+            if page and name in ("sch.svg", "index.json"):
+                # one page of a multi-page sheet (build_pages); the key is sanitised the same way
+                # the file was named, so a URL can never reach outside the board's build folder
+                name = f"p-{safe_key(page)}" + (".svg" if name == "sch.svg" else ".json")
             p = OUT / board / name
             want = (q.get("layers") or [""])[0]
             if name == "pcb.png" and want:
@@ -1938,9 +2506,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, json.dumps({"w": 0, "h": 0, "frames": [],
                                                        "labels": []}), "application/json")
                 return self._send(404, b"not built", "text/plain")
-            ctype = {"sch.svg": "image/svg+xml", "pcb.png": "image/png",
-                     "index.json": "application/json",
-                     "pcbblocks.json": "application/json"}[name]
+            ctype = {".svg": "image/svg+xml", ".png": "image/png",
+                     ".json": "application/json"}[p.suffix]
             # `r=<token>` is a hash of the built artifacts, so the URL really does name one
             # set of bytes for ever -- which is what `immutable` claims.
             tok = (q.get("r") or [""])[0]
@@ -1961,8 +2528,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if u.path == "/api/refresh":
             st = refresh(board, force=True)
-            return self._send(200, json.dumps({k: v for k, v in st.items() if k != "sig"}),
-                              "application/json")
+            return self._send(200, json.dumps(public_state(st)), "application/json")
 
         self._send(404, b"not found", "text/plain")
 
