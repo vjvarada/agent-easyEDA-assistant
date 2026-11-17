@@ -1470,6 +1470,169 @@
      }
     }
    ]
+  },
+  {
+   "match": {
+    "mpn": "LM74900",
+    "family": "TI ideal-diode + OV/UV + circuit-breaker controller, back-to-back N-FET common drain, VQFN-24 (RGE)"
+   },
+   "datasheet": "TI LM749x0-Q1 SNOSDE6C (Dec 2022, rev Aug 2025), cached boards/stratos2-compute/datasheets/pdf/LM749x0-Q1_ti.pdf",
+   "_why_here": "Added 2026-11-17 (stratos2-compute power entry, G-K + G-M). Its exposed pad is NOT ground -- every QFN habit says tie the EP to GND with a via array, and here that is wrong.",
+   "pin_map": {
+    "_source": "Table 5-1 (pin functions)",
+    "DGATE": [
+     "1"
+    ],
+    "A": [
+     "2"
+    ],
+    "SW": [
+     "3"
+    ],
+    "UVLO": [
+     "4"
+    ],
+    "OV": [
+     "5"
+    ],
+    "EN": [
+     "6"
+    ],
+    "SLEEP": [
+     "7"
+    ],
+    "NC": [
+     "8",
+     "17",
+     "21"
+    ],
+    "TMR": [
+     "9"
+    ],
+    "IMON": [
+     "10"
+    ],
+    "ILIM": [
+     "11"
+    ],
+    "FLT": [
+     "12"
+    ],
+    "GND": [
+     "13"
+    ],
+    "HGATE": [
+     "14"
+    ],
+    "OUT": [
+     "15"
+    ],
+    "SLEEP_OV": [
+     "16"
+    ],
+    "ISCP": [
+     "18"
+    ],
+    "CS-": [
+     "19"
+    ],
+    "CS+": [
+     "20"
+    ],
+    "VS": [
+     "22"
+    ],
+    "CAP": [
+     "23"
+    ],
+    "C": [
+     "24"
+    ],
+    "RTN_EPAD": [
+     "25"
+    ]
+   },
+   "rules": [
+    {
+     "id": "LM74900-EPAD-FLOAT",
+     "kind": "copper",
+     "severity": "error",
+     "enforced_by": "MANUAL -- footprint + copper review",
+     "rule": "The exposed thermal pad is RTN and must FLOAT: no net, no GND pour connection, no via array under it.",
+     "source": {
+      "section": "Table 5-1",
+      "quote": "RTN | Thermal Pad | \u2014 | Leave exposed pad floating. Do not connect to GND plane."
+     }
+    },
+    {
+     "id": "LM74900-CVS",
+     "kind": "value+proximity",
+     "severity": "warn",
+     "enforced_by": "dsrules.py",
+     "max_mm": 2.0,
+     "rule": "100 nF from VS (22) to GND close to the VS pin and the chip GND (13).",
+     "source": {
+      "section": "9.5.1 Layout Guidelines",
+      "quote": "Place the decoupling capacitor, CVS close to VS pin and chip GND."
+     }
+    },
+    {
+     "id": "LM74900-CCAP-AWAY",
+     "kind": "placement",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "The CAP-VS charge-pump capacitor sits AWAY from the MOSFETs (heat shifts its value), still close to pins 22/23.",
+     "source": {
+      "section": "9.5.1 Layout Guidelines",
+      "quote": "The charge pump capacitor across CAP and VS pins must be kept away from the MOSFET to lower the thermal effects on the capacitance value."
+     }
+    },
+    {
+     "id": "LM74900-KELVIN",
+     "kind": "route",
+     "severity": "error",
+     "enforced_by": "MANUAL -- routing review",
+     "rule": "CS+ and CS- are Kelvin connections to the sense resistor's own pads (CS+ through R_SET from the common-drain side, CS- from the HFET side), routed as a pair, never tapped from the pour.",
+     "source": {
+      "section": "9.5.1 Layout Guidelines",
+      "quote": "Follow kelvin connection for connecting CS+ and CS- pin to external current sense resistor."
+     }
+    },
+    {
+     "id": "LM74900-GATE-SHORT",
+     "kind": "route",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "DGATE (1) to the diode FET gate and HGATE (14) to the disconnect FET gate with short direct traces; place U25 between the two FETs as in Fig. 9-28 (pins 19-24 facing the FET pair, sense resistor in the drain-to-drain gap).",
+     "source": {
+      "section": "9.5.1 / Figure 9-28",
+      "quote": "The DGATE pin of the LM749x0-Q1 must be connected to the MOSFET GATE with short trace."
+     },
+     "needs_figure": "Figure 9-28 (p.40)"
+    },
+    {
+     "id": "LM74900-POWER-PATH",
+     "kind": "copper",
+     "severity": "warn",
+     "enforced_by": "planecheck.py once poured",
+     "rule": "Source and drain of both FETs on thick, short copper (planes): VIN plane at the diode FET source, VOUT plane at the disconnect FET source, the two drain plates either side of the sense resistor.",
+     "source": {
+      "section": "9.5.1 Layout Guidelines",
+      "quote": "The high current path of for this solution is through the MOSFET, therefore it is important to use thick and short traces for source and drain of the MOSFET to minimize resistive losses."
+     }
+    },
+    {
+     "id": "LM74900-TVS-CLOSE",
+     "kind": "placement",
+     "severity": "warn",
+     "enforced_by": "MANUAL",
+     "rule": "Transient-suppression parts close to the controller.",
+     "source": {
+      "section": "9.5.1 Layout Guidelines",
+      "quote": "Place transient suppression components close to LM749x0-Q1."
+     }
+    }
+   ]
   }
  ],
  "_gaps": {
