@@ -522,28 +522,32 @@ def rule_long_wire(ctx):
     """A wire run longer than professionals ever draw -- it should be a label.
 
     CALIBRATED, not guessed (2026-11-28): Raspberry Pi's CM5 IO Board schematic
-    (4 KiCad sheets, 705 wire segments) has median 8.9 mm, p90 16.5 mm, p99 27.9 mm,
-    longest 53 mm; everything farther is joined by one of its 306 net labels. Our
-    compute sheet had p90 43 mm and p99 108 mm. A first guess, "a part far from
+    (4 KiCad sheets) merged into straight RUNS (KiCad splits a wire at every
+    junction, so raw segments understate it): n=560, median 11.4 mm, p95 27.9 mm,
+    p99 57.2 mm; longer connections ride its 306 net labels. Our compute sheet had
+    p90 43 mm and p99 108 mm. A first guess, "a part far from
     the pin it serves" (SATELLITE-FAR, 250 units), was WRONG: Raspberry Pi's own
     median passive sits 62 mm (245 units) from its IC pin -- distance is fine when
     a label carries the connection; a long drawn wire is what reads as a tangle.
-    Threshold LONG_WIRE_MM = 30 (the professional p99), per straight segment.
+    Threshold LONG_WIRE_MM = 57 (the professional p99 run), rails skipped (a
+    collector bar is long by design); 1% of Raspberry Pi's own runs exceed it.
     """
     segs = [(s[0], abs(s[1] - s[3]) + abs(s[2] - s[4])) for s in _block_segs(ctx)]
     long_ = {}
     for net, L in segs:
+        if net in ctx["flag_nets"]:
+            continue
         mm = L * MM_PER_UNIT
         if mm > LONG_WIRE_MM:
             long_[net] = max(long_.get(net, 0.0), mm)
     return [_find("warn", "LONG-WIRE",
-                  f"{net} has a {mm:.0f} mm wire run (professional p99 is 28 mm)",
+                  f"{net} has a {mm:.0f} mm wire run (professional p99 is 57 mm)",
                   "join it with a net label instead of a wire")
             for net, mm in sorted(long_.items(), key=lambda kv: -kv[1])]
 
 
 MM_PER_UNIT = 0.254      # EasyEDA schematic unit = 0.01 inch
-LONG_WIRE_MM = 30.0
+LONG_WIRE_MM = 57.0
 DETOUR_RATIO = 2.0
 DETOUR_MIN = 120.0
 
