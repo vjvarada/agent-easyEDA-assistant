@@ -718,7 +718,7 @@ def _cand_segs(net, px, py, pdir, kind, flag_kind, lane, jog):
 
 
 def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
-              group_blocks=False, force_wire=frozenset()):
+              group_blocks=False, force_wire=frozenset(), force_port=frozenset()):
     """Decide, per pin, how long its stub runs and what marker sits on the end.
 
     Rules, in order, all driven by the MEASURED pin geometry:
@@ -983,7 +983,9 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
             else:
                 ok = _wire_group_ok(ps, npins)
                 base = (k[0], _base_blk(k[1]))
-                if not ok and base in force_wire:
+                if ok and base in force_port:
+                    ok = False          # its wire contorted round a part (see build_routed_wires)
+                elif not ok and base in force_wire:
                     ok = True           # labelling it found no clean spot (see build_routed_wires)
                 elif not ok and _wire_group_ok_legacy(ps, npins):
                     span_split.add(base)   # labelled only because of the 57 mm span
@@ -1113,6 +1115,12 @@ GROUP_TAP = 450    # longest perpendicular tap into that trunk
 
 
 SMALL_PART_PINS = 2   # "a two-pin component" -- passive, connector, diode
+# a routed link longer than this x its direct (Manhattan) distance + slack is a contortion
+DETOUR_FACTOR = 1.5
+DETOUR_SLACK = 60     # two stub lengths: a clean L-route never comes near it
+# a pin whose partner lies more than this BEHIND its exit direction faces away from it:
+# the wire must wrap the part's own body (C_TMR on stratos2-compute, owner-caught 2026-11-29)
+BACKTRACK_MAX = 50
 # a small-part group is WIRED while it spans <= the professional p99 run; beyond it, its
 # pins carry net ports (labels) -- "wire within a cluster, label beyond ~57 mm"
 GROUP_SPAN_SMALL = round(57.2 / MM_PER_UNIT)   # 225
@@ -1553,36 +1561,54 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
 
 
 def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
-    """Route the sheet; then FALL BACK to a wire for any link the 57 mm label rule
-    split whose label found no clean spot (2026-11-29). Labelling a long link is a
-    preference: where the label would sit on a foreign wire (MARKER-ON-WIRE on
-    comms, comms-v2 and compute when the rule first ran) the old wire is better."""
-    out = _build_routed_wires_once(parts, placed, auto_ports, auto_flags)
-    wires, ports = out[0], out[1]
-    split = _LAST_SPAN_SPLIT.get("keys", set())
-    if not split:
-        return out
+    """Route the sheet, then settle two fallbacks (2026-11-29), at most 3 passes:
+
+    * a link the 57 mm rule LABELLED whose label found no clean spot (it would sit on
+      a foreign wire) is wired after all -- labelling a long link is a preference;
+    * a link whose WIRE contorts (route > 1.5x direct + 60, or a pin facing away from
+      its partner by > 50 units -- the wire wraps its own part) is LABELLED instead:
+      "ports over convoluted wires", the standing rule nothing used to enforce.
+    A link that is dirty both ways keeps its wire."""
     blk = {p["id"]: p.get("block") for p in parts}
-    segs = [(w["net"], s) for w in wires for s in _segs_of(w["line"])]
-    force = set()
-    for m in ports:
-        key = (m["net"], blk.get(m.get("pid")))
-        if not m.get("pid") or key not in split:
-            continue
-        box = marker_box(m, "port")
-        if any(n != m["net"] and _box_hit(box, _fat_seg(s, 0.5)) for n, s in segs):
-            force.add(key)
-    if not force:
-        return out
-    print(f"  wire fallback: {len(force)} long link(s) kept as wires (no clean label spot): "
-          + ", ".join(sorted(f"{n}@{b}" for n, b in force)))
-    return _build_routed_wires_once(parts, placed, auto_ports, auto_flags, frozenset(force))
+    pboxes = {q["id"]: _part_box(q) for q in placed if q.get("pins")}
+    force_wire: set = set()
+    force_port: set = set()
+    out = None
+    for _pass in range(3):
+        out = _build_routed_wires_once(parts, placed, auto_ports, auto_flags,
+                                       frozenset(force_wire), frozenset(force_port))
+        wires, ports = out[0], out[1]
+        labelled = set(_LAST_SPAN_SPLIT.get("keys", set())) | force_port
+        detours = set(_LAST_SPAN_SPLIT.get("detours", set()))
+        segs = [(w["net"], s) for w in wires for s in _segs_of(w["line"])]
+        dirty = set()
+        for m in ports:
+            key = (m["net"], blk.get(m.get("pid")))
+            if not m.get("pid") or key not in labelled:
+                continue
+            box = marker_box(m, "port")
+            if (any(n != m["net"] and _box_hit(box, _fat_seg(s, 0.5)) for n, s in segs)
+                    or any(q != m["pid"] and _box_hit(box, bb) for q, bb in pboxes.items())):
+                dirty.add(key)          # on a foreign wire OR on another part's body
+        new_wire = force_wire | dirty
+        new_port = (force_port | detours) - new_wire
+        if new_wire == force_wire and new_port == force_port:
+            break
+        force_wire, force_port = new_wire, new_port
+    if force_wire:
+        print(f"  wire fallback: {len(force_wire)} link(s) kept as wires (no clean label spot): "
+              + ", ".join(sorted(f"{n}@{b}" for n, b in force_wire)))
+    if force_port:
+        print(f"  label fallback: {len(force_port)} contorted link(s) drawn as labels: "
+              + ", ".join(sorted(f"{n}@{b}" for n, b in force_port)))
+    return out
 
 
 _LAST_SPAN_SPLIT: dict = {}
 
 
-def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_wire=frozenset()):
+def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_wire=frozenset(),
+                             force_port=frozenset()):
     """Visually-connected wiring: every pin gets its outward stub, then each
     in-block signal net's stub ends are joined with orthogonal MST edges
     (Manhattan metric, L-shaped, continuing along the stub's own axis first
@@ -1617,9 +1643,10 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
     # and takes a junction spur after routing (_junction_port) instead.
     lens, kinds, buses, xflags, xports, jogs, grouped, meta = side_plan(
         ir, by_id, want_port, flag_kind, single_port, group_blocks=True,
-        force_wire=force_wire)
+        force_wire=force_wire, force_port=force_port)
     pin_key = meta["pin_key"]
     _LAST_SPAN_SPLIT["keys"] = meta["span_split"]
+    _LAST_SPAN_SPLIT["detours"] = set()
     wires += buses
     flags += xflags
     ports += xports
@@ -1780,6 +1807,21 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
                 _label_end(net, ends[i])
                 _label_end(net, ends[j])
             else:
+                # A route much longer than the direct distance is a CONTORTION -- the
+                # wire wraps round its own part (C_TMR, 2026-11-29: up past the cap and
+                # back down into its upward-facing pin). Recorded here; the wrapper
+                # re-plans that group as labels ("ports over convoluted wires").
+                rlen = sum(abs(s[0] - s[2]) + abs(s[1] - s[3]) for s in _segs_of(line))
+
+                def _behind(a, b):
+                    # how far b lies BEHIND a's exit direction (a pin facing away
+                    # from its partner: the wire has to turn back past the part)
+                    return -((b[0] - a[0]) * a[3] + (b[1] - a[1]) * a[4])
+                back = max(_behind(ends[i], ends[j]), _behind(ends[j], ends[i]))
+                if (rlen > DETOUR_FACTOR * (abs(ax - bx) + abs(ay - by)) + DETOUR_SLACK
+                        or back > BACKTRACK_MAX):
+                    _LAST_SPAN_SPLIT.setdefault("detours", set()).add(
+                        (net, _base_blk(_blk)))
                 wires.append({"line": line, "net": net})
                 drawn += [(net, s) for s in _segs_of(line)]
             in_tree.append(j)
@@ -2902,7 +2944,12 @@ def _page_is_ours(pg: dict, pparts: list[dict], page_map: dict[str, str],
             return False
         return True
     try:
-        ch = schsync.diff_baseline(_json.loads(base.read_text(encoding="utf-8")), schsync.pull())
+        # PAGE content only: the PADS netlist in both snapshots is WHOLE-SHEET, so
+        # once an earlier page of the same run is redrawn, every later page "changed"
+        # (2026-11-29: the cm5 page refused over nets the power page had just dropped)
+        b0 = {k: v for k, v in _json.loads(base.read_text(encoding="utf-8")).items() if k != "netlist"}
+        l0 = {k: v for k, v in schsync.pull().items() if k != "netlist"}
+        ch = schsync.diff_baseline(b0, l0)
     except Exception as exc:                           # noqa: BLE001
         print(f"  REFUSING TO WIPE page {uuid[:8]}: live read failed ({exc}).")
         return False
