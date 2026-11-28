@@ -185,9 +185,9 @@ def measure(lcsc_ids: list[str]) -> dict:
 
 
 def _measure_chunk(todo: list[str]) -> dict:
-    from edabridge import ex
+    from edabridge import ex, UPDATE_PROMPT_WATCH_START, UPDATE_PROMPT_WATCH_STOP
 
-    code = (
+    code = UPDATE_PROMPT_WATCH_START + (
         "const ids = " + json.dumps(todo) + ";"
         "const SX = " + str(STAGE[0]) + ", SY = " + str(STAGE[1]) + ";"
         "const out = {};"
@@ -221,8 +221,8 @@ def _measure_chunk(todo: list[str]) -> dict:
         "      pins: pm, pindirs: pd, pinnames: pn };"
         "  } catch (e) { out[id] = {err: String(e)}; }"
         "}"
-        "return JSON.stringify(out);"
-    )
+        "__result = JSON.stringify(out);"
+    ) + UPDATE_PROMPT_WATCH_STOP
     return json.loads(ex(code, timeout=60))
 
 

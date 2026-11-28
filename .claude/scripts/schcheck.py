@@ -260,12 +260,39 @@ def check(ir_path: pathlib.Path) -> list[str]:
     # a GROUPED (wired-together) net is exactly one that carries a junction
     # SPUR port -- spur ports have no "pid"; stub-end ports always do
     wired = {p["net"] for p in ports if not p.get("pid")}
+    spurs: dict = {}
+    for p in ports:
+        if not p.get("pid"):
+            spurs.setdefault(p["net"], []).append((p["x"], p["y"]))
     for key, ps in pins_by.items():
-        if len(ps) >= 2 and key[0] in wired and key[0] not in flag_nets:
-            if not _CLEAN(ps, npins):
+        if len(ps) < 2 or key[0] not in wired or key[0] in flag_nets:
+            continue
+        # The solver wires per CLUSTER (schgen._span_clusters, 2026-11-29): a net
+        # whose pins in a block sit farther apart than GROUP_SPAN_SMALL is wired
+        # cluster by cluster, one name each. Judge each cluster that actually
+        # carries a spur (= was wired), not the whole net, or every split net
+        # reads as "wired but neither a run nor a tee".
+        clusters = ([ps] if len(ps) < 3 else
+                    schgen._span_clusters(ps, schgen.GROUP_SPAN_SMALL))
+        for c in clusters:
+            if len(c) < 2:
+                continue
+            if len(clusters) > 1:
+                x0 = min(p[0] for p in c) - 120
+                x1 = max(p[0] for p in c) + 120
+                y0 = min(p[1] for p in c) - 120
+                y1 = max(p[1] for p in c) + 120
+                if not any(x0 <= sx <= x1 and y0 <= sy <= y1
+                           for sx, sy in spurs.get(key[0], [])):
+                    continue                     # this cluster took ports
+            # the fallback (schgen.build_routed_wires) may WIRE a link the 57 mm rule
+            # labelled when its label has no clean spot -- but never beyond the old
+            # rule's limit, which is therefore this check's hard boundary
+            if not (_CLEAN(c, npins) or schgen._wire_group_ok_legacy(c, npins)):
                 fail.append(f"MESSY-INTERCONNECT: {key[0]} in {key[1]} is "
                             f"wired but no two-pin part joins it and it is "
                             f"neither a straight run nor a tee")
+                break
     return fail
 
 

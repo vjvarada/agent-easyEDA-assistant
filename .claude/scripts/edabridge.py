@@ -35,6 +35,28 @@ DOC_FOOTPRINT = 4
 
 MIL_PER_MM = 39.3700787
 
+# EasyEDA's "Found this device have been updated ... Update / Place / Cancel" modal.
+# Any sch_PrimitiveComponent.create() of a device whose library version is newer
+# than the project's copy opens it and WAITS; unanswered, the call hangs until the
+# HTTP timeout, which ex() reports as "bridge not running" (2026-11-28/29: it stalled
+# a schgen redraw AND a schlayout --measure). Wrap any JS that creates components:
+#     code = UPDATE_PROMPT_WATCH_START + body + UPDATE_PROMPT_WATCH_STOP
+# where body must not `return` directly -- set `__result` instead. The watcher clicks
+# PLACE (keep the project's version: updating a device is a deliberate decision,
+# never a side effect) and leaves the user's "Don't show again" setting alone.
+UPDATE_PROMPT_WATCH_START = (
+    "const __D = window.top.document; let __answered = 0, __result;"
+    "const __watch = setInterval(() => {"
+    "  const m = __D.querySelector('[class*=lc_modal_dialog_box]');"
+    "  if (!m || !/device have been updated/i.test(m.innerText || '')) return;"
+    "  const b = [...m.querySelectorAll('button, [role=button]')]"
+    "    .find(x => (x.innerText || '').trim() === 'Place');"
+    "  if (b) { b.click(); __answered++; }"
+    "}, 250);"
+    "try {"
+)
+UPDATE_PROMPT_WATCH_STOP = "} finally { clearInterval(__watch); } return __result;"
+
 
 def mm(mil: float) -> float:
     return mil / MIL_PER_MM

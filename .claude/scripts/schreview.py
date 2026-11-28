@@ -142,6 +142,39 @@ def rule_rail_direction(ctx):
     return out
 
 
+def _names_per_group(net, markers, ctx):
+    """Most names attached to any one connected wired group of `net` in this
+    block. Groups = union of the net's segments that touch (an endpoint of one
+    lying on the other); a marker belongs to the group whose wire it sits on."""
+    segs = [s for w in ctx["wires"] if w["net"] == net for s in schgen._segs_of(w["line"])]
+    if not segs:
+        return len(markers)
+
+    def on(px, py, s):
+        x0, y0, x1, y1 = s
+        return (min(x0, x1) - NEAR <= px <= max(x0, x1) + NEAR
+                and min(y0, y1) - NEAR <= py <= max(y0, y1) + NEAR)
+    parent = list(range(len(segs)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i, a in enumerate(segs):
+        for j in range(i + 1, len(segs)):
+            b = segs[j]
+            if (on(a[0], a[1], b) or on(a[2], a[3], b)
+                    or on(b[0], b[1], a) or on(b[2], b[3], a)):
+                parent[find(i)] = find(j)
+    count: dict = {}
+    for m in markers:
+        hit = next((find(i) for i, s in enumerate(segs) if on(m["x"], m["y"], s)), None)
+        key = hit if hit is not None else ("free", id(m))
+        count[key] = count.get(key, 0) + 1
+    return max(count.values(), default=0)
+
+
 def rule_duplicate_markers(ctx):
     """One net, one name inside a block.
 
@@ -170,10 +203,18 @@ def rule_duplicate_markers(ctx):
         # its own motivating case is decoration.
         local = net not in ctx["crossing"] and net not in ctx["distributed"]
         if local and net in ctx["wired"] and len(ms) > 1:
-            out.append(_find(
-                "warn", "WIRED-NET-DOUBLE-NAMED",
-                f"{net} is wired here but carries {len(ms)} names",
-                "one marker per wired group -- see the junction spur"))
+            # Count names per CONNECTED wired group, not per net (2026-11-29):
+            # schgen now wires each CLUSTER of a net (pins within 57 mm, the
+            # Raspberry Pi CM5 IO Board p99 run) and names each cluster once,
+            # letting the names carry the link between clusters. One name per
+            # cluster is the intended drawing; two names on ONE connected
+            # group is still the defect this rule was written for.
+            worst = _names_per_group(net, ms, ctx)
+            if worst > 1:
+                out.append(_find(
+                    "warn", "WIRED-NET-DOUBLE-NAMED",
+                    f"{net}: one wired group carries {worst} names",
+                    "one marker per wired group -- see the junction spur"))
             continue
         if len(ms) <= DUP_MARKER:
             continue

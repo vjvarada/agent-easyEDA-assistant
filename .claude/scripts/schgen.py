@@ -718,7 +718,7 @@ def _cand_segs(net, px, py, pdir, kind, flag_kind, lane, jog):
 
 
 def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
-              group_blocks=False):
+              group_blocks=False, force_wire=frozenset()):
     """Decide, per pin, how long its stub runs and what marker sits on the end.
 
     Rules, in order, all driven by the MEASURED pin geometry:
@@ -888,13 +888,35 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
     # a series-pass block, or any block whose plan says "rail_bus": true)
     grouped: set = set()
     ungrouped: set = set()
+    # pin -> its group key. Usually (net, block); a signal net whose pins in one
+    # block fall into CLUSTERS farther apart than GROUP_SPAN_SMALL is split into
+    # (net, "block~i") per cluster: wire each cluster, one name each, and let the
+    # names carry the link between clusters -- Raspberry Pi's CM5 IO Board pattern
+    # (owner 2026-11-29). Without the split, one far pin turned the WHOLE net into
+    # ports and two adjacent parts on it each sprouted their own label (LM74900
+    # block: 7 nets "wired here but carries 2-4 names").
+    pin_key: dict = {}
+    span_split: set = set()      # (net, block) groups the 57 mm rule labelled
     if group_blocks:
         pts: dict = {}
         for pid, _pdir, _horiz, reps in all_reps:
-            for _pos, _pin, net, px, py in reps:
+            for _pos, pin, net, px, py in reps:
                 # carry the pid: the wire-vs-ports decision now depends on how
                 # many pins the CONTRIBUTING PARTS have, not only on geometry
-                pts.setdefault((net, blk_of.get(pid)), []).append((px, py, pid))
+                pts.setdefault((net, blk_of.get(pid)), []).append((px, py, pid, pin))
+        for k in list(pts):
+            if k[0] in flag_kind or len(pts[k]) < 3 or k in force_wire:
+                continue
+            clusters = _span_clusters(pts[k], GROUP_SPAN_SMALL)
+            if len(clusters) < 2:
+                continue
+            span_split.add(k)
+            del pts[k]
+            for i, c in enumerate(clusters):
+                ck = (k[0], f"{k[1]}~{i}")
+                pts[ck] = c
+                for p in c:
+                    pin_key[(p[2], p[3])] = ck
         # "Already served by a collector rail" must mean a REAL multi-tap
         # rail -- a part with two or more pins of this net gathered onto one
         # bar. _plan_side_trunks also emits a marker for a lone pin (it calls
@@ -920,7 +942,11 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
             # off ONE bus bar with ONE symbol. The tidiness test still gates
             # it, and `railed` still yields to a per-side collector rail, so
             # the crowded-IC-column case is untouched.
-            if len(ps) < 2 or k in railed:
+            if len(ps) < 2:
+                if "~" in str(k[1]):
+                    ungrouped.add(k)    # a lone far pin of a split net: it takes a port
+                continue
+            if (k[0], _base_blk(k[1])) in railed:
                 continue
             if k in bus_nets:
                 grouped.add(k)          # asserted by the template, not judged
@@ -956,18 +982,24 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
                     continue
             else:
                 ok = _wire_group_ok(ps, npins)
+                base = (k[0], _base_blk(k[1]))
+                if not ok and base in force_wire:
+                    ok = True           # labelling it found no clean spot (see build_routed_wires)
+                elif not ok and _wire_group_ok_legacy(ps, npins):
+                    span_split.add(base)   # labelled only because of the 57 mm span
             (grouped if ok else ungrouped).add(k)
 
     for pid, pdir, horiz, reps in all_reps:
         for _pos, pin, net, px, py in reps:
-            if (net, blk_of.get(pid)) in grouped:
+            gk = pin_key.get((pid, pin), (net, blk_of.get(pid)))
+            if gk in grouped:
                 # checked BEFORE flag_kind: a grouped rail is wired and named
                 # once on its spur, so its pins must route, not each sprout a
                 # glyph. Testing flag first silently kept the old behaviour.
                 kind = "text"          # routes; the group gets one spur marker
             elif net in flag_kind:
                 kind = "flag"
-            elif (net, blk_of.get(pid)) in ungrouped:
+            elif gk in ungrouped:
                 # multi-pin here, but the interconnect would snake across the
                 # block (PPS_STACK, R_ARM->J1): ports, per the user's rule
                 kind = "port"
@@ -1024,6 +1056,12 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
                 for pn, qx, qy in pin_pts:
                     if pn != net and any(_on_seg(qx, qy, s) for s in csegs):
                         merges += 1
+                # a stub lengthened to find room for its marker must not run
+                # THROUGH another part (2026-11-29: once long links became labels,
+                # TP_PGC's stub grew down through R_CEN's body to seat its port;
+                # wires and markers were scored here, bodies never were)
+                merges += sum(1 for q, bb in pboxes.items() if q != pid
+                              for s in csegs if _seg_hits_box(s, bb))
                 clash = sum(_overlap_area(box, t) for t in taken)
                 clash += sum(_overlap_area(box, _fat_seg(os))
                              for on, os in seg_obst if on != net)
@@ -1046,7 +1084,7 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
         seg_obst += [(net, s) for s in csegs]
         lens[(pid, pin)] = STUB + lane * LANE_STEP
         jogs[(pid, pin)] = jog
-    return lens, kinds, buses, xflags, xports, jogs, grouped
+    return lens, kinds, buses, xflags, xports, jogs, grouped, {"pin_key": pin_key, "span_split": span_split}
 
 
 def _box_hit(a, b) -> bool:
@@ -1060,12 +1098,24 @@ def _overlap_area(a, b) -> float:
 
 
 JOGS = (0, 20, -20, 40, -40)   # lateral jog options for a flag stub
+# WIRE-vs-LABEL SPANS, CALIBRATED on a professional sheet (owner 2026-11-29: "change whatever
+# wiring rules you think will make the process better"). Raspberry Pi's CM5 IO Board (4 KiCad
+# sheets, 560 straight runs merged across junctions): median 11.4 mm, p99 57.2 mm, longest
+# 129.5 mm; everything farther rides one of its 306 net labels. Copperhead (wire only if
+# span <= 50.8 mm) and SKiDL (auto_stub beyond 2000 mil = 50.8 mm) agree. Before this, a
+# small-part group could be wired across 2200 units (559 mm -- a whole page), which is what
+# drew the snaking LM74900 block (26 crossings). Units are EasyEDA's 0.01 in = 0.254 mm.
+MM_PER_UNIT = 0.254
+# Straight IC-to-IC runs / tees keep their old limits: they are straight by definition (a
+# series-pass bar), and tightening them to 510 broke the power path's deliberate PI_CSN bus.
 GROUP_SPAN = 900   # longest trunk of an in-block interconnect worth drawing
 GROUP_TAP = 450    # longest perpendicular tap into that trunk
 
 
 SMALL_PART_PINS = 2   # "a two-pin component" -- passive, connector, diode
-GROUP_SPAN_SMALL = 2200  # a small-part group may span most of its block
+# a small-part group is WIRED while it spans <= the professional p99 run; beyond it, its
+# pins carry net ports (labels) -- "wire within a cluster, label beyond ~57 mm"
+GROUP_SPAN_SMALL = round(57.2 / MM_PER_UNIT)   # 225
 
 
 def _pin_counts(by_id: dict) -> dict:
@@ -1105,11 +1155,47 @@ def _wire_group_ok(ps: list[tuple], npins: dict) -> bool:
     pids = {p[2] for p in ps if len(p) > 2}
     has_small = any(npins.get(pid, 99) <= SMALL_PART_PINS for pid in pids)
     if has_small:
+        # every LINK within the span, not the group's overall width: a chain of
+        # close parts (n600 PGATE: four 2-pin parts, each link short, 300+ wide)
+        # is one cluster and is wired; only a gap > GROUP_SPAN_SMALL splits it
+        return len(_span_clusters(list(ps), GROUP_SPAN_SMALL)) == 1
+    return _clean_interconnect(ps)
+
+
+def _wire_group_ok_legacy(ps, npins) -> bool:
+    """The pre-2026-11-29 decision (small-part groups wired up to 2200 units): used
+    only to know which groups the new 57 mm span turned from wires into labels."""
+    pids = {p[2] for p in ps if len(p) > 2}
+    if any(npins.get(pid, 99) <= SMALL_PART_PINS for pid in pids):
         xs = [p[0] for p in ps]
         ys = [p[1] for p in ps]
-        span = max(max(xs) - min(xs), max(ys) - min(ys))
-        return span <= GROUP_SPAN_SMALL
-    return _clean_interconnect(ps)
+        return max(max(xs) - min(xs), max(ys) - min(ys)) <= 2200
+    return False
+
+
+def _span_clusters(ps: list[tuple], thr: float) -> list[list[tuple]]:
+    """Single-linkage clusters of pins: two pins join when both their x and y
+    differ by <= thr (the same max-axis measure _wire_group_ok's span uses), so
+    every cluster is a group the small-part rule could wire on its own."""
+    left = list(ps)
+    out = []
+    while left:
+        comp = [left.pop(0)]
+        grew = True
+        while grew:
+            grew = False
+            for p in list(left):
+                if any(abs(p[0] - q[0]) <= thr and abs(p[1] - q[1]) <= thr for q in comp):
+                    comp.append(p)
+                    left.remove(p)
+                    grew = True
+        out.append(comp)
+    return out
+
+
+def _base_blk(blk):
+    """'block~2' (a cluster of a net within a block) -> 'block'."""
+    return blk.split("~")[0] if isinstance(blk, str) else blk
 
 
 def _clean_interconnect(ps: list[tuple]) -> bool:
@@ -1233,11 +1319,13 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
     # other markers, so a glyph pushed onto a neighbouring part scored zero and
     # was never repaired (PWR_FAIL_N landing on Q1, 2026-08-02)
     part_boxes = []
-    for _pl in by_id.values():
+    box_of: dict = {}
+    for _pid, _pl in by_id.items():
         _xs = [c[0] for c in _pl["pins"].values()]
         _ys = [c[1] for c in _pl["pins"].values()]
         if _xs:
             part_boxes.append(_part_box(_pl))
+            box_of[_pid] = part_boxes[-1]
 
     def all_segs():
         return [(w["net"], s, id(w))
@@ -1261,6 +1349,11 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
             clash += _overlap_area(box, b2)
             clash += sum(_overlap_area(_fat_seg(c, 1), b2) for c in csegs)
         clash += sum(_overlap_area(box, pb) for pb in part_boxes)
+        # the STUB must not run through another part either (2026-11-29: the
+        # glyph-vs-body clash above slid TP_PGC's port down its own stub,
+        # through R_CEN, until the glyph cleared -- the stub was never scored)
+        merges += sum(1 for q, pb in box_of.items() if q != m.get("pid")
+                      for c in csegs if _seg_hits_box(c, pb))
         return merges * 10_000_000 + clash * 1000 + crossings * 200
 
     segs = all_segs()
@@ -1460,6 +1553,36 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
 
 
 def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
+    """Route the sheet; then FALL BACK to a wire for any link the 57 mm label rule
+    split whose label found no clean spot (2026-11-29). Labelling a long link is a
+    preference: where the label would sit on a foreign wire (MARKER-ON-WIRE on
+    comms, comms-v2 and compute when the rule first ran) the old wire is better."""
+    out = _build_routed_wires_once(parts, placed, auto_ports, auto_flags)
+    wires, ports = out[0], out[1]
+    split = _LAST_SPAN_SPLIT.get("keys", set())
+    if not split:
+        return out
+    blk = {p["id"]: p.get("block") for p in parts}
+    segs = [(w["net"], s) for w in wires for s in _segs_of(w["line"])]
+    force = set()
+    for m in ports:
+        key = (m["net"], blk.get(m.get("pid")))
+        if not m.get("pid") or key not in split:
+            continue
+        box = marker_box(m, "port")
+        if any(n != m["net"] and _box_hit(box, _fat_seg(s, 0.5)) for n, s in segs):
+            force.add(key)
+    if not force:
+        return out
+    print(f"  wire fallback: {len(force)} long link(s) kept as wires (no clean label spot): "
+          + ", ".join(sorted(f"{n}@{b}" for n, b in force)))
+    return _build_routed_wires_once(parts, placed, auto_ports, auto_flags, frozenset(force))
+
+
+_LAST_SPAN_SPLIT: dict = {}
+
+
+def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_wire=frozenset()):
     """Visually-connected wiring: every pin gets its outward stub, then each
     in-block signal net's stub ends are joined with orthogonal MST edges
     (Manhattan metric, L-shaped, continuing along the stub's own axis first
@@ -1492,8 +1615,11 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
     # clean enough to draw. A WIRED group keeps its port off the stub ends --
     # its stubs all aim at the junction, so a stub port would block the tee --
     # and takes a junction spur after routing (_junction_port) instead.
-    lens, kinds, buses, xflags, xports, jogs, grouped = side_plan(
-        ir, by_id, want_port, flag_kind, single_port, group_blocks=True)
+    lens, kinds, buses, xflags, xports, jogs, grouped, meta = side_plan(
+        ir, by_id, want_port, flag_kind, single_port, group_blocks=True,
+        force_wire=force_wire)
+    pin_key = meta["pin_key"]
+    _LAST_SPAN_SPLIT["keys"] = meta["span_split"]
     wires += buses
     flags += xflags
     ports += xports
@@ -1532,7 +1658,7 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
                 # keyed by (net, BLOCK): a routable net lives in one block by
                 # construction, and grouping a cross-block net's same-block
                 # pins must never let the MST bridge two blocks
-                net_ends.setdefault((net, part.get("block")), []).append(
+                net_ends.setdefault(pin_key.get((pid, str(pin_num)), (net, part.get("block"))), []).append(
                     (line[2], line[3], axis, dx, dy, pid))
 
     # part boxes (pin cloud + margin): entering one is a soft penalty in the
@@ -1668,7 +1794,7 @@ def build_routed_wires(parts, placed, auto_ports, auto_flags=None):
         if not net_ends.get((net, blk)):
             continue
         got = _junction_port(net, wires, boxes, drawn, foreign_pins,
-                             blk_bounds.get(blk), flag_kind)
+                             blk_bounds.get(_base_blk(blk)), flag_kind)
         if got:
             line, port = got
             wires.append({"line": line, "net": net})
@@ -1793,7 +1919,7 @@ def build_wires(parts, placed, auto_ports, auto_flags=None):
     ports: list[dict] = []
     flags: list[dict] = []
     labels: list[dict] = []
-    lens, kinds, buses, xflags, xports, jogs, _grouped = side_plan(
+    lens, kinds, buses, xflags, xports, jogs, _grouped, _meta = side_plan(
         ir, by_id, want_port, flag_kind)
     wires += buses
     flags += xflags
