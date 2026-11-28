@@ -531,6 +531,10 @@ def rule_long_wire(ctx):
     a label carries the connection; a long drawn wire is what reads as a tangle.
     Threshold LONG_WIRE_MM = 57 (the professional p99 run), rails skipped (a
     collector bar is long by design); 1% of Raspberry Pi's own runs exceed it.
+    Two independent tools agree to within 6 mm: Copperhead wires a net only if it
+    stays in one group, has <= 4 endpoints and spans <= 50.8 mm (else net-label
+    pairs; kicad-research/07 section A), and SKiDL's auto_stub turns nets
+    over 2000 mil = 50.8 mm into labels (kicad-research/04).
     """
     segs = [(s[0], abs(s[1] - s[3]) + abs(s[2] - s[4])) for s in _block_segs(ctx)]
     long_ = {}
