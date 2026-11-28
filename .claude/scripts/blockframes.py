@@ -200,6 +200,24 @@ def main():
     args = p.parse_args()
 
     preflight()
+    # BOARD IDENTITY. .tmp/pcb-blocks.json is shared by every board, so it can be another board's:
+    # on 2026-11-28 a stale stratos2-comms-v2 copy (2026-10-02) put 19 comms frames on the compute
+    # PCB. Refuse unless most of its member designators exist on the live board.
+    if not args.clear:
+      try:
+          pb = json.loads((TMP / "pcb-blocks.json").read_text(encoding="utf-8"))
+          want = {m for b in pb.get("blocks") or [] for m in (b.get("members") or [])}
+          live = set(exj("const ids=await eda.pcb_PrimitiveComponent.getAllPrimitiveId(); const o=[];"
+                         " for (const id of ids) { const c=await eda.pcb_PrimitiveComponent.get(id);"
+                         " if (c && c.designator) o.push(c.designator); } return JSON.stringify(o);",
+                         timeout=120) or [])
+          hit = len(want & live) / len(want) if want else 0.0
+          if want and hit < 0.8:
+              sys.exit(f"REFUSED: .tmp/pcb-blocks.json (board {pb.get('board', '?')}) names {len(want)} parts, "
+                       f"only {hit:.0%} exist on this PCB -- it belongs to another board. Regenerate it "
+                       f"(pcbcompose/pcbfloor) for this board first.")
+      except FileNotFoundError:
+          pass
     gone = delete_previous()
     if gone:
         print(f"removed {gone} previous frame primitive(s)")

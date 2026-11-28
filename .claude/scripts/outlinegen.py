@@ -339,11 +339,13 @@ return await eda.pcb_PrimitivePolyline.delete(ids);""", timeout=120) if pl_ids e
     js_holes = []
     for hx, hy, hd in holes:
         px, py, pd = (x0 + hx) * MIL, (y0 + hy) * MIL, hd * MIL
-        ring = pd * (1.6 if args.plated else 1.0)
+        # NOT `ring`: that name holds the outline's point list, and reusing it here handed
+        # create_polyline a float -- every run WITH holes crashed (2026-11-28, stratos2-compute)
+        annulus = pd * (1.6 if args.plated else 1.0)
         net = json.dumps(args.net if args.plated else "")
         js_holes.append(
             f"await eda.pcb_PrimitivePad.create({MULTI_LAYER}, 'MH', "
-            f"{px:.2f}, {py:.2f}, 0, ['ELLIPSE', {ring:.2f}, {ring:.2f}, 0], "
+            f"{px:.2f}, {py:.2f}, 0, ['ELLIPSE', {annulus:.2f}, {annulus:.2f}, 0], "
             f"{net}, ['ROUND', {pd:.2f}], 0, 0, 0, "
             f"{'true' if args.plated else 'false'}, 0, undefined, null, "
             f"null, true);")
@@ -351,8 +353,15 @@ return await eda.pcb_PrimitivePolyline.delete(ids);""", timeout=120) if pl_ids e
     pid = create_polyline(ring, lw)
     if not pid:
         sys.exit("VERIFY FAILED: the outline polyline did not read back")
-    if js_holes:
-        exj("".join(js_holes) + " return true;", timeout=120)
+    # One hole per call, each read back by its primitiveId. The batched form (all creates in one
+    # /execute, then `return true`) came back EMPTY on 2026-11-28 and created none of the four,
+    # while the identical create run singly succeeded every time.
+    for js in js_holes:
+        call = js.replace("await eda.pcb_PrimitivePad.create(", "const p = await eda.pcb_PrimitivePad.create(", 1)
+        pid_h = exj(f"try {{ {call} return JSON.stringify(p ? p.primitiveId : null); }} "
+                    f"catch (e) {{ return JSON.stringify('ERR ' + String(e && (e.message || e))); }}", timeout=60)
+        if not pid_h or str(pid_h).startswith("ERR"):
+            sys.exit(f"VERIFY FAILED: mounting hole not created ({pid_h})")
 
     got = read_outline_polylines()
     if not got or len(got[0]["points"]) < len(ring) - 1:

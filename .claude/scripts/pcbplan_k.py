@@ -151,6 +151,10 @@ def draft(board: str) -> dict:
                 # input connector next to the choke, the bulk cap next to the TVS); left in
                 # place it kept whatever the seed had, once stacked on the choke (98 mm2 overlap)
                 shared = [n for n in (p.get("nets") or {}).values() if n in a_pins_by_net]
+                # the SUPPLY rail first, ground last: a decoupler serves the anchor's supply pin.
+                # Taking shared[0] in dict order dealt all 40 decouplers of stratos2-compute to GND
+                # pins (J10.1, U6.4, ...) -- each cap beside a ground pad, its rail pin far away.
+                shared.sort(key=lambda n: (flags.get(n) == "Ground" or n.upper() in ("GND", "AGND", "PGND", "DGND")))
                 if shared:
                     pin = deal(shared[0], wrap=False)
                     if pin is None:
@@ -326,7 +330,15 @@ def flow_and_edges(blocks: list, by_block: dict, nc: dict, rails: set, audit: li
     a ranked block is one rank further, the output connector's block closes the chain; ties
     inside a rank are broken by distance to the output (loads before their decoupling). The
     input connector is pinned to the W edge, the output to E, other connectors to S."""
-    cls = {n: c for c in (nc.get("classes") or []) for n in (c.get("nets") or [])}
+    raw = nc.get("classes") or []
+    if isinstance(raw, dict):
+        # EasyEDA-board design-intent form (stratos2-compute 2026-11-28): {name: {"nets": "A, B*",
+        # "current_A": n}} with no width_mm yet. Normalise to the KiCad list form; a class with a
+        # stated current >= 2 A counts as power (the width_mm >= 1.0 test cannot fire without widths).
+        raw = [{**c, "name": k, "nets": [s.strip() for s in str(c.get("nets") or "").split(",") if s.strip()],
+                "width_mm": c.get("width_mm") or (1.0 if float(c.get("current_A") or 0) >= 2.0 else 0)}
+               for k, c in raw.items() if isinstance(c, dict)]
+    cls = {n: c for c in raw for n in (c.get("nets") or [])}
     power = {n for n, c in cls.items() if float(c.get("width_mm") or 0) >= 1.0}
     planes = set((nc.get("plane") or {}).get("nets") or [])
     bnets = {b["name"]: {net for p in by_block[b["name"]] for net in (p.get("nets") or {}).values()} for b in blocks}

@@ -1821,4 +1821,21 @@ stratos2-compute's last stage-A gate failure was 2 errors and 4 warnings. None o
    The gate scans the whole command string, prose included. Worked around honestly: commit, then a plain push, in separate calls; this entry written with the Edit tool. **Wanted:** match flags of the push subcommand only, and ignore heredoc bodies.
 5. **OPEN — `pcbmetrics bodies` lost its bridge partway** (30 of 111 extracted). A rerun skips the done ones. It should report "N skipped because the bridge was down", not "skipped" alongside the normal no-library skips.
 
-**Principle:** the gap that a whole class of gates cannot see (here, a contract between boards) needs its own tool, and that tool's first job is to fail loudly when it cannot see a board.
+6. **ACTIONED — `pcbplan_k` dealt every decoupler to a GND pin** on stratos2-compute: 40 of them (J10.1, U6.4, U2.7, ...).
+   - **Cause:** a decap shares two rails with its anchor, and the shared-rail fallback took the first one in dict order.
+   - **Fix:** supply rail first, ground last.
+   - **Isolated A/B:**
+     - n600 0 changes, comms 0;
+     - avionics 3, moving the RP2350 DVDD caps from GND/PGND to DVDD pins 6/23/39, which is that board's own datasheet rule;
+     - compute 44 (40 → 11 GND-served; the 11 share only GND with the anchor, which is the correct fallback).
+   - Also: `netclasses.json` in the EasyEDA dict form (`{name: {nets: "A, B"}}`) crashed it; it is now normalised.
+7. **ACTIONED — `outlinegen --holes-in-corners` crashed on every run**, because the hole loop reused `ring` (the outline's points) for the pad size.
+   - Batched hole creation also returned empty and created none.
+   - Now one hole per call, each read back. The outline and four holes on compute were drawn and verified by hand.
+   - The patched tool has not been re-run end to end: the outline already exists.
+8. **ACTIONED — `blockframes` drew ANOTHER BOARD's frames.** A stale stratos2-comms-v2 `.tmp/pcb-blocks.json` (2026-10-02) put 19 comms frames on the compute PCB.
+   - It now refuses when fewer than 80 % of the file's members exist on the live board, checked BEFORE it deletes the previous frames.
+   - Tested with a foreign file: REFUSED, existing frames kept.
+   - **OPEN:** master-frame (union) outlines draw more than 4 segments, and the extras are not recorded, so `--clear` leaks them (16 left on compute, off-board).
+
+**Principle:** the gap that a whole class of gates cannot see (here, a contract between boards) needs its own tool, and that tool's first job is to fail loudly when it cannot see a board. The same holds for any tool that reads a shared `.tmp` file: check it is THIS board's file before acting on it.
