@@ -1798,3 +1798,27 @@ stratos2-compute's last stage-A gate failure was 2 errors and 4 warnings. None o
 3. **CM5_3V3 and 3V3_AON were real:** the rails feed ICs and had only 1 uF. Both caps became 10 uF, after checking that neither source limits output capacitance.
 
 **Principle:** when a gate fails, the fix can be the design, the checker, or a cited declaration, and each of the three needs its own proof. A checker fix must be diffed on every board, both for what it ADDS and for what it SILENCES.
+
+### Observation 103: a mid-draw bridge drop, a stack contract no gate checked, and a checker that hid a board
+
+**Status:** ACTIONED (stackcheck.py, tidyscore dead space, schgen --pages) + OPEN (plan-guard false positive, pcbmetrics bodies resume, schgen --finish)
+**Date:** 2026-11-18 .. 2026-11-28
+**Skill:** `schgen.py`, `stackcheck.py` (new), `tidyscore.py`, `.claude/hooks/plan-guard.mjs`, `pcbmetrics.py`
+
+1. **The bridge died mid-draw.** `schgen --pages cm5` placed 39 parts, created 143 markers and hid the labels. Then the bridge process died during `enforce_dnp`, ten days before anyone looked, and the CM5 page was left without DNP flags or a baseline.
+   - **Recovery, needing no redraw:** a fresh `schwatch once` showed exactly the redraw's own changes (39 parts added and removed, 91 nets, the markers). `schlint` came back PASS against the new `expected.json`. Then `schgen.enforce_dnp(<page ids>)` and `schwatch rebaseline` on that page.
+   - **Wanted:** `schgen --pages X --finish` that runs only the post-draw steps, so this recovery is one command.
+2. **No tool checked the stack connector across boards.** The EPS had replaced the PDB (pull-up and terminator owner), the ICD copies had diverged, and nothing per-board could see the other side.
+   - **ACTIONED: `stackcheck.py`.** On first run it HID a board itself: its ">= 30 netted pins" connector test dropped the compute board (16 NC pins by design), whose column then read as all-NC, and "every pin agrees" was printed.
+   - It now fails with exit 2 when a connector is not found.
+   - **Principle:** a matrix whose empty column reads as agreement is a verifier with a parse gap.
+3. **My own dead-space spot check used the WRONG cache.** `kicadrun` on n600, run after avionics, replaced `cache-kicad` (the known trap), so the hand check saw 5,503 of 5,625 mm2 as free and disagreed with the tool.
+   - The tool was right. The check was rerun after refreshing the cache, and only then agreed.
+4. **OPEN — plan-guard false positive.** It blocked as FORCE-PUSH-REWRITES-HISTORY:
+   - a single Bash command holding a `git commit` whose message came from stdin (`-F -`) followed by `git push`. There was no force; the commit's capital-F flag matched.
+   - a later command that only APPENDED this very observation to the log, because its heredoc text quoted the earlier command line.
+
+   The gate scans the whole command string, prose included. Worked around honestly: commit, then a plain push, in separate calls; this entry written with the Edit tool. **Wanted:** match flags of the push subcommand only, and ignore heredoc bodies.
+5. **OPEN — `pcbmetrics bodies` lost its bridge partway** (30 of 111 extracted). A rerun skips the done ones. It should report "N skipped because the bridge was down", not "skipped" alongside the normal no-library skips.
+
+**Principle:** the gap that a whole class of gates cannot see (here, a contract between boards) needs its own tool, and that tool's first job is to fail loudly when it cannot see a board.

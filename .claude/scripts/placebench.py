@@ -63,6 +63,7 @@ TIDY = [
     ("twin worst offset mm", ("twins", "worst_mm"),   "lo", 0.10, "{:.3f}"),
     ("fill %",              ("fill", "pct"),          "hi", 0.15, "{:.0f}"),
     ("isolated parts",      ("isolated", "count"),    "lo", 0.0,  "{:.0f}"),
+    ("dead space top mm2",  ("freespace", "sides", "top", "dead_mm2"), "lo", 0.10, "{:.1f}"),
 ]
 
 

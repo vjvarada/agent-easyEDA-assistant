@@ -17,6 +17,11 @@ cannot quietly trade them away:
                flow order: max deviation of block centres from their best-fit line, and how many
                times the flow REVERSES along that line -- a straight bar has 0 reversals
   isolated     parts whose nearest neighbour courtyard is > 8 mm away -- the scatter count
+  dead space   per side, free board area whose width is between TIGHT_MM (abutting) and one
+               routing channel (track + 2 clearance, from the Default net class): gaps that are
+               neither tight nor useful (pcb-placement-pipeline 1.3), measured MAGE-style by
+               morphological opening (2026-11-28). Lower is better; the fabricated avionics
+               board (human) reads 48 mm2 in 31 slivers, the n600 engine fixture ~4 mm2
 
     python kicadrun.py --board <b> tidyscore.py                # KiCad board (snapshot + caches)
     python tidyscore.py --from snapshot.json --plan boards/<b>/pcbplan.json [--netclasses ...] [--out tidy.json]
@@ -43,6 +48,7 @@ ROW_REACH = 12.0
 ISOLATED_MM = 8.0
 POWER_MIN_W = 1.0
 POWER_PAD_MM2 = 3.0
+TIGHT_MM = 0.25        # courtyard gaps narrower than this are abutting ("tight"), never "dead"
 
 
 def box_of(c, cache):
@@ -199,7 +205,57 @@ def score(snap, cache, plan, netclasses):
         if near > ISOLATED_MM:
             iso.append(d)
     out["isolated"] = {"count": len(iso), "parts": sorted(iso)}
+    out["freespace"] = freespace(snap, comps, boxes, ring, netclasses)
     return out
+
+
+def channel_mm(netclasses) -> float:
+    """One routing channel: track + 2 x clearance (Quilter's default minimum part spacing, docs
+    2026). Read from the board's Default net class when it states both, else JLC 6-mil."""
+    for c in (netclasses.get("classes") or []) if isinstance(netclasses.get("classes"), list) else []:
+        if str(c.get("name", "")).lower() == "default" and c.get("width_mm") and c.get("clearance_mm"):
+            return float(c["width_mm"]) + 2 * float(c["clearance_mm"])
+    return 0.1524 + 2 * 0.1524
+
+
+def freespace(snap, comps, boxes, ring, netclasses):
+    """DEAD free space: board area left between parts that is too narrow for one routing channel.
+
+    The rule it measures is the harness's own (pcb-placement-pipeline.md 1.3, "a gap should be
+    either TIGHT or USEFUL"); the shape of the metric is MAGE's pocket/notch idea (arXiv
+    2607.18536, 2026): free space a router cannot use is a placement defect no legality gate sees.
+    Per side: free = outline - union(courtyard boxes of that side's parts); dead = free minus its
+    morphological opening by the channel width. Boxes overstate round parts, so dead area is an
+    UPPER bound around a coin cell or a round connector (memory: a bounding box is a claim)."""
+    try:
+        from shapely.geometry import Polygon, box as sbox
+        from shapely.ops import unary_union
+    except ImportError:
+        return {"error": "shapely not installed"}
+    if not ring or len(ring) < 3:
+        return {"error": "no closed outline"}
+    board = Polygon(ring).buffer(0)
+    w = channel_mm(netclasses)
+    res = {"channel_mm": round(w, 3), "sides": {}}
+    for side, name in ((1, "top"), (2, "bottom")):
+        parts = [sbox(*b) for d, b in boxes.items() if comps[d]["layer"] == side]
+        if not parts:
+            continue
+        free = board.difference(unary_union(parts))
+        # a gap under TIGHT_MM is courtyards abutting -- "tight" by the rule, not dead. Without
+        # this floor, 14 of the fabricated avionics board's 45 slivers were 0.09 mm hairlines
+        # between passives in a row, which is exactly the hugging the rule asks for.
+        tight_open = free.buffer(-TIGHT_MM / 2, join_style=2).buffer(TIGHT_MM / 2, join_style=2)
+        opened = free.buffer(-w / 2, join_style=2).buffer(w / 2, join_style=2)
+        dead = tight_open.difference(opened)
+        pieces = [g for g in getattr(dead, "geoms", [dead]) if g.area >= 0.05]
+        pieces.sort(key=lambda g: -g.area)
+        res["sides"][name] = {
+            "free_mm2": round(free.area), "dead_mm2": round(sum(g.area for g in pieces), 1),
+            "dead_pct_of_free": round(100.0 * sum(g.area for g in pieces) / free.area, 1) if free.area else 0.0,
+            "pieces": len(pieces),
+            "worst": [[round(g.centroid.x, 1), round(g.centroid.y, 1), round(g.area, 2)] for g in pieces[:5]]}
+    return res
 
 
 def main(argv):
@@ -227,8 +283,17 @@ def main(argv):
           else f"  fill          {f['parts_mm2']} mm2 of parts, no outline")
     print(f"  spine         {sp['blocks']} power block(s), max {sp['max_dev_mm']} mm off the flow line, {sp['reversals']} reversal(s)")
     print(f"  isolated      {i['count']} part(s) > {ISOLATED_MM:.0f} mm from anything" + (f": {', '.join(i['parts'][:8])}" if i["parts"] else ""))
+    fs = s.get("freespace") or {}
+    dead_top = (fs.get("sides") or {}).get("top") or {}
+    for side, v in (fs.get("sides") or {}).items():
+        print(f"  dead space    {side}: {v['dead_mm2']} mm2 in {v['pieces']} sliver(s) narrower than one "
+              f"{fs['channel_mm']} mm channel ({v['dead_pct_of_free']} % of free)" +
+              (f"; worst at {', '.join(f'({x},{y})' for x, y, _ in v['worst'][:3])}" if v["worst"] else ""))
+    if fs.get("error"):
+        print(f"  dead space    not measured: {fs['error']}")
     print(f"TIDY: rows {r['pct']}% | orientation {o['pct']}% | twins {t['worst_mm']} mm | fill {f['pct']}% | "
-          f"spine dev {sp['max_dev_mm']} mm / {sp['reversals']} rev | isolated {i['count']}")
+          f"spine dev {sp['max_dev_mm']} mm / {sp['reversals']} rev | isolated {i['count']} | "
+          f"dead {dead_top.get('dead_mm2', 'n/a')} mm2")
     if a.out:
         pathlib.Path(a.out).write_text(json.dumps(s, indent=1), encoding="utf-8")
     return 0

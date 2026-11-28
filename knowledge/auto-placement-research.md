@@ -298,3 +298,86 @@ placereview + a render and enforces MAX_ITER / MAX_MINUTES / stall detection. Ei
 hard 63 -> 38, HPWL 3375 -> 2978, review 1248 -> 658; two more code bugs were found from the scorecards
 (rows anchor at their W end and extend +x; a fully-collided lane broke before deferring). Nine of the
 final 27 overlaps are inside the N band between the user's five locked parts and their satellites.
+
+## State of the art, 2026-11-28: delta since the July survey
+
+Two research passes on 2026-11-28 (commercial/open-source tools, and 2024-26 academic work), each
+claim with a URL. Load-bearing ones were re-checked at the source. **Verified** marks a claim read
+first-hand (GitHub API, paper PDF, docs page). **Snippet** marks a claim seen only second-hand:
+treat it as a lead, not a number.
+
+**Verdict: the architecture holds.** Every system with a strong 2025-26 result puts the model above a
+geometric engine: the model writes regions, constraint graphs or routing guides, and the engine
+produces coordinates. Systems where the LLM emits the layout itself keep failing:
+- **PCB Gym** (NeurIPS'26 workshop): frontier LLMs produce a DRC-valid, fully routed board on 32.1 %
+  of attempts.
+- **OmniLayout:** the model emitting coordinates directly places badly (July survey, unchanged).
+
+**Every tool tells the human to lock the connectors first:**
+- **Quilter** says to pre-place connectors, and to hand-place boards above ~20 % pin density (docs).
+- **Elektor's run with free connectors** put two SMA connectors too close to use.
+
+The July line "never have the model emit coordinates" is refined, not reversed:
+- **MAGE** (arXiv 2607.18536, chip macros, preprint) emits coordinates and beats a human on timing.
+  It works only inside a group-box → stamped-template → independent-auditor structure, which is the
+  same shape as ours.
+- **ModuPlace** (DAC'26): untuned GPT-4o and Claude-3.5 writing *constraint graphs with numeric
+  offsets* did worse than plain SA. A fine-tuned 7B model did best (routed WL 1267 vs SA 1529; vias
+  49 vs 82). So the model writes groups, anchors and template choice, never offsets. That is our
+  coordinate-free plan, and it argues for gating the plan itself.
+
+| Work | What it adds for us | Status |
+|---|---|---|
+| **HiePlace** (IEEE TCAD 45(1), 2026; [pdf](https://www.cse.cuhk.edu.hk/~byu/papers/J156-TCAD2026-HiePlace.pdf)) | Satellites grouped by IC pin side. The IC perimeter is unrolled to a line and satellites are swapped (DP) to minimise crossings. Module up/down/left/right relations are fixed before the expensive solve. 19 boards; scored on a weighted cost only, no routing | method clear; numbers not re-read |
+| **PCB-Migrator** (DATE'26) | A reference layout becomes an **offset constraint graph**, solved as an MILP on the new board. Ordering and sidedness are kept, distances flex | method only |
+| **ModuPlace** (DAC'26, [paper](https://yhhan.com/PDFs/ModuPlace_paper.pdf)) | Module tree + weighted relative-constraint graph (offset, rotation, **weight** per pair) → hierarchical optimizer. Evaluated on routed WL + vias across two routers × several configs | read via the research pass |
+| **VeoPlace** (NeurIPS'26, [arXiv 2603.28733](https://arxiv.org/html/2603.28733)) | VLM proposes 8 region sets per call; regions become **soft anchors** λ‖x−x̂‖² for the analytical placer; an evolutionary history buffer, prompted with a top-stratified sample. Random regions did worse. Image vs text-only differed < 0.8 % (vision is cheap insurance, not a proven gain) | chip benchmarks |
+| **MAGE** ([arXiv 2607.18536](https://arxiv.org/abs/2607.18536), [code](https://github.com/ABKGroup/MAGE)) | **Free-space metrics:** notch, pocket, whitespace rectangularity. Stateless auditor every iteration. Tournament of candidates. ≈ $310 and 10 h per design | chip; code public |
+| **PCBRouteAgent** ([arXiv 2611.08175](https://arxiv.org/abs/2611.08175)) | LLM plans topology, order, corridors and layer changes; KiCad's router executes; failures come back structured. Real-board clean passes went 53.5 / 0 / 0 % → 94.9 / 100 / 40 % with the LLM replanning loop; ~10 % more WL and vias | routing |
+| **PCBWorld** ([arXiv 2607.05915](https://arxiv.org/abs/2607.05915), [repo](https://github.com/LGAI-Research/PCBWorld)) + CADET | 679 real KiCad boards with 8 engine-checked metrics, plus a 100k synthetic set. Usable for **calibrating gates**, not for scoring a placer (the placement is given) | licence unchecked |
+| **Freerouting 2.6.0** (2026-11-25, [release](https://github.com/freerouting/freerouting/releases/tag/v2.6.0)) | **Priority net classes:** routed first, never ripped up by later passes. That is the native home for `routeorder`'s ladder and our locked hand-routes. KiCad `.kicad_dru` parity, decoupling-cap identification, headless engine. Short CLI flags deprecated | **verified** (GitHub API); we pin 2.4.1 |
+| **KiCad 10 Design Blocks; KiCad 11 nightly IPC schematic API** | Templates could ship as pcbnew-native blocks. The July "no schematic surface" fact is expiring (11 nightly, not released) | release notes |
+| **Quilter** ([docs](https://docs.quilter.ai/llms-full.txt)) | Bypass-cap → pin assignment with **confidence levels** (explicit wire > voltage-named pin > equal split), confirmed by a human. Default part spacing = **2 × trace clearance + trace width**. Many candidates, ranked on routed completion + DRC + physics checks | docs |
+| DeepPCB, Cadence Allegro X AI / AuraStack, Siemens, Zuken, Flux, Altium, JITX, Celus | No placement method published that could be checked | — |
+
+**Adopted 2026-11-28:**
+- **Dead space** in `tidyscore.py`: MAGE's pocket idea expressed through our own §1.3 rule ("a gap
+  should be tight or useful").
+  - Free area between 0.25 mm (abutting) and one routing channel wide (Quilter's spacing rule, from
+    the Default net class).
+  - Fabricated avionics (human) 48.1 mm² in 31 slivers; n600 engine fixture 3.9 mm². In `placebench`.
+- **`stackcheck.py`:** inter-board connector contract (not from the survey; a gap the Stratos 2
+  stack-integration review exposed).
+
+**Backlog, ranked by expected value against our measured gaps** (the "Still open" list above:
+crossings 557 vs 264, no legalizer, decap distance):
+1. **Legalizer = offset-constraint-graph MILP** (PCB-Migrator / ModuPlace / DAC'24 all converge on
+   it).
+   - Store each `block-templates.json` slot as pairwise offsets with a **weight**. Datasheet distances
+     stay hard constraints; tidiness offsets get weights.
+   - Solve with the composition as the start point.
+   - This is the missing global → legalise → fine-tune stage. Lets a template bend round a locked
+     connector instead of failing as a rigid tile.
+2. **Crossing-free satellite order on the unrolled perimeter** (HiePlace) inside `ringdesign_k`:
+   targets the crossings gap directly.
+3. **Proxy-vs-routed calibration** (no 2024-26 PCB study exists; a 2020 MIT thesis found WL/crossings
+   "only correlate roughly").
+   - Spearman of each gate (HPWL, crossings, RUDY, routability, dead space) against Freerouting
+     completion and via count.
+   - Run over the candidates `placeloop_k` already generates, then over PCBWorld boards.
+   - Until then, rank candidates on routed results, not proxies.
+4. **Freerouting 2.6 upgrade** in `freeroute_k`/`kicadcheck`: priority classes for the ladder.
+   - Re-baseline `placetest` after the upgrade, because the verdict depends on router version.
+   - Vary the configuration across runs: 2.5 made the optimizer deterministic, so repeated runs add
+     nothing.
+5. **Soft anchors + population search in `placeloop_k`** (VeoPlace): today one trajectory with pinned
+   anchors. Ask for several floorplans per iteration, keep a scored history, prompt with a stratified
+   sample.
+6. **Decap → pin proposer with confidence levels** (Quilter) feeding `decappull --assign`, which is
+   hand-written today. The most common error is the right part, wrong pin.
+7. **Failure-to-replan loop for routing leftovers** (PCBRouteAgent) around `kicadroute` / `gridroute`.
+8. **Escape side chosen during placement** (APPlace, analog): decide which pad edge a net leaves with
+   the part's pose, not afterwards in `decappull` / `pinswap`.
+
+**What none of this changes:** the human locks connectors first; the engine is measured against a
+human placement of the same board; a write is not evidence until read back.
