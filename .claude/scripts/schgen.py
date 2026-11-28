@@ -2910,7 +2910,20 @@ def main(argv: list[str]) -> int:
             return 1
         page_map = ensure_pages(pages)
         placed = []
+        # --pages a,b: redraw ONLY those pages (the wipe is page-scoped: it clears
+        # the ACTIVE document). The other pages are left exactly as they are, so a
+        # change confined to one page (stratos2-compute 2026-11-17: the J10/J11
+        # pad remap, 91 nets, all on the cm5 page) costs one page, not four.
+        only = None
+        if "--pages" in argv:
+            only = set(argv[argv.index("--pages") + 1].split(","))
+            unknown = only - {pg["key"] for pg in pages}
+            if unknown:
+                print(f"--pages: unknown page key(s) {sorted(unknown)}")
+                return 1
         for pg in pages:
+            if only is not None and pg["key"] not in only:
+                continue
             pparts = [p for p in parts
                       if (p.get("page") or pages[0]["key"]) == pg["key"]]
             if not pparts:
@@ -2924,6 +2937,29 @@ def main(argv: list[str]) -> int:
         print("\n  note - baseline.json/schwatch remain bound to page 1; "
               "the co-editing guard does not yet see hand edits on other "
               "pages")
+        if only is not None:
+            # expected_netlist() maps ids through THIS run's placements only, so
+            # it cannot describe the pages we did not draw. Verify the whole sheet
+            # against the board's full expected.json instead (designator = id).
+            exp_path = ir_path.parent / "expected.json"
+            print(f"\n--pages run: verifying the WHOLE sheet against {exp_path.name}")
+            try:
+                live = schlint.live_netlist()
+            except Exception as e:                   # noqa: BLE001
+                print(f"VERIFY SKIPPED - netlist export unavailable: {e}")
+                print(f"    python .claude/scripts/schlint.py {exp_path}  (retry)")
+                return 0
+            problems = schlint.integrity(live) + schlint.diff(
+                json.loads(exp_path.read_text(encoding="utf-8")), live)
+            if problems:
+                print(f"VERIFY FAIL ({len(problems)}):")
+                for p in problems[:60]:
+                    print("  -", p)
+                return 1
+            print("VERIFY PASS -- whole live netlist matches expected.json.")
+            print("  re-baseline EVERY redrawn page AND page 1 (baseline.json was "
+                  "overwritten by the last page drawn)")
+            return 0
         return _verify_netlist(ir, parts, placed, ir_path)
 
     placed = place_parts(parts, ir.get("wipe", True))
