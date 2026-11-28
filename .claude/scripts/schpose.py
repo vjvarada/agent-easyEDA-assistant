@@ -15,7 +15,7 @@ A POSE puts a two-terminal part on the straight line out of the IC pin it serves
     par             the part continues the line (a series resistor, a sense resistor)
     keep            where the template put it (the label fallback stays available)
 
-at slot k = k * 20 units out from the pin. For each block the search enumerates poses, prunes
+at slot k = STUB + k * SLOT (10) units out from the pin. For each block the search enumerates poses, prunes
 them with a box model (bodies, the IC's own pin labels and flags, every other satellite's wire
 corridor), keeps a beam of the cheapest consistent assignments, then ROUTES the best few with the
 real solver and scores the drawing: wire length, bends, label links, crossings, power-symbol
@@ -27,8 +27,10 @@ direction, block area -- and schpreview's overlap lint as a hard gate.
 Writes .tmp/schlab/<board>/<block>/ (one PNG + SVG per candidate, index.html, candidates.json);
 opened from disk (no server route yet). PLANNED: accepting a candidate writes boards/<b>/sch-poses.json
 -- RELATIONAL (pin, pose, slot), never x/y -- applied in schlayout.lay_block and re-scored at page
-level. STATUS 2026-11-29: work in progress; on usb1_mux no candidate beats the current layout yet,
-because the score is uncalibrated and every newly wired link gains a junction-spur name port.
+level. STATUS 2026-11-29 (86cf067): work in progress. On usb1_mux, with net_names=on-wire, coordinate
+descent on the calibrated score takes the block from 261 to 179 (0 overlaps, 0 label links, 0
+wrong-way symbols, 1 crossing). Still open: captions colliding with pin-row labels, decaps and the
+test pad not moved, the GND tie. The beam candidates alone do not beat the current layout.
 """
 from __future__ import annotations
 
