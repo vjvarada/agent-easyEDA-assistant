@@ -189,6 +189,24 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
             "  const c = await eda.sch_PrimitiveComponent.get(id);"
             "  if (c && c.designator) have[c.designator] = id;"
             "}"
+            # LIBRARY-UPDATE PROMPT (2026-11-28): when a device's library version is
+            # newer than the project's copy, create() opens a modal -- "Found this
+            # device have been updated ... Update / Place / Cancel" -- and WAITS for a
+            # click. Unanswered, every create hangs until the HTTP call times out,
+            # which edabridge reports as "bridge not running" (read as a dropped
+            # window). Answer it with PLACE: keep the project's own version, the one
+            # every other page, the PCB and the measured caches already use. Updating
+            # a device is a deliberate decision, never a side effect of a redraw. The
+            # user's "Don't show again" preference is left alone.
+            "const _D = window.top.document; let _answered = 0;"
+            "const _watch = setInterval(() => {"
+            "  const m = _D.querySelector('[class*=lc_modal_dialog_box]');"
+            "  if (!m || !/device have been updated/i.test(m.innerText || '')) return;"
+            "  const b = [...m.querySelectorAll('button, [role=button]')]"
+            "    .find(x => (x.innerText || '').trim() === 'Place');"
+            "  if (b) { b.click(); _answered++; }"
+            "}, 250);"
+            "try {"
             "for (const s of spec) {"
             "  if (have[s.id]) {"
             "    const pid = have[s.id];"
@@ -225,9 +243,16 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
             "  const pm = {}; for (const p of (pins||[])) pm[String(p.pinNumber)] = [p.x, p.y, p.rotation];"
             "  res.push({id:s.id, des:s.id, pid:c.primitiveId, cx:s.x, cy:s.y, pins:pm});"
             "}"
+            "} finally { clearInterval(_watch); }"
+            "res.push({_answered: _answered});"
             "return JSON.stringify(res);"
         )
         got = json.loads(ex_retry(code, "place"))
+        answered = sum(g.get("_answered", 0) for g in got)
+        got = [g for g in got if "_answered" not in g]
+        if answered:
+            print(f"  place: answered 'Place' on {answered} library-update prompt(s) "
+                  "(kept the project's device versions)")
         skipped = sum(1 for g in got if g.get("skipped"))
         if skipped:
             print(f"  place: {skipped} part(s) already on sheet, skipped")
@@ -2654,23 +2679,114 @@ def ensure_pages(pages: list[dict]) -> dict[str, str]:
     sch = _json.loads(sch)
     existing = sch.get("page") or []
     page_map: dict[str, str] = {}
-    for i, pg in enumerate(pages):
-        if i < len(existing):
-            uuid = existing[i]["uuid"]
+
+    # MATCH BY NAME, never by position (2026-11-28, stratos2-compute). The live
+    # page ORDER is not stable: after a gateway reconnect the app listed the cm5
+    # page first, the positional map sent "cm5" to the POWER page's uuid, and a
+    # `--pages cm5,io` run wiped the power page (the guard read had failed on the
+    # same reconnect). The app also lower-cases page names, so compare folded.
+    def _fold(s: str) -> str:
+        return " ".join((s or "").lower().split())
+    by_name: dict[str, list[str]] = {}
+    for e in existing:
+        by_name.setdefault(_fold(e.get("name", "")), []).append(e["uuid"])
+    used: set[str] = set()
+    for pg in pages:
+        hits = [u for u in dict.fromkeys(by_name.get(_fold(pg["title"]), [])
+                                         + by_name.get(_fold(pg["key"]), []))
+                if u not in used]
+        if len(hits) > 1:
+            raise SystemExit(f"page '{pg['key']}': {len(hits)} live pages share its "
+                             f"name -- rename one in EasyEDA and re-run")
+        if hits:
+            page_map[pg["key"]] = hits[0]
+            used.add(hits[0])
+    free = [e for e in existing if e["uuid"] not in used]
+    unmatched = [pg for pg in pages if pg["key"] not in page_map]
+    if page_map and unmatched and free:
+        raise SystemExit(
+            "pages " + ", ".join(pg["key"] for pg in unmatched) + " match no live page "
+            "by name while live page(s) " + ", ".join(f"{e['uuid'][:8]} '{e.get('name')}'"
+                                                     for e in free)
+            + " are unclaimed. Refusing to guess by position: rename the live page(s) "
+            "to the plan titles and re-run.")
+    for pg in unmatched:
+        if free:                 # nothing matched at all: a fresh/legacy sheet -> order
+            uuid = free.pop(0)["uuid"]
         else:
             uuid = ex("return await eda.dmt_Schematic.createSchematicPage("
                       f"'{sch['uuid']}');", timeout=60)
             if not uuid:
                 raise SystemExit("createSchematicPage returned nothing")
             time.sleep(1)
-        if (existing[i]["name"] if i < len(existing) else "") != pg["title"]:
+        page_map[pg["key"]] = uuid
+    names = {e["uuid"]: e.get("name", "") for e in existing}
+    for pg in pages:
+        uuid = page_map[pg["key"]]
+        if _fold(names.get(uuid, "")) != _fold(pg["title"]):
             ex("return await eda.dmt_Schematic.modifySchematicPageName("
                f"'{uuid}', {_json.dumps(pg['title'])});", timeout=30)
-        page_map[pg["key"]] = uuid
+    print("  pages: " + ", ".join(f"{k}->{u[:8]}" for k, u in page_map.items()))
     if len(existing) > len(pages):
         print(f"  note - schematic has {len(existing) - len(pages)} page(s) "
               "beyond the manifest; left untouched")
     return page_map
+
+
+def _page_is_ours(pg: dict, pparts: list[dict], page_map: dict[str, str],
+                  ir_path, argv: list[str]) -> bool:
+    """Per-page wipe guard, run on the ACTIVE page right before its wipe.
+
+    1. CONTENT: the page about to be wiped must hold this page's parts (or
+       nothing). A page whose designators mostly belong to ANOTHER plan page is
+       the wrong page, whatever the uuid map says -- this alone would have
+       stopped the 2026-11-28 power-page wipe (64 power parts, 0 cm5 parts).
+    2. EDITS: diff the live page against ITS OWN baseline (baseline.json for the
+       bound page 1, baseline-<uuid8>.json for siblings); refuse on any change.
+    --force skips (2) only. A wrong page is never wiped."""
+    import json as _json
+    import schsync
+    uuid = page_map[pg["key"]]
+    live_ids = set(_json.loads(ex(
+        "const c = await eda.sch_PrimitiveComponent.getAll(); const o = [];"
+        " for (const x of c) { const d = x.getState_Designator && x.getState_Designator();"
+        " if (d && x.getState_ComponentType && x.getState_ComponentType() === 'part') o.push(d); }"
+        " return JSON.stringify(o);", timeout=60)))
+    mine = {p["id"] for p in pparts}
+    if live_ids:
+        ours = len(live_ids & mine)
+        print(f"  page check: {len(live_ids)} live part(s), {ours} belong to page '{pg['key']}'")
+        if ours * 2 < len(live_ids):
+            foreign = sorted(live_ids - mine)[:8]
+            print(f"  REFUSING TO WIPE page {uuid[:8]}: it holds another page's parts "
+                  f"({', '.join(foreign)}...). The page map is wrong; nothing was changed.")
+            return False
+    if "--force" in argv:
+        return True
+    bound = None
+    try:
+        bound = _json.loads((ir_path.parent / "board.json").read_text(encoding="utf-8")).get("schUuid")
+    except Exception:                                  # noqa: BLE001
+        pass
+    base = ir_path.parent / ("baseline.json" if uuid == bound else f"baseline-{uuid[:8]}.json")
+    if not base.is_file():
+        if live_ids:
+            print(f"  REFUSING TO WIPE page {uuid[:8]}: it has parts and no {base.name} to "
+                  "diff against. Re-run with --force deliberately.")
+            return False
+        return True
+    try:
+        ch = schsync.diff_baseline(_json.loads(base.read_text(encoding="utf-8")), schsync.pull())
+    except Exception as exc:                           # noqa: BLE001
+        print(f"  REFUSING TO WIPE page {uuid[:8]}: live read failed ({exc}).")
+        return False
+    if ch:
+        print(f"  REFUSING TO WIPE page {uuid[:8]}: {len(ch)} change(s) since {base.name}:")
+        for c in ch[:12]:
+            print("    " + c)
+        return False
+    print(f"  page check: no edits since {base.name}")
+    return True
 
 
 def activate_page(uuid: str) -> None:
@@ -2845,7 +2961,10 @@ def main(argv: list[str]) -> int:
     # the live sheet back first and refuse if it holds edits the IR does not
     # already describe. --force overrides deliberately.
     base_path = ir_path.parent / "baseline.json"
-    if ir.get("wipe", True) and "--force" not in argv:
+    # Multi-page IRs are guarded PER PAGE inside the page loop (_page_is_ours): this
+    # sheet-level guard diffs whatever page happens to be ACTIVE against page 1's
+    # baseline, which is the wrong comparison on every other page.
+    if ir.get("wipe", True) and "--force" not in argv and not ir.get("pages"):
         try:
             import schsync
             live = schsync.pull()
@@ -2889,9 +3008,14 @@ def main(argv: list[str]) -> int:
                     return 1
             except Exception:                          # noqa: BLE001
                 pass
-            print(f"  warn - could not read the live sheet back ({exc});"
-                  " proceeding WITHOUT the co-editing guard")
-            drift = 0
+            # REFUSE, never proceed blind (2026-11-28): this used to print a warning
+            # and wipe anyway. The read failed because the EDA window had just
+            # reconnected -- the same event that scrambled the page order -- and
+            # the run went on to wipe the wrong page. --force is the override.
+            print(f"  ERROR: could not read the live sheet back ({exc}).\n"
+                  "  Refusing to wipe without the co-editing guard: check the bridge "
+                  "(edacheck.py) and re-run, or pass --force deliberately.")
+            return 1
         if drift:
             print(f"\nREFUSING TO WIPE: {drift} live edit(s) are not in the "
                   "plan.\n  Fold them in first (schematic-generation skill, "
@@ -2930,6 +3054,8 @@ def main(argv: list[str]) -> int:
                 continue
             print(f"\n=== page {pg['title']} ({len(pparts)} parts) ===")
             activate_page(page_map[pg["key"]])
+            if ir.get("wipe", True) and not _page_is_ours(pg, pparts, page_map, ir_path, argv):
+                return 1
             pframes = [f for f in (ir.get("frames") or [])
                        if f.get("page") == pg["key"]]
             placed += _draw_pass(ir, pparts, pframes, argv)

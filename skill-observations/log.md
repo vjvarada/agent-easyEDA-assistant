@@ -1839,3 +1839,53 @@ stratos2-compute's last stage-A gate failure was 2 errors and 4 warnings. None o
    - **OPEN:** master-frame (union) outlines draw more than 4 segments, and the extras are not recorded, so `--clear` leaks them (16 left on compute, off-board).
 
 **Principle:** the gap that a whole class of gates cannot see (here, a contract between boards) needs its own tool, and that tool's first job is to fail loudly when it cannot see a board. The same holds for any tool that reads a shared `.tmp` file: check it is THIS board's file before acting on it.
+
+### Observation 104: a `--pages` redraw wiped the WRONG page (positional page map + a guard that proceeded blind)
+
+**Context:** stratos2-compute, 2026-11-28. Owner redundancy pass: BT1, X1 and the CAN terminator footprints were
+removed, which changes only the cm5 and io pages, so the run was `schgen --pages cm5,io`.
+
+**What happened:**
+- The gateway reconnected (window `7e9c72a0` → `2bc77b5f`) just before the run.
+- The co-editing guard's read failed with "window disconnected". It printed "proceeding WITHOUT the co-editing
+  guard" and carried on.
+- `ensure_pages` mapped plan pages to live pages BY INDEX. After the reconnect the app listed the pages as
+  cm5, power, usb, io, where they had been power, cm5, usb, io. So "cm5" resolved to the POWER page.
+- The run wiped the power page and placed J10 on it before the window dropped again.
+- The cm5 and io pages were untouched. Recovery: delete the stray J10, then redraw power from the unchanged plan.
+
+**Fixes (ACTIONED in `schgen.py`):**
+1. `ensure_pages` matches by folded NAME, never position. A partial match with unclaimed live pages refuses. The app
+   lower-cases names, so the rename only fires on a real difference.
+2. `_page_is_ours` runs on the active page right before its wipe:
+   - It refuses if most live designators are NOT this page's plan parts. `--force` cannot override that.
+   - It diffs the page against ITS OWN baseline (`baseline.json` for the bound page, `baseline-<uuid8>.json` for the
+     others).
+   - Replayed on the incident (power content, cm5 plan, `--force`): REFUSED.
+3. A failed guard read now returns 1 instead of wiping blind.
+4. The sheet-level guard is skipped for multi-page IRs. It diffed whichever page was active against page 1's
+   baseline, which is wrong on every other page.
+
+**Principle:** every precondition of an irreversible step must be re-proven AT the step, from the thing about to be
+destroyed (its content), not from an identifier computed earlier. A guard that cannot run must stop the step, not
+annotate it.
+
+**Root causes of the "window dropped" stalls, found after the fact (same session):**
+
+5. **An unanswered EasyEDA modal.** `sch_PrimitiveComponent.create()` on a device whose library version is newer than the
+   project's copy opens the prompt "Found this device have been updated ... Update / Place / Cancel" and WAITS.
+   - The HTTP call then times out.
+   - `edabridge` maps a timeout to `BridgeDisconnected("not running")`.
+   - schgen read that as "window dropped".
+   - The user saw EasyEDA "paused". The 42-47 s creates measured earlier were someone clicking it.
+   - **ACTIONED:** `place_parts` runs a 250 ms watcher during each chunk that clicks **Place** (keep the project's
+     version) on exactly that prompt and reports the count. "Don't show again" (a user preference) is left alone.
+     Updating a device is a deliberate act, never a redraw side effect.
+6. **39 footprint-editor tabs left open** by an earlier session's footprint-body measurement. That took the renderer to
+   4.1 GB.
+   - Closed via `dmt_EditorControl.closeDocument`; memory fell to 1.5 GB and create() fell to about 3 s per part.
+   - **Rule:** any tool that opens a document closes it again. OPEN: audit the footprint-metrics path that opened
+     them.
+7. **`edabridge` reports a read TIMEOUT as "bridge not running".** That is how a modal looked like a disconnect, and
+   it sent two debugging passes after the wrong cause. OPEN: distinguish them (check `/health` on a timeout before
+   raising), and have schgen check the DOM for a modal before it waits for a reconnect.
