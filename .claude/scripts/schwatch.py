@@ -634,6 +634,23 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     cmd = argv[1]
+    # `rebaseline -h` used to RUN a rebaseline on the remembered board: an unknown flag was
+    # ignored and the board defaulted to whichever one state.json last named. On 2026-11-29
+    # that silently promoted stratos2-comms' live.json (40 hand-added parts, 818 unabsorbed
+    # edits) to its baseline, hiding the edits from the co-editing guard until it was restored
+    # from git. Help is help, unknown flags are errors, and a WRITE names its board.
+    if cmd in ("-h", "--help", "help") or "-h" in argv[2:] or "--help" in argv[2:]:
+        print(__doc__)
+        return 0
+    known = {"--board", "--panel", "--note", "--samples", "--gap", "--interval", "--settle",
+             "--idle", "--min-sync"}
+    bad = [a for a in argv[2:] if a.startswith("-") and a not in known]
+    if bad:
+        print(f"unknown option(s) {bad}; known: {sorted(known)}")
+        return 2
+    if cmd == "rebaseline" and "--board" not in argv:
+        print("rebaseline overwrites a board's baseline: pass --board <b> explicitly")
+        return 2
 
     def opt(flag, dflt):
         return argv[argv.index(flag) + 1] if flag in argv else dflt
