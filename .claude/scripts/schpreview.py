@@ -84,6 +84,7 @@ def esc(s):
 
 
 def render(ir: dict, cache: dict, pin_names: dict) -> str:
+    schgen.configure(ir)
     parts = ir["parts"]
     placed = synth_placed(parts, cache)
     builder = (schgen.build_routed_wires if ir.get("auto_route")

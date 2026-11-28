@@ -277,6 +277,63 @@ def wire_path_bends(sh: dict, a: tuple, b: tuple) -> int | None:
     return None
 
 
+def crossings_split(sh: dict) -> tuple[int, int]:
+    """(signal-over-signal, involving a rail) crossings. Professionals run signal stubs straight
+    across a connector's GND trunk (Raspberry Pi CM5 IO: ~100 per sheet), so a crossing of a RAIL
+    island is an idiom, while two signals crossing is the defect a reader trips over."""
+    W = sh["wires"]
+    d = sh["_dsu"]
+    isl = [d.find(("w", i)) for i in range(len(W))]
+    kind_of: dict = {}
+    for pid, i in sh["island"].items():
+        if i not in kind_of:
+            kind_of[i] = net_kind(sh, sh["net"][pid])
+    hs = [(i, s) for i, s in enumerate(W) if abs(s[0][1] - s[1][1]) < EPS]
+    vs = [(i, s) for i, s in enumerate(W) if abs(s[0][0] - s[1][0]) < EPS]
+    sig = rail = 0
+    for i, ((x1, y), (x2, _)) in hs:
+        for j, ((x, y1), (_, y2)) in vs:
+            if isl[i] == isl[j]:
+                continue
+            if min(x1, x2) + EPS < x < max(x1, x2) - EPS and min(y1, y2) + EPS < y < max(y1, y2) - EPS:
+                if kind_of.get(isl[i], "sig") == "sig" and kind_of.get(isl[j], "sig") == "sig":
+                    sig += 1
+                else:
+                    rail += 1
+    return sig, rail
+
+
+# per-satellite costs, calibrated 2026-11-29 so that EVERY professional project in the corpus
+# scores better than our compute sheet (see style_score / --calibrate)
+C_LABEL, C_RAIL, C_PER_MM, C_PER_BEND = 30.0, 8.0, 0.3, 3.0
+C_FLAG_WRONG, C_X_SIG, C_X_RAIL = 20.0, 15.0, 1.0
+
+
+def sat_cost(r: dict) -> float:
+    if r["link"] == "LABEL":
+        return C_LABEL
+    if r["link"] == "RAIL":
+        return C_RAIL
+    return C_PER_MM * r["dist_mm"] + C_PER_BEND * (r["bends"] or 0)
+
+
+def style_score(sh: dict, rows: list[dict] | None = None) -> dict:
+    """One number per sheet (lower = neater), normalised PER SATELLITE so sheets of any size
+    compare: mean satellite cost + wrong-way power symbols + crossings, each per satellite."""
+    rows = census(sh) if rows is None else rows
+    n = max(1, len(rows))
+    wrong = 0
+    for part in sh["parts"]:
+        if part["power"] and part["pins"]:
+            by = -part["pins"][0]["dy"]
+            gnd = bool(GND_RE.search(part["value"]))
+            wrong += (gnd and by < 0) or (not gnd and by > 0)
+    xs, xr = crossings_split(sh)
+    total = (sum(sat_cost(r) for r in rows) + C_FLAG_WRONG * wrong + C_X_SIG * xs + C_X_RAIL * xr)
+    return {"n_sat": len(rows), "per_sat": round(total / n, 2), "wrong_symbols": wrong,
+            "x_sig": xs, "x_rail": xr}
+
+
 def crossings(sh: dict) -> int:
     """Wire segments of different islands crossing in their interiors (no shared point)."""
     W = sh["wires"]
@@ -397,6 +454,80 @@ def power_symbol_dirs(sh: dict) -> collections.Counter:
     return c
 
 
+def net_naming(sh: dict) -> collections.Counter:
+    """How professionals NAME a small wired net. For every net that is ONE wire island with 2-3
+    part pins, no power symbol and no other island sharing its name: does it carry a label, and
+    where does the label sit -- 'none', 'on-wire' (anchor on a segment carrying the net's pins),
+    or 'stub' (anchor at the free end of a wire that leads nowhere else, i.e. a spur)?"""
+    d = sh["_dsu"]
+    W = sh["wires"]
+    isl_pins = collections.defaultdict(list)
+    for pid, isl in sh["island"].items():
+        isl_pins[isl].append(pid)
+    isl_labels = collections.defaultdict(list)
+    for li, lab in enumerate(sh["labels"]):
+        isl_labels[d.find(("lab", li))].append(li)
+    net_islands = collections.defaultdict(set)
+    for pid, net in sh["net"].items():
+        net_islands[net].add(sh["island"][pid])
+    # endpoint degree per point, for spotting a dangling end
+    deg = collections.Counter()
+    for a, b in W:
+        deg[_key(*a)] += 1
+        deg[_key(*b)] += 1
+    pin_keys = {_key(p["x"], p["y"]) for part in sh["parts"] for p in part["pins"]}
+    c = collections.Counter()
+    for isl, pids in isl_pins.items():
+        parts = {pi for pi, _ in pids}
+        if any(sh["parts"][pi]["power"] for pi in parts):
+            continue
+        real = [p for p in pids if not sh["parts"][p[0]]["power"]]
+        if not 2 <= len(real) <= 3 or len(parts) < 2:
+            continue
+        net = sh["net"][real[0]]
+        if len(net_islands[net]) != 1:
+            continue                      # joined to another island by name: a label link
+        if not any(d.find(("w", i)) == isl for i in range(len(W))):
+            continue                      # pins touching directly, no wire
+        labs = isl_labels.get(isl, [])
+        if not labs:
+            c["none"] += 1
+            continue
+        lab = sh["labels"][labs[0]]
+        k = _key(lab["x"], lab["y"])
+        c["stub" if deg[k] == 1 and k not in pin_keys else "on-wire"] += 1
+    return c
+
+
+def aggregate(summaries_rows: dict) -> dict:
+    """Corpus-level numbers, every PROJECT weighted equally (one big board must not drown the
+    small ones): per role the wired share, wired distance, axis, bends; power-symbol direction."""
+    out = {}
+    for role in ("pull", "series", "decap"):
+        per = []
+        dists, perp, n_axis, bends, own, trunk = [], 0, 0, collections.Counter(), 0, 0
+        for proj, rows in summaries_rows.items():
+            rr = [r for r in rows if r["role"] == role]
+            if not rr:
+                continue
+            per.append(sum(r["link"] == "WIRE" for r in rr) / len(rr))
+            w = [r for r in rr if r["link"] == "WIRE"]
+            dists += [statistics.median([r["dist_mm"] for r in w])] if w else []
+            perp += sum(r["axis"] == "PERP" for r in w)
+            n_axis += len(w)
+            bends.update(min(r["bends"], 3) for r in w if r["bends"] is not None)
+            own += sum(r.get("rail_end") == "OWN" for r in rr)
+            trunk += sum(r.get("rail_end") == "TRUNK" for r in rr)
+        out[role] = {"projects": len(per),
+                     "wired_share_median": round(statistics.median(per), 2) if per else None,
+                     "wired_share_range": (round(min(per), 2), round(max(per), 2)) if per else None,
+                     "wired_dist_mm_median_of_project_medians": round(statistics.median(dists), 1) if dists else None,
+                     "perp_share_of_wired": round(perp / n_axis, 2) if n_axis else None,
+                     "bends_of_wired(3=3+)": dict(sorted(bends.items())),
+                     "rail_own_vs_trunk": (own, trunk)}
+    return out
+
+
 # --------------------------------------------------------------------------- our own sheets
 
 MM_PER_UNIT = 0.254  # EasyEDA schematic unit (10 mil)
@@ -408,11 +539,12 @@ def sheet_from_ir(sub: dict, cache: dict, name: str = "ir") -> dict:
     units; the model is KiCad's y-DOWN mm. Net ports become labels, net flags power symbols."""
     import schgen
     import schpreview
+    schgen.configure(sub)
     parts = sub["parts"]
     placed = schpreview.synth_placed(parts, cache)
     build = schgen.build_routed_wires if sub.get("auto_route") else schgen.build_wires
-    wires, ports, flags, _labels = build(parts, placed, sub.get("auto_ports") or [],
-                                         sub.get("auto_flags") or {})
+    wires, ports, flags, captions = build(parts, placed, sub.get("auto_ports") or [],
+                                          sub.get("auto_flags") or {})
 
     def P(x, y):
         return (round(x * MM_PER_UNIT, 4), round(-y * MM_PER_UNIT, 4))
@@ -456,8 +588,12 @@ def sheet_from_ir(sub: dict, cache: dict, name: str = "ir") -> dict:
             if any(n2 == net and _on_seg(e, p2, q2) and _key(*e) not in (_key(*p2), _key(*q2))
                    for p2, q2, n2 in segs):
                 junctions.append(e)
+    # a CAPTION names a wire end just as a port does: it is how the router shows a link it
+    # could not draw (a skipped MST edge gets a caption at BOTH ends). Leaving captions out made
+    # such a link vanish from the census instead of counting as a label link (2026-11-29: pin 4
+    # of U8 unwired to R_PORT_1 scored as clean).
     labels = [{"name": pt["net"], "kind": "label", "x": P(pt["x"], pt["y"])[0],
-               "y": P(pt["x"], pt["y"])[1]} for pt in ports]
+               "y": P(pt["x"], pt["y"])[1]} for pt in list(ports) + list(captions)]
     return {"path": name, "parts": out_parts, "wires": [(a, b) for a, b, _ in segs],
             "labels": labels, "junctions": junctions}
 

@@ -1,0 +1,306 @@
+{
+ "measured": "2026-11-29",
+ "tool": ".claude/scripts/schcorpus.py",
+ "corpus": "14 KiCad projects, 9 houses; manifest: fixtures/schcorpus-manifest.json (sheets themselves stay in .tmp/schcorpus, not redistributed)",
+ "aggregate_equal_weight": {
+  "pull": {
+   "projects": 14,
+   "wired_share_median": 0.86,
+   "wired_share_range": [
+    0.47,
+    1.0
+   ],
+   "wired_dist_mm_median_of_project_medians": 21.0,
+   "perp_share_of_wired": 0.7,
+   "bends_of_wired(3=3+)": {
+    "0": 151,
+    "1": 328,
+    "2": 49,
+    "3": 114
+   },
+   "rail_own_vs_trunk": [
+    322,
+    394
+   ]
+  },
+  "series": {
+   "projects": 14,
+   "wired_share_median": 0.74,
+   "wired_share_range": [
+    0.24,
+    1.0
+   ],
+   "wired_dist_mm_median_of_project_medians": 18.4,
+   "perp_share_of_wired": 0.24,
+   "bends_of_wired(3=3+)": {
+    "0": 188,
+    "1": 93,
+    "2": 154,
+    "3": 43
+   },
+   "rail_own_vs_trunk": [
+    0,
+    0
+   ]
+  },
+  "decap": {
+   "projects": 14,
+   "wired_share_median": 0.42,
+   "wired_share_range": [
+    0.08,
+    1.0
+   ],
+   "wired_dist_mm_median_of_project_medians": 18.4,
+   "perp_share_of_wired": 0.81,
+   "bends_of_wired(3=3+)": {
+    "0": 9,
+    "1": 111,
+    "2": 49,
+    "3": 88
+   },
+   "rail_own_vs_trunk": [
+    406,
+    308
+   ]
+  }
+ },
+ "projects": {
+  "antmicro-kria-k26-devboard": {
+   "satellites": 407,
+   "style_per_sat": 15.74,
+   "wrong_symbols": 0,
+   "x_sig": 101,
+   "x_rail": 346,
+   "short_net_naming": {
+    "stub": 18,
+    "none": 117,
+    "on-wire": 31
+   }
+  },
+  "antmicro-stm32h7-renode-platform": {
+   "satellites": 277,
+   "style_per_sat": 17.25,
+   "wrong_symbols": 1,
+   "x_sig": 79,
+   "x_rail": 25,
+   "short_net_naming": {
+    "none": 84,
+    "on-wire": 16,
+    "stub": 14
+   }
+  },
+  "duet3d-exp-1hcl": {
+   "satellites": 127,
+   "style_per_sat": 18.14,
+   "wrong_symbols": 22,
+   "x_sig": 25,
+   "x_rail": 8,
+   "short_net_naming": {
+    "on-wire": 52,
+    "none": 10,
+    "stub": 20
+   }
+  },
+  "duet3d-mini5plus-ethernet": {
+   "satellites": 211,
+   "style_per_sat": 21.4,
+   "wrong_symbols": 55,
+   "x_sig": 44,
+   "x_rail": 58,
+   "short_net_naming": {
+    "on-wire": 110,
+    "stub": 64,
+    "none": 15
+   }
+  },
+  "gsg-cynthion": {
+   "satellites": 99,
+   "style_per_sat": 50.53,
+   "wrong_symbols": 2,
+   "x_sig": 252,
+   "x_rail": 36,
+   "short_net_naming": {
+    "none": 59,
+    "on-wire": 61,
+    "stub": 12
+   }
+  },
+  "gsg-hackrf-pro": {
+   "satellites": 298,
+   "style_per_sat": 25.97,
+   "wrong_symbols": 13,
+   "x_sig": 265,
+   "x_rail": 5,
+   "short_net_naming": {
+    "on-wire": 109,
+    "none": 79,
+    "stub": 39
+   }
+  },
+  "libresolar-bms-c1": {
+   "satellites": 104,
+   "style_per_sat": 24.18,
+   "wrong_symbols": 0,
+   "x_sig": 15,
+   "x_rail": 0,
+   "short_net_naming": {
+    "none": 32,
+    "stub": 11,
+    "on-wire": 4
+   }
+  },
+  "olimex-esp32-p4-devkit": {
+   "satellites": 96,
+   "style_per_sat": 22.02,
+   "wrong_symbols": 0,
+   "x_sig": 9,
+   "x_rail": 5,
+   "short_net_naming": {
+    "none": 19,
+    "on-wire": 15
+   }
+  },
+  "opulo-lumenpnp-mobo": {
+   "satellites": 117,
+   "style_per_sat": 17.0,
+   "wrong_symbols": 7,
+   "x_sig": 2,
+   "x_rail": 3,
+   "short_net_naming": {
+    "none": 30,
+    "stub": 1
+   }
+  },
+  "rpi-cm5io": {
+   "satellites": 39,
+   "style_per_sat": 20.03,
+   "wrong_symbols": 0,
+   "x_sig": 3,
+   "x_rail": 204,
+   "short_net_naming": {
+    "none": 12,
+    "on-wire": 3,
+    "stub": 1
+   }
+  },
+  "rpi-rp2350-minimal": {
+   "satellites": 31,
+   "style_per_sat": 15.15,
+   "wrong_symbols": 0,
+   "x_sig": 0,
+   "x_rail": 3,
+   "short_net_naming": {
+    "none": 4,
+    "on-wire": 3
+   }
+  },
+  "sparkfun-iot-redboard-rp2350": {
+   "satellites": 70,
+   "style_per_sat": 9.88,
+   "wrong_symbols": 0,
+   "x_sig": 13,
+   "x_rail": 36,
+   "short_net_naming": {
+    "none": 29,
+    "on-wire": 4,
+    "stub": 10
+   }
+  },
+  "sparkfun-xrp-controller": {
+   "satellites": 76,
+   "style_per_sat": 15.56,
+   "wrong_symbols": 0,
+   "x_sig": 30,
+   "x_rail": 83,
+   "short_net_naming": {
+    "none": 33,
+    "stub": 17
+   }
+  },
+  "usbarmory-mark-two-lan": {
+   "satellites": 169,
+   "style_per_sat": 16.44,
+   "wrong_symbols": 0,
+   "x_sig": 24,
+   "x_rail": 33,
+   "short_net_naming": {
+    "none": 27,
+    "on-wire": 24,
+    "stub": 14
+   }
+  }
+ },
+ "short_wired_net_naming_total": {
+  "stub": 221,
+  "none": 550,
+  "on-wire": 432
+ },
+ "power_symbol_dirs_total": {
+  "gnd:down": 1422,
+  "gnd:side": 135,
+  "supply:up": 532,
+  "supply:side": 70,
+  "supply:down": 10,
+  "gnd:up": 90
+ },
+ "ours_stratos2_compute_0ce25c1": {
+  "aggregate": {
+   "pull": {
+    "projects": 1,
+    "wired_share_median": 0.08,
+    "wired_share_range": [
+     0.08,
+     0.08
+    ],
+    "wired_dist_mm_median_of_project_medians": 68.4,
+    "perp_share_of_wired": 0.67,
+    "bends_of_wired(3=3+)": {
+     "2": 1,
+     "3": 2
+    },
+    "rail_own_vs_trunk": [
+     36,
+     1
+    ]
+   },
+   "series": {
+    "projects": 1,
+    "wired_share_median": 0.1,
+    "wired_share_range": [
+     0.1,
+     0.1
+    ],
+    "wired_dist_mm_median_of_project_medians": 68.5,
+    "perp_share_of_wired": 0.5,
+    "bends_of_wired(3=3+)": {
+     "2": 1,
+     "3": 1
+    },
+    "rail_own_vs_trunk": [
+     0,
+     0
+    ]
+   },
+   "decap": {
+    "projects": 1,
+    "wired_share_median": 0.0,
+    "wired_share_range": [
+     0.0,
+     0.0
+    ],
+    "wired_dist_mm_median_of_project_medians": null,
+    "perp_share_of_wired": null,
+    "bends_of_wired(3=3+)": {},
+    "rail_own_vs_trunk": [
+     41,
+     0
+    ]
+   }
+  },
+  "satellites": 101,
+  "style_per_sat": 29.1,
+  "wrong_symbols": 31,
+  "x_sig": 8,
+  "x_rail": 78
+ }
+}

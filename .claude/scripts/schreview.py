@@ -609,6 +609,7 @@ def _dir_of(m):
 
 
 def analyse(ir: dict, plan: dict, cache: dict):
+    schgen.configure(ir)
     parts = ir["parts"]
     placed = schpreview.synth_placed(parts, cache)
     build = (schgen.build_routed_wires if ir.get("auto_route")

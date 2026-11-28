@@ -1897,6 +1897,8 @@ def compile_plan(plan: dict, cache: dict) -> dict:
         ir["pages"] = plan["pages"]
     if plan.get("route"):
         ir["auto_route"] = True
+    if plan.get("net_names"):
+        ir["net_names"] = plan["net_names"]      # schgen.configure(): "spur" | "on-wire"
     return ir
 
 

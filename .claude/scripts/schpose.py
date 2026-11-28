@@ -138,7 +138,8 @@ def block_ir(ir: dict, blk: str) -> dict:
                     if n not in flags and (len(where.get(n, ())) > 1 or n in (ir.get("auto_ports") or []))})
     frame = next((f for f in ir.get("frames") or [] if f["name"] == blk), None)
     return {"parts": parts, "auto_ports": ports, "auto_flags": flags, "auto_route": True,
-            "frames": [dict(frame)] if frame else [], "pages": []}
+            "frames": [dict(frame)] if frame else [], "pages": [],
+            "net_names": ir.get("net_names") or "spur"}
 
 
 def problem(bir: dict, plan: dict, blk: str, cache: dict) -> dict:
@@ -361,6 +362,60 @@ def search(prob: dict, bir: dict, cache: dict, beam: int = BEAM) -> list[list[di
     return [[dict(pz, id=i) for i, pz in st[1]] for st in states]
 
 
+def descend(prob: dict, bir: dict, cache: dict, k: int = 6, passes: int = 2, log=print):
+    """Coordinate descent on the ROUTED score, from the current layout: one satellite at a time,
+    its k cheapest box-legal poses (given every other satellite where it now is) are routed and
+    the best is kept if it beats the incumbent. Returns [(label, assignment, metrics)] for every
+    accepted step."""
+    parts = {p["id"]: p for p in bir["parts"]}
+    obs = obstacles(prob, bir, cache)
+    sats = prob["sats"]
+    cur = {s["id"]: {"kind": "keep", "slot": 0, "x": s["orig"][0], "y": s["orig"][1],
+                     "rot": s["orig"][2], "id": s["id"]} for s in sats}
+
+    def occupied(skip):
+        boxes, corrs = [], []
+        for s in sats:
+            if s["id"] == skip:
+                continue
+            pz = cur[s["id"]]
+            boxes += footprint(cache, parts[s["id"]], pz, s, bir["auto_flags"])
+            if pz["kind"] != "keep":
+                corrs.append(_seg_box(*pz["line"]))
+        return boxes, corrs
+
+    best = score(apply(bir, list(cur.values())), cache)
+    steps = [("current", list(cur.values()), best)]
+    log(f"  descend start {best['score']}")
+    for it in range(passes):
+        moved = False
+        for s in sats:
+            boxes, corrs = occupied(s["id"])
+            legal = []
+            for pz in poses(cache, parts[s["id"]], s, prob["icpins"][s["icpin"]])[1:]:
+                fp = footprint(cache, parts[s["id"]], pz, s, bir["auto_flags"])
+                corr = _seg_box(*pz["line"])
+                if any(_box_hit(b, o, CLEAR) for b in fp for o in obs):
+                    continue
+                if any(_box_hit(b, o) for b in fp for o in boxes + corrs):
+                    continue
+                if any(_box_hit(corr, o) for o in boxes) or any(_box_hit(corr, o) for o in obs[1:]):
+                    continue
+                legal.append(pz)
+            legal.sort(key=lambda z: z["slot"])
+            for pz in legal[:k]:
+                trial = dict(cur)
+                trial[s["id"]] = dict(pz, id=s["id"])
+                m = score(apply(bir, list(trial.values())), cache)
+                if m["lint"] == 0 and m["score"] < best["score"] - 0.5:
+                    best, cur, moved = m, trial, True
+                    log(f"  {s['id']:10} -> {pz['kind']} slot {pz['slot']}: {m['score']}")
+                    steps.append((f"step{len(steps)}", list(cur.values()), m))
+        if not moved:
+            break
+    return steps
+
+
 # --------------------------------------------------------------------------- route + score
 
 def apply(bir: dict, assignment: list[dict]) -> dict:
@@ -410,15 +465,18 @@ def score(sub: dict, cache: dict) -> dict:
             h2 = abs(a2[1] - b2[1]) < sc.EPS
             if h1 != h2:
                 bends += 1
-    xs = sc.crossings(sh)
+    xs, xr = sc.crossings_split(sh)
     xy = [(q["x"], q["y"]) for part in sh["parts"] for q in part["pins"]]
     area = ((max(x for x, _ in xy) - min(x for x, _ in xy)) *
             (max(y for _, y in xy) - min(y for _, y in xy))) if xy else 0
     fallback = sum(1 for line in log.splitlines() if "label fallback" in line)
-    total = (W_LEN * length + W_BEND * bends + W_LABEL * label_links + W_CROSS * xs
-             + W_FLAGDIR * flags_bad + W_AREA * area)
+    # the CALIBRATED terms (schcorpus.style_score: 13 of 14 professional projects score
+    # neater than our compute sheet on them), totalled -- every candidate of a block has the
+    # same satellites -- plus a small area term so equal drawings prefer the compact one
+    total = (sum(sc.sat_cost(r) for r in rows) + sc.C_FLAG_WRONG * flags_bad
+             + sc.C_X_SIG * xs + sc.C_X_RAIL * xr + W_AREA * area)
     return {"score": round(total, 1), "lint": lint, "wire_mm": round(length, 1), "bends": bends,
-            "label_links": label_links, "crossings": xs, "flags_wrong_way": flags_bad,
+            "label_links": label_links, "crossings": xs, "x_rail": xr, "flags_wrong_way": flags_bad,
             "area_mm2": round(area), "fallback_lines": fallback, "svg": svg, "log": log}
 
 
@@ -468,10 +526,12 @@ async function accept(name){{
     return p
 
 
-def run(board: str, blk: str, top: int) -> int:
+def run(board: str, blk: str, top: int, net_names: str = "") -> int:
     import schreview
     ir, plan, cache = load(board)
     bir = block_ir(ir, blk)
+    if net_names:
+        bir["net_names"] = net_names
     prob = problem(bir, plan, blk, cache)
     out = REPO / ".tmp" / "schlab" / board / blk
     out.mkdir(parents=True, exist_ok=True)
@@ -491,6 +551,11 @@ def run(board: str, blk: str, top: int) -> int:
         if len(cands) > top:
             break
     frame = (bir["frames"] or [{}])[0]
+    t = time.time()
+    steps = descend(prob, bir, cache)
+    print(f"descent: {len(steps) - 1} accepted move(s) in {time.time() - t:.0f}s")
+    if len(steps) > 1:
+        cands.insert(1, {"name": "descent", "assign": steps[-1][1]})
     for c in cands:
         sub = apply(bir, c["assign"])
         m = score(sub, cache)
@@ -534,9 +599,10 @@ def main() -> int:
     ap.add_argument("board")
     ap.add_argument("--block", required=True)
     ap.add_argument("--top", type=int, default=8)
+    ap.add_argument("--net-names", default="", help="override the IR's naming mode: spur | on-wire")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    return run(a.board, a.block, a.top)
+    return run(a.board, a.block, a.top, a.net_names)
 
 
 if __name__ == "__main__":

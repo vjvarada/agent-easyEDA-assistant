@@ -132,6 +132,7 @@ def _plan_flags_survive(ir_path: pathlib.Path, ir: dict) -> list[str]:
 
 def check(ir_path: pathlib.Path) -> list[str]:
     ir = json.loads(ir_path.read_text(encoding="utf-8"))
+    schgen.configure(ir)
     cache = schpreview.load_cache()
     parts = ir["parts"]
     placed = schpreview.synth_placed(parts, cache)

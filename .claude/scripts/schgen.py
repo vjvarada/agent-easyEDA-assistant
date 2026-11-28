@@ -1117,6 +1117,22 @@ GROUP_TAP = 450    # longest perpendicular tap into that trunk
 SMALL_PART_PINS = 2   # "a two-pin component" -- passive, connector, diode
 # a routed link longer than this x its direct (Manhattan) distance + slack is a contortion
 DETOUR_FACTOR = 1.5
+
+# How a short WIRED signal net shows its one visible name (standing rule 9: exactly one).
+# "spur": a port on a stub off the wire (the default since 2026-08). "on-wire": a caption ON
+# the wire at the satellite's end, for groups of <= ON_WIRE_MAX_PINS pins. Measured 2026-11-29
+# (schcorpus.net_naming, 14 professional KiCad projects, 1203 nets wired end to end with 2-3
+# pins): 46 % unnamed, 36 % named on the wire, 18 % on a stub. The spur is the least common
+# professional form, and on stratos2-compute every link the pose search wired gained a spur
+# that crossed its neighbours. Opt-in per board: plan/IR key "net_names": "on-wire".
+NAME_STYLE = "spur"
+ON_WIRE_MAX_PINS = 3
+
+
+def configure(ir: dict) -> None:
+    """Per-IR solver options. Every entry point that routes an IR calls this first."""
+    global NAME_STYLE
+    NAME_STYLE = ir.get("net_names") or "spur"
 DETOUR_SLACK = 60     # two stub lengths: a clean L-route never comes near it
 # a pin whose partner lies more than this BEHIND its exit direction faces away from it:
 # the wire must wrap the part's own body (C_TMR on stratos2-compute, owner-caught 2026-11-29)
@@ -1831,9 +1847,18 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
 
     # Every routed node now gets its one name, on a spur off its own tee.
     need_spur = set(grouped)      # a wired group carries its name on a spur
-    spurred, fell_back = 0, []
+    spurred, fell_back, on_wire = 0, [], 0
     for net, blk in sorted(need_spur, key=lambda k: (k[0], str(k[1]))):
         if not net_ends.get((net, blk)):
+            continue
+        ends_nb = net_ends[(net, blk)]
+        if (NAME_STYLE == "on-wire" and net not in flag_kind
+                and len(ends_nb) <= ON_WIRE_MAX_PINS):
+            # the name sits ON the wire, at the end on the smallest part (the satellite),
+            # so the IC's pin row stays clear
+            e = min(ends_nb, key=lambda e: len((by_id.get(e[5]) or {}).get("pins") or {}))
+            _label_end(net, e)
+            on_wire += 1
             continue
         got = _junction_port(net, wires, boxes, drawn, foreign_pins,
                              blk_bounds.get(_base_blk(blk)), flag_kind)
@@ -1861,6 +1886,8 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
             fell_back.append(f"{net}@{blk}")
     if spurred:
         print(f"  node ports: {spurred} junction spur(s)")
+    if on_wire:
+        print(f"  node names: {on_wire} on the wire (net_names=on-wire)")
     if fell_back:
         print(f"  warn - {len(fell_back)} node(s) took a caption instead of a "
               f"port (no clear spur): {', '.join(fell_back)}")
@@ -3098,6 +3125,7 @@ def main(argv: list[str]) -> int:
         return 2
     ir_path = pathlib.Path(argv[1])
     ir = json.loads(ir_path.read_text())
+    configure(ir)
     parts = ir["parts"]
 
     if "--repair" in argv:

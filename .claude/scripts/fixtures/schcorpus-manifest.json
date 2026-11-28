@@ -1,0 +1,1667 @@
+[
+ {
+  "slug": "rpi-cm5io",
+  "house": "Raspberry Pi",
+  "board": "Compute Module 5 IO Board",
+  "repo_url": null,
+  "commit_sha": null,
+  "release_archive": "cm5io.zip (on disk, pre-existing; origin URL not recorded)",
+  "release_archive_sha256": "48b14a6757b0edc0ac110331445f35a4212b5ce432bdcec6605c99431b59496b",
+  "license": "see README",
+  "license_file": null,
+  "kicad_file_version": [
+   "20250114"
+  ],
+  "generator": [
+   "eeschema 9.0"
+  ],
+  "kicad_sch": [
+   "CM5_GPIO.kicad_sch",
+   "CM5_HighSpeed.kicad_sch",
+   "CM5IO.kicad_sch",
+   "PCIe-M2.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "CM5_GPIO.kicad_sch",
+    "symbol_instances": 44,
+    "power_symbol_instances": 15
+   },
+   {
+    "path": "CM5_HighSpeed.kicad_sch",
+    "symbol_instances": 36,
+    "power_symbol_instances": 17
+   },
+   {
+    "path": "CM5IO.kicad_sch",
+    "symbol_instances": 15,
+    "power_symbol_instances": 3
+   },
+   {
+    "path": "PCIe-M2.kicad_sch",
+    "symbol_instances": 39,
+    "power_symbol_instances": 15
+   }
+  ],
+  "total_symbol_instances": 134,
+  "power_symbol_instances": 50,
+  "non_power_symbol_instances": 84,
+  "wire_segments": 705,
+  "labels": 351,
+  "missing_sheet_files": [],
+  "other_files": [
+   "CM5IO.kicad_pro",
+   "CM5IO.kicad_sym",
+   "README.TXT",
+   "cm5io.zip"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle_USB2.0_16P"
+   ],
+   "esd_tvs": [
+    "TPD4EUSB30"
+   ],
+   "buck_regulator": [
+    "AP3441SHE-7B"
+   ],
+   "load_switch_efuse_ideal_diode": [
+    "RT9742GGJ5",
+    "RT9742SNGV",
+    "AP22653W6"
+   ],
+   "micro_sd": [
+    "Micro_SD_Card_Det2"
+   ],
+   "crystal_osc": [
+    "ASEK-32.768KHZ-L-R-T"
+   ],
+   "mcu_soc": [
+    "ComputeModule5-CM5"
+   ],
+   "led": [
+    "Device:LED"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ],
+   "other": {
+    "ethernet": [
+     "MagJack-A70-112-331N126"
+    ]
+   }
+  },
+  "notes": "Pre-existing; not re-fetched. README.TXT: created in KiCad 9."
+ },
+ {
+  "slug": "rpi-rp2350-minimal",
+  "house": "Raspberry Pi",
+  "board": "RP2350A QFN-60 minimal design R4",
+  "repo_url": null,
+  "commit_sha": null,
+  "release_archive": null,
+  "license": "see README",
+  "license_file": null,
+  "kicad_file_version": [
+   "20260306"
+  ],
+  "generator": [
+   "eeschema 10.0"
+  ],
+  "kicad_sch": [
+   "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "RPI-RP2350A-MINIMAL_R4-S1.kicad_sch",
+    "symbol_instances": 87,
+    "power_symbol_instances": 41
+   }
+  ],
+  "total_symbol_instances": 87,
+  "power_symbol_instances": 41,
+  "non_power_symbol_instances": 46,
+  "wire_segments": 346,
+  "labels": 94,
+  "missing_sheet_files": [],
+  "other_files": [
+   "RPI-RP2350A-MINIMAL_R4-S1.kicad_pro"
+  ],
+  "circuit_types": {
+   "ldo": [
+    "NCP1117ST33T3G"
+   ],
+   "crystal_osc": [
+    "12MHz crystal (RP-01G8X7-GS352B)"
+   ],
+   "mcu_soc": [
+    "RP2350A"
+   ],
+   "other": {
+    "usb_connector_not_c": [
+     "10103594-0001LF (micro-USB)"
+    ]
+   }
+  },
+  "notes": "Pre-existing; not re-fetched. File version 20260306 / eeschema 10.0 (saved by KiCad 10). Uses RPi database-library lib_ids. No LEDs or test points."
+ },
+ {
+  "slug": "sparkfun-iot-redboard-rp2350",
+  "house": "SparkFun",
+  "board": "IoT RedBoard RP2350",
+  "repo_url": "https://github.com/sparkfun/SparkFun_IoT_RedBoard-RP2350",
+  "commit_sha": "46926c417395f6b195cc8077b2b0012884b60475",
+  "repo_subdir": "Hardware",
+  "license": "CC-BY-SA-4.0 (hardware, per LICENSE.md)",
+  "license_file": "LICENSE.md",
+  "kicad_file_version": [
+   "20231120"
+  ],
+  "generator": [
+   "eeschema 8.0"
+  ],
+  "kicad_sch": [
+   "core.kicad_sch",
+   "peripherals.kicad_sch",
+   "power.kicad_sch",
+   "SparkFun_IoT_RedBoard-RP2350.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "core.kicad_sch",
+    "symbol_instances": 90,
+    "power_symbol_instances": 44
+   },
+   {
+    "path": "peripherals.kicad_sch",
+    "symbol_instances": 44,
+    "power_symbol_instances": 21
+   },
+   {
+    "path": "power.kicad_sch",
+    "symbol_instances": 78,
+    "power_symbol_instances": 43
+   },
+   {
+    "path": "SparkFun_IoT_RedBoard-RP2350.kicad_sch",
+    "symbol_instances": 67,
+    "power_symbol_instances": 28
+   }
+  ],
+  "total_symbol_instances": 279,
+  "power_symbol_instances": 136,
+  "non_power_symbol_instances": 143,
+  "wire_segments": 616,
+  "labels": 188,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE.md",
+   "SparkFun_IoT_RedBoard-RP2350.kicad_pro",
+   "_source.json"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle",
+    "5.1k x2 on the receptacle sheet (CC role not verified)"
+   ],
+   "esd_tvs": [
+    "D_TVS_ESD_USB = DT1042-04SO"
+   ],
+   "buck_regulator": [
+    "AP63357DV-7"
+   ],
+   "ldo": [
+    "RT9080-3.3"
+   ],
+   "load_switch_efuse_ideal_diode": [
+    "LM66200"
+   ],
+   "micro_sd": [
+    "microSD_PushPush"
+   ],
+   "crystal_osc": [
+    "Crystal_12MHz_2.5x2.0mm"
+   ],
+   "mcu_soc": [
+    "RP2350B"
+   ],
+   "led": [
+    "WS2812B_2020",
+    "LED_0603 R/Y/B"
+   ],
+   "test_point": [
+    "TestPoint_1.0mm"
+   ],
+   "other": {
+    "battery_charger": [
+     "MCP73831",
+     "MAX17048 fuel gauge"
+    ]
+   }
+  },
+  "notes": ""
+ },
+ {
+  "slug": "sparkfun-xrp-controller",
+  "house": "SparkFun",
+  "board": "XRP Controller (RP2350)",
+  "repo_url": "https://github.com/sparkfun/SparkFun_XRP_Controller",
+  "commit_sha": "86c4cd7fbc40c49308ec9d28007809906f18eec3",
+  "repo_subdir": "Hardware",
+  "license": "CC-BY-SA-4.0 (hardware, per LICENSE.md)",
+  "license_file": "LICENSE.md",
+  "kicad_file_version": [
+   "20231120"
+  ],
+  "generator": [
+   "eeschema 8.0"
+  ],
+  "kicad_sch": [
+   "connectors.kicad_sch",
+   "core.kicad_sch",
+   "peripherals.kicad_sch",
+   "power.kicad_sch",
+   "SparkFun_XRP_Controller.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "connectors.kicad_sch",
+    "symbol_instances": 84,
+    "power_symbol_instances": 51
+   },
+   {
+    "path": "core.kicad_sch",
+    "symbol_instances": 78,
+    "power_symbol_instances": 42
+   },
+   {
+    "path": "peripherals.kicad_sch",
+    "symbol_instances": 125,
+    "power_symbol_instances": 55
+   },
+   {
+    "path": "power.kicad_sch",
+    "symbol_instances": 68,
+    "power_symbol_instances": 31
+   },
+   {
+    "path": "SparkFun_XRP_Controller.kicad_sch",
+    "symbol_instances": 12,
+    "power_symbol_instances": 0
+   }
+  ],
+  "total_symbol_instances": 367,
+  "power_symbol_instances": 179,
+  "non_power_symbol_instances": 188,
+  "wire_segments": 774,
+  "labels": 216,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE.md",
+   "SparkFun_XRP_Controller.kicad_pro",
+   "_source.json"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle",
+    "5.1k x2 on the receptacle sheet (CC role not verified)"
+   ],
+   "esd_tvs": [
+    "D_TVS_ESD_USB = DT1042-04SO"
+   ],
+   "buck_regulator": [
+    "AP63357DV-7"
+   ],
+   "ldo": [
+    "RT9080-3.3"
+   ],
+   "crystal_osc": [
+    "Crystal_12MHz_2.5x2.0mm"
+   ],
+   "mcu_soc": [
+    "RP2350B"
+   ],
+   "led": [
+    "WS2812B_2020",
+    "LED_0603"
+   ],
+   "test_point": [
+    "TestPoint_1.0mm"
+   ],
+   "other": {
+    "stepper_or_motor_driver": [
+     "DRV8411A x2"
+    ]
+   }
+  },
+  "notes": "Repo also holds an Eagle 'Hardware (Beta)' design (not fetched); KiCad Hardware/ only, Production/ panel project skipped."
+ },
+ {
+  "slug": "gsg-cynthion",
+  "house": "Great Scott Gadgets",
+  "board": "Cynthion",
+  "repo_url": "https://github.com/greatscottgadgets/cynthion-hardware",
+  "commit_sha": "babfb2332e1cb94ea850381e27483d200ad8a1c9",
+  "repo_subdir": ".",
+  "license": "CERN-OHL-P-2.0",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20230121"
+  ],
+  "generator": [
+   "eeschema"
+  ],
+  "kicad_sch": [
+   "aux_port.kicad_sch",
+   "bank0_1.kicad_sch",
+   "bank2_3.kicad_sch",
+   "bank6_7.kicad_sch",
+   "bank8_configuration.kicad_sch",
+   "clock_misc.kicad_sch",
+   "control_port.kicad_sch",
+   "cynthion.kicad_sch",
+   "debugger.kicad_sch",
+   "expansion.kicad_sch",
+   "indicators_buttons.kicad_sch",
+   "power_distribution.kicad_sch",
+   "power_supplies.kicad_sch",
+   "ram.kicad_sch",
+   "target_port.kicad_sch",
+   "type_c.kicad_sch",
+   "usb_phy.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "aux_port.kicad_sch",
+    "symbol_instances": 10,
+    "power_symbol_instances": 4
+   },
+   {
+    "path": "bank0_1.kicad_sch",
+    "symbol_instances": 13,
+    "power_symbol_instances": 11
+   },
+   {
+    "path": "bank2_3.kicad_sch",
+    "symbol_instances": 18,
+    "power_symbol_instances": 16
+   },
+   {
+    "path": "bank6_7.kicad_sch",
+    "symbol_instances": 31,
+    "power_symbol_instances": 29
+   },
+   {
+    "path": "bank8_configuration.kicad_sch",
+    "symbol_instances": 32,
+    "power_symbol_instances": 13
+   },
+   {
+    "path": "clock_misc.kicad_sch",
+    "symbol_instances": 24,
+    "power_symbol_instances": 6
+   },
+   {
+    "path": "control_port.kicad_sch",
+    "symbol_instances": 28,
+    "power_symbol_instances": 12
+   },
+   {
+    "path": "cynthion.kicad_sch",
+    "symbol_instances": 1,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "debugger.kicad_sch",
+    "symbol_instances": 30,
+    "power_symbol_instances": 14
+   },
+   {
+    "path": "expansion.kicad_sch",
+    "symbol_instances": 23,
+    "power_symbol_instances": 15
+   },
+   {
+    "path": "indicators_buttons.kicad_sch",
+    "symbol_instances": 51,
+    "power_symbol_instances": 8
+   },
+   {
+    "path": "power_distribution.kicad_sch",
+    "symbol_instances": 108,
+    "power_symbol_instances": 21
+   },
+   {
+    "path": "power_supplies.kicad_sch",
+    "symbol_instances": 95,
+    "power_symbol_instances": 39
+   },
+   {
+    "path": "ram.kicad_sch",
+    "symbol_instances": 14,
+    "power_symbol_instances": 5
+   },
+   {
+    "path": "target_port.kicad_sch",
+    "symbol_instances": 19,
+    "power_symbol_instances": 7
+   },
+   {
+    "path": "type_c.kicad_sch",
+    "symbol_instances": 28,
+    "power_symbol_instances": 14
+   },
+   {
+    "path": "usb_phy.kicad_sch",
+    "symbol_instances": 24,
+    "power_symbol_instances": 11
+   }
+  ],
+  "total_symbol_instances": 549,
+  "power_symbol_instances": 225,
+  "non_power_symbol_instances": 324,
+  "wire_segments": 1644,
+  "labels": 404,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE",
+   "_source.json",
+   "cynthion.kicad_pro",
+   "libraries/fpgas_and_processors.kicad_sym",
+   "libraries/support_hardware.kicad_sym",
+   "libraries/usb.kicad_sym"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle_USB2.0 x3"
+   ],
+   "usb_c_controller_or_mux": [
+    "FUSB302BMPX",
+    "PI3USB102G (TC7USB42MU symbol)"
+   ],
+   "esd_tvs": [
+    "PESD36VS1UL",
+    "TVS zeners"
+   ],
+   "ldo": [
+    "AP7361EA-33",
+    "MIC5504-1.8/2.5"
+   ],
+   "crystal_osc": [
+    "DSC60xx 60 MHz",
+    "Crystal_SMD_3225"
+   ],
+   "mcu_soc": [
+    "ECP5 LFE5U-12F",
+    "ATSAMD11D14A"
+   ],
+   "led": [
+    "Device:LED"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ],
+   "other": {
+    "power_monitor": [
+     "PAC1954 power monitor"
+    ],
+    "discrete_pmos": [
+     "SiA449DJ PMOS x6"
+    ]
+   }
+  },
+  "notes": ""
+ },
+ {
+  "slug": "gsg-hackrf-pro",
+  "house": "Great Scott Gadgets",
+  "board": "HackRF Pro (praline)",
+  "repo_url": "https://github.com/greatscottgadgets/hackrf-pro",
+  "commit_sha": "d81df76e48468b8386a086e83817e78617cdb692",
+  "repo_subdir": ".",
+  "license": "CERN-OHL-P-2.0",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20250114"
+  ],
+  "generator": [
+   "eeschema 9.0"
+  ],
+  "kicad_sch": [
+   "adc-dac.kicad_sch",
+   "baseband.kicad_sch",
+   "clock.kicad_sch",
+   "fpga.kicad_sch",
+   "frontend.kicad_sch",
+   "image_reject.kicad_sch",
+   "mcu.kicad_sch",
+   "mixer.kicad_sch",
+   "power.kicad_sch",
+   "praline.kicad_sch",
+   "switch_control.kicad_sch",
+   "usb.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "adc-dac.kicad_sch",
+    "symbol_instances": 88,
+    "power_symbol_instances": 29
+   },
+   {
+    "path": "baseband.kicad_sch",
+    "symbol_instances": 61,
+    "power_symbol_instances": 22
+   },
+   {
+    "path": "clock.kicad_sch",
+    "symbol_instances": 71,
+    "power_symbol_instances": 26
+   },
+   {
+    "path": "fpga.kicad_sch",
+    "symbol_instances": 57,
+    "power_symbol_instances": 18
+   },
+   {
+    "path": "frontend.kicad_sch",
+    "symbol_instances": 114,
+    "power_symbol_instances": 42
+   },
+   {
+    "path": "image_reject.kicad_sch",
+    "symbol_instances": 37,
+    "power_symbol_instances": 16
+   },
+   {
+    "path": "mcu.kicad_sch",
+    "symbol_instances": 151,
+    "power_symbol_instances": 63
+   },
+   {
+    "path": "mixer.kicad_sch",
+    "symbol_instances": 116,
+    "power_symbol_instances": 39
+   },
+   {
+    "path": "power.kicad_sch",
+    "symbol_instances": 182,
+    "power_symbol_instances": 84
+   },
+   {
+    "path": "praline.kicad_sch",
+    "symbol_instances": 18,
+    "power_symbol_instances": 9
+   },
+   {
+    "path": "switch_control.kicad_sch",
+    "symbol_instances": 54,
+    "power_symbol_instances": 20
+   },
+   {
+    "path": "usb.kicad_sch",
+    "symbol_instances": 18,
+    "power_symbol_instances": 8
+   }
+  ],
+  "total_symbol_instances": 967,
+  "power_symbol_instances": 376,
+  "non_power_symbol_instances": 591,
+  "wire_segments": 1859,
+  "labels": 535,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE",
+   "_source.json",
+   "praline.kicad_pro",
+   "praline.kicad_sym"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle_USB2.0_16P"
+   ],
+   "esd_tvs": [
+    "D3V3XA4B10LP",
+    "PESD5V0H1BSFYL",
+    "D_TVS"
+   ],
+   "buck_regulator": [
+    "TPS62410"
+   ],
+   "ldo": [
+    "XC6206P252MR"
+   ],
+   "load_switch_efuse_ideal_diode": [
+    "AP22652W6-7 (BD2243G symbol)"
+   ],
+   "crystal_osc": [
+    "MCU/RTC crystals",
+    "TG2520SMN TCXO",
+    "Si5351C"
+   ],
+   "mcu_soc": [
+    "LPC4330FET180",
+    "ICE40UP5K"
+   ],
+   "led": [
+    "Device:LED",
+    "LED_Dual_AKAK"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ]
+  },
+  "notes": "Mostly RF; many rail-flag symbols (VAA, 2V5RF ...)."
+ },
+ {
+  "slug": "duet3d-mini5plus-ethernet",
+  "house": "Duet3D",
+  "board": "Duet 3 Mini 5+ Ethernet v1.03 (KiCad folder labelled v1.02)",
+  "repo_url": "https://github.com/Duet3D/Duet3-Mini5plus",
+  "commit_sha": "1dc1976f196fb968a4140397219c87f2c80efc38",
+  "repo_subdir": "v1.03_Ethernet/Duet3_5+_Ethernet_v1.02_KiCAD",
+  "license": "CERN-OHL-S-2.0 + Additional Duet3D Licence Terms (per LICENSE)",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20231120"
+  ],
+  "generator": [
+   "eeschema 8.0"
+  ],
+  "kicad_sch": [
+   "Comms.kicad_sch",
+   "Duet3_5+_Ethernet.kicad_sch",
+   "FETsBuffers.kicad_sch",
+   "Headers.kicad_sch",
+   "io.kicad_sch",
+   "Power.kicad_sch",
+   "Processor.kicad_sch",
+   "Stepper_Drv.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "Comms.kicad_sch",
+    "symbol_instances": 65,
+    "power_symbol_instances": 17
+   },
+   {
+    "path": "Duet3_5+_Ethernet.kicad_sch",
+    "symbol_instances": 0,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "FETsBuffers.kicad_sch",
+    "symbol_instances": 72,
+    "power_symbol_instances": 16
+   },
+   {
+    "path": "Headers.kicad_sch",
+    "symbol_instances": 80,
+    "power_symbol_instances": 15
+   },
+   {
+    "path": "io.kicad_sch",
+    "symbol_instances": 41,
+    "power_symbol_instances": 7
+   },
+   {
+    "path": "Power.kicad_sch",
+    "symbol_instances": 79,
+    "power_symbol_instances": 8
+   },
+   {
+    "path": "Processor.kicad_sch",
+    "symbol_instances": 97,
+    "power_symbol_instances": 12
+   },
+   {
+    "path": "Stepper_Drv.kicad_sch",
+    "symbol_instances": 141,
+    "power_symbol_instances": 37
+   }
+  ],
+  "total_symbol_instances": 575,
+  "power_symbol_instances": 112,
+  "non_power_symbol_instances": 463,
+  "wire_segments": 2002,
+  "labels": 645,
+  "missing_sheet_files": [],
+  "other_files": [
+   "Duet3_5+_Ethernet.kicad_pro",
+   "LICENSE",
+   "_source.json"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle_USB2.0_16pin"
+   ],
+   "esd_tvs": [
+    "TPD4S012",
+    "D_TVS_3.3V/5V"
+   ],
+   "buck_regulator": [
+    "TS30041 x2 (TS30042 symbol)"
+   ],
+   "ldo": [
+    "AP7366-W5-7 (AP2127K-ADJ symbol)"
+   ],
+   "can_transceiver": [
+    "MCP2542FD"
+   ],
+   "micro_sd": [
+    "uSD_Socket"
+   ],
+   "crystal_osc": [
+    "TSX-3225 25 MHz"
+   ],
+   "mcu_soc": [
+    "ATSAME54P20A"
+   ],
+   "led": [
+    "Device:LED"
+   ],
+   "test_point": [
+    "TP test-pad symbols"
+   ],
+   "other": {
+    "stepper_or_motor_driver": [
+     "TMC2209 x5"
+    ],
+    "ethernet": [
+     "KSZ8081RNACA",
+     "RJ45+MAG"
+    ],
+    "mosfet_outputs": [
+     "AO3400A",
+     "AOD4184A",
+     "IPD036N04L"
+    ]
+   }
+  },
+  "notes": "v1.02_wifi variant in repo not fetched."
+ },
+ {
+  "slug": "duet3d-exp-1hcl",
+  "house": "Duet3D",
+  "board": "Duet 3 Expansion 1HCL v1.0a (CAN-FD closed-loop stepper)",
+  "repo_url": "https://github.com/Duet3D/Duet3-Expansion-1HCL",
+  "commit_sha": "f5f44571b46712eafe94cc779a074b830e449612",
+  "repo_subdir": "v1.0a/CAD",
+  "license": "CERN-OHL-S-2.0 + Additional Duet3D Licence Terms (per LICENSE)",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20211123"
+  ],
+  "generator": [
+   "eeschema"
+  ],
+  "kicad_sch": [
+   "Duet3_Exp_1HCL.kicad_sch",
+   "Headers.kicad_sch",
+   "Power.kicad_sch",
+   "Processor.kicad_sch",
+   "Stepper_Drv.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "Duet3_Exp_1HCL.kicad_sch",
+    "symbol_instances": 0,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "Headers.kicad_sch",
+    "symbol_instances": 46,
+    "power_symbol_instances": 8
+   },
+   {
+    "path": "Power.kicad_sch",
+    "symbol_instances": 59,
+    "power_symbol_instances": 6
+   },
+   {
+    "path": "Processor.kicad_sch",
+    "symbol_instances": 64,
+    "power_symbol_instances": 11
+   },
+   {
+    "path": "Stepper_Drv.kicad_sch",
+    "symbol_instances": 101,
+    "power_symbol_instances": 16
+   }
+  ],
+  "total_symbol_instances": 270,
+  "power_symbol_instances": 41,
+  "non_power_symbol_instances": 229,
+  "wire_segments": 932,
+  "labels": 275,
+  "missing_sheet_files": [],
+  "other_files": [
+   "Duet3_Exp_1HCL.kicad_pro",
+   "LICENSE",
+   "_source.json"
+  ],
+  "circuit_types": {
+   "esd_tvs": [
+    "D_TVS_3.3V/5V"
+   ],
+   "buck_regulator": [
+    "MAX15062C",
+    "TS30041"
+   ],
+   "ldo": [
+    "AP7366-33W5-7"
+   ],
+   "can_transceiver": [
+    "MCP2542FD",
+    "RJ12 CAN_IN/CAN_OUT"
+   ],
+   "crystal_osc": [
+    "TSX-3225 25 MHz"
+   ],
+   "mcu_soc": [
+    "ATSAME51G19A"
+   ],
+   "led": [
+    "Device:LED"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ],
+   "other": {
+    "stepper_or_motor_driver": [
+     "TMC2160 + SIZ250DT FETs",
+     "0R05 kelvin sense"
+    ]
+   }
+  },
+  "notes": "No USB-C. KiCad 6 file version (20211123)."
+ },
+ {
+  "slug": "antmicro-stm32h7-renode-platform",
+  "house": "Antmicro",
+  "board": "STM32H7 Renode reference platform",
+  "repo_url": "https://github.com/antmicro/stm32h7-renode-reference-platform",
+  "commit_sha": "d310559a53ee0968312c8d0c203e4dca83eeb8ea",
+  "repo_subdir": ".",
+  "license": "Apache-2.0",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20260306"
+  ],
+  "generator": [
+   "eeschema 10.0"
+  ],
+  "kicad_sch": [
+   "can.kicad_sch",
+   "debug-usb-c.kicad_sch",
+   "eth.kicad_sch",
+   "expansion.kicad_sch",
+   "ios.kicad_sch",
+   "mcu.kicad_sch",
+   "power.kicad_sch",
+   "sensors.kicad_sch",
+   "spi-flash.kicad_sch",
+   "stm32h7-renode-reference-platform.kicad_sch",
+   "usb-c.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "can.kicad_sch",
+    "symbol_instances": 51,
+    "power_symbol_instances": 23
+   },
+   {
+    "path": "debug-usb-c.kicad_sch",
+    "symbol_instances": 135,
+    "power_symbol_instances": 46
+   },
+   {
+    "path": "eth.kicad_sch",
+    "symbol_instances": 64,
+    "power_symbol_instances": 21
+   },
+   {
+    "path": "expansion.kicad_sch",
+    "symbol_instances": 10,
+    "power_symbol_instances": 4
+   },
+   {
+    "path": "ios.kicad_sch",
+    "symbol_instances": 67,
+    "power_symbol_instances": 22
+   },
+   {
+    "path": "mcu.kicad_sch",
+    "symbol_instances": 162,
+    "power_symbol_instances": 75
+   },
+   {
+    "path": "power.kicad_sch",
+    "symbol_instances": 55,
+    "power_symbol_instances": 24
+   },
+   {
+    "path": "sensors.kicad_sch",
+    "symbol_instances": 53,
+    "power_symbol_instances": 20
+   },
+   {
+    "path": "spi-flash.kicad_sch",
+    "symbol_instances": 27,
+    "power_symbol_instances": 7
+   },
+   {
+    "path": "stm32h7-renode-reference-platform.kicad_sch",
+    "symbol_instances": 13,
+    "power_symbol_instances": 1
+   },
+   {
+    "path": "usb-c.kicad_sch",
+    "symbol_instances": 62,
+    "power_symbol_instances": 25
+   }
+  ],
+  "total_symbol_instances": 699,
+  "power_symbol_instances": 268,
+  "non_power_symbol_instances": 431,
+  "wire_segments": 1590,
+  "labels": 417,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE",
+   "_source.json",
+   "stm32h7-renode-reference-platform.kicad_pro"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB-C GCT USB4105-GF-A x2"
+   ],
+   "usb_c_controller_or_mux": [
+    "FUSB303B"
+   ],
+   "esd_tvs": [
+    "TPD4E05U06",
+    "TPD2E009",
+    "PESD5Z5.0F",
+    "UCLAMP3301H",
+    "ESD2CAN24"
+   ],
+   "buck_regulator": [
+    "TPS62A06DRLR"
+   ],
+   "ldo": [
+    "NCP718BSN330T1G"
+   ],
+   "load_switch_efuse_ideal_diode": [
+    "AP22615BWU-7"
+   ],
+   "can_transceiver": [
+    "TCAN3414DR x2"
+   ],
+   "crystal_osc": [
+    "ABM8G 12 MHz",
+    "ECX-31B 32.768 kHz",
+    "ECS-2016MV 25 MHz osc"
+   ],
+   "mcu_soc": [
+    "STM32H753XIH6"
+   ],
+   "led": [
+    "LED_G_0603",
+    "LED_RGB_2525"
+   ],
+   "test_point": [
+    "TP_1mm_SMD x28",
+    "TP_0.75mm_SMD"
+   ],
+   "other": {
+    "ethernet": [
+     "LAN8742A-CZ-TR"
+    ]
+   }
+  },
+  "notes": "Saved by KiCad 10 (20260306)."
+ },
+ {
+  "slug": "antmicro-kria-k26-devboard",
+  "house": "Antmicro",
+  "board": "Kria K26 dev board",
+  "repo_url": "https://github.com/antmicro/kria-k26-devboard",
+  "commit_sha": "9ead4dfc5b29fa9308206ccdfe013dd8f6d93b67",
+  "repo_subdir": ".",
+  "license": "Apache-2.0",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20230121"
+  ],
+  "generator": [
+   "eeschema"
+  ],
+  "kicad_sch": [
+   "camera.kicad_sch",
+   "clock.kicad_sch",
+   "dc-dc-conventers.kicad_sch",
+   "dc-input.kicad_sch",
+   "debug.kicad_sch",
+   "dp.kicad_sch",
+   "eth.kicad_sch",
+   "i2c.kicad_sch",
+   "k26_som.kicad_sch",
+   "kria-k26-devboard.kicad_sch",
+   "pcie-m2-key-e.kicad_sch",
+   "pmod.kicad_sch",
+   "PoE.kicad_sch",
+   "reset.kicad_sch",
+   "sd-3-card.kicad_sch",
+   "supply-oring.kicad_sch",
+   "supply.kicad_sch",
+   "usb.kicad_sch",
+   "usbc-socket.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "camera.kicad_sch",
+    "symbol_instances": 38,
+    "power_symbol_instances": 11
+   },
+   {
+    "path": "clock.kicad_sch",
+    "symbol_instances": 39,
+    "power_symbol_instances": 19
+   },
+   {
+    "path": "dc-dc-conventers.kicad_sch",
+    "symbol_instances": 173,
+    "power_symbol_instances": 48
+   },
+   {
+    "path": "dc-input.kicad_sch",
+    "symbol_instances": 7,
+    "power_symbol_instances": 3
+   },
+   {
+    "path": "debug.kicad_sch",
+    "symbol_instances": 145,
+    "power_symbol_instances": 57
+   },
+   {
+    "path": "dp.kicad_sch",
+    "symbol_instances": 43,
+    "power_symbol_instances": 16
+   },
+   {
+    "path": "eth.kicad_sch",
+    "symbol_instances": 77,
+    "power_symbol_instances": 33
+   },
+   {
+    "path": "i2c.kicad_sch",
+    "symbol_instances": 23,
+    "power_symbol_instances": 8
+   },
+   {
+    "path": "k26_som.kicad_sch",
+    "symbol_instances": 114,
+    "power_symbol_instances": 56
+   },
+   {
+    "path": "kria-k26-devboard.kicad_sch",
+    "symbol_instances": 8,
+    "power_symbol_instances": 2
+   },
+   {
+    "path": "pcie-m2-key-e.kicad_sch",
+    "symbol_instances": 21,
+    "power_symbol_instances": 6
+   },
+   {
+    "path": "pmod.kicad_sch",
+    "symbol_instances": 15,
+    "power_symbol_instances": 8
+   },
+   {
+    "path": "PoE.kicad_sch",
+    "symbol_instances": 35,
+    "power_symbol_instances": 11
+   },
+   {
+    "path": "reset.kicad_sch",
+    "symbol_instances": 79,
+    "power_symbol_instances": 27
+   },
+   {
+    "path": "sd-3-card.kicad_sch",
+    "symbol_instances": 34,
+    "power_symbol_instances": 12
+   },
+   {
+    "path": "supply-oring.kicad_sch",
+    "symbol_instances": 19,
+    "power_symbol_instances": 5
+   },
+   {
+    "path": "supply.kicad_sch",
+    "symbol_instances": 0,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "usb.kicad_sch",
+    "symbol_instances": 172,
+    "power_symbol_instances": 66
+   },
+   {
+    "path": "usbc-socket.kicad_sch",
+    "symbol_instances": 16,
+    "power_symbol_instances": 6
+   }
+  ],
+  "total_symbol_instances": 1058,
+  "power_symbol_instances": 394,
+  "non_power_symbol_instances": 664,
+  "wire_segments": 3416,
+  "labels": 1043,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE",
+   "_source.json",
+   "kria-k26-devboard.kicad_pro"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB-C GCT USB4105-GF-A"
+   ],
+   "esd_tvs": [
+    "TPD4E05U06 x8",
+    "SMAJ58A",
+    "SMF4L15CA",
+    "PTVS5V0Z1USKP"
+   ],
+   "buck_regulator": [
+    "AP62301 x7",
+    "RT6236AHGQUF x2",
+    "PDQE30 DC-DC module"
+   ],
+   "ldo": [
+    "NCP730BMT330",
+    "AP7340-18"
+   ],
+   "load_switch_efuse_ideal_diode": [
+    "LTC4358 x3 (supply ORing)",
+    "TPS2066 USB power switch",
+    "TPS2116 power mux"
+   ],
+   "micro_sd": [
+    "MicroSD_1140084168"
+   ],
+   "crystal_osc": [
+    "ABM8G 12 MHz",
+    "ECS-2016MV/2520MV, NX3241, AX3DA oscillators"
+   ],
+   "mcu_soc": [
+    "Kria K26 SOM"
+   ],
+   "led": [
+    "LED_G_0603"
+   ],
+   "test_point": [
+    "TP_0.75mm_SMD"
+   ],
+   "other": {
+    "poe_pd_controller": [
+     "TPS2378 PoE PD"
+    ],
+    "ethernet": [
+     "DP83867CR",
+     "RJ45"
+    ]
+   }
+  },
+  "notes": "Largest project (~7.3 MB). supply.kicad_sch is a hierarchy-only sheet (0 symbols)."
+ },
+ {
+  "slug": "olimex-esp32-p4-devkit",
+  "house": "Olimex",
+  "board": "ESP32-P4-DevKit Rev D1",
+  "repo_url": "https://github.com/OLIMEX/ESP32-P4-DevKit",
+  "commit_sha": "26705d36407a07324348927dfd30fbf4ffc1d94c",
+  "repo_subdir": "HARDWARE/ESP32-P4-DevKit-Rev.D1",
+  "license": "GPL-3.0 (repo LICENSE file)",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20230121"
+  ],
+  "generator": [
+   "eeschema"
+  ],
+  "kicad_sch": [
+   "ESP32-P4-DevKit_Rev_D1.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "ESP32-P4-DevKit_Rev_D1.kicad_sch",
+    "symbol_instances": 292,
+    "power_symbol_instances": 122
+   }
+  ],
+  "total_symbol_instances": 292,
+  "power_symbol_instances": 122,
+  "non_power_symbol_instances": 170,
+  "wire_segments": 780,
+  "labels": 222,
+  "missing_sheet_files": [],
+  "other_files": [
+   "ESP32-P4-DevKit_Rev_D1.kicad_pro",
+   "LICENSE",
+   "_source.json"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB-C-16P-F (A40-00119-A52-12)"
+   ],
+   "esd_tvs": [
+    "ESDS314DBVR"
+   ],
+   "buck_regulator": [
+    "TPS62A02ADRLR",
+    "TLV62585PDRLR"
+   ],
+   "micro_sd": [
+    "TFC-9P microSD"
+   ],
+   "crystal_osc": [
+    "25 MHz ABM8",
+    "40 MHz HSX321S",
+    "32.768 kHz"
+   ],
+   "mcu_soc": [
+    "ESP32-P4NRW"
+   ],
+   "led": [
+    "OLIMEX LED 0603"
+   ],
+   "test_point": [
+    "TESTPAD x8"
+   ],
+   "other": {
+    "discrete_pmos": [
+     "IRLML6402 P-MOS x2"
+    ],
+    "ethernet": [
+     "IP101GRR",
+     "RJP-003TC1 magjack"
+    ]
+   }
+  },
+  "notes": "Single flat sheet (292 symbols). Latest revision only; older revs in repo skipped."
+ },
+ {
+  "slug": "libresolar-bms-c1",
+  "house": "Libre Solar",
+  "board": "BMS C1 (BQ76952)",
+  "repo_url": "https://github.com/LibreSolar/bms-c1",
+  "commit_sha": "7c2dcc1c4f266ce2a977c386ddaa4319f1ed1095",
+  "repo_subdir": "kicad",
+  "license": "CERN-OHL-W-2.0",
+  "license_file": "LICENCE",
+  "kicad_file_version": [
+   "20250114"
+  ],
+  "generator": [
+   "eeschema 9.0"
+  ],
+  "kicad_sch": [
+   "bms-c1.kicad_sch",
+   "bq76952.kicad_sch",
+   "esp32-c3.kicad_sch",
+   "power-part.kicad_sch",
+   "power_supply.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "bms-c1.kicad_sch",
+    "symbol_instances": 53,
+    "power_symbol_instances": 19
+   },
+   {
+    "path": "bq76952.kicad_sch",
+    "symbol_instances": 107,
+    "power_symbol_instances": 19
+   },
+   {
+    "path": "esp32-c3.kicad_sch",
+    "symbol_instances": 36,
+    "power_symbol_instances": 17
+   },
+   {
+    "path": "power-part.kicad_sch",
+    "symbol_instances": 59,
+    "power_symbol_instances": 5
+   },
+   {
+    "path": "power_supply.kicad_sch",
+    "symbol_instances": 26,
+    "power_symbol_instances": 12
+   }
+  ],
+  "total_symbol_instances": 281,
+  "power_symbol_instances": 72,
+  "non_power_symbol_instances": 209,
+  "wire_segments": 714,
+  "labels": 218,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENCE",
+   "_source.json",
+   "bms-c1.kicad_pro"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USB_C_Receptacle_USB2.0 (USB4105-GF-A)"
+   ],
+   "esd_tvs": [
+    "ESD5B5.0ST1G",
+    "SZESD9B5.0ST5G",
+    "PESD2CANFD"
+   ],
+   "buck_regulator": [
+    "LMR38010",
+    "LMR38020"
+   ],
+   "can_transceiver": [
+    "SN65HVD230"
+   ],
+   "mcu_soc": [
+    "ESP32-C3-MINI-1 module"
+   ],
+   "led": [
+    "LibreSolar:LED"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ],
+   "other": {
+    "bms_afe_power_fets": [
+     "BQ76952",
+     "IPT012N08N5 x8"
+    ]
+   }
+  },
+  "notes": "No crystal (module), no LDO found. Also RS-485 (SN65HVD75)."
+ },
+ {
+  "slug": "usbarmory-mark-two-lan",
+  "house": "WithSecure (USB armory)",
+  "board": "USB armory Mk II LAN",
+  "repo_url": "https://github.com/usbarmory/usbarmory",
+  "commit_sha": "aea8b3cf06d7a0a6899621ddeee1b11f8cd7da56",
+  "repo_subdir": "hardware/mark-two-lan",
+  "license": "CERN-OHL-S-2.0",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20230121"
+  ],
+  "generator": [
+   "eeschema"
+  ],
+  "kicad_sch": [
+   "armory.kicad_sch",
+   "boot.kicad_sch",
+   "crystals.kicad_sch",
+   "ddr.kicad_sch",
+   "emmc.kicad_sch",
+   "ethernet.kicad_sch",
+   "misc.kicad_sch",
+   "pmic.kicad_sch",
+   "power-tree.kicad_sch",
+   "power.kicad_sch",
+   "secure-element.kicad_sch",
+   "usb.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "armory.kicad_sch",
+    "symbol_instances": 0,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "boot.kicad_sch",
+    "symbol_instances": 10,
+    "power_symbol_instances": 2
+   },
+   {
+    "path": "crystals.kicad_sch",
+    "symbol_instances": 29,
+    "power_symbol_instances": 7
+   },
+   {
+    "path": "ddr.kicad_sch",
+    "symbol_instances": 38,
+    "power_symbol_instances": 10
+   },
+   {
+    "path": "emmc.kicad_sch",
+    "symbol_instances": 28,
+    "power_symbol_instances": 6
+   },
+   {
+    "path": "ethernet.kicad_sch",
+    "symbol_instances": 63,
+    "power_symbol_instances": 16
+   },
+   {
+    "path": "misc.kicad_sch",
+    "symbol_instances": 19,
+    "power_symbol_instances": 4
+   },
+   {
+    "path": "pmic.kicad_sch",
+    "symbol_instances": 56,
+    "power_symbol_instances": 25
+   },
+   {
+    "path": "power-tree.kicad_sch",
+    "symbol_instances": 0,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "power.kicad_sch",
+    "symbol_instances": 30,
+    "power_symbol_instances": 10
+   },
+   {
+    "path": "secure-element.kicad_sch",
+    "symbol_instances": 10,
+    "power_symbol_instances": 5
+   },
+   {
+    "path": "usb.kicad_sch",
+    "symbol_instances": 37,
+    "power_symbol_instances": 18
+   }
+  ],
+  "total_symbol_instances": 320,
+  "power_symbol_instances": 103,
+  "non_power_symbol_instances": 217,
+  "wire_segments": 1356,
+  "labels": 344,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE",
+   "_source.json",
+   "armory.kicad_pro"
+  ],
+  "circuit_types": {
+   "usb_c_receptacle": [
+    "USBC-RECEPTACLE"
+   ],
+   "usb_c_controller_or_mux": [
+    "TUSB320"
+   ],
+   "esd_tvs": [
+    "TPD4E05U06",
+    "TPD1E10B06",
+    "TPD4E1U06",
+    "SMAJ58CA"
+   ],
+   "load_switch_efuse_ideal_diode": [
+    "FPF2286UCX (OVP switch)"
+   ],
+   "crystal_osc": [
+    "24 MHz",
+    "32.768 kHz"
+   ],
+   "mcu_soc": [
+    "i.MX6UL (MX6UL-VM)"
+   ],
+   "led": [
+    "Device:LED"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ],
+   "other": {
+    "pmic": [
+     "MC34PF1510A6EP"
+    ],
+    "ethernet": [
+     "DP83825I"
+    ]
+   }
+  },
+  "notes": "eMMC, no microSD on the LAN variant. Other revisions in repo are KiCad 5 legacy .sch (not fetched). LICENSE taken from hardware/mark-two-lan/."
+ },
+ {
+  "slug": "opulo-lumenpnp-mobo",
+  "house": "Opulo",
+  "board": "LumenPnP motherboard",
+  "repo_url": "https://github.com/opulo-inc/lumenpnp",
+  "commit_sha": "64cf68d5b7980f095ef11913065e7f45a1e3e447",
+  "repo_subdir": "src/PCB/mobo",
+  "license": "CERN-OHL-W-2.0 (per LICENSE; its path list names ./pnp/pcb, files sit at src/PCB/mobo)",
+  "license_file": "LICENSE",
+  "kicad_file_version": [
+   "20230121",
+   "20231120"
+  ],
+  "generator": [
+   "eeschema",
+   "eeschema 8.0"
+  ],
+  "kicad_sch": [
+   "lighting.kicad_sch",
+   "microcontroller.kicad_sch",
+   "mobo.kicad_sch",
+   "mosfet.kicad_sch",
+   "motor_driver.kicad_sch",
+   "power.kicad_sch",
+   "RS485.kicad_sch",
+   "switches.kicad_sch",
+   "usb.kicad_sch",
+   "vacuum_sensors.kicad_sch"
+  ],
+  "sheet_counts": [
+   {
+    "path": "lighting.kicad_sch",
+    "symbol_instances": 15,
+    "power_symbol_instances": 9
+   },
+   {
+    "path": "microcontroller.kicad_sch",
+    "symbol_instances": 105,
+    "power_symbol_instances": 49
+   },
+   {
+    "path": "mobo.kicad_sch",
+    "symbol_instances": 8,
+    "power_symbol_instances": 1
+   },
+   {
+    "path": "mosfet.kicad_sch",
+    "symbol_instances": 11,
+    "power_symbol_instances": 4
+   },
+   {
+    "path": "motor_driver.kicad_sch",
+    "symbol_instances": 49,
+    "power_symbol_instances": 19
+   },
+   {
+    "path": "power.kicad_sch",
+    "symbol_instances": 80,
+    "power_symbol_instances": 28
+   },
+   {
+    "path": "RS485.kicad_sch",
+    "symbol_instances": 15,
+    "power_symbol_instances": 8
+   },
+   {
+    "path": "switches.kicad_sch",
+    "symbol_instances": 2,
+    "power_symbol_instances": 0
+   },
+   {
+    "path": "usb.kicad_sch",
+    "symbol_instances": 12,
+    "power_symbol_instances": 6
+   },
+   {
+    "path": "vacuum_sensors.kicad_sch",
+    "symbol_instances": 33,
+    "power_symbol_instances": 16
+   }
+  ],
+  "total_symbol_instances": 330,
+  "power_symbol_instances": 140,
+  "non_power_symbol_instances": 190,
+  "wire_segments": 607,
+  "labels": 154,
+  "missing_sheet_files": [],
+  "other_files": [
+   "LICENSE",
+   "_source.json",
+   "mobo.kicad_pro"
+  ],
+  "circuit_types": {
+   "esd_tvs": [
+    "PESD24VS2UT/PESD3V3S2UT/PESD5V2S2UT",
+    "SRV05-4",
+    "SM712",
+    "SMF28A"
+   ],
+   "buck_regulator": [
+    "TPS54560BDDA"
+   ],
+   "ldo": [
+    "AP1117-33"
+   ],
+   "crystal_osc": [
+    "8 MHz Crystal_GND24"
+   ],
+   "mcu_soc": [
+    "STM32F407VETx"
+   ],
+   "led": [
+    "LED_Small"
+   ],
+   "test_point": [
+    "Connector:TestPoint"
+   ],
+   "other": {
+    "usb_connector_not_c": [
+     "USB_B"
+    ],
+    "stepper_or_motor_driver": [
+     "TMC2226-SA"
+    ],
+    "rs485": [
+     "MAX3078E"
+    ],
+    "mosfet_outputs": [
+     "AO3400A",
+     "FDS4435BZ"
+    ]
+   }
+  },
+  "notes": "Mixed file versions (20230121 and 20231120)."
+ }
+]
