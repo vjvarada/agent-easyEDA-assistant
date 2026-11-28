@@ -435,9 +435,122 @@ def _seg_in_box(s, bb, shrink=6.0):
     return False
 
 
+def _block_segs(ctx):
+    """(net, x0, y0, x1, y1) for every wire segment inside this frame."""
+    fb = ctx["bbox"]
+    out = []
+    for w in ctx["wires"]:
+        for s in schgen._segs_of(w["line"]):
+            if (fb[0] - 1 <= min(s[0], s[2]) and max(s[0], s[2]) <= fb[2] + 1
+                    and fb[1] - 1 <= min(s[1], s[3]) and max(s[1], s[3]) <= fb[3] + 1):
+                out.append((w["net"],) + tuple(s))
+    return out
+
+
+def rule_wire_crossings(ctx):
+    """Wires of DIFFERENT nets crossing inside one block.
+
+    A crossing is electrically safe (standing rule 8 -- never contort a layout to
+    dodge one), but a block whose satellites sit far from the pins they serve
+    produces DOZENS, and that is what reads as a tangle. Added 2026-11-28 after
+    the stratos2-compute LM74900 block scored 6 here while the owner called it a
+    mess: nothing in this file looked at the wires' own geometry.
+    One finding per block: info up to 2 crossings, warn beyond.
+    """
+    segs = _block_segs(ctx)
+    hs = [s for s in segs if abs(s[2] - s[4]) < NEAR and abs(s[1] - s[3]) >= NEAR]
+    vs = [s for s in segs if abs(s[1] - s[3]) < NEAR and abs(s[2] - s[4]) >= NEAR]
+    pts = set()
+    for h in hs:
+        y, xa, xb = h[2], min(h[1], h[3]), max(h[1], h[3])
+        for v in vs:
+            if v[0] == h[0]:
+                continue
+            x, ya, yb = v[1], min(v[2], v[4]), max(v[2], v[4])
+            if xa + NEAR < x < xb - NEAR and ya + NEAR < y < yb - NEAR:
+                pts.add((round(x), round(y)))
+    if not pts:
+        return []
+    return [_find("warn" if len(pts) > 2 else "info", "WIRE-CROSSINGS",
+                  f"{len(pts)} wire crossing(s) between different nets",
+                  "place each satellite at the pin it serves, ordered by pin")]
+
+
+def _mst_len(pts):
+    """Manhattan minimum spanning tree length (Prim, O(n^2))."""
+    if len(pts) < 2:
+        return 0.0
+    inn, total = [pts[0]], 0.0
+    rest = list(pts[1:])
+    while rest:
+        d, j = min((abs(a[0] - b[0]) + abs(a[1] - b[1]), j)
+                   for j, b in enumerate(rest) for a in inn)
+        total += d
+        inn.append(rest.pop(j))
+    return total
+
+
+def rule_wire_detour(ctx):
+    """A net drawn much LONGER than the shortest way to join its pins.
+
+    Ratio of drawn wire length (inside this frame) to the Manhattan MST of the
+    net's pins in this block. A ratio near 1 is a direct connection; a net that
+    wraps round a column of other parts to reach its pin is 3-5x. Rails and nets
+    that leave the block are skipped (their wire runs to a marker by design).
+    """
+    lens: dict = {}
+    for s in _block_segs(ctx):
+        lens[s[0]] = lens.get(s[0], 0.0) + abs(s[1] - s[3]) + abs(s[2] - s[4])
+    out, worst = [], []
+    for net, L in lens.items():
+        if net in ctx["flag_nets"] or net in ctx["crossing"]:
+            continue
+        pts = [tuple(c[:2]) for c in ctx["net_pts"].get(net, [])]
+        m = _mst_len(pts)
+        if m <= 0:
+            continue
+        if L / m > DETOUR_RATIO and L - m > DETOUR_MIN:
+            worst.append((L / m, net, L, m))
+    for r, net, L, m in sorted(worst, reverse=True):
+        out.append(_find("warn", "WIRE-DETOUR",
+                         f"{net} is drawn {L:.0f} long for pins {m:.0f} apart ({r:.1f}x)",
+                         "move the part next to the pin it serves"))
+    return out
+
+
+def rule_long_wire(ctx):
+    """A wire run longer than professionals ever draw -- it should be a label.
+
+    CALIBRATED, not guessed (2026-11-28): Raspberry Pi's CM5 IO Board schematic
+    (4 KiCad sheets, 705 wire segments) has median 8.9 mm, p90 16.5 mm, p99 27.9 mm,
+    longest 53 mm; everything farther is joined by one of its 306 net labels. Our
+    compute sheet had p90 43 mm and p99 108 mm. A first guess, "a part far from
+    the pin it serves" (SATELLITE-FAR, 250 units), was WRONG: Raspberry Pi's own
+    median passive sits 62 mm (245 units) from its IC pin -- distance is fine when
+    a label carries the connection; a long drawn wire is what reads as a tangle.
+    Threshold LONG_WIRE_MM = 30 (the professional p99), per straight segment.
+    """
+    segs = [(s[0], abs(s[1] - s[3]) + abs(s[2] - s[4])) for s in _block_segs(ctx)]
+    long_ = {}
+    for net, L in segs:
+        mm = L * MM_PER_UNIT
+        if mm > LONG_WIRE_MM:
+            long_[net] = max(long_.get(net, 0.0), mm)
+    return [_find("warn", "LONG-WIRE",
+                  f"{net} has a {mm:.0f} mm wire run (professional p99 is 28 mm)",
+                  "join it with a net label instead of a wire")
+            for net, mm in sorted(long_.items(), key=lambda kv: -kv[1])]
+
+
+MM_PER_UNIT = 0.254      # EasyEDA schematic unit = 0.01 inch
+LONG_WIRE_MM = 30.0
+DETOUR_RATIO = 2.0
+DETOUR_MIN = 120.0
+
 RULES = [rule_rail_direction, rule_duplicate_markers, rule_parallel_devices,
          rule_series_path, rule_shape, rule_local_net_unwired,
-         rule_caption_node, rule_decoupler_upright, rule_wire_through_body]
+         rule_caption_node, rule_decoupler_upright, rule_wire_through_body,
+         rule_wire_crossings, rule_wire_detour, rule_long_wire]
 
 
 # ------------------------------------------------------------- analysis ----
