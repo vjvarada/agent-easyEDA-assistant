@@ -1670,10 +1670,10 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
     return placed, bb, rest
 
 
-HANG_X0 = 2 * STUB    # first hanging column past the pin ends: the side's rail riser stands at
-                      # STUB and needs a stub's air before the first drop (owner's U5: 40, 2026-11-30)
+HANG_X0 = STUB + 10   # first hanging column past the pin ends (owner's U5: 40, 2026-11-30);
+                      # the side's lone rail rises at STUB/2 (schgen WIRED_RISER), 25 inside it
 HANG_GAP = 10         # air between two hanging columns' boxes
-HANG_DROP = 70        # least drop from the lowest pin row to a column's head (owner: 70)
+HANG_DROP = 60        # least drop from the lowest pin row to a column's head (owner: 70)
 CHAR_W = 6.5          # caption character width, as schgen.CHAR_W
 
 
@@ -1781,12 +1781,19 @@ def _lay_hang(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
     else:
         keep[0] = min(raw[0], pin_end - STUB)
     obstacles = [keep]
-    # every drop carries its net's name ON the wire (net_names "on-wire"),
-    # starting a stub above the head's pin: the whole name must sit below the
-    # LOWEST row of the side (the VCC wire under the outputs), or the caption
-    # placer pushes it up past the corner where it names nothing
-    drop = max([HANG_DROP] + [STUB + CHAR_W * len(c["net"]) + 8 + 15 for c in chains])
-    y_top = snap(min(rows) - drop)
+    # every drop carries its net's name ON the wire (net_names "on-wire"). The
+    # caption placer books it from the head's STUB END upward (STUB + the name),
+    # and the next output's run crosses only one pin pitch above an inner
+    # column's corner, so the whole box must fit below the column's OWN row --
+    # and, when the side has more than one rail pin (the rails then walk out
+    # past the columns instead of rising at the part), below the LOWEST row.
+    # Short of that the placer pushes the name up past the corner, where it
+    # names nothing (tried at name + 18 from the own row: PFAIL_BUF floated).
+    # Floor-snapped: rounding up lost the last units of the box.
+    lone_rail = sum(1 for n in sp if n in flag_nets) <= 1
+    need = [(c["pin_y"] if lone_rail else min(rows)) - (STUB + CHAR_W * len(c["net"]) + 8 + 5)
+            for c in chains]
+    y_top = (min(need + [min(rows) - HANG_DROP]) // SNAP) * SNAP      # floor to the grid
 
     def overlap(a, b):
         return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
