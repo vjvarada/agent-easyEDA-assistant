@@ -258,6 +258,27 @@ Blocks + templates + nets, **no coordinates ever**. Schema and templates:
   It also only fires when the net's pins are genuinely **collinear** — if a
   bar is impossible (decouplers in two side columns of a `central-ic`), a
   symbol per part is the correct drawing, not a defect.
+- **`"satellites": "anchored"` (per `central-ic` block) places each 2-pin part
+  AT the pin it serves.** The default columns stack satellites in plan order
+  and centre them on the IC, so nothing sits near its pin. The router then
+  joins far links with a pair of net ports and parks test pads at the column
+  bottom (owner: "why are you doing it so complicated", 2026-11-29). In
+  anchored mode:
+  - a series part lies inline on its pin's row, with its far-net test pad or
+    pull following it;
+  - a FET drain/source pull stands on the pin's own axis;
+  - a divider is one column through its tap.
+
+  **Opt in per block, after a side-by-side look.** It loses on ICs with many
+  satellites (a buck: a wide strip of labels). It also loses where a VCC pin
+  is the bottom pin of a 10-pitch column, because the supply glyph walls off
+  the rows above. Judge with `schcorpus` and by eye: schreview scored the
+  owner's messy block 0.
+- **`"net_names": "on-wire"` (plan level) names a 2-3 pin BLOCK-LOCAL net on its
+  wire instead of on a spur port.** The corpus: 46 % of professional short nets
+  are unnamed, 36 % are named on the wire and 18 % on a stub. A net that leaves
+  the block keeps its port, so the reader knows to look for the other end.
+  Prove it on a scratch page in EasyEDA before the first live redraw that uses it.
 - **Orientation is a WEIGHTED VOTE, never a rule chain.** `_best_rot` scores
   all 8 transforms (4 rotations × mirror) against votes on each wired pin:
   **PARTNER 10** (a net partner lies this way — column neighbour, row
