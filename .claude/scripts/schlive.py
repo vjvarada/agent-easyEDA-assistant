@@ -52,9 +52,29 @@ def _kind(marker: str) -> str:
     return (marker or "").split("-", 1)[0] or "Netport"
 
 
+def cache_entry(p: dict, cache: dict):
+    """The symbol-metrics entry for one LIVE part, or None.
+
+    A library-only device (no LCSC code -- the comms-v2 test pad is
+    `SYS:385eb...@0819f...`) is cached under its device key, but the live
+    sheet reports its SUBPART ('Test-Point.1') in the lcsc field, so a plain
+    lookup missed every test point on the compute sheet and drew it as a
+    "not in symbol cache" box (user-caught 2026-11-29). Fall back to the
+    symbol NAME, and only when exactly one cached device carries it."""
+    entry = cache.get(p.get("lcsc") or "")
+    if entry:
+        return entry
+    name = p.get("name") or (p.get("subPart") or "").rsplit(".", 1)[0]
+    if not name:
+        return None
+    hits = [e for k, e in cache.items()
+            if not k.startswith("C") and e.get("name") == name]
+    return hits[0] if len(hits) == 1 else None
+
+
 def part_geom(p: dict, cache: dict):
     """Body corners + absolute pin coords (with exit dir) for one live part."""
-    entry = cache.get(p.get("lcsc") or "")
+    entry = cache_entry(p, cache)
     bbox = tuple(entry["bbox"]) if entry else FALLBACK_BBOX
     rot = int(p.get("rot") or 0)
     x0, y0, x1, y1 = bbox
@@ -81,6 +101,8 @@ def part_geom(p: dict, cache: dict):
 # because schgen forces designator == plan part id. ICs and connectors stay
 # rectangles, which is what EasyEDA draws for them anyway.
 def _glyph_kind(des: str, npins: int) -> str:
+    if npins == 1 and (des or "").upper().startswith("TP"):
+        return "tp"
     if npins != 2:
         return "box"
     d = (des or "").upper()
@@ -97,6 +119,23 @@ def _glyph_kind(des: str, npins: int) -> str:
     if d.startswith("BT"):
         return "batt"
     return "box"
+
+
+def _tp_svg(pins: list, corners: list, col: str) -> list[str]:
+    """Test point: a stem from the pin into the body, ending in a ring."""
+    _n, ax, ay, _d = pins[0]
+    cx = sum(x for x, _ in corners) / 4
+    cy = sum(y for _, y in corners) / 4
+    if abs(cx - ax) >= abs(cy - ay):
+        ux, uy = (1 if cx > ax else -1), 0
+    else:
+        ux, uy = 0, (1 if cy > ay else -1)
+    r = 5
+    ex, ey = ax + ux * 10, ay + uy * 10
+    return [f'<line x1="{ax:.1f}" y1="{-ay:.1f}" x2="{ex:.1f}" '
+            f'y2="{-ey:.1f}" stroke="{col}" stroke-width="1.2"/>',
+            f'<circle cx="{ex + ux * r:.1f}" cy="{-(ey + uy * r):.1f}" '
+            f'r="{r}" fill="#fff" stroke="{col}" stroke-width="1.4"/>']
 
 
 def _passive_svg(kind: str, pins: list, col: str) -> list[str]:
@@ -281,6 +320,8 @@ def render_live(live: dict, changes: list[dict] | None = None) -> str:
                 out.append(f'<line x1="{px:.0f}" y1="{-py:.0f}" '
                            f'x2="{ix:.0f}" y2="{-iy:.0f}" '
                            f'stroke="#8a1010" stroke-width="1.1"/>')
+        elif kind == "tp":
+            out += _tp_svg(pins, corners, "#8a1010")
         else:
             out += _passive_svg(kind, pins, "#8a1010")
         for _num, px, py, _ed in pins:
@@ -292,7 +333,7 @@ def render_live(live: dict, changes: list[dict] | None = None) -> str:
                    f'font-size="{DES_FONT}" font-weight="bold" '
                    f'text-anchor="middle" fill="#111">'
                    f'{esc(p["des"])}</text>')
-        sub = p.get("value") or (cache.get(p.get("lcsc") or "", {})
+        sub = p.get("value") or ((cache_entry(p, cache) or {})
                                  .get("name") or p.get("lcsc") or "")
         if sub:
             out.append(f'<text x="{cxm:.0f}" y="{top - 3:.0f}" font-size="6" '
