@@ -1923,7 +1923,29 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
             seen.add(k)
             uniq.append(lb)
     _place_captions(uniq, placed, ports, flags, ir, wires)
-    return wires, ports, flags, uniq
+    return _drop_degenerate(wires), ports, flags, uniq
+
+
+def _drop_degenerate(wires: list[dict]) -> list[dict]:
+    """Collapse repeated consecutive points; drop a wire with no length.
+
+    EasyEDA REFUSES a zero-length wire ("create failed!", every retry), and
+    the refusal aborts the page before its markers are written. Two stub ends
+    that land on the same point (an anchored divider's facing pins,
+    STACK_PRES_G 2026-11-29) are joined by their touching ends already -- the
+    MST edge between them is a line from a point to itself and carries
+    nothing. No offline gate saw it: a zero-length segment overlaps nothing."""
+    out = []
+    for w in wires:
+        L = w["line"]
+        pts = []
+        for x, y in zip(L[0::2], L[1::2]):
+            if not pts or abs(pts[-1][0] - x) > 1e-6 or abs(pts[-1][1] - y) > 1e-6:
+                pts.append((x, y))
+        if len(pts) < 2:
+            continue
+        out.append({**w, "line": [c for p in pts for c in p]})
+    return out
 
 
 def _place_captions(labels, placed, ports, flags, parts_map=None, wires=None):
@@ -2038,7 +2060,7 @@ def build_wires(parts, placed, auto_ports, auto_flags=None):
     # stubs existed -- and the previewer's lint, which reads the same
     # pl["_label"], reported the resulting clash as unfixable.
     repair_labels(parts, placed, wires, ports, flags)
-    return wires, ports, flags, labels
+    return _drop_degenerate(wires), ports, flags, labels
 
 
 def wire_merge_lint(wires: list[dict]) -> list[tuple]:
