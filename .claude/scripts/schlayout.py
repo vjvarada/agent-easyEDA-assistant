@@ -566,30 +566,55 @@ def _lay_col(parts, cache, default_rot: int = 0, netinfo=None):
     resistor feeding the connector below it, a divider chain): the lower
     part shifts sideways until the shared pins line up, so the connecting
     wire is one straight vertical run instead of a dogleg (user feedback
-    2026-08-02: place passives/connectors the way a human would)."""
+    2026-08-02: place passives/connectors the way a human would).
+
+    A TEST PAD hanging straight under (or standing straight over) its
+    partner is drawn TIGHT (2026-11-29): the pair's facing sides reserve only
+    the along-axis margin, not the stub + net-port reserve exit_extras books
+    for a pin, because that port tees off the run SIDEWAYS and never stands
+    between them. Booked, it put 195 units of bare wire between R_RSTB and
+    TP_RST. Scoped to pairs with a 1-pin member: a divider's ported mid-node
+    really does need its port room (usb_svc lost its port to a tight column)."""
     parts = _chain_orient(parts, cache, netinfo)
-    out, cursor = [], 0.0
+    out = []
     left, right = 0.0, 0.0
+    exs = []
     for p in parts:
         rot = p.get("rot", default_rot)
-        g = grown(sym(cache, p), rot, axis="v",
-                  extras=_extras_for(p, cache, rot, netinfo))
-        y = snap(cursor - g[3])
+        ex = _extras_for(p, cache, rot, netinfo)
+        g = grown(sym(cache, p), rot, axis="v", extras=ex)
         x = snap(-(g[0] + g[2]) / 2)
-        out.append({**p, "rot": rot, "_x": x, "_y": y})
-        cursor = y + g[1]
+        out.append({**p, "rot": rot, "_x": x, "_y": 0.0})
+        exs.append(ex)
         left = min(left, x + g[0])
         right = max(right, x + g[2])
+    tight = set()                    # i: the pair (i, i+1) hangs pin-to-pin
     if netinfo:
         shifts = []
-        for a, b in zip(out, out[1:]):
+        for i, (a, b) in enumerate(zip(out, out[1:])):
             dxs = _chain_shift(a, b, cache, netinfo[0])
+            if dxs is None:
+                continue
             if dxs:
                 b["_x"] = snap(b["_x"] + dxs)
                 shifts.append(dxs)
+            na = len(netinfo[0].get(a["id"], {}))
+            nb = len(netinfo[0].get(b["id"], {}))
+            if 1 in (na, nb) and max(na, nb) <= 2:   # a pad on a passive
+                tight.add(i)
         if shifts:
             left += min(0.0, min(shifts))
             right += max(0.0, max(shifts))
+    cursor = 0.0
+    for i, p in enumerate(out):
+        ex = dict(exs[i] or {})
+        if i in tight:
+            ex["b"] = 0.0            # facing side: margin only
+        if i - 1 in tight:
+            ex["t"] = 0.0
+        g = grown(sym(cache, p), p["rot"], axis="v", extras=ex)
+        p["_y"] = y = snap(cursor - g[3])
+        cursor = y + g[1]
     return out, (left, cursor, right, 0)
 
 
@@ -985,7 +1010,13 @@ def _chain_orient(parts: list[dict], cache: dict, netinfo) -> list[dict]:
     that neighbour (tiebreaks: ground pin down, rail pin up) -- the chain
     then wires as straight vertical runs instead of the wrap-around dogleg
     the user cropped (J4 -> R_FA). Parts with an author-set rot, more than
-    two wired pins, or no chained neighbour are left untouched."""
+    two wired pins, or no chained neighbour are left untouched.
+
+    A ONE-pin part (a test pad) is chained too (2026-11-29). Skipped, it kept
+    the column's default rot 90 -- its pin facing SIDEWAYS -- so the wire from
+    the resistor above ran down, stepped right and came in from the side
+    (TP_RST / TP_PFAIL, user: "why can't it be straight down?"), and
+    _chain_shift, which only pairs a down-pin with an up-pin, never aligned it."""
     if not netinfo:
         return parts
     pin_nets, flag_nets, _port_nets = netinfo[:3]
@@ -994,7 +1025,7 @@ def _chain_orient(parts: list[dict], cache: dict, netinfo) -> list[dict]:
         if "rot" in p:
             continue
         mine = pin_nets.get(p["id"], {})
-        if len(mine) != 2:
+        if len(mine) not in (1, 2):
             continue
         prev_nets = (set((pin_nets.get(out[i - 1]["id"]) or {}).values())
                      if i else set())
@@ -1052,6 +1083,27 @@ def _column_rot(p: dict, ic: dict, netinfo, default_rot: int) -> dict:
     theirs = set((pin_nets.get(ic["id"]) or {}).values())
     signal = (mine & theirs) - set(flag_nets) - set(port_nets)
     return {**p, "rot": 0 if signal else default_rot}
+
+
+def _face_out(p: dict, cache: dict, netinfo, side: str) -> dict:
+    """A test pad chained in an IC's side column turns its PAD away from the IC.
+
+    Pin-up, the system Test-Point's body sits beside the run, not on it (its
+    pin is the body's corner), so it lands either in the strip between the
+    column and the IC or outside it. The strip is where the IC's wires come
+    in and where their names go: with the pad there, PFAIL_BUF's name sat on
+    TP_RST (2026-11-29). Mirror is an x-negation in the symbol frame, so the
+    pin and its exit direction stay put; only the body changes side. Only a
+    part the partner vote oriented, and never an author-set mirror."""
+    if ("mirror" in p or not p.get("_orient_partner") or not netinfo
+            or len(netinfo[0].get(p["id"], {})) != 1):
+        return p
+    e = cache[p["lcsc"]]
+    bb = e["bbox"]
+    cx, _cy = rot_point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2,
+                        p.get("rot", 0))
+    toward_ic = cx < 0 if side == "right" else cx > 0
+    return {**p, "mirror": True} if toward_ic and abs(cx) > 1 else p
 
 
 def _ic_side_pins(ic: dict, ic_rot: int, cache: dict, pin_nets: dict) -> dict:
@@ -1647,7 +1699,8 @@ def lay_block(block: dict, cache: dict, netinfo=None):
             # leftovers (no anchor on this side): a plain column UNDER the
             # anchored tiers, hugging the IC side
             col = _chain_orient(col, cache, netinfo)
-            col = [_column_rot(p, ic, netinfo, default_rot) for p in col]
+            col = [_face_out(_column_rot(p, ic, netinfo, default_rot),
+                             cache, netinfo, side) for p in col]
             sub2, bb2 = _lay_col(col, cache, default_rot=default_rot, netinfo=netinfo)
             floor = min(union[1], bb[1] if sub else union[1])
             dy = floor - bb2[3]
@@ -1657,7 +1710,8 @@ def lay_block(block: dict, cache: dict, netinfo=None):
             eat(bb2)
             continue
         col = _chain_orient(col, cache, netinfo)
-        col = [_column_rot(p, ic, netinfo, default_rot) for p in col]
+        col = [_face_out(_column_rot(p, ic, netinfo, default_rot),
+                         cache, netinfo, side) for p in col]
         sub, bb = _lay_col(col, cache, default_rot=default_rot,
                            netinfo=netinfo)
         # column vertical centre == IC vertical centre

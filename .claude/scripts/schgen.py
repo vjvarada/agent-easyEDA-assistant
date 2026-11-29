@@ -261,6 +261,19 @@ def place_parts(parts: list[dict], wipe: bool) -> list[dict]:
     if bad:
         raise SystemExit("placement failed: "
                          + "; ".join(f"{p['id']}: {p['err']}" for p in bad))
+    # the symbol BODY box, exactly as the offline pass (schpreview.synth_placed)
+    # attaches it: every obstacle and label decision that reads `body` must make
+    # the same call live as in the preview the user approved (2026-11-29: a test
+    # pad's designator slot depends on where its pad sits beside the pin)
+    import schpreview
+    cache = schpreview.load_cache()
+    by_id = {p["id"]: p for p in parts}
+    for pl in placed:
+        p = by_id.get(pl["id"])
+        if p and p.get("lcsc") in cache:
+            bc = schpreview.body_corners(p, cache)
+            pl["body"] = (min(x for x, _ in bc), min(y for _, y in bc),
+                          max(x for x, _ in bc), max(y for _, y in bc))
     return placed
 
 
@@ -1923,11 +1936,11 @@ def _place_captions(labels, placed, ports, flags, parts_map=None, wires=None):
     taken = [marker_box(p, "port") for p in ports]
     taken += [marker_box(f, "flag") for f in flags]
     for pl in placed:
-        xs = [c[0] for c in pl["pins"].values()]
-        ys = [c[1] for c in pl["pins"].values()]
-        if xs:
-            taken.append((min(xs) - 10, min(ys) - 10,
-                          max(xs) + 10, max(ys) + 10))
+        if pl["pins"]:
+            # pins + BODY (_part_box), not the pin cloud alone: a test pad's
+            # body sits beside its single pin, and PFAIL_BUF's name was parked
+            # on TP_RST's pad by a box that did not contain it (2026-11-29)
+            taken.append(_part_box(pl))
         part = (parts_map or {}).get(pl["id"])
         lb = part_label_box(part, pl) if part else None
         if lb:
@@ -2081,6 +2094,12 @@ def part_label_candidates(part: dict, pl: dict) -> list:
     ys = [c[1] for c in pl["pins"].values()]
     if not xs:
         return []
+    # a ONE-pin part (a test pad) has its body BESIDE its pin, not between
+    # pins, so slots measured off the pin alone put the designator on its own
+    # pad (TP_RST once it hung pin-up with its pad outward, 2026-11-29)
+    b = pl.get("body")
+    if b and len(xs) == 1:
+        xs, ys = xs + [b[0], b[2]], ys + [b[1], b[3]]
     wired = {str(k) for k in part.get("nets", {})}
 
     def has(direction):

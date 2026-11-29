@@ -75,12 +75,16 @@ def _mirror_guard(parts, cache) -> list[str]:
             continue
         flat = {**p}
         flat.pop("mirror")
-        a = schpreview.synth_placed([p], cache)[0]["pins"]
-        b = schpreview.synth_placed([flat], cache)[0]["pins"]
+        sa = schpreview.synth_placed([p], cache)[0]
+        sb = schpreview.synth_placed([flat], cache)[0]
+        a, b = sa["pins"], sb["pins"]
         # compare BOTH axes: at rot 90/270 the rotation swaps them, so the
         # mirror shows up in y and an x-only test reports a false positive
+        # ... and the BODY: a test pad's one pin sits ON the mirror axis, so
+        # only its body changes side (TP_RST, 2026-11-29) -- the flag is seen
+        # if either moved
         if all(abs(a[k][0] - b[k][0]) < 1e-6 and abs(a[k][1] - b[k][1]) < 1e-6
-               for k in a):
+               for k in a) and sa.get("body") == sb.get("body"):
             fail.append(f"MIRROR-IGNORED: {p['id']} is mirrored but its "
                         f"predicted pins equal the unmirrored ones")
     return fail
