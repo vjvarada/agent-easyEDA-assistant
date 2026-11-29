@@ -2095,11 +2095,15 @@ def part_label_candidates(part: dict, pl: dict) -> list:
     if not xs:
         return []
     # a ONE-pin part (a test pad) has its body BESIDE its pin, not between
-    # pins, so slots measured off the pin alone put the designator on its own
-    # pad (TP_RST once it hung pin-up with its pad outward, 2026-11-29)
+    # pins, so a side slot measured off the pin alone put the designator on
+    # its own pad (TP_RST once it hung pin-up with its pad outward,
+    # 2026-11-29). Widen by the body SIDEWAYS only: taking its height too
+    # lifted every upright pad's label 20 units into the ground glyph beside
+    # it, and three glyphs jogged out of their straight drop (R_LIM1, R_LIM2,
+    # C_VIN6).
     b = pl.get("body")
     if b and len(xs) == 1:
-        xs, ys = xs + [b[0], b[2]], ys + [b[1], b[3]]
+        xs = xs + [b[0], b[2]]
     wired = {str(k) for k in part.get("nets", {})}
 
     def has(direction):

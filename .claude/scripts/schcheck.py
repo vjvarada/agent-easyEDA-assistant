@@ -80,11 +80,19 @@ def _mirror_guard(parts, cache) -> list[str]:
         a, b = sa["pins"], sb["pins"]
         # compare BOTH axes: at rot 90/270 the rotation swaps them, so the
         # mirror shows up in y and an x-only test reports a false positive
-        # ... and the BODY: a test pad's one pin sits ON the mirror axis, so
-        # only its body changes side (TP_RST, 2026-11-29) -- the flag is seen
-        # if either moved
-        if all(abs(a[k][0] - b[k][0]) < 1e-6 and abs(a[k][1] - b[k][1]) < 1e-6
-               for k in a) and sa.get("body") == sb.get("body"):
+        # A part whose pins ALL sit on the mirror axis (local x = 0: a test
+        # pad's one pin, TP_RST 2026-11-29) cannot show the flag in its pins;
+        # for it, and only it, the BODY must move. Everyone else keeps the
+        # pin test -- pins and body are computed on separate paths, so a body
+        # that moved says nothing about pins that ignored the flag (Q9).
+        on_axis = all(abs(v[0]) < 1e-6
+                      for v in (cache[p["lcsc"]].get("pins") or {}).values())
+        if on_axis:
+            seen = sa.get("body") != sb.get("body")
+        else:
+            seen = not all(abs(a[k][0] - b[k][0]) < 1e-6
+                           and abs(a[k][1] - b[k][1]) < 1e-6 for k in a)
+        if not seen:
             fail.append(f"MIRROR-IGNORED: {p['id']} is mirrored but its "
                         f"predicted pins equal the unmirrored ones")
     return fail
