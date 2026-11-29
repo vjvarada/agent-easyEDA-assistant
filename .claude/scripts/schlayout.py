@@ -315,7 +315,10 @@ def exit_extras(entry: dict, rot: int, pin_nets: dict,
         # a lane of slack only where schgen might actually need one: a pin
         # alone on its side has no neighbour to step around
         slack = 25 if crowd.get(pr, 0) >= 2 else 0
-        if net in flag_nets and crowd.get(pr, 0) >= 3:
+        if net in flag_nets and crowd.get(pr, 0) >= 3 and RAIL_ESCAPE != "drop":
+            # (rail_escape "drop": the rail drops past its side's pins instead
+            # of walking outward past their markers -- schgen._lane_len -- so
+            # it takes an ordinary flag reserve below)
             # a Ground/Power glyph on a crowded (10-pitch) IC column has to
             # clear the net PORTS its neighbours carry -- schgen lane-shifts it
             # outward past them, so reserve for the port column PLUS the glyph
@@ -365,10 +368,15 @@ def grown(entry: dict, rot: int, axis: str = "",
             x1 + max(bx, e.get("r", 0)), y1 + max(by, e.get("t", 0)))
 
 
+RAIL_ESCAPE = "lane"   # mirror of schgen.RAIL_ESCAPE, set per plan by set_grid
+
+
 def set_grid(plan: dict) -> None:
-    """Adopt this plan's snap grid (sheet.grid) for the whole compile."""
-    global SNAP                                    # noqa: PLW0603
+    """Adopt this plan's snap grid (sheet.grid) for the whole compile, and its
+    rail escape style ("rail_escape": "drop" -- see schgen._lane_len)."""
+    global SNAP, RAIL_ESCAPE                       # noqa: PLW0603
     SNAP = (plan.get("sheet") or {}).get("grid", 5)
+    RAIL_ESCAPE = plan.get("rail_escape") or "lane"
 
 
 def snap(v: float) -> float:
@@ -2205,6 +2213,8 @@ def compile_plan(plan: dict, cache: dict) -> dict:
         ir["auto_route"] = True
     if plan.get("net_names"):
         ir["net_names"] = plan["net_names"]      # schgen.configure(): "spur" | "on-wire"
+    if plan.get("rail_escape"):
+        ir["rail_escape"] = plan["rail_escape"]  # schgen.configure(): "lane" | "drop"
     return ir
 
 

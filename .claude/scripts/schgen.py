@@ -473,6 +473,21 @@ def _route_cost(line: list[float], net: str, boxes: list[list[float]],
 LANE_STEP = 25
 LANES = 9             # deep enough that a Ground/Power glyph always finds a
                       # clear lane on a 10-pitch IC column (see side_plan)
+# rail_escape "drop" (plan opt-in, 2026-11-29): a rail pin in the MIDDLE of a
+# crowded side takes a short stub and drops straight past its side's other
+# pins to a glyph beyond the last one -- "lane -1". The default ("lane") walks
+# the glyph outward lane by lane until it clears its neighbours' markers, and
+# schlayout reserves 170 units of that walk on every such side, which pushes
+# every satellite out of wiring range (U10's only resistor landed 366 units
+# from its pin). A rail crossing its neighbours' stubs mid-way is a measured
+# professional idiom; only an END touching a foreign wire merges nets.
+DROP_STUB = 10
+RAIL_ESCAPE = "lane"
+
+
+def _lane_len(lane: int) -> int:
+    """Stub length of a lane; lane -1 is the rail drop's short stub."""
+    return DROP_STUB if lane < 0 else STUB + lane * LANE_STEP
 CHAR_W = 6.5          # measured width of one caption character
 LABEL_H = 10          # cross-axis footprint of a port glyph / caption line;
                       # equals the symbol pin pitch, so an aligned column of
@@ -714,7 +729,7 @@ def _cand_segs(net, px, py, pdir, kind, flag_kind, lane, jog):
     """Wire segments the chosen marker's stub will actually draw -- must stay
     in lockstep with _stub_marker."""
     dx, dy = _PIN_DIR[pdir]
-    ln = STUB + lane * LANE_STEP
+    ln = _lane_len(lane)
     ex, ey = px + dx * ln, py + dy * ln
     segs = [(px, py, ex, ey)]
     if kind == "flag":
@@ -1032,12 +1047,17 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
     # every pin's committed stub is a wire obstacle (taps at rail length,
     # bussed pins at STUB; pending pins contribute their guaranteed prefix)
     pend_keys = {(t[0], t[1]) for t in pending}
+    stub_owner: dict = {}            # committed pin stub -> its part (rail drop)
+    side_ys: dict = {}               # (pid, pdir) -> pin ys on that side
     for pid, pdir, lst in sides:
         dx, dy = _PIN_DIR[pdir]
+        side_ys.setdefault((pid, pdir), []).extend(t[4] for t in lst)
         for _pos, pin, net, px, py in lst:
             ln = STUB if (pid, pin) in pend_keys else lens.get((pid, pin),
                                                                STUB)
-            seg_obst.append((net, (px, py, px + dx * ln, py + dy * ln)))
+            seg = (px, py, px + dx * ln, py + dy * ln)
+            seg_obst.append((net, seg))
+            stub_owner[seg] = pid
 
     # rule 4 -- longest footprint first: a 100-unit net port has far fewer
     # viable lanes than a 34-unit ground glyph, so it claims space first.
@@ -1051,53 +1071,68 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
                 jog_opts = JOGS
         else:
             jog_opts = JOGS          # ports sidestep too (see _marker_box_at)
+        cands = [(lane, jog) for lane in range(LANES) for jog in jog_opts]
+        # rail_escape "drop": a rail pin with same-side pins beyond it in its
+        # glyph's direction drops past the last of them (lane -1). Tried
+        # FIRST: when its glyph lands clear it is the drawing a human makes.
+        own_box = None
+        if kind == "flag" and horiz and RAIL_ESCAPE == "drop":
+            ys = side_ys.get((pid, pdir)) or [py]
+            gnd = flag_kind[net] == "Ground"
+            if (min(ys) < py) if gnd else (max(ys) > py):
+                # bend = -/+20 + jog lands the glyph 20 past the extreme pin
+                cands.insert(0, (-1, (min(ys) - py) if gnd else (max(ys) - py)))
+                oxs = [c[0] for c in by_id[pid]["pins"].values()]
+                oys = [c[1] for c in by_id[pid]["pins"].values()]
+                own_box = (min(oxs) - 12, min(oys) - 12, max(oxs) + 12, max(oys) + 12)
         best = None
-        done = False
-        for lane in range(LANES):
-            for jog in jog_opts:
-                box = _marker_box_at(net, px, py, pdir, kind, flag_kind,
-                                     lane, jog)
-                csegs = _cand_segs(net, px, py, pdir, kind, flag_kind,
-                                   lane, jog)
-                merges = 0
-                crossings = 0
-                for on, os in seg_obst:
-                    if on == net:
-                        continue
-                    if any(_seg_conflict(s, os) for s in csegs):
-                        merges += 1
-                    elif any(_seg_touch(s, os) for s in csegs):
+        for lane, jog in cands:
+            drop = lane < 0
+            box = _marker_box_at(net, px, py, pdir, kind, flag_kind,
+                                 lane, jog)
+            csegs = _cand_segs(net, px, py, pdir, kind, flag_kind,
+                               lane, jog)
+            merges = 0
+            crossings = 0
+            for on, os in seg_obst:
+                if on == net:
+                    continue
+                if any(_seg_conflict(s, os) for s in csegs):
+                    merges += 1
+                elif any(_seg_touch(s, os) for s in csegs):
+                    # a drop crossing its OWN part's pin stubs is the idiom
+                    if not (drop and stub_owner.get(os) == pid):
                         crossings += 1
-                for pn, qx, qy in pin_pts:
-                    if pn != net and any(_on_seg(qx, qy, s) for s in csegs):
-                        merges += 1
-                # a stub lengthened to find room for its marker must not run
-                # THROUGH another part (2026-11-29: once long links became labels,
-                # TP_PGC's stub grew down through R_CEN's body to seat its port;
-                # wires and markers were scored here, bodies never were)
-                merges += sum(1 for q, bb in pboxes.items() if q != pid
-                              for s in csegs if _seg_hits_box(s, bb))
-                clash = sum(_overlap_area(box, t) for t in taken)
-                clash += sum(_overlap_area(box, _fat_seg(os))
-                             for on, os in seg_obst if on != net)
-                # the WIRE must not run under an existing glyph either
-                # (ports claim space first; a later flag routing beneath
-                # one reads as connected -- lint family "covers wire")
-                clash += sum(_overlap_area(_fat_seg(s, 1), t)
-                             for s in csegs for t in taken)
-                score = (merges * 10_000_000 + clash * 1000
-                         + crossings * 200 + lane * 10 + abs(jog) // 20)
-                if best is None or score < best[0]:
-                    best = (score, lane, jog, box, csegs)
-                if merges == 0 and clash == 0 and crossings == 0:
-                    done = True
-                    break
-            if done:
+            for pn, qx, qy in pin_pts:
+                if pn != net and any(_on_seg(qx, qy, s) for s in csegs):
+                    merges += 1
+            # a stub lengthened to find room for its marker must not run
+            # THROUGH another part (2026-11-29: once long links became labels,
+            # TP_PGC's stub grew down through R_CEN's body to seat its port;
+            # wires and markers were scored here, bodies never were)
+            merges += sum(1 for q, bb in pboxes.items() if q != pid
+                          for s in csegs if _seg_hits_box(s, bb))
+            tk = [t for t in taken if not (drop and tuple(t) == own_box)]
+            clash = sum(_overlap_area(box, t) for t in tk)
+            clash += sum(_overlap_area(box, _fat_seg(os))
+                         for on, os in seg_obst if on != net)
+            # the WIRE must not run under an existing glyph either
+            # (ports claim space first; a later flag routing beneath
+            # one reads as connected -- lint family "covers wire")
+            clash += sum(_overlap_area(_fat_seg(s, 1), t)
+                         for s in csegs for t in tk)
+            score = (merges * 10_000_000 + clash * 1000
+                     + crossings * 200 + lane * 10 + abs(jog) // 20)
+            if drop:
+                score -= abs(jog) // 20     # its length is the point, not a cost
+            if best is None or score < best[0]:
+                best = (score, lane, jog, box, csegs)
+            if merges == 0 and clash == 0 and crossings == 0:
                 break
         _s, lane, jog, box, csegs = best
         taken.append(box)
         seg_obst += [(net, s) for s in csegs]
-        lens[(pid, pin)] = STUB + lane * LANE_STEP
+        lens[(pid, pin)] = _lane_len(lane)
         jogs[(pid, pin)] = jog
     return lens, kinds, buses, xflags, xports, jogs, grouped, {"pin_key": pin_key, "span_split": span_split}
 
@@ -1144,8 +1179,9 @@ ON_WIRE_MAX_PINS = 3
 
 def configure(ir: dict) -> None:
     """Per-IR solver options. Every entry point that routes an IR calls this first."""
-    global NAME_STYLE
+    global NAME_STYLE, RAIL_ESCAPE
     NAME_STYLE = ir.get("net_names") or "spur"
+    RAIL_ESCAPE = ir.get("rail_escape") or "lane"
 DETOUR_SLACK = 60     # two stub lengths: a clean L-route never comes near it
 # a pin whose partner lies more than this BEHIND its exit direction faces away from it:
 # the wire must wrap the part's own body (C_TMR on stratos2-compute, owner-caught 2026-11-29)
@@ -1275,7 +1311,7 @@ def _marker_box_at(net, px, py, pdir, kind, flag_kind, lane, jog=0):
     """Box the marker for this pin would occupy at the given lane (and lateral
     jog) -- the same geometry _stub_marker will actually draw."""
     dx, dy = _PIN_DIR[pdir]
-    ln = STUB + lane * LANE_STEP
+    ln = _lane_len(lane)
     ex, ey = px + dx * ln, py + dy * ln
     if kind == "port":
         # a port jogs PERPENDICULAR to its exit, same idea as a flag's: lanes
@@ -1451,7 +1487,7 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
             continue
         _sc, lane, jog, cs = best
         dxp, dyp = _PIN_DIR[pdir]
-        ln = STUB + lane * LANE_STEP
+        ln = _lane_len(lane)
         ex, ey = px + dxp * ln, py + dyp * ln
         if k == "flag" and horiz:
             bend = (-20 if flag_kind[m["net"]] == "Ground" else 20) + jog
