@@ -368,10 +368,14 @@ def rule_caption_node(ctx):
     schgen warns about this globally; attributing it to a block makes it
     actionable.
     """
+    # A name placed ON the wire by `net_names: "on-wire"` is the drawing style,
+    # not a failure: 36 % of professional short nets are named that way
+    # (schcorpus). Counting it here scored the compute sheet 85 -> 136 for
+    # adopting the professional style (2026-11-29).
     return [_find("warn", "CAPTION-NODE",
                   f"{lb['net']} is a node but got a text caption, not a "
                   f"symbol", "open a spur lane: stack or re-orient the group")
-            for lb in ctx["labels"]]
+            for lb in ctx["labels"] if not lb.get("on_wire")]
 
 
 def rule_decoupler_upright(ctx):

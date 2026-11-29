@@ -1852,12 +1852,17 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
         if not net_ends.get((net, blk)):
             continue
         ends_nb = net_ends[(net, blk)]
-        if (NAME_STYLE == "on-wire" and net not in flag_kind
+        # a net that LEAVES the block keeps its port: the pennant tells the reader to
+        # look for the other end; a name on the wire says the connection is all here
+        # (STACK_PRES_N, SYS_RST_N_IN lost their ports in the first on-wire run)
+        if (NAME_STYLE == "on-wire" and net not in flag_kind and net not in want_port
                 and len(ends_nb) <= ON_WIRE_MAX_PINS):
             # the name sits ON the wire, at the end on the smallest part (the satellite),
             # so the IC's pin row stays clear
             e = min(ends_nb, key=lambda e: len((by_id.get(e[5]) or {}).get("pins") or {}))
             _label_end(net, e)
+            if labels and labels[-1].get("net") == net:
+                labels[-1]["on_wire"] = True     # deliberate, not a fallback caption
             on_wire += 1
             continue
         got = _junction_port(net, wires, boxes, drawn, foreign_pins,

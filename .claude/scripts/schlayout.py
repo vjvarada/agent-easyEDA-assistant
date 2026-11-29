@@ -1086,6 +1086,128 @@ def _vertical_rot(p: dict, cache: dict, top_pin: str) -> int | None:
     return None
 
 
+def _inline_rot(p: dict, cache: dict, anchor: str, side: str) -> int | None:
+    """Rotation that lays a 2-pin part along a row with `anchor` facing the IC
+    (its pin pointing back toward the IC body)."""
+    e = sym(cache, p)
+    pins, dirs = e.get("pins") or {}, e.get("pindirs") or {}
+    if len(pins) != 2 or anchor not in pins or anchor not in dirs:
+        return None
+    want = (-1, 0) if side == "right" else (1, 0)
+    for rot in (0, 180, 90, 270):
+        ys = {round(rot_point(*xy, rot)[1], 1) for xy in pins.values()}
+        if len(ys) == 1 and rot_dir_cw(_PIN_DIR.get(dirs[anchor], (1, 0)), rot) == want:
+            return rot
+    return None
+
+
+def _anchor_sides(ic: dict, ic_rot: int, parts: list[dict], cache: dict,
+                  netinfo) -> dict:
+    """{part id: side} from the IC pin each part SERVES, not the plan's
+    hand-written side (gen_plan put every test pad side=right). Signal anchors
+    first, then rail anchors (a decoupler), then a chain through a sided
+    neighbour (a pad on a series part's far net)."""
+    pin_nets, flag_nets = netinfo[0], netinfo[1]
+    sp = _ic_side_pins(ic, ic_rot, cache, pin_nets)
+    out: dict = {}
+    for want_sig in (True, False):
+        for p in parts:
+            if p["id"] in out:
+                continue
+            # a decoupler anchors on its SUPPLY pin, never on the IC's GND pin
+            # (C_U5 followed U5.2 GND to the left while it serves U5.5 VCC)
+            for net in sorted((pin_nets.get(p["id"]) or {}).values(),
+                              key=lambda n: net_is_gnd(n, flag_nets)):
+                if (net not in flag_nets) != want_sig:
+                    continue
+                hit = [sd for sd in ("left", "right") if net in sp[sd]]
+                if hit:
+                    out[p["id"]] = hit[0]
+                    break
+    for _ in range(3):
+        for p in parts:
+            if p["id"] in out:
+                continue
+            mine = {n for n in (pin_nets.get(p["id"]) or {}).values() if n not in flag_nets}
+            for q in parts:
+                if q["id"] in out and mine & set((pin_nets.get(q["id"]) or {}).values()):
+                    out[p["id"]] = out[q["id"]]
+                    break
+    return out
+
+
+def _lay_axial(ic: dict, ic_rot: int, parts: list[dict], cache: dict,
+               netinfo) -> tuple[list[dict], list[float], list[dict]]:
+    """Satellites of an IC pin that leaves the body UP or DOWN (a FET's drain
+    and source): a pull to the rail in that direction stands ON the pin's own
+    axis, rail outward; a test pad on that net branches sideways from the gap
+    between them. _ic_side_pins sees only left/right pins, so R_SPU went to the
+    right column 5 mm from Q4's drain (user screenshot, 2026-11-29)."""
+    pin_nets, flag_nets = netinfo[0], netinfo[1]
+    e = sym(cache, ic)
+    placed, rest = [], list(parts)
+    bb = [float("inf")] * 2 + [float("-inf")] * 2
+    for num, net in (pin_nets.get(ic["id"]) or {}).items():
+        pr = (e.get("pindirs") or {}).get(str(num))
+        xy = (e.get("pins") or {}).get(str(num))
+        if pr is None or xy is None or net in flag_nets:
+            continue
+        dx, dy = rot_dir_cw(_PIN_DIR.get(pr, (1, 0)), ic_rot)
+        if dx or not dy:
+            continue
+        px, py = rot_point(xy[0], xy[1], ic_rot)
+        lead = None
+        for p in rest:
+            nets = pin_nets.get(p["id"]) or {}
+            q = sym(cache, p)
+            if len(q.get("pins") or {}) != 2 or "rot" in p:
+                continue
+            on = [k for k, n in nets.items() if n == net]
+            if not on:
+                continue
+            other = next(k for k in q["pins"] if k != on[0])
+            onet = nets.get(other, "")
+            if onet in flag_nets and net_is_gnd(onet, flag_nets) == (dy < 0):
+                lead = (p, on[0], other)
+                break
+        if not lead:
+            continue
+        p, pn, other = lead
+        rot = _vertical_rot(p, cache, other if dy > 0 else pn)
+        if rot is None:
+            continue
+        q = sym(cache, p)
+        ax, ay = rot_point(*q["pins"][pn], rot)
+        # pin stub + a junction gap + the part's own stub: the branch point
+        # sits in the middle of the run
+        y_pin = py + dy * (2 * STUB + 20)
+        placed.append({**p, "rot": rot, "_x": snap(px - ax), "_y": snap(y_pin - ay)})
+        rest.remove(p)
+        ys = [y_pin - ay + rot_point(*v, rot)[1] for v in q["pins"].values()]
+        bb = [min(bb[0], px - 30), min(bb[1], min(ys) - STUB),
+              max(bb[2], px + 30), max(bb[3], max(ys) + STUB)]
+        yb = snap(py + dy * (STUB + 10))
+        sx = 1 if px >= 0 else -1
+        for t in [t for t in rest if len(sym(cache, t).get("pins") or {}) == 1
+                  and net in (pin_nets.get(t["id"]) or {}).values() and "rot" not in t]:
+            te = sym(cache, t)
+            tn = next(iter(te["pins"]))
+            tpr = (te.get("pindirs") or {}).get(tn)
+            trot = next((r for r in (0, 90, 180, 270) if tpr is not None and
+                         rot_dir_cw(_PIN_DIR.get(tpr, (1, 0)), r) == (-sx, 0)), None)
+            if trot is None:
+                continue
+            tx, ty = rot_point(*te["pins"][tn], trot)
+            x_pin = px + sx * 2 * STUB
+            placed.append({**t, "rot": trot, "_x": snap(x_pin - tx), "_y": snap(yb - ty)})
+            rest.remove(t)
+            tb = rot_bbox(te["bbox"], trot)
+            bb = [min(bb[0], x_pin - tx + tb[0]), min(bb[1], yb - ty + tb[1] - 10),
+                  max(bb[2], x_pin - tx + tb[2] + 10), max(bb[3], yb - ty + tb[3] + 20)]
+            break
+    return placed, bb, rest
+
+
 def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
                   cache: dict, netinfo) -> tuple[list[dict], list[float], list[dict]]:
     """ANCHORED satellites (opt-in `"satellites": "anchored"` on a central-ic
@@ -1103,13 +1225,24 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
     the row). Anything else HANGS (anchor on top, ground or partner below).
     Chained partners (C_DVDT under R_DVDT) continue the same vertical line.
 
-    Parts go into TIERS outward from the IC. A wire at row y crosses part P in
-    an inner tier if y lies inside P's vertical span, so every part whose anchor
-    row lies inside P's span must sit in a tier INSIDE P's. That is a
-    precedence order; tiers are assigned greedily over it, and parts that would
-    overlap in one tier are bumped outward. By construction no wire runs through
-    a part. Parts with no anchor on this side fall back to the plain column
-    below. Returns (placed, bbox, leftovers)."""
+    A SERIES part (signal on both ends, far net on no IC pin of this side) lies
+    INLINE on the row instead, starting at the IC pin's stub end; what hangs on
+    its far net (a test pad, a pull) follows it outward on the same row.
+
+    A wire at row y crosses part P if y lies inside P's vertical span, so every
+    part whose anchor row lies inside P's span must sit OUTSIDE it: a
+    precedence order (plus follower-outside-leader). An outward SWEEP places
+    each part at the nearest position clear of its predecessors and of every
+    placed part it would overlap -- a part standing on a row and one hanging
+    from the same row share a column (a divider). By construction no wire runs
+    through a part. A precedence cycle flips a standing part to hang, else drops
+    a part (test pads first, a leader with its followers) to the plain column
+    below. Returns (placed, bbox, leftovers).
+
+    2026-11-29, after the owner's "why are you doing it so complicated": the
+    first version (tiers as wide as their widest member, inline/axial/followers
+    missing) made blocks 2.5x wider and was never adopted; with the sweep it wins
+    on 6 of compute's 30 blocks (schcorpus ruler + by eye) and is opted in there."""
     pin_nets, flag_nets = netinfo[0], netinfo[1]
     sp = _ic_side_pins(ic, ic_rot, cache, pin_nets)[side]
 
@@ -1139,6 +1272,21 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
             continue
         y_a, pn, net = max(cands)                      # topmost anchor row
         stand = False
+        if len(e["pins"]) == 2 and net not in flag_nets:
+            # INLINE (2026-11-29): a SERIES part -- signal on both ends, its far
+            # net on no IC pin of this side -- lies ALONG the pin's row, the way
+            # 76 % of professional series parts are drawn (schcorpus). Stood up
+            # in a tier it left the row, and R_RSTB/R_PFB reached their buffer
+            # pins through a pair of net ports (user screenshot, 2026-11-29).
+            other = next(k for k in e["pins"] if k != pn)
+            onet = nets.get(other, "")
+            if onet and onet not in flag_nets and onet not in sp:
+                rot = _inline_rot(p, cache, pn, side)
+                if rot is not None:
+                    items.append({"p": {**p, "rot": rot}, "pin": pn, "net": net,
+                                  "y": y_a, "chain": [], "stand": False,
+                                  "inline": True, "far": onet})
+                    continue
         if len(e["pins"]) == 1:
             # a test pad HANGS like everything else: pin pointing up, pad
             # below the row. At rot 0 its pin pointed down, the pad stood on
@@ -1156,9 +1304,43 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
                 continue
         items.append({"p": {**p, "rot": rot}, "pin": pn, "net": net, "y": y_a,
                       "chain": [], "stand": stand})
+    # INLINE followers: what hangs on a series part's FAR net (its test pad,
+    # a pull) sits on the same row BEYOND it -- a tier outside the leader.
+    # Without this a test pad on the far net had no anchor at all and fell to
+    # the leftover column, the long TP_PFAIL wire of the user's screenshot.
+    for it in list(items):
+        if not it.get("inline"):
+            continue
+        for p in list(rest):
+            nets = pin_nets.get(p["id"]) or {}
+            e = sym(cache, p)
+            on = [k for k, n in nets.items() if n == it["far"]]
+            if not on or "rot" in p or len(e.get("pins") or {}) > 2:
+                continue
+            pn = on[0]
+            if len(e["pins"]) == 1:
+                pr = (e.get("pindirs") or {}).get(pn)
+                rot = next((r for r in (0, 90, 180, 270) if pr is not None
+                            and rot_dir_cw(_PIN_DIR.get(pr, (1, 0)), r) == (0, 1)), 0)
+                stand = False
+            else:
+                other = next(k for k in e["pins"] if k != pn)
+                if nets.get(other, "") not in flag_nets:
+                    continue
+                stand = is_rail(nets.get(other, ""))
+                rot = _vertical_rot(p, cache, other if stand else pn)
+                if rot is None:
+                    continue
+            items.append({"p": {**p, "rot": rot}, "pin": pn, "net": it["far"],
+                          "y": it["y"], "chain": [], "stand": stand,
+                          "_leader": it})
+            rest.remove(p)
+
     # followers: an unanchored 2-pin part sharing a SIGNAL net with an anchored
     # part's far pin continues that part's vertical line downward
     for it in items:
+        if it.get("inline"):
+            continue
         far = [n for k, n in (pin_nets.get(it["p"]["id"]) or {}).items()
                if k != it["pin"] and n not in flag_nets]
         for p in list(rest):
@@ -1188,6 +1370,14 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
         p = it["p"]
         e = sym(cache, p)
         ax, ay = rot_point(*e["pins"][it["pin"]], p["rot"])
+        if it.get("inline"):
+            # pins on the row; the designator sits above the body, nothing else
+            y0 = it["y"] - ay
+            fx = [rot_point(*xy, p["rot"])[0] - ax for xy in e["pins"].values()]
+            bb = rot_bbox(e["bbox"], p["rot"])
+            tl, th = y0 + bb[1], y0 + bb[3]
+            return ([(p, -ax, y0)], (tl - 6, th + 22), (tl, th),
+                    (min(fx) - STUB, max(fx) + STUB))
         exs = _extras_for(p, cache, p["rot"], netinfo) or {}
         g = grown(e, p["rot"], axis="v", extras=exs)
         # The router leaves every pin with a STUB in the pin's own direction
@@ -1236,9 +1426,20 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
 
     # precedence: j's anchor row strictly inside i's TRUE span => tier(i) > tier(j)
     def preds(its):
-        return {i: [j for j in range(len(its)) if j != i
-                    and its[i]["tspan"][0] + 1 < its[j]["y"] < its[i]["tspan"][1] - 1]
-                for i in range(len(its))}
+        ids = [id(t) for t in its]
+        out = {}
+        for i in range(len(its)):
+            # an INLINE part lies on its own row: the items on that row are
+            # ordered along it by the leader link, not by spanning (R_PFB
+            # "spanned" its own test pad's row -> a cycle that dropped the pad)
+            pr = [j for j in range(len(its)) if j != i
+                  and its[i]["tspan"][0] + 1 < its[j]["y"] < its[i]["tspan"][1] - 1
+                  and not (its[i].get("inline") and abs(its[i]["y"] - its[j]["y"]) < 0.5)]
+            ld = its[i].get("_leader")
+            if ld is not None and id(ld) in ids and ids.index(id(ld)) not in pr:
+                pr.append(ids.index(id(ld)))
+            out[i] = pr
+        return out
 
     def topo(pr):
         """Topological order, or (None, a cycle as a list of indices)."""
@@ -1291,28 +1492,70 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
         it = items.pop(drop)
         rest += [{k: v for k, v in it["p"].items() if k != "rot"}] + \
                 [{k: v for k, v in q.items() if k not in ("rot", "_top")} for q in it["chain"]]
-    n = len(items)
-    tier: dict = {}
-    occupied: dict = {}
-    for i in order:
-        t = max([tier[j] + 1 for j in pred[i]], default=0)
-        lo, hi = items[i]["span"]
-        while any(not (hi <= a or lo >= b) for a, b in occupied.get(t, [])):
-            t += 1
-        tier[i] = t
-        occupied.setdefault(t, []).append((lo, hi))
-    # tier x positions, outward from the IC's grown edge
-    ntier = max(tier.values(), default=-1) + 1
-    widths = [max((items[i]["w"][1] - items[i]["w"][0]) for i in tier if tier[i] == t)
-              for t in range(ntier)]
-    placed, bb = [], [float("inf")] * 2 + [float("-inf")] * 2
-    edge = ic_g[0] if side == "left" else ic_g[2]
-    for i, it in enumerate(items):
-        t = tier[i]
-        off = sum(widths[:t]) + widths[t] / 2
-        cx = edge - off if side == "left" else edge + off
+        # a dropped INLINE leader takes its followers with it: they sit on its
+        # row only because its far net continues there
+        for f in [f for f in items if f.get("_leader") is it]:
+            items.remove(f)
+            rest.append({k: v for k, v in f["p"].items() if k != "rot"})
+    def clash(i, k):
+        """Two items in one tier collide unless one STANDS on a row and the
+        other HANGS from the same row -- a divider (R_SPG over R_SPD) is one
+        vertical line through its tap, not two columns (2026-11-29)."""
+        a, b = items[i], items[k]
+        if (abs(a["y"] - b["y"]) < 0.5 and not a.get("inline") and not b.get("inline")
+                and a["stand"] != b["stand"]):
+            return False
+        # an INLINE part lies on its own row: against a part standing on or
+        # hanging from ANOTHER row only the true extents matter (with margins
+        # R_PFB on U5.4 "hit" C_U5 hanging from U5.5 and was pushed 300 units
+        # out, past the router's cluster span); two inline parts keep their
+        # margins so their designators stagger
+        key = "tspan" if (a.get("inline") != b.get("inline")) else "span"
+        lo, hi = a[key]
+        return not (hi <= b[key][0] or lo >= b[key][1])
+
+    # OUTWARD SWEEP (2026-11-29; replaced fixed-width tiers): each item goes to
+    # the nearest outward position that lies outside every item it must clear
+    # (pred: the rows it spans, its inline leader) and overlaps no placed item.
+    # An INLINE part starts at its IC pin's stub end, not at the IC's widest
+    # marker reserve: from the grown edge R_PFB sat 300 units from U5.4, past
+    # the router's 225-unit cluster span, so PFAIL_BUF became a port pair.
+    sgn = -1 if side == "left" else 1
+    edge_u = sgn * (ic_g[0] if side == "left" else ic_g[2])
+
+    def u_ext(it):
         w0, w1 = it["w"]
-        x_pin = snap(cx - (w0 + w1) / 2)          # anchor pin column
+        return (w0, w1) if sgn > 0 else (-w1, -w0)
+
+    U: dict = {}
+    for i in order:
+        it = items[i]
+        e0, e1 = u_ext(it)
+        base = edge_u
+        if it.get("inline") and "_leader" not in it:
+            icx = next((x for yy, x, _n in sp.get(it["net"], [])
+                        if abs(yy - it["y"]) < 0.5), None)
+            if icx is not None:
+                base = sgn * icx + STUB             # the IC pin's stub end
+        u = base - e0
+        for j in pred[i]:
+            if j in U:
+                u = max(u, U[j] + u_ext(items[j])[1] - e0)
+        moved = True
+        while moved:
+            moved = False
+            for k in U:
+                if not clash(i, k):
+                    continue
+                k0, k1 = U[k] + u_ext(items[k])[0], U[k] + u_ext(items[k])[1]
+                if not (u + e1 <= k0 or u + e0 >= k1):
+                    u = k1 - e0
+                    moved = True
+        U[i] = -(-u // SNAP) * SNAP                 # snap OUTWARD, never back in
+    placed, bb = [], [float("inf")] * 2 + [float("-inf")] * 2
+    for i, it in enumerate(items):
+        x_pin = sgn * U[i]
+        w0, w1 = it["w"]
         for q, dx, y in it["parts"]:
             placed.append({**q, "_x": snap(x_pin + dx), "_y": snap(y)})
         bb[0] = min(bb[0], x_pin + w0)
@@ -1381,6 +1624,15 @@ def lay_block(block: dict, cache: dict, netinfo=None):
         union[3] = max(union[3], bb[3])
 
     anchored = block.get("satellites") == "anchored" and netinfo
+    if anchored:
+        sub, bbx, rest = _lay_axial(ic, ic_rot, rest, cache, netinfo)
+        if sub:
+            placed += sub
+            eat(bbx)
+        sides = _anchor_sides(ic, ic_rot, rest, cache, netinfo)
+        rest = [{**p, "side": sides[p["id"]]}
+                if p.get("side") in (None, "left", "right") and p["id"] in sides else p
+                for p in rest]
     for side, default_rot in (("left", 90), ("right", 90)):
         col = [p for p in rest if p.get("side", "left") == side]
         if not col:

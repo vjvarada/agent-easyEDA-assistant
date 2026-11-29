@@ -181,8 +181,15 @@ def render(ir: dict, cache: dict, pin_names: dict) -> str:
         # box stays the lint/label geometry either way
         g = schartwork.group(artwork.get(p["lcsc"]), p["x"], p["y"],
                              p.get("rot", 0), p.get("mirror", False))
+        tp_pins = list((by_id.get(p["id"]) or {}).get("pins", {}).items())
         if g:
             out.append(g)
+        elif len(tp_pins) == 1 and p["id"].upper().startswith("TP"):
+            # a test pad is a stem + ring, as on the Live tab (schlive), not a
+            # box: the box read as an unknown part (user-caught 2026-11-29)
+            import schlive
+            (num, c), = tp_pins
+            out += schlive._tp_svg([(num, c[0], c[1], None)], corners, "#8a1010")
         else:
             pts = " ".join(f"{x:.0f},{-y:.0f}" for x, y in corners)
             out.append(f'<polygon points="{pts}" fill="#fdf1ec" '
