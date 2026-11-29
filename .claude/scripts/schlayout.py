@@ -369,14 +369,17 @@ def grown(entry: dict, rot: int, axis: str = "",
 
 
 RAIL_ESCAPE = "lane"   # mirror of schgen.RAIL_ESCAPE, set per plan by set_grid
+MARKER_ROOM = False    # _lay_col: book an in-line port's length beside a facing rail glyph
+                       # (plan opt-in "marker_room": true, set by set_grid)
 
 
 def set_grid(plan: dict) -> None:
     """Adopt this plan's snap grid (sheet.grid) for the whole compile, and its
     rail escape style ("rail_escape": "drop" -- see schgen._lane_len)."""
-    global SNAP, RAIL_ESCAPE                       # noqa: PLW0603
+    global SNAP, RAIL_ESCAPE, MARKER_ROOM          # noqa: PLW0603
     SNAP = (plan.get("sheet") or {}).get("grid", 5)
     RAIL_ESCAPE = plan.get("rail_escape") or "lane"
+    MARKER_ROOM = bool(plan.get("marker_room"))
 
 
 def snap(v: float) -> float:
@@ -596,6 +599,45 @@ def _lay_col(parts, cache, default_rot: int = 0, netinfo=None):
         exs.append(ex)
         left = min(left, x + g[0])
         right = max(right, x + g[2])
+    # ROOM FOR AN IN-LINE MARKER between column neighbours (owner, 2026-11-29:
+    # "move that capacitor towards the top so that all three can fit", "can't
+    # the RST_BUF tag go up and be in line with the pin itself?"). A pin that
+    # FACES its neighbour but connects to something else must escape between
+    # them, and if the router names that net with a port (it does whenever the
+    # wire would wrap the part, RST_BUF on R_RSTB) the port stands straight out
+    # of the pin. Booked as a plain wire stub, the gap was too short, and the
+    # port bent sideways round C_U5's ground glyph. Book the port's length.
+    # Only where the neighbour's facing pin carries a RAIL GLYPH: a wired
+    # escape (PFAIL_BUF into R_PFB) slips past a pad or a signal pin, and
+    # booking a port there opened a 300-unit hole in the column.
+    if netinfo and MARKER_ROOM:
+        pin_nets_, flag_nets_ = netinfo[0], netinfo[1]
+
+        def facing(p, d, rails):
+            """Nets of p's wired pins exiting in direction d -- signals, or
+            rails when `rails` (the glyph side)."""
+            e = sym(cache, p)
+            dirs = e.get("pindirs") or {}
+            out = []
+            for num, net in (pin_nets_.get(p["id"]) or {}).items():
+                pr = dirs.get(str(num))
+                if ((net in flag_nets_) == rails and pr in _PIN_DIR
+                        and rot_dir_cw(_PIN_DIR[pr], p["rot"]) == d):
+                    out.append(net)
+            return out
+        for i, (a, b) in enumerate(zip(out, out[1:])):
+            na = set((pin_nets_.get(a["id"]) or {}).values())
+            nb = set((pin_nets_.get(b["id"]) or {}).values())
+            if facing(b, (0, 1), True):          # b's rail glyph faces a
+                for net in facing(a, (0, -1), False):
+                    if net not in nb:
+                        exs[i] = dict(exs[i] or {})
+                        exs[i]["b"] = max(exs[i].get("b", 0), STUB + 48 + 6.5 * len(net))
+            if facing(a, (0, -1), True):         # a's rail glyph faces b
+                for net in facing(b, (0, 1), False):
+                    if net not in na:
+                        exs[i + 1] = dict(exs[i + 1] or {})
+                        exs[i + 1]["t"] = max(exs[i + 1].get("t", 0), STUB + 48 + 6.5 * len(net))
     tight = set()                    # i: the pair (i, i+1) hangs pin-to-pin
     if netinfo:
         shifts = []

@@ -483,6 +483,7 @@ LANES = 9             # deep enough that a Ground/Power glyph always finds a
 # professional idiom; only an END touching a foreign wire merges nets.
 DROP_STUB = 10
 RAIL_ESCAPE = "lane"
+DEBUG_PINS: set = set()   # "PID.PIN" -> side_plan prints every lane/jog candidate it scores
 
 
 def _lane_len(lane: int) -> int:
@@ -586,6 +587,15 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
             flo = min(lo, min(all_rows)) - TRUNK_EXT
             fhi = max(hi, max(all_rows)) + TRUNK_EXT
         rc = ref + sgn * (STUB + TRUNK_GAP)
+        # rail_escape "drop": a SINGLE rail pin escalated past its side's
+        # rows rises DROP_STUB from the part, crossing its neighbours' stubs
+        # mid-way, instead of standing beyond their markers -- which put
+        # U5's VCC rail at +110, through the RST_BUF label that wanted to sit
+        # in line with pin 6 (owner, 2026-11-29). Clash checks below still
+        # judge it; a drop that hits anything falls back to the walk.
+        drop = (RAIL_ESCAPE == "drop" and horiz and len(cand[net]) == 1
+                and fk is not None)
+        rc_drop = cand[net][0][3] + sgn * DROP_STUB if drop else None
         for _pos, pin, n2, px2, py2 in lst:  # foreign markers under the rail
             if n2 == net or n2 in cand or not (flo <= _pos <= fhi):
                 continue
@@ -611,8 +621,14 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
         if horiz:                            # vertical rail beside the part
             up = bool(fk) and fk != "Ground"
             best = None
-            for extra in (0, TRUNK_GAP, 2 * TRUNK_GAP):
-                rc2 = rc + sgn * extra       # least-clash rail depth (the
+            # the drop first, at exactly DROP_STUB (never nudged outward into
+            # the neighbours' labels); only if it clashes, the outward walk
+            depths_try = ([(rc_drop, 0)] if drop else []) + \
+                [(rc, e) for e in (0, TRUNK_GAP, 2 * TRUNK_GAP)]
+            for base_rc, extra in depths_try:
+                if best is not None and best[0] == 0:
+                    break
+                rc2 = base_rc + sgn * extra  # least-clash rail depth (the
                 for eext in (0, 20, 40):     # glyph must miss labels too)
                     if up:
                         end = max(hi, max(all_rows)) + TRUNK_EXT + eext
@@ -1125,6 +1141,15 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
                      + crossings * 200 + lane * 10 + abs(jog) // 20)
             if drop:
                 score -= abs(jog) // 20     # its length is the point, not a cost
+            if f"{pid}.{pin}" in DEBUG_PINS:
+                hits = [t for t in tk if _overlap_area(box, t) or any(
+                    _overlap_area(_fat_seg(s, 1), t) for s in csegs)]
+                shits = [(on, [round(v) for v in os]) for on, os in seg_obst if on != net
+                         and _overlap_area(box, _fat_seg(os))]
+                print(f"  dbg {pid}.{pin} {net} lane {lane} jog {jog}: merges {merges} "
+                      f"clash {clash:.0f} cross {crossings} score {score:.0f} box "
+                      f"{[round(v) for v in box]} hits {[[round(v) for v in t] for t in hits][:4]} "
+                      f"wire-hits {shits[:4]}")
             if best is None or score < best[0]:
                 best = (score, lane, jog, box, csegs)
             if merges == 0 and clash == 0 and crossings == 0:
@@ -1504,6 +1529,7 @@ def repair_markers(wires, ports, flags, flag_kind, by_id):
 
 
 SPUR = 40   # length of the spur that carries an intra-block node's one name
+SPUR_SLACK = 100   # how far a spur's port may stand past its block's pin envelope (see _junction_port)
 
 
 def _snap_in(a, b, t):
@@ -1593,9 +1619,16 @@ def _junction_port(net, wires, boxes, drawn, foreign_pins, bounds,
                     # on a symbol or another net's wire is precisely the mess
                     # this pass exists to remove, so a dirty spot is rejected
                     # outright and the net takes a caption instead.
+                    # the glyph may stand up to SPUR_SLACK past the pin envelope:
+                    # fit_frames grows the frame round what is drawn, and a
+                    # 12-character name on a spur needs ~156 units -- held to
+                    # pins+70, SYS_RST_N_IN found no side once its column sat
+                    # close to U5 and dropped to a caption on TP_RST (2026-11-29)
                     if bounds is not None and (
-                            pb[0] < bounds[0] or pb[2] > bounds[2]
-                            or pb[1] < bounds[1] or pb[3] > bounds[3]):
+                            pb[0] < bounds[0] - SPUR_SLACK
+                            or pb[2] > bounds[2] + SPUR_SLACK
+                            or pb[1] < bounds[1] - SPUR_SLACK
+                            or pb[3] > bounds[3] + SPUR_SLACK):
                         continue
                     if any(pb[0] < b[2] and pb[2] > b[0]
                            and pb[1] < b[3] and pb[3] > b[1] for b in boxes):
@@ -1918,7 +1951,12 @@ def _build_routed_wires_once(parts, placed, auto_ports, auto_flags=None, force_w
                              blk_bounds.get(_base_blk(blk)), flag_kind)
         if got:
             line, port = got
-            wires.append({"line": line, "net": net})
+            # attribute the spur and its port to a part of THIS block, or
+            # fit_frames (which grows each frame round what its parts own)
+            # leaves the port straddling the frame edge (SYS_RST_N_IN, PI_CSN)
+            owner = ends_nb[0][5]
+            port.setdefault("pid", owner)
+            wires.append({"line": line, "net": net, "pid": owner})
             drawn += [(net, s) for s in _segs_of(line)]
             # a rail's one name is a Power/Ground GLYPH, a signal's is a port
             # (standing rule 1 / memory power-nets-take-flags-signals-take-
@@ -2923,7 +2961,8 @@ def repair_finish(ir: dict, base_path: pathlib.Path | None = None) -> int:
         build_routed_wires if ir.get("auto_route") else build_wires)(
         parts, placed, ir.get("auto_ports"), ir.get("auto_flags"))
     keep_one = ({w["net"] for w in wires}
-                - {p["net"] for p in ports} - {f["net"] for f in flags})
+                - {p["net"] for p in ports} - {f["net"] for f in flags}
+                - {lb["net"] for lb in _lab})      # NAMED_BY_CAPTION
 
     src = schsource.read_source()
     want = {p["id"] for p in parts}
@@ -3118,7 +3157,11 @@ def _draw_pass(ir: dict, parts: list[dict], frames: list[dict],
                "rot": p.get("rot", 0)} for p in extra_ports]
              + [{"kind": f["kind"], "net": f["net"], "x": f["x"],
                  "y": f["y"], "rot": f.get("rot", 0)} for f in flags])
-    keep_one_final = {w["net"] for w in wires} - {m["net"] for m in marks}
+    # a net already named by a caption (an on-wire name) keeps NO auto label:
+    # kept, EasyEDA printed PFAIL_BUF three times (owner's screenshot,
+    # 2026-11-29) -- NAMED_BY_CAPTION
+    keep_one_final = ({w["net"] for w in wires} - {m["net"] for m in marks}
+                      - {lb["net"] for lb in labels})
     still_missing: list = []
     if marks:
         import schsource
@@ -3434,7 +3477,8 @@ def main(argv: list[str]) -> int:
     # nets with no marker of their own keep ONE wire label; every other net's
     # per-segment text is redundant duplication
     keep_one_final = ({w["net"] for w in wires}
-                      - {m["net"] for m in marks})
+                      - {m["net"] for m in marks}
+                      - {lb["net"] for lb in labels})   # NAMED_BY_CAPTION
     if marks:
         import schsource
         keep_one = keep_one_final
