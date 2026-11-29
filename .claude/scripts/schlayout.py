@@ -371,15 +371,18 @@ def grown(entry: dict, rot: int, axis: str = "",
 RAIL_ESCAPE = "lane"   # mirror of schgen.RAIL_ESCAPE, set per plan by set_grid
 MARKER_ROOM = False    # _lay_col: book an in-line port's length beside a facing rail glyph
                        # (plan opt-in "marker_room": true, set by set_grid)
+HANG_CHAINS = False    # central-ic: per-pin series chains hang as nested columns (_lay_hang)
+                       # (plan opt-in "hang_chains": true, set by set_grid)
 
 
 def set_grid(plan: dict) -> None:
     """Adopt this plan's snap grid (sheet.grid) for the whole compile, and its
     rail escape style ("rail_escape": "drop" -- see schgen._lane_len)."""
-    global SNAP, RAIL_ESCAPE, MARKER_ROOM          # noqa: PLW0603
+    global SNAP, RAIL_ESCAPE, MARKER_ROOM, HANG_CHAINS   # noqa: PLW0603
     SNAP = (plan.get("sheet") or {}).get("grid", 5)
     RAIL_ESCAPE = plan.get("rail_escape") or "lane"
     MARKER_ROOM = bool(plan.get("marker_room"))
+    HANG_CHAINS = bool(plan.get("hang_chains"))
 
 
 def snap(v: float) -> float:
@@ -1667,6 +1670,190 @@ def _lay_anchored(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
     return placed, bb, rest
 
 
+HANG_X0 = 2 * STUB    # first hanging column past the pin ends: the side's rail riser stands at
+                      # STUB and needs a stub's air before the first drop (owner's U5: 40, 2026-11-30)
+HANG_GAP = 10         # air between two hanging columns' boxes
+HANG_DROP = 70        # least drop from the lowest pin row to a column's head (owner: 70)
+CHAR_W = 6.5          # caption character width, as schgen.CHAR_W
+
+
+def _hang_chains(ic: dict, ic_rot: int, col: list[dict], side: str, cache: dict,
+                 netinfo) -> tuple[list[dict], list[dict]]:
+    """The per-pin CHAINS of one central-ic side: a 2-pin SERIES head whose top
+    net is wired to an IC pin on this side and whose far net is a signal, plus
+    the test pads on that far net. [] unless the side has >= 2 such chains and
+    every other wired pin on the side is a rail (a small logic IC: buffer,
+    level shifter, gate) -- with signal pins between the anchors the columns
+    would stand in their wires' way. Returns (chains, leftovers); each chain is
+    {"pin_y", "pin_x", "net", "far", "parts": [head, pads...]}."""
+    pin_nets, flag_nets = netinfo[0], netinfo[1]
+    port_nets = set(netinfo[2]) if len(netinfo) > 2 else set()
+    sp = _ic_side_pins(ic, ic_rot, cache, pin_nets)[side]
+    chains, used = [], set()
+    for p in col:
+        nets = pin_nets.get(p["id"]) or {}
+        e = sym(cache, p)
+        if len(e.get("pins") or {}) != 2 or len(nets) != 2 or "rot" in p:
+            continue
+        for pn, net in nets.items():
+            if net in flag_nets or net in port_nets or net not in sp or len(sp[net]) != 1:
+                continue
+            other = next(k for k in e["pins"] if k != pn)
+            far = nets.get(other, "")
+            if not far or far in flag_nets or far in sp:
+                continue
+            rot = _vertical_rot(p, cache, pn)
+            if rot is None:
+                continue
+            y, x, _num = sp[net][0]
+            chains.append({"pin_y": y, "pin_x": x, "net": net, "far": far,
+                           "parts": [{**p, "rot": rot}], "_pin": pn})
+            used.add(p["id"])
+            break
+    if len(chains) < 2:
+        return [], col
+    anchors = {c["net"] for c in chains}
+    if any(n not in anchors and n not in flag_nets for n in sp):
+        return [], col
+    for c in chains:
+        for t in col:
+            if t["id"] in used or "rot" in t:
+                continue
+            tn = pin_nets.get(t["id"]) or {}
+            te = sym(cache, t)
+            if len(te.get("pins") or {}) != 1 or c["far"] not in tn.values():
+                continue
+            num = next(iter(te["pins"]))
+            pr = (te.get("pindirs") or {}).get(num)
+            rot = next((r for r in (0, 90, 180, 270) if pr is not None
+                        and rot_dir_cw(_PIN_DIR.get(pr, (1, 0)), r) == (0, 1)), None)
+            if rot is None:
+                continue
+            q = {**t, "rot": rot}
+            # the pad's body turns AWAY from the IC: the strip between the
+            # columns is where the junction ports and the drops' names go
+            bb = cache[t["lcsc"]]["bbox"]
+            cx, _ = rot_point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, rot)
+            if "mirror" not in t and abs(cx) > 1 and ((cx < 0) == (side == "right")):
+                q["mirror"] = True
+            c["parts"].append(q)
+            used.add(t["id"])
+    return chains, [p for p in col if p["id"] not in used]
+
+
+def _lay_hang(ic: dict, ic_rot: int, ic_g, col: list[dict], side: str,
+              cache: dict, netinfo) -> tuple[list[dict], list[float], list[dict]]:
+    """HANGING CHAINS (plan opt-in `"hang_chains": true`, owner 2026-11-30).
+
+    The owner re-drew U5 (SN74LVC2G34, two outputs each through a 0R to a
+    junction carrying a port and a test pad) by hand, and it was plainly
+    better. The side column had stacked both chains in ONE line, six parts
+    tall against a 20-unit pin span, so the upper chain's resistor stood
+    above the IC and its wire looped up and over to reach it.
+
+    Their drawing, which this reproduces: every chain is its OWN column,
+    hung below the pin rows; each output leaves its pin horizontally and
+    drops straight into its resistor (one L, named on the drop); the
+    columns are NESTED -- the lowest pin takes the nearest column -- so no
+    two drops cross; the junction port sits on the column's IC side, in line
+    with the junction; the test pad hangs straight under it, pad turned out.
+
+    Columns are swept outward from HANG_X0 past the pin ends to the nearest
+    spot where none of their boxes (parts, the drop wire, the junction port)
+    touches an earlier column or the IC. Returns (placed, bbox, leftovers)."""
+    chains, rest = _hang_chains(ic, ic_rot, col, side, cache, netinfo)
+    if not chains:
+        return [], [0, 0, 0, 0], col
+    pin_nets, flag_nets = netinfo[0], netinfo[1]
+    port_nets = set(netinfo[2]) if len(netinfo) > 2 else set()
+    s = 1 if side == "right" else -1
+    sp = _ic_side_pins(ic, ic_rot, cache, pin_nets)[side]
+    rows = [y for v in sp.values() for (y, _x, _n) in v]
+    pin_end = max(c["pin_x"] * s for c in chains) * s
+    e_ic = sym(cache, ic)
+    raw = rot_bbox(e_ic["bbox"], ic_rot)
+    # the IC keep-out: its grown box, but on THIS side only out to the pin
+    # stubs -- the grown box books the crowded-side rail reserve there, and
+    # the hanging region is below the rows, out of that glyph's way
+    keep = list(ic_g)
+    if s > 0:
+        keep[2] = max(raw[2], pin_end + STUB)
+    else:
+        keep[0] = min(raw[0], pin_end - STUB)
+    obstacles = [keep]
+    # every drop carries its net's name ON the wire (net_names "on-wire"),
+    # starting a stub above the head's pin: the whole name must sit below the
+    # LOWEST row of the side (the VCC wire under the outputs), or the caption
+    # placer pushes it up past the corner where it names nothing
+    drop = max([HANG_DROP] + [STUB + CHAR_W * len(c["net"]) + 8 + 15 for c in chains])
+    y_top = snap(min(rows) - drop)
+
+    def overlap(a, b):
+        return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+    placed, bb = [], [float("inf")] * 2 + [float("-inf")] * 2
+    x_next = pin_end + s * HANG_X0
+    order = sorted(chains, key=lambda c: c["pin_y"])         # lowest pin innermost
+    for i, c in enumerate(order):
+        sub, _cb = _lay_col(c["parts"], cache, default_rot=90, netinfo=netinfo)
+        head = sub[0]
+        he = sym(cache, head)
+        hx, hy = rot_point(*he["pins"][c["_pin"]], head["rot"])
+        hx += head["_x"]
+        hy += head["_y"]
+        boxes = []
+        for q in sub:
+            # the body + pins, plus only what really stands beside them (the
+            # designator strip exit_extras books): a base margin on BOTH
+            # neighbours double-counts the air and spread the owner's 105
+            # pitch to 150. Vertical reserves already spaced the column, so
+            # the box keeps the body's own height.
+            qe = sym(cache, q)
+            ex = _extras_for(q, cache, q["rot"], netinfo) or {}
+            pts = [rot_point(*v, q["rot"]) for v in qe["pins"].values()]
+            rb = rot_bbox(qe["bbox"], q["rot"])
+            x0 = min([x for x, _ in pts] + [rb[0]]) - max(5, ex.get("l", 0))
+            x1 = max([x for x, _ in pts] + [rb[2]]) + max(5, ex.get("r", 0))
+            lo = min([y for _, y in pts] + [rb[1]])
+            hi = max([y for _, y in pts] + [rb[3]])
+            boxes.append([q["_x"] + x0, q["_y"] + lo - 5, q["_x"] + x1, q["_y"] + hi + 5])
+        jy = None
+        if c["far"] in port_nets and len(sub) > 1:
+            # the junction between the head's far pin and the pad: its port
+            # stands in line with the junction, on the column's IC side --
+            # except on the OUTERMOST column, where the outer side is free and
+            # the port faces out, so the gap between two columns only has to
+            # clear the inner one's designator (owner's pitch 105, not 150)
+            fy = min(rot_point(*v, head["rot"])[1] for v in he["pins"].values()) + head["_y"]
+            te = sym(cache, sub[1])
+            ty = max(rot_point(*v, sub[1]["rot"])[1] for v in te["pins"].values()) + sub[1]["_y"]
+            jy = (fy + ty) / 2
+            w = STUB + 38 + CHAR_W * len(c["far"])
+            out = s if (i == len(order) - 1 and len(order) > 1) else -s
+            boxes.append([hx, jy - 12, hx + w, jy + 12] if out > 0 else [hx - w, jy - 12, hx, jy + 12])
+
+        def at(X):
+            dx, dy = X - hx, y_top - hy
+            out = [[b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy] for b in boxes]
+            out.append([X - 5, y_top, X + 5, c["pin_y"]])      # the drop itself
+            return out
+
+        X = snap(x_next)
+        for _ in range(200):
+            if not any(overlap(b, o) for b in at(X) for o in obstacles):
+                break
+            X += s * SNAP
+        dx, dy = X - hx, y_top - hy
+        for q in sub:
+            placed.append({**q, "_x": snap(q["_x"] + dx), "_y": snap(q["_y"] + dy)})
+        for b in at(X):
+            obstacles.append(b)
+            bb = [min(bb[0], b[0]), min(bb[1], b[1]), max(bb[2], b[2]), max(bb[3], b[3])]
+        # the next drop must clear this column's whole right (left) side
+        x_next = X + s * (HANG_GAP + 2 * SNAP)
+    return placed, bb, rest
+
+
 def _extras_for(p: dict, cache: dict, rot: int, netinfo) -> dict | None:
     if not netinfo:
         return None
@@ -1759,6 +1946,15 @@ def lay_block(block: dict, cache: dict, netinfo=None):
             placed += sub2
             eat(bb2)
             continue
+        hung = False
+        if HANG_CHAINS and netinfo:
+            hsub, hbb, col = _lay_hang(ic, ic_rot, ic_g, col, side, cache, netinfo)
+            if hsub:
+                placed += hsub
+                eat(hbb)
+                hung = True
+            if not col:
+                continue
         col = _chain_orient(col, cache, netinfo)
         col = [_face_out(_column_rot(p, ic, netinfo, default_rot),
                          cache, netinfo, side) for p in col]
@@ -1766,6 +1962,13 @@ def lay_block(block: dict, cache: dict, netinfo=None):
                            netinfo=netinfo)
         # column vertical centre == IC vertical centre
         dy = (ic_g[1] + ic_g[3]) / 2 - (bb[1] + bb[3]) / 2
+        if hung:
+            # the hanging chains own the space below the pin rows, and the
+            # outputs' horizontal runs cross the side at the rows: what is
+            # left (a decoupler) stands ABOVE the top row, clear of both
+            rows_top = max(y for v in _ic_side_pins(ic, ic_rot, cache, netinfo[0])[side].values()
+                           for (y, _x, _n) in v)
+            dy = (rows_top + 2 * SNAP) - bb[1]
         dx = (ic_g[0] - bb[2]) if side == "left" else (ic_g[2] - bb[0])
         bb = _shift(sub, bb, dx, dy)
         placed += sub
@@ -2257,6 +2460,8 @@ def compile_plan(plan: dict, cache: dict) -> dict:
         ir["net_names"] = plan["net_names"]      # schgen.configure(): "spur" | "on-wire"
     if plan.get("rail_escape"):
         ir["rail_escape"] = plan["rail_escape"]  # schgen.configure(): "lane" | "drop"
+    if plan.get("hang_chains"):
+        ir["hang_chains"] = True                 # schgen.configure(): wired-neighbour rail riser
     return ir
 
 

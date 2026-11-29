@@ -483,6 +483,10 @@ LANES = 9             # deep enough that a Ground/Power glyph always finds a
 # professional idiom; only an END touching a foreign wire merges nets.
 DROP_STUB = 10
 RAIL_ESCAPE = "lane"
+# plan "hang_chains" (schlayout._lay_hang): a lone rail pin on a side whose
+# other pins are WIRED rises half a stub from the part, crossing their wires,
+# instead of walking out past captions they will never carry (owner's U5)
+WIRED_RISER = False
 DEBUG_PINS: set = set()   # "PID.PIN" -> side_plan prints every lane/jog candidate it scores
 
 
@@ -523,7 +527,7 @@ TRUNK_EXT = 20         # rail extension past its last tap, where the marker sits
 
 def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                       buses, xflags, xports, seg_obst, taken, trunk_pins,
-                      local_rail=frozenset(), bodies=()):
+                      local_rail=frozenset(), bodies=(), wired=frozenset()):
     """Collector rails (channel routing / left-edge, J1 fix 2026-08-02).
 
     EVERY same-net power/port pin on one side -- adjacent or not -- taps into
@@ -596,9 +600,24 @@ def _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
         drop = (RAIL_ESCAPE == "drop" and horiz and len(cand[net]) == 1
                 and fk is not None)
         rc_drop = cand[net][0][3] + sgn * DROP_STUB if drop else None
+        # WIRED neighbours (WIRED_RISER, plan "hang_chains"): a pin whose net
+        # will be routed to a satellite ends in a plain wire, not a caption,
+        # so a lone rail rises close to the part and crosses those wires
+        # (a safe perpendicular crossing) -- the owner's U5 (2026-11-30). The
+        # caption footprint below put that riser at +110, past both hanging
+        # columns, where it crossed the first column's drop instead.
+        if (WIRED_RISER and horiz and len(cand[net]) == 1 and fk is not None
+                and all((pid, e[1]) in wired for e in lst
+                        if e[2] != net and flo <= e[0] <= fhi)):
+            # HALF a stub: the neighbours' stubs end at ref + STUB, and a
+            # riser there touches their endpoints and merges the nets; half
+            # way out it crosses them (owner drew it at +15)
+            rc = ref + sgn * (STUB // 2)
         for _pos, pin, n2, px2, py2 in lst:  # foreign markers under the rail
             if n2 == net or n2 in cand or not (flo <= _pos <= fhi):
                 continue
+            if (pid, pin) in wired:
+                continue                     # a wire, no marker at its stub end
             k2 = ("flag" if n2 in flag_kind
                   else "port" if n2 in want_port else "text")
             d2 = px2 if horiz else py2
@@ -852,11 +871,29 @@ def side_plan(ir, by_id, want_port, flag_kind, single_port=None,
 
     # every OTHER part's obstacle box (pin cloud + symbol body) for the rail planner
     pboxes = {q: _part_box(pl) for q, pl in by_id.items() if pl.get("pins")}
+    # pins whose block-local signal net the grouping below will WIRE (the same
+    # _wire_group_ok test, one cluster within GROUP_SPAN_SMALL): no marker
+    # will stand at their stub ends, so a rail beside them need not clear one
+    wired: set = set()
+    if group_blocks and WIRED_RISER:
+        npins0 = _pin_counts(by_id)
+        gp: dict = {}
+        for pid0, part0 in ir.items():
+            for pn0, n0 in ((part0 or {}).get("nets") or {}).items():
+                c0 = by_id[pid0]["pins"].get(str(pn0))
+                if c0 and n0 not in flag_kind and n0 not in want_port:
+                    gp.setdefault((n0, blk_of.get(pid0)), []).append(
+                        (c0[0], c0[1], pid0, str(pn0)))
+        for k0, ps0 in gp.items():
+            if (len(ps0) >= 2 and len(_span_clusters(ps0, GROUP_SPAN_SMALL)) == 1
+                    and _wire_group_ok(ps0, npins0)):
+                wired |= {(p0[2], p0[3]) for p0 in ps0}
     for pid, pdir, lst in sides:                       # rule 1
         _plan_side_trunks(pid, pdir, lst, want_port, flag_kind, lens, kinds,
                           buses, xflags, xports, seg_obst, taken,
                           trunk_pins, local_rail,
-                          bodies=[b for q, b in pboxes.items() if q != pid])
+                          bodies=[b for q, b in pboxes.items() if q != pid],
+                          wired=wired)
 
     pending: list[tuple] = []
     all_reps: list[tuple] = []
@@ -1204,9 +1241,10 @@ ON_WIRE_MAX_PINS = 3
 
 def configure(ir: dict) -> None:
     """Per-IR solver options. Every entry point that routes an IR calls this first."""
-    global NAME_STYLE, RAIL_ESCAPE
+    global NAME_STYLE, RAIL_ESCAPE, WIRED_RISER
     NAME_STYLE = ir.get("net_names") or "spur"
     RAIL_ESCAPE = ir.get("rail_escape") or "lane"
+    WIRED_RISER = bool(ir.get("hang_chains"))
 DETOUR_SLACK = 60     # two stub lengths: a clean L-route never comes near it
 # a pin whose partner lies more than this BEHIND its exit direction faces away from it:
 # the wire must wrap the part's own body (C_TMR on stratos2-compute, owner-caught 2026-11-29)
