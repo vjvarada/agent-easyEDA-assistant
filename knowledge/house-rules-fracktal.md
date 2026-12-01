@@ -90,7 +90,11 @@ T07 = 1.02 mm x 18 (connector PTH); T09–T13 = 2.3–4.2 mm x 11 (mounting).
    which require every pour fragment to be either stitched to its net (≥1 via)
    or deleted, because floating copper is worse than none. The house line most
    likely encodes the Eagle DRU's *Orphans: On* setting from the Raptor+ flow.
-   **Do not adopt it as a pour rule here.** Keep the stitch-or-delete gate;
+   **Do not adopt it as a pour rule here.** Keep the stitch-or-delete gate
+   *(2026-11-28: no such gate exists yet for GND pours — `pourlint` is unbuilt,
+   `planecheck` covers power nets only, `stitchvias.py` has never run — so the
+   house practice is currently unopposed; `knowledge/sota-gap-analysis-2026-11.md`
+   §6 H1, backlog §8)*;
    if a Fracktal board genuinely needs orphans kept, that is a per-board
    exception with a recorded reason, not a house default.
 2. **24 mil as a universal signal width** — scoped above; enforce as a default,

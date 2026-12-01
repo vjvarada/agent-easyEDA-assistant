@@ -4,6 +4,8 @@ Sub-report of the "improve each step with OSS" pass, judged against our stack (c
 
 **Bottom line:** only one candidate has a real comparative benchmark — **NVlabs/Cypress** (ISPD'25; 10 open Bookshelf boards, routability + routed length via Freerouting, against SA-PCB, NS-Place, NS-Place+, Quilter and human). Nothing is worth adopting *as a library* into the EasyEDA pipeline; **in the KiCad fork, KiCadRoutingTools' placement refiner becomes directly usable** because it reads/writes `.kicad_pcb`. Two things to take now: Cypress's benchmark suite as a regression set, and KiCadRoutingTools' router-in-the-loop micro-quench as an algorithm for `pcbopt.py`. NS-Place's code exists (`choltz95/pcb-placement`, 6-commit notebook) but Cypress's independent reproduction shows its legalised placements route badly (avg routability 0.58 vs SA-PCB 1.0) — keep the net-separation margin a *term*, never the objective.
 
+**Update 2026-11-28:** the Cypress repo ships **20** benchmark directories, `benchmarks/small-1` … `small-20`, not the 10 stated here (the paper may evaluate a subset; format of the extra ten unchecked — https://github.com/NVlabs/Cypress/tree/main/benchmarks, verified). Read "small-1..10" below as "the first ten".
+
 ## Comparison (api.github.com, 2026-09-09)
 
 | Project | Algorithm | Courtyard-legal | Rotation | Locked | Rigid groups | Keep-outs | Routability objective | I/O | Python/Windows | License / stars / push | Benchmark | Verdict |

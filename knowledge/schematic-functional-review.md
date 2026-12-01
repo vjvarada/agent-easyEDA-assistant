@@ -66,7 +66,9 @@ passed every automated check.
 **APPLIES-WHEN:** any MCU with a function-select mux (RP2040/RP2350, STM32, …).
 
 Nothing verifies that a GPIO can *be* the peripheral the schematic assigns to
-it. Read the vendor's GPIO function table and check every assignment, then
+it. *(Closed 2026-09-22: `pincap.py` checks it against
+`knowledge/mcu-pin-capability.json` wherever a board has `pin-intent.json`;
+the text below is the method it implements.)* Read the vendor's GPIO function table and check every assignment, then
 check for **instance conflicts** (two peripherals both wanting SPI0).
 
 Exemptions that must be stated, or the check fires on correct work:

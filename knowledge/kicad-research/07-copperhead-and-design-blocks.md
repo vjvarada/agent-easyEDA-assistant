@@ -2,6 +2,28 @@
 
 **Bottom line:** Copperhead is a real but young (created 2026-07-18, 203★, one dominant author) Apache-2.0 TypeScript CLI agent for KiCad ≥ 8 that does one thing well — a deterministic, coordinate-free-intent → `.kicad_sch` drafting engine with a legibility scorer — and does **no** PCB placement, **no** routing, **no** parts-API integration, and has **no Windows guarantees**. Its schematic engine is conceptually the same design as ours (templates/idioms + wire-vs-label threshold + power ports per pin), so it is a cross-check and a source of a few ideas, not a library to adopt. KiCad 10 design blocks map onto `blocks/` well **as file artifacts** (a folder of `.kicad_sch` + `.kicad_pcb` + a 3-key `.json`) but **cannot be instantiated by any script/API/CLI** — only by the GUI panel.
 
+**Update 2026-11-28 (`knowledge/sota-gap-analysis-2026-11.md` §2a, verified via the GitHub API):** v0.11–v0.13 (latest 2026-11-06) still ship **no PCB placement and no router** ("Not an autorouter"); 203 → 715★, 59 → 151 forks, one author ~78 of 87 commits since `ef5a129`. Released: MCP server (still five outcome-level tools), cause-classified stage retries (verified constraint conflict → stop for a human; budget exhaustion → retry ×1.5, cap ×3), a validated parts manifest, a grounded design review whose deterministic half is in a non-public repo, Windows `kicad-cli` discovery (#260 still open). Merged but unreleased (2026-11-25): a hash-exact layout IR, board import, `pcb diff` (#495, #496). **Open PR #497** (unmerged): a reference-first placement harness — strict-tier lexicographic ranking (mechanical → datasheet-required → … → length; a weighted sum had let decaps 18 mm from their pins win on loop area), critical-net-only routing of the top 5 candidates as a throw-away probe (6–20 s each) attributed against the designer's own board, `--apply` refusing if the file changed mid-run; self-reported 17/23 cases placed with critical nets routed. Its own docs: "nothing yet feeds routing failures back"; the model planner "won 1 case of 3". The model is fed JSON tables only (no geometry, no render), so #275's geometry-plus-render proposal (still open, untouched since 09-07) was not implemented. No public evidence that any repair loop turned a PARTIAL into a PASS. Two decisions conflict with ours (connector edges derived by rule; the model never gives coordinates) — flagged in the gap analysis §6b O1/O2, not adopted.
+
+**Update 2026-11-29: no Copperhead placement paper was found.** The user reported seeing one; its link is still wanted.
+
+Checked through the GitHub API, plus one arXiv search:
+- releases v0.9–v0.13 and commits up to 2026-11-27;
+- the open PRs;
+- `copperhead-research`, which holds only `diffpair-meanders`;
+- the site's `research/` and `blog/` sections, including drafts and every branch up to 2026-11-28.
+
+The placement document is `docs/src/content/docs/concepts/placement.md` in PR #497, still open, at head `313cc2a`. It adds detail the 11-28 entry lacked:
+- **The packer:** phased packing (mechanical → regions → anchors → support → loops → separation → remaining). Parts from later phases are left out of each solve. It uses a vendored `calculate-packing` at `a2d60ae` with five patches.
+- **Net weights:** hot loop 8, decoupling 6, signal 1, power 0.25, ground 0.
+- **Point attractors:** a one-pad static part on a private net pulls a part toward its planned spot.
+- **Free-space search:** a grid search when the packer fails, which took schematic-only placement from 8 to 12 of 13 boards.
+- **Feasibility prior:** median 48 %, p90 62 %, max 93 % courtyard cover over 23 designer boards.
+- **Subsystem purity:** sheets 0.78, nearest anchor 0.74, Louvain 0.58.
+- **Schematic-only results:** 21 of 23 legal, holding to about 60 % utilisation.
+- **Failures:** at 51 % and 62 % utilisation, from greedy packing with no relocation.
+
+It does not price crossings. The mechanism-by-mechanism comparison with our engine, and what to adopt, are in `knowledge/auto-placement-research.md` § "Net-aware floorplanning, 2026-11-29".
+
 ## A. copperheadhq/copperhead
 
 | Item | Value |

@@ -151,6 +151,80 @@ ESD clamp *closer to the connector than the choke* (TI SPRABT8A, ST AN4879).
 - Mains/SSR: ≥3–4 mm creepage + isolation slot via net-class clearance
   (EasyEDA Pro has no creepage DRC) — repo hard rule.
 
+## 10. ≥1 Gbps carrier pairs — Raspberry Pi CM5 (added 2026-11-28)
+
+**APPLIES WHEN:** a carrier for a Raspberry Pi Compute Module 5 routes any of
+its PCIe / USB 3.0 / USB 2.0 / HDMI / MIPI / Ethernet pairs. It does **not**
+change any verdict in §0–§9, which stay scoped to ≤50 MHz-class boards. The
+module datasheet governs over generic app notes on a CM5 carrier.
+
+**Verified first-hand** against the CM5 datasheet RP-008180-DS-8
+(https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf, text extracted
+from the PDF on 2026-11-28; printed page numbers):
+
+| Interface | Z diff | Intra-pair (P↔N) | Between pairs | P/N swap | Source |
+|---|---|---|---|---|---|
+| PCIe Gen 2 x1 | 90 Ω | "must be length-matched, ideally within 0.1 mm" | "unnecessary" | allowed | §2.3.1 p.8 |
+| USB 3.0 (×2) | 90 Ω | "must be length-matched, ideally within 0.1 mm" | "unnecessary" | allowed | §2.4.1 p.8 |
+| USB 2.0 | 90 Ω | "ideally within 0.15 mm" | — | **forbidden** | §2.4 / §2.4.2 p.8 |
+| HDMI 2.0 (×2) | 100 Ω | within 0.15 mm | within 25 mm | — | §2.5.1 p.9 |
+| MIPI CSI/DSI (×2, 4-lane) | 100 Ω | within 0.15 mm | — | — | §2.5.2 p.9 |
+| Gigabit Ethernet | 100 Ω | "ideally within 0.15 mm" | not required if differences < 50 mm | — | §2.2.1 p.7 |
+
+- **No impedance tolerance and no maximum trace length are stated.** Use the
+  fab's controlled-impedance tolerance (JLC ±10 % standard, ±5 % on request);
+  order ±5 % only if an interface states a tighter window.
+- **On-module offsets count toward a between-pairs budget:** CM5 matches every
+  100 Ω pair to < 0.05 mm P/N but not pair-to-pair (§4.2.2 p.23, Table 5);
+  HDMI0 inter-pair skew < 1 mm, HDMI1 < 5 mm, Ethernet < 4 mm on-module
+  (App. B.2 p.35).
+- **PCIe AC coupling depends on what is on the far end** (§2.3, §2.3.1 p.8):
+  CM5 carries the PCIe **TX** caps. The **RX** caps sit "close to the driving
+  source (the peripheral's TX)", and "PCIe and NVMe cards include these
+  capacitors on board". So an **M.2 / slot card needs NO carrier caps**; a
+  **device soldered to the carrier** needs 220 nF on each RX line before it
+  enters the CM5, with TX↔RX swapped. A connector is labelled from the host's
+  view (no swap). PCIe CLK is not capacitively coupled on CM5 (App. B.1.2).
+- **USB 3.0 TX caps are on the module** (pin table, "AC coupling capacitor
+  included on CM5"); add none on the carrier's copy of those lines.
+- **PCIe sideband** (§2.3.2 p.8): `PCIe_CLK_nREQ` "must be connected to enable
+  clock output"; `PCIe_nRST` "is required"; `PCIe_nWAKE` is available but
+  unsupported in software.
+- **On-module antenna** (§4.1.2 p.17), only if the carrier uses it instead of
+  the external-antenna path: ≥ 10 mm clearance round it, no metal (including
+  ground) beneath it, ground cut-out ≥ 6.5 × 11 mm (ideally ≥ 8 × 15 mm).
+- **Temperature:** CM5 operates −20 °C to +85 °C non-condensing (§4.4 p.27);
+  the module is the narrowest-rated part on most carriers.
+
+**Generic ≥1 Gbps layout rules (TI SPRAAR7; read by the research pass,
+labelled Verified there, NOT re-read for this section):** ≥ 30 mil antipads
+on every layer and no non-functional pads on pair vias; pairs ≥ 90 mil from
+their reference plane's edge and ≥ 1.5 W from voids in it; 0402 (0603 max) AC
+caps placed symmetrically with the plane voided under their pads; connector
+entry: ESD → common-mode filter → AC caps at the connector; mitigate glass-
+weave skew on long pairs (10–35° routing or finer glass than 7628). These are
+rule rows SI-ANTIPAD, SI-PLANE-EDGE, SI-CONN-ENTRY, SI-WEAVE in
+`sota-gap-analysis-2026-11.md` §5a.
+
+**OPEN — owner decisions before routing a CM5 carrier** (gap analysis §6):
+- **C3** intra-pair skew: `USB-DIFF-90` allows ≤ 150 mil; CM5 asks 0.15 mm.
+  Both are primary; they are written for different scopes.
+- **C6** layer: the house 6-layer stackup routes L3/L4 stripline; TI does not
+  recommend inner-layer routing for Gbps pairs.
+- **C8** via-stub limit: TI < 15 mil vs Bogatin's ~1.5 mm at 5 Gbps.
+- **C9** bends: TI > 135° on HS pairs vs the myth ledger's "no 45° rule below
+  RF" (where "below RF" ends is undefined).
+
+**Live on `stratos2-compute`** (net names in `plan.json`): PCIe x1 to the M.2
+Key-M NVMe J8 (card → no carrier RX caps), two USB 3.0 ports + USB 2.0, two
+MIPI cameras (J6/J7). No HDMI or Ethernet nets. Whether the on-module antenna
+is used was not determined.
+
+**Not machine-checked yet:** routed skew per pair, uncoupled length, plane-edge
+distance and antipads are all MANUAL; the gate that would measure them is
+backlog rank 2 in `sota-gap-analysis-2026-11.md` §8 (`groupcheck.py` +
+`boardview_k.Connectivity`).
+
 Sources: TI SLLA270/SLLA271/SLLA272/SSZTAK0/SDAA115/SPRABT8A · Intel HS USB
 PDG · ST AN4879/AN2834 · Nexperia AN10753 · Microchip AN1876 · ON AND8169 ·
 Renesas AN1986 · CiA 601 · Bogatin rules of thumb (EDN) + Polar critical

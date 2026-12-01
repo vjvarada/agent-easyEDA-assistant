@@ -145,6 +145,7 @@ One line per file here; the full contract (why it exists, the traps it encodes) 
 | `pcb-layout-methodology.md` | The end-to-end layout playbook — §0.1 is THE HUMAN/AGENT LOOP, the standing division of labour for every board: agent rough-places → user fine-tunes by hand → agent re-me... |
 | `blocks/` (+ `.claude/scripts/blocks.py`) | Reusable parametric subcircuits — verified plan fragments with {PORT_*} templates, bounded parameters, recalc formulas, LCSC search queries. |
 | `fab-release-and-order.md` | Read when a board becomes files someone will order, and before the owner fills in the JLCPCB form. |
+| `sota-gap-analysis-2026-11.md` | Read before deciding what to build next in the harness, before routing a ≥1 Gbps board (CM5 carrier), ordering a flight board, or upgrading Freerouting: 2026-11-28 SOTA survey vs our gaps, 49 rules ready for the index (owner-gated write pending), 38 owner decisions pending. |
 | `design-review-and-response.md` | Read when the owner asks "will it work first time?", and whenever an independent reviewer's findings arrive. |
 
 ## Project skills (`.claude/skills/`)

@@ -7,7 +7,7 @@
 | Tool | Reads | Writes | GUI needed | KiCad | Maintenance | License |
 |---|---|---|---|---|---|---|
 | lamaalrajih/kicad-mcp — https://github.com/lamaalrajih/kicad-mcp | projects, sch netlist, BOM, DRC via kicad-cli, PCB thumbnail | nothing (analysis only) | no | 9.0+ | last commit 2025-10-17 | MIT |
-| mixelpixx/KiCAD-MCP-Server | PCB via SWIG | PCB (place/route), symbols/footprints | yes | 9+ | superseded by Konnect | MIT |
+| mixelpixx/KiCAD-MCP-Server | PCB via SWIG | PCB (place/route), symbols/footprints | yes | 9+ | ~~superseded by Konnect~~ still actively released: v2.9.0 2026-11-12 adds read-only + manufacturing modes and `audit_via_nets` (corrected 2026-11-28) | MIT |
 | **mixelpixx/Konnect** — https://github.com/mixelpixx/Konnect | PCB via IPC; `.kicad_sch` via own S-expr engine | 226 tools / 21 toolsets; sch = direct file writes (atomic, UUID preserving); PCB = IPC real-time edits w/ undo | PCB tools need KiCad 10 running; sch tools do not | 10 | v0.11.1 2026-09-07; beta; Windows "most-tested" | **AGPL-3.0** |
 | paul356/KiCad-AI-Assistant | sch + pcb (embedded chat panel) | sch symbols/wires/labels; PCB place/rotate, zones, rules, DRC; own PNS-style A* router | yes (action plugin) | 10.0 | v0.2.3 2026-09-08 | MIT |
 | circuit-synth/mcp-kicad-sch-api | `.kicad_sch` | 15 tools (component/wire/label/junction) | no | claims 7/8 | kicad-sch-api v0.5.4 2025-11-11 | MIT |

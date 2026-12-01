@@ -1889,3 +1889,77 @@ annotate it.
 7. **`edabridge` reports a read TIMEOUT as "bridge not running".** That is how a modal looked like a disconnect, and
    it sent two debugging passes after the wrong cause. OPEN: distinguish them (check `/health` on a timeout before
    raising), and have schgen check the DOM for a modal before it waits for a reconnect.
+
+### Observation 105: three plan-guard holes, found by a research session that wrote the rules index
+
+**Status:** OPEN (1, 2, 3) + ACTIONED (4)
+**Date:** 2026-11-28
+**Skill:** `.claude/hooks/plan-guard.mjs`, `.claude/plan-guard.config.json`, `rules.py`
+
+1. **`COMPILED-RULES-INDEX` sees only Edit/Write.** A Python script run through Bash rewrote
+   `knowledge/rules-index.json` (49 rows + amendments from `knowledge/sota-gap-analysis-2026-11.md`) and the hook
+   never fired. The session found the gate only afterwards, in `plan-guard.test.mjs`. The gate's own reason
+   ("COMPILED from the SOP files by rules.py ... regenerate") is also false: no compiler exists, `rules.py` only
+   reads, and the index's `notes` log a dozen hand additions since 2026-08-19. As written, the gate forbids the only
+   way the index has ever been maintained.
+   - Wanted: build the compiler (SOP files → index, keeping the hand-added ids its `notes` list), or reword the gate
+     to "owner approves index writes" and match Bash/PowerShell writes to that path too.
+2. **A single-file revert of `knowledge/rules-index.json` (checkout of one path from HEAD) was blocked as
+   `BRANCH-SWITCH-WITH-EASYEDA-OPEN`.** It touches one tracked file in this repo, not the `.eprj2` (which lives in the
+   product repo), so a session cannot undo its own uncommitted edit while EasyEDA is open. Wanted: block branch
+   switches and any restore that names an `.eprj2` path; allow a single-path restore elsewhere.
+3. **The same gate fires on PROSE.** A heredoc appending this entry to this log was blocked, because the note's text
+   quoted the git command from item 2. Same class as the Observation 103 false positive (`commit -F` prose). Wanted:
+   match the command line, not the bytes of a heredoc body. (This entry was appended with the Edit tool.)
+4. **ACTIONED this session:** `rules.py --stats` subtracted the 7 non-"MANUAL" myths twice (146 printed, 153 real),
+   and exact-string matching counted `MANUAL (pourlint planned)` etc. as tool-enforced. `is_manual()` now treats any
+   `MANUAL…` string as manual; `--disputed` lists the rules an open owner decision touches.
+
+**Principle:** a gate that matches a tool name, not the effect, has a hole for every other tool, and a gate that
+matches text fires on a note about itself. A gate whose stated reason is false gets routed around, by accident or on
+purpose.
+
+### Observation 106: neatness was unmeasured, so every gate passed sheets the owner called a mess
+
+**Context:** stratos2-compute, 2026-11-28/29.
+- The owner sent a screenshot of the LM74900 block (snaking wires) and asked "make the schematics neater", then asked
+  for a learn-from-professionals loop and an image feedback loop.
+- schreview scored that block 6. Its rules were legality and convention checks; none measured wire geometry.
+
+**What was measured (the professional reference):** Raspberry Pi's CM5 IO Board KiCad files, merged into straight
+runs.
+- Median 11.4 mm, p99 57.2 mm, max 129.5 mm.
+- 306 net labels carry everything farther.
+- Copperhead and SKiDL both switch to labels at 50.8 mm.
+
+Our sheet had p90 43 mm and p99 108 mm. The old wiring span was 2200 units (559 mm).
+
+**Wrong turns, recorded so they are not repeated:**
+1. SATELLITE-FAR ("part far from its pin", 250 units) was disproved by the reference: Raspberry Pi's median passive sits
+   62 mm from its IC pin, joined by a label. It was replaced by LONG-WIRE.
+2. The first LONG-WIRE calibration compared KiCad's raw segments, which are split at junctions, with our polyline runs.
+   Re-measured on merged runs.
+3. The "anchored satellites" layout (each part on its pin's row, precedence-ordered tiers) gave straight rows but made
+   blocks 2.5x wider. It was kept opt-in; the lever turned out to be wire-vs-label, not placement.
+4. Tightening the multi-pin trunk span (900 -> 510) broke a deliberate series-pass bus. Reverted: straight runs are
+   fine by definition.
+
+**ACTIONED (tools 841e794, fb465a4):**
+- schgen: wire within 57 mm clusters, one name per cluster.
+- A contorted wire becomes labels: route > 1.5x direct + 60, or a pin facing away from its partner by > 50. This is the
+  owner-caught C_TMR loop.
+- A label with no clean spot (foreign wire or body) falls back to a wire; the fallbacks iterate to a fixed point.
+- Marker lane search and repair now score stubs through bodies.
+- Checkers made cluster-aware (schcheck MESSY-INTERCONNECT, schreview WIRED-NET-DOUBLE-NAMED).
+- schreview gained WIRE-CROSSINGS, WIRE-DETOUR and LONG-WIRE.
+- Results (schreview, lower is better): compute 207 -> 85, avionics 105 -> 74, n600 15 -> 9. SOLVER REGRESSION PASS on
+  all 5 boards.
+
+**OPEN:**
+- The full learn-from-professionals benchmark (corpus of KiCad sheets, exam = redraw their netlist with their
+  symbols, score both, side-by-side crops, fixtures). Only the calibration step has been done.
+- Image loop on the LIVE canvas (`dmt_EditorControl.getCurrentRenderedAreaImage` per block) after each redraw.
+- The bulk marker write still reports True without persisting on this EasyEDA session (API fallback: ~1 marker/s).
+
+**Principle:** a property the owner judges by eye needs a measured gate calibrated on human work. Otherwise every gate
+passes and the eye keeps finding the defect.

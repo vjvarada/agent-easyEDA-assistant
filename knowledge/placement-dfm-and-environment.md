@@ -56,7 +56,7 @@ low-density boards, and applying it here would be a meaningless alarm.
 
 ---
 
-## 2. Thermal placement — dissipators vs temperature-sensitive parts [gap: no check exists]
+## 2. Thermal placement — dissipators vs temperature-sensitive parts [partly covered: `placescore` INTENT reads `boards/<b>/placement-intent.json` keep-aways, only where a board writes one]
 
 Nothing in the pipeline knows which parts make heat or which parts care.
 
@@ -203,6 +203,12 @@ Standard practice:
 board fiducials (they use panel-rail fiducials they add themselves), so this is
 a "should", not a "must", for JLC assembly. Confirm with the fab before
 spending board area. For any other assembler, treat it as required.
+*(2026-11-28, verified at https://jlcpcb.com/capabilities/pcb-assembly-capabilities:
+it depends on the assembly TIER — fiducials are "Necessary" for **Standard** and
+"Not necessary" for **Economic**, ≥3.35 mm from the edge including keep-out. Any
+bottom-side part, part below 0402, IC pitch <0.4 mm or BGA pitch <0.5 mm forces
+Standard (rule DFA-FAB-TIER). Whether to make them mandatory is an open owner
+decision: `knowledge/sota-gap-analysis-2026-11.md` §6 D2.)*
 
 ---
 

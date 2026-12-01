@@ -704,6 +704,15 @@ via in stage 5.
 
 ### 6.1 Mechanics [verified against docs/command_line_arguments.md + docs/settings.md]
 
+> **Stale for Freerouting ≥ 2.5 (2026-11-28).** Verified against the v2.6.0 docs: `-us`, `-hr`
+> and random item order are removed (only global-optimal remains); `-mp/-mt/-oit/-inc` are
+> deprecated (still accepted, with a warning); `-mt 0` → `--router.optimizer.enabled=false`;
+> the `-oit` default is now 2.5 %; the score is V2 (0–1000); `fanout_max_passes` moved to
+> `router.fanout.max_passes`. KiCad's DSN export drops `.kicad_dru` rules, min width, edge/hole
+> clearance and zone parameters — which is why 2.6 accepts the KiCad project files directly.
+> Everything below is correct for the pinned 2.4.1. Upgrade plan and what breaks:
+> `knowledge/sota-gap-analysis-2026-11.md` §3a.
+
 ```
 java -jar freerouting.jar -de board.dsn -do board.ses --gui.enabled=false \
      -mp 100 -mt <threads> [-inc CLASS_KELVIN,CLASS_USB] [-oit 0.1]

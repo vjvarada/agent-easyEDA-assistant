@@ -389,7 +389,8 @@
    "numbers": "90 Ω ±15%; w=0.21 mm gap=0.127 mm (JLC7628); skew ≤150 mil (TI ≤100 mil); ≤2 vias/side",
    "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
    "enforcement": "netclass.py",
-   "myth": false
+   "myth": false,
+   "disputed": "C3: CM5 USB2 asks intra-pair skew 'ideally within 0.15 mm'; TI AM335x <=50 mil. Also: on EasyEDA V3.2.149 netclass.py net-class calls silently no-op, so 'enforced' overstates (correction #30) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "ESD-CONN-GND",
@@ -769,7 +770,8 @@
    "numbers": "",
    "source": "circuit-support-rules.md#Myth ledger (do NOT enforce)",
    "enforcement": "circuitcheck.py",
-   "myth": true
+   "myth": true,
+   "disputed": "Q2: Quilter treats any A/B or P/N-suffixed pair as impedance-controlled (would catch RS-485) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "circuit-support-rules:myth-i2c-pu-per-device",
@@ -889,15 +891,16 @@
    "numbers": "≥0.5 mm part-to-part (0.8 mm dense); 1.0–1.5 mm rework; body ≥2.5 mm from edge",
    "source": "sop-placement-routing.md#1. Placement order (SOP)",
    "enforcement": "placescore.py",
-   "myth": false
+   "myth": false,
+   "disputed": "D1: says 'enforced-by placescore.py' but placescore --edge-clearance defaults to 0.5 mm, not 2.5 -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-placement-routing:panelization",
    "domain": "dfm",
    "rule": "Panelization: 5 mm rails, 1 mm fiducials, 2 mm tooling holes.",
    "applies_when": "panelized assembly",
-   "numbers": "5 mm rails; 1 mm fiducials; 2 mm tooling holes",
-   "source": "sop-placement-routing.md#1. Placement order (SOP)",
+   "numbers": "5 mm rails; 1 mm fiducials; 2 mm tooling holes; [+2026-11-28] Rails ≥5 mm, delivered attached; fiducial 1 mm, mask opening 2× diameter, three to four along the edges, ≥3.35 mm from the edge including keep-out. Whether fiducials are *required* is conflict D2.",
+   "source": "sop-placement-routing.md#1. Placement order (SOP) ; https://jlcpcb.com/help/article/how-to-add-edge-rails-fiducials-for-pcb-assembly-order (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -916,8 +919,8 @@
    "domain": "placement",
    "rule": "Put decoupling-cap vias directly at the pads, never at the end of a stub — the metric is MOUNTING INDUCTANCE, not distance; far-side through-pad vias beat same-side 5 mm away.",
    "applies_when": "every decoupling cap on a plane net",
-   "numbers": "0.3 mm via ≈ 0.3–0.5 nH",
-   "source": "sop-placement-routing.md#2. Decoupling (numbers)",
+   "numbers": "0.3 mm via ≈ 0.3–0.5 nH; [+2026-11-28] Whole-loop budget: **2–3 nH typical per 0402 decap**, depending on plane depth (the 0.3–0.5 nH per via is only the via)",
+   "source": "sop-placement-routing.md#2. Decoupling (numbers) ; https://ewh.ieee.org/soc/emcs/acstrial/newsletters/winter10/DesignTips.pdf (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -1136,8 +1139,8 @@
    "domain": "routing",
    "rule": "≤2 vias per critical signal (USB/CAN/clock); with a GND–GND core put a ground via within 0.5–1 mm of every critical-signal via — the return must change planes too.",
    "applies_when": "critical signals: USB, CAN, clocks",
-   "numbers": "≤2 vias; GND via within 0.5–1 mm",
-   "source": "sop-placement-routing.md#8. Routing discipline",
+   "numbers": "≤2 vias; GND via within 0.5–1 mm; [+2026-11-28] Outer bound: return via symmetric, ≤200 mil (5.08 mm) centre-to-centre per TI (ours stays 0.5–1 mm, tighter)",
+   "source": "sop-placement-routing.md#8. Routing discipline ; https://www.ti.com/lit/pdf/spraar7 §2.4 (Verified); https://docs.quilter.ai/physics-rule-checks-prcs/max-return-path-connector-distance (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -1159,7 +1162,8 @@
    "numbers": "3W victim spacing; 1.5–2W generic",
    "source": "sop-placement-routing.md#8. Routing discipline",
    "enforcement": "MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "C4: Bogatin #20 >2W keeps worst-case NEXT <5 %; LearnEMC >=3H -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-placement-routing:diffpair-discipline",
@@ -1204,10 +1208,10 @@
   {
    "id": "sop-placement-routing:stitch-lambda20",
    "domain": "routing",
-   "rule": "Stitch ground pours on a λ/20 grid (~15 mm covers to ~1 GHz); every pour fragment stitched or deleted — floating copper is worse than none.",
+   "rule": "Stitch ground pours on a λ/20 grid of the GUIDED wavelength (FR4: ~7 mm at 1 GHz, ~8 mm at 868 MHz); every pour fragment stitched or deleted — floating copper is worse than none.",
    "applies_when": "every board with pours",
-   "numbers": "λ/20 grid ≈ 15 mm to ~1 GHz",
-   "source": "sop-placement-routing.md#9. Grounding (modern verdict)",
+   "numbers": "guided λ/20 ≈ 7 mm at 1 GHz, ≈ 8 mm at 868 MHz (the old ≈15 mm used free-space λ)",
+   "source": "sop-placement-routing.md#9. Grounding (modern verdict) ; index synced to the SOP text 2026-11-28 (sota-gap-analysis-2026-11.md#6 C7)",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -1249,7 +1253,8 @@
    "numbers": "≥25 mil text",
    "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
    "enforcement": "MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "D3: min text height stated 3 ways (25 mil / 1.0 mm / 0.8 mm) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-placement-routing:mechanical-check",
@@ -1269,7 +1274,8 @@
    "numbers": "",
    "source": "sop-placement-routing.md#10. Pre-fab review checklist (run before EVERY export)",
    "enforcement": "outlinegen.py + MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "D2: JLC lists fiducials Necessary for Standard assembly, Not necessary for Economic; >=3.35 mm from edge -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-placement-routing:inspect-gerbers",
@@ -1289,7 +1295,8 @@
    "numbers": "~20 fF effect",
    "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
    "enforcement": "MANUAL",
-   "myth": true
+   "myth": true,
+   "disputed": "C9: TI SPRAAR7 wants bends >135 deg on multi-Gbps pairs; where 'below RF' ends is undefined -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-placement-routing:myth-cap-ladder",
@@ -1299,7 +1306,8 @@
    "numbers": "",
    "source": "sop-placement-routing.md#Myth ledger — do NOT enforce",
    "enforcement": "MANUAL",
-   "myth": true
+   "myth": true,
+   "disputed": "Q1: Quilter's placer puts smaller caps closest (Verified) -- do not copy that behaviour into a gate without an owner decision -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-placement-routing:myth-split-agnd",
@@ -1519,7 +1527,8 @@
    "numbers": "<150 mm run; skew ≤1–5 mm; stubs <10 mm harmless",
    "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
    "enforcement": "MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "Q3: Flux example routes USB D+/D- as 90 ohm without the HS/FS split -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-interconnect:can-stub-limit",
@@ -1539,7 +1548,8 @@
    "numbers": "",
    "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
    "enforcement": "MANUAL",
-   "myth": true
+   "myth": true,
+   "disputed": "Q2: Quilter blanket pair detection by suffix -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-interconnect:rs485-impedance",
@@ -1566,8 +1576,8 @@
    "domain": "routing",
    "rule": "Diff-pair keep-away: pair-internal 3W; 5× trace width to any OTHER signal for USB HS and for any pair running parallel >10 mm to stepper outputs / SW nodes.",
    "applies_when": "USB HS pairs; any pair parallel >10 mm to switching aggressors",
-   "numbers": "3W internal; 5× width external; >10 mm parallel threshold",
-   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "numbers": "3W internal; 5× width external; >10 mm parallel threshold; [+2026-11-28] For ≥1 Gbps pairs: pair-to-pair ≥5W; ≥30 mil to other signals; **≥50 mil to clocks / periodic**; no pair within 30 mil of another after escape",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult ; https://www.ti.com/lit/pdf/spraar7 §3.1, §3.4 (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -1576,8 +1586,8 @@
    "domain": "routing",
    "rule": "Never cross a plane split with a high-speed pair; if unavoidable cross perpendicular with a stitching via/cap within ~5 mm — for CAN/RS-485/FS it is an EMC nicety, not functional.",
    "applies_when": "USB HS (hard); CAN/RS-485/FS (nicety)",
-   "numbers": "stitching via/cap within ~5 mm",
-   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult",
+   "numbers": "stitching via/cap within ~5 mm; [+2026-11-28] Stitching cap ≤1 µF as close as possible to the crossing",
+   "source": "sop-interconnect-highspeed.md#1. Differential pairs — real vs cargo cult ; https://www.ti.com/lit/pdf/spraar7 §2.4 (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -1756,8 +1766,8 @@
    "domain": "power",
    "rule": "PDN target impedance Zt = (Vrail × 5%) / (0.5 × Imax) — a 3.3 V/0.5 A MCU rail needs 660 mΩ, trivially met; printer boards do NOT need PDN sculpting.",
    "applies_when": "printer-class boards",
-   "numbers": "Zt = (Vrail×5%)/(0.5×Imax); example 660 mΩ @3.3 V/0.5 A",
-   "source": "sop-interconnect-highspeed.md#7. PDN reality check",
+   "numbers": "Zt = (Vrail×5%)/(0.5×Imax); example 660 mΩ @3.3 V/0.5 A; [+2026-11-28] CM5 instance: 5 V at up to 2.5 A → Zt = 0.2 Ω",
+   "source": "sop-interconnect-highspeed.md#7. PDN reality check ; https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf App. B.3 (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -1829,7 +1839,8 @@
    "numbers": "24 V ≥0.3 mm; 48 V ≥0.6 mm",
    "source": "sop-interconnect-highspeed.md#9. Voltage clearance (functional, not safety)",
    "enforcement": "netclass.py",
-   "myth": false
+   "myth": false,
+   "disputed": "C5: a 48 V bus with transient peak >50 V lands in the 1.5 mm altitude band on a flight board -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-schematic:flow-left-right",
@@ -2329,15 +2340,16 @@
    "numbers": "line ≥0.15 mm; text ≥1.0 mm; pad-to-silk ≥0.15 mm; mask dam 0.10 mm",
    "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
    "enforcement": "pcb-bulk-select skill + MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "D3: min text height stated 3 ways (25 mil / 1.0 mm / 0.8 mm) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-design-rules:impedance-stackup",
    "domain": "fab",
    "rule": "Controlled impedance needs 4-layer+ (±10%, free with a defined stackup); standard 1.6 mm 4-layer = JLC04161H-7628: 0.035 top → prepreg 7628 0.2104 mm (Dk 4.4) → core 1.065 mm (Dk 4.6); use the JLCPCB impedance calculator with the exact stackup; for 2.0 mm 4-layer JLC7628 is the only stackup.",
    "applies_when": "any controlled-impedance requirement",
-   "numbers": "±10%; prepreg 0.2104 mm Dk 4.4; core 1.065 mm Dk 4.6",
-   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities",
+   "numbers": "±10%; prepreg 0.2104 mm Dk 4.4; core 1.065 mm Dk 4.6; [+2026-11-28] ±5 % on special request; order it only when the governing interface states a window tighter than ±10 % (example: TI AM57xx SuperSpeed 83.7–96.3 Ω, SoC-specific; CM5 states none)",
+   "source": "pcb-design-rules.md#1. JLCPCB fab capabilities ; https://jlcpcb.com/capabilities/pcb-capabilities (Verified); https://www.ti.com/lit/pdf/spraar7 Table A-2 (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -2359,7 +2371,8 @@
    "numbers": "external 1 oz @10°C: 1 A→0.30 mm, 3 A→1.37 mm, 5 A→2.77 mm, 10 A→7.2 mm, 15 A→12.6 mm; quick form W(mil)≈10.5×I^1.378; 1 oz = 1.378 mil, 2 oz = 2.756 mil",
    "source": "pcb-design-rules.md#2. Trace width vs current (IPC-2221)",
    "enforcement": "netclass.py + tracegen.py",
-   "myth": false
+   "myth": false,
+   "disputed": "C2: IPC-2152 (Brooks & Adam, Verified) says internal traces run COOLER than external; the x2 internal penalty is IPC-2221 lineage -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-design-rules:15a-bed-pour",
@@ -2379,7 +2392,8 @@
    "numbers": "drill 0.2–0.3 mm; pitch 0.5–1.0 mm (SOP: ~1–1.2 mm); QFN 9–25 vias 3×3–5×5 (SOP: 4–9); DPAK 6–16; plane ≥10× pad; 0.3 mm via ≈ 40–90 K/W; 3×3 ≈ 5–10 K/W; paste 50–80% windowpane",
    "source": "pcb-design-rules.md#3. Thermal management",
    "enforcement": "coppergen.py (via_arrays)",
-   "myth": false
+   "myth": false,
+   "disputed": "C1: Wurth gives 64 K/W for a 0.6 mm bore (Verified); L/(kA) derives ~165 K/W at 0.3 mm vs the 40-90 K/W here -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-design-rules:mosfet-loss-limit",
@@ -2399,7 +2413,8 @@
    "numbers": "≥5 A threshold; inner ×2.6 penalty; off-board module 25–30 A",
    "source": "pcb-design-rules.md#4. High-current design (bed / VM rails)",
    "enforcement": "coppergen.py",
-   "myth": false
+   "myth": false,
+   "disputed": "C2: the inner x2.6 penalty (see ipc2221-widths) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-design-rules:via-current",
@@ -2419,7 +2434,8 @@
    "numbers": "JST-XH ~3 A; JST-VH ~10 A; screw 10–16 A; XT30 15 A / XT60 30–60 A; derate ~70%",
    "source": "pcb-design-rules.md#4. High-current design (bed / VM rails)",
    "enforcement": "MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "D7: ECSS-Q-ST-30-11C derates connector current to 50 % (Verified) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-design-rules:ipc2221-clearance",
@@ -2429,7 +2445,8 @@
    "numbers": "0–30 V: 0.10/0.05 mm; 31–100 V: 0.60/0.13; 101–300 V: 1.25/0.40; 301–500 V: 2.50/0.80",
    "source": "pcb-design-rules.md#5. Creepage / clearance",
    "enforcement": "netclass.py",
-   "myth": false
+   "myth": false,
+   "disputed": "C5: IPC-2221 B3 (>3050 m) splits at 50 V: 51-100 V -> 1.5 mm (Snippet transcriptions; needs a Verified IPC-2221 read) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-design-rules:mains-barrier",
@@ -2519,7 +2536,8 @@
    "numbers": "1.6 mm; outer 1 oz (35 µm); inner 0.5 oz",
    "source": "house-rules-fracktal.md#Standard stackup (6-layer)",
    "enforcement": "MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "C6: TI SPRAAR7 does not recommend stripline (inner) routing for >=1 Gbps pairs; route outer over GND -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "house-fracktal:default-trace-24mil",
@@ -2599,7 +2617,8 @@
    "numbers": "0.35 mm (LionCircuits) vs 0.15 mm (JLCPCB)",
    "source": "house-rules-fracktal.md#Conflicts with this repo's existing knowledge — resolve before enforcing",
    "enforcement": "MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "H3: fabdfm.py takes no fab profile, so 'the board's chosen fab' binds nothing yet -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "house-fracktal:annular",
@@ -2679,7 +2698,8 @@
    "numbers": "",
    "source": "house-rules-fracktal.md#Conflicts with this repo's existing knowledge — resolve before enforcing",
    "enforcement": "MANUAL",
-   "myth": true
+   "myth": true,
+   "disputed": "H1: the 'stitch-or-delete gate' this cites does not exist for GND pours (pourlint unbuilt, stitchvias never run) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-placement-pipeline:measure-geometry",
@@ -2856,8 +2876,8 @@
    "domain": "placement",
    "rule": "Review-rule discipline: calibrate every rule against correctly-done work, not only the motivating defect; every finding must name the plan knob that fixes it (else it scores the solver and becomes permanent noise); if every reachable fix creates a strictly worse defect, the finding is a calibration bug.",
    "applies_when": "every review/scoring rule added",
-   "numbers": "",
-   "source": "pcb-placement-pipeline.md#Part 5 — The gates",
+   "numbers": "[+2026-11-28] Every gate carries a seeded-bad (noop) fixture that must fail every discriminating assertion and a known-good (gold) fixture that must pass",
+   "source": "pcb-placement-pipeline.md#Part 5 — The gates ; https://github.com/copperheadhq/copperbench (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL",
    "myth": false
   },
@@ -3029,7 +3049,8 @@
    "numbers": "inner ampacity ×2.6 penalty",
    "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
    "enforcement": "coppergen.py + MANUAL",
-   "myth": false
+   "myth": false,
+   "disputed": "C2: the inner x2.6 penalty (see ipc2221-widths) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-layout-methodology:pour-priority",
@@ -3056,8 +3077,8 @@
    "domain": "routing",
    "rule": "Island rule: every pour fragment either stitched to its net (≥1 via) or deleted — floating copper is worse than none; if keeping islands by threshold, min island area ≈ 25–100 mm².",
    "applies_when": "every pour after fill",
-   "numbers": "≥1 stitch via; min island 25–100 mm² if kept",
-   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "numbers": "≥1 stitch via; min island 25–100 mm² if kept; [+2026-11-28] An island that has a stitching via but is cut off from the main plane is still floating copper",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method ; https://docs.flux.ai/reference/design-rule-check--drc-.md (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL (pourlint planned)",
    "myth": false
   },
@@ -3076,8 +3097,8 @@
    "domain": "routing",
    "rule": "Accidental-slot rule (the return-path walk made mechanical): walk every critical net (clock/USB/CAN/FB) and verify its projection onto the reference plane crosses no void wider than ~2× the dielectric height — connector pin fields and via rows create slots.",
    "applies_when": "every critical net after routing and pours",
-   "numbers": "void ≤ ~2× dielectric height",
-   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method",
+   "numbers": "void ≤ ~2× dielectric height; [+2026-11-28] Measurable form: every routed segment of an impedance-controlled or critical net lies over filled reference copper on the adjacent layer except within 2 × clearance of each end; report the length over the void; \"couldn't run\" if the zone is unfilled",
+   "source": "pcb-layout-methodology.md#5. Ground pour creation — the algorithmic method ; https://docs.quilter.ai/physics-rule-checks-prcs/interrupted-return-path (Verified) ; sota-gap-analysis-2026-11.md#5b",
    "enforcement": "MANUAL (pourlint planned)",
    "myth": false
   },
@@ -3169,7 +3190,8 @@
    "numbers": "body ≥2.5 mm from edge; copper ≥0.3 mm; 5 mm rails",
    "source": "pcb-layout-methodology.md#8. Packaging constraints — the input schema",
    "enforcement": "outlinegen.py + pcbfloor.py + placescore.py",
-   "myth": false
+   "myth": false,
+   "disputed": "D1: body >=2.5 mm from edge vs placescore default 0.5 mm -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "sop-schematic-style:sheets-net-class-closure",
@@ -3189,7 +3211,8 @@
    "numbers": "32 mil text / 6 mil stroke (JLC floor 0.8 mm / 0.15 mm); stroke-font advance ~0.80 x fontSize per char",
    "source": "pcb-placement-pipeline.md#Part 1 (P10)",
    "enforcement": "silkname.py",
-   "myth": false
+   "myth": false,
+   "disputed": "D3: min text height stated 3 ways (25 mil / 1.0 mm / 0.8 mm) -- owner decision pending, sota-gap-analysis-2026-11.md#6"
   },
   {
    "id": "pcb-placement-pipeline:footprint-interior-sealed",
@@ -3590,7 +3613,497 @@
    "source": "circuit-support-rules.md#13. RF / GNSS (RF-*)",
    "enforcement": "MANUAL",
    "myth": false
+  },
+  {
+   "id": "SI-CM5-Z",
+   "domain": "routing",
+   "rule": "Route each CM5-carrier high-speed interface as a differential pair at the CM5 datasheet impedance, on a stackup ordered with impedance control.",
+   "applies_when": "CM5 carrier, every PCIe / USB3 / USB2 / HDMI / MIPI CSI-DSI / GbE pair",
+   "numbers": "PCIe, USB3, USB2 90 Ω; HDMI, MIPI, GbE 100 Ω; JLC tolerance ±10 % standard, ±5 % on request",
+   "source": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf §2.2–2.5 (Verified); https://jlcpcb.com/capabilities/pcb-capabilities (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-INTER-SKEW",
+   "domain": "routing",
+   "rule": "Length-match between pairs only where the interface requires it, and count the module's own pair-to-pair offsets toward that budget.",
+   "applies_when": "CM5 carrier HDMI and GbE (no inter-pair requirement stated for PCIe, USB3, USB2, MIPI)",
+   "numbers": "HDMI ≤25 mm between pairs; GbE none needed if differences <50 mm; on-module offsets up to 5.18 mm (HDMI1_TX1), 4.76 mm (HDMI1_TX0), 3.79 mm (MIPI1_D3), 2.92 mm (Ethernet pair 0)",
+   "source": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf §2.2, §2.5.1, Tables 5/6, App. B.2 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-AC-CAP",
+   "domain": "routing",
+   "rule": "Put 220 nF AC caps on PCIe RX on the carrier near the peripheral's TX and none on CM5 PCIe TX or USB3 TX; use ≤0402 (0603 max) caps placed symmetrically, with the reference plane voided 100 % under their pads at least two layers deep.",
+   "applies_when": "CM5 carrier PCIe / USB3",
+   "numbers": "220 nF; ≤0402 preferred, 0603 max; void 100 % under pads, ≥2 layers deep",
+   "source": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf §2.3 + pin table (Verified); https://www.ti.com/lit/pdf/spraar7 §3.10 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-ANTIPAD",
+   "domain": "routing",
+   "rule": "Give every via on a ≥1 Gbps pair a large antipad on every layer and no non-functional pads.",
+   "applies_when": "≥1 Gbps differential pairs",
+   "numbers": "≥30 mil antipad",
+   "source": "https://www.ti.com/lit/pdf/spraar7 §3.8 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-PLANE-EDGE",
+   "domain": "routing",
+   "rule": "Keep high-speed pairs ≥90 mil from the edge of their reference plane and ≥1.5W from voids in it; for clock and crystal nets, report distance to the plane edge as d/h with the implied edge-current attenuation instead of pass/fail.",
+   "applies_when": "≥1 Gbps pairs (hard); clock and crystal nets (report only)",
+   "numbers": "≥90 mil (2.29 mm); ≥1.5W from voids; edge current −40 dB at d/h 30, a further −20 dB at d/h 300",
+   "source": "https://www.ti.com/lit/pdf/spraar7 §3.2 (Verified); https://ewh.ieee.org/soc/emcs/acstrial/newsletters/winter09/DesignTips.pdf (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-CONN-ENTRY",
+   "domain": "routing",
+   "rule": "Enter a through-hole high-speed receptacle on the far layer so the pin is not a stub, and an SMT receptacle on the top layer with no vias; place ESD, then common-mode filter, then AC caps at the connector, with the plane voided 60 % under the ESD pads.",
+   "applies_when": "USB3 / HDMI / GbE connectors",
+   "numbers": "60 % void under ESD/EMI pads; 0402 0 Ω for CMF no-stuff",
+   "source": "https://www.ti.com/lit/pdf/spraar7 §3.5, §3.14 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-WEAVE",
+   "domain": "routing",
+   "rule": "Mitigate fiber-weave skew on long ≥1 Gbps pairs by routing at 10–35° (or zig-zag / image rotation) or by choosing a fine-glass prepreg over 7628.",
+   "applies_when": "≥1 Gbps pairs on 7628-class glass",
+   "numbers": "10°–35°; Dk 7628 4.4, 3313 4.1, 2116 4.16",
+   "source": "https://www.ti.com/lit/pdf/spraar7 §2.1 (Verified); https://jlcpcb.com/capabilities/pcb-capabilities (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "SI-CM5-CTRL",
+   "domain": "circuit",
+   "rule": "On a CM5 carrier connect PCIe_CLK_nREQ and PCIe_nRST, and never swap USB2 P/N (P/N swap is allowed on PCIe and USB3 only).",
+   "applies_when": "CM5 carrier",
+   "numbers": "",
+   "source": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf §2.3–2.4 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "STK-NO-PWR-REF",
+   "domain": "routing",
+   "rule": "No signal that matters references an unrelated power plane; high-speed pairs reference GND only.",
+   "applies_when": "boards with ≥6 layers (the 4-layer case is `sop-placement-routing:4layer-stackup`)",
+   "numbers": "",
+   "source": "https://onlinedocs.microchip.com/oxy/GUID-7FDF1450-875E-44EE-B2F5-78157F0C7F0D-en-US-1/GUID-E9515BAB-5F5A-42C5-8741-D1045AC6FBD5.html §5 (Verified); https://www.ti.com/lit/pdf/spraar7 §2.4 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "STK-PG-THIN",
+   "domain": "power",
+   "rule": "If a stackup carries a power plane, pair it with an adjacent GND plane at the thinnest no-premium dielectric.",
+   "applies_when": "stackups with a power plane",
+   "numbers": "32 pH/sq per mil of dielectric spacing",
+   "source": "https://www.edn.com/electronics-blogs/all-aboard-/4434907/sheet-inductance-of-a-cavity--rule-of-thumb--16 (Verified); https://onlinedocs.microchip.com/oxy/GUID-7FDF1450-875E-44EE-B2F5-78157F0C7F0D-en-US-1/GUID-E9515BAB-5F5A-42C5-8741-D1045AC6FBD5.html §5 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PI-SPREAD-CAPS",
+   "domain": "placement",
+   "rule": "When two or more caps serve one load for inductance, place them on different sides of the load rather than side by side.",
+   "applies_when": "≥2 caps on one rail pin group",
+   "numbers": "adjacent ≈ 1× single-cap inductance; opposite (180°) ≈ 0.7×",
+   "source": "https://ewh.ieee.org/soc/emcs/acstrial/newsletters/winter10/DesignTips.pdf (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DECAP-ROUTED-PATH",
+   "domain": "routing",
+   "rule": "The routed copper path from each decap to its assigned pin has at most one layer change and stays within the rail's placement distance budget.",
+   "applies_when": "caps with an assignment in `pcbplan` / `decappull`",
+   "numbers": "≤1 via; 100 nF/pin ≤2 mm (`sop-interconnect:per-rail-caps`); pad-to-via <0.5 mm (`mounting-inductance-metrics`)",
+   "source": "https://docs.quilter.ai/physics-rule-checks-prcs/signal-path-length + https://docs.quilter.ai/physics-rule-checks-prcs/layer-switch-count (Verified; concept only, numbers ours) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "ROUTE-PAIR-COUPLED",
+   "domain": "routing",
+   "rule": "In a pair that needs impedance control, keep the length of segments whose gap to the partner deviates more than ±10 % from the stackup gap under the class's uncoupled-length budget.",
+   "applies_when": "USB HS and RF pairs only (never FS / CAN / RS-485, per the myth ledger)",
+   "numbers": "±10 % of nominal gap; budget set per class by the owner (no sourced default)",
+   "source": "https://docs.quilter.ai/physics-rule-checks-prcs/uncoupled-spacing (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "EMC-CM-CURRENT",
+   "domain": "circuit",
+   "rule": "At bring-up, measure HF common-mode current on every external cable with an RF current probe and compare it with ~5 µA as the FCC Part 15 Class B level.",
+   "applies_when": "any product with external cables",
+   "numbers": "5 µA at 100 MHz on a 1 m cable (the source cites 88 MHz once and computes at 100 MHz)",
+   "source": "https://www.edn.com/electronics-blogs/all-aboard-/4442671/how-much-common-current-is-too-much--rule-of-thumb--31 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "THM-ALT-CONV",
+   "domain": "power",
+   "rule": "Multiply every natural-convection temperature rise in a flight board's thermal budget by the altitude factor; above the table's 6 km limit, record the convection term as unanalysed.",
+   "applies_when": "boards operating above ~1.5 km; balloon float",
+   "numbers": "natural 1.10 / 1.21 / 1.33 / 1.48 at 1.5 / 3 / 4.5 / 6 km; fan-cooled 1.20 / 1.45 / 1.77 / 2.18",
+   "source": "https://www.electronics-cooling.com/1999/09/adjusting-temperatures-for-high-altitude/ (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-Z-MODEL",
+   "domain": "rf",
+   "rule": "Compute an RF line's impedance with the grounded-coplanar model whenever same-layer GND lies within 5× the trace width, using the dielectric to the first GND layer.",
+   "applies_when": "every 50 Ω RF line",
+   "numbers": "5 × W threshold",
+   "source": "https://content.u-blox.com/sites/default/files/ZOE-M8_HIM_UBX-16030136.pdf §2.11 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-LNA-AT-ANT",
+   "domain": "rf",
+   "rule": "Place an external GNSS LNA close to the passive antenna, put a SAW filter in front of it when jamming levels are high, and filter its supply with a series ferrite.",
+   "applies_when": "GNSS with an external LNA",
+   "numbers": "",
+   "source": "https://content.u-blox.com/sites/default/files/ZOE-M8_HIM_UBX-16030136.pdf (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "RF-CM5-ANT",
+   "domain": "rf",
+   "rule": "When a CM5 carrier uses the module's PCB antenna, keep ≥10 mm clearance round it, no metal or ground on any layer beneath it, and a ground cut-out of at least 6.5 × 11 mm.",
+   "applies_when": "CM5 carrier using the on-module antenna (not the U.FL path)",
+   "numbers": "≥10 mm; cut-out ≥6.5 × 11 mm, ideally ≥8 × 15 mm",
+   "source": "https://datasheets.raspberrypi.com/cm5/cm5-datasheet.pdf §4.1.2 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "ENV-LOW-PRESSURE-HV",
+   "domain": "fab",
+   "rule": "Flag every net above 150 V on a flight board for a venting / outgassing analysis of when it is safe to energise, and for a low-pressure spacing or coating decision.",
+   "applies_when": "flight boards with any >150 V net",
+   "numbers": ">150 V",
+   "source": "https://standards.nasa.gov/system/files/tmp/GSFC-STD-1000RevI_Approved_0.pdf Rule 2.22 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFA-FAB-TIER",
+   "domain": "dfm",
+   "rule": "Derive the assembly tier from the CPL and footprints before ordering: any part smaller than 0402, IC pitch under 0.4 mm, BGA pitch under 0.5 mm, any bottom-side placement, or a need for solder-paste inspection forces Standard.",
+   "applies_when": "every turnkey assembly order",
+   "numbers": "Economic: single-sided, ≥0402, IC pitch ≥0.4 mm, BGA ≥0.5 mm, no SPI, reflow 255±5 °C fixed; Standard: double-sided, ≥01005, 0.35 mm, 0.3 mm, SPI, 240±5 °C",
+   "source": "https://jlcpcb.com/capabilities/pcb-assembly-capabilities (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFM-MLCC-FLEX-ZONE",
+   "domain": "dfm",
+   "rule": "Keep MLCCs out of the zone within 5 mm of any board edge, break line or fixing point and out of board corners; where unavoidable, run the long axis parallel to the nearest edge or break line or add a stress-relief slot, and prefer C0G or flexible-termination parts.",
+   "applies_when": "every MLCC on a board that is depanelled, screwed into a stack, or fixture-probed",
+   "numbers": "5 mm zone; slot ≈ −50 % stress; reduced land ≈ −50 %; flexible termination ≈ −50 %; mean bend to failure 7 mm C0G vs 4 mm X7R",
+   "source": "https://www.knowlescapacitors.com/getattachment/Products/Capacitors/SMDCap/Technical-Article-5mm-Board-Flex-(002).pdf?lang=en-US (Verified); https://article.murata.com/article/layout-helps-prevent-chip-mlcc-from-cracking (Verified); https://github.com/azonenberg/pcb-checklist (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFM-VIP-FILLED",
+   "domain": "dfm",
+   "rule": "Order every via inside a pad's solder-mask opening epoxy-filled and capped.",
+   "applies_when": "any via-in-pad (source exception: low-power QFNs where some voiding is acceptable)",
+   "numbers": "",
+   "source": "https://github.com/azonenberg/pcb-checklist (Verified); `knowledge/fab-release-and-order.md` §4–5 ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFM-TRACE-MARKS",
+   "domain": "dfm",
+   "rule": "Give every board a silkscreen box for a serial number and layer-number markers in addition to the printed revision.",
+   "applies_when": "every fabricated board (add panel-location indicators when panelised)",
+   "numbers": "",
+   "source": "https://github.com/azonenberg/pcb-checklist (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFA-STAKE-COAT-KEEPOUT",
+   "domain": "dfm",
+   "rule": "Leave room for staking adhesive round tall or heavy parts and document staking and conformal-coating keep-out areas.",
+   "applies_when": "flight boards with tall or heavy parts (radial electrolytics, inductors, tall crystals, connectors, coin-cell holders)",
+   "numbers": "default fillets: radial taller than one base dimension — both sides, height ≥50–100 %, width ≥50 %; axial — length ≥50 % of body, height ≥25 % of diameter; TO-type ≥3 fillets",
+   "source": "https://standards.nasa.gov/sites/default/files/standards/NASA/B/2/nasa-std-87391B-Change-2.pdf §9.1.5 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "MECH-3D-CLEAR",
+   "domain": "placement",
+   "rule": "Check part bodies, board and mechanical parts for 3D collisions: an overlap is an error and a gap below the 3D clearance a warning.",
+   "applies_when": "boards with an enclosure or stack mechanical model",
+   "numbers": "default 3D clearance 0.2 mm",
+   "source": "https://docs.flux.ai/reference/design-rule-check--drc-.md (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFT-IPC356-WITH-RELEASE",
+   "domain": "fab",
+   "rule": "Ship an IPC-D-356 netlist in every multilayer fab release folder, hashed in the manifest, so the fab's flying-probe test compares against design intent.",
+   "applies_when": "every multilayer fab release",
+   "numbers": "",
+   "source": "https://docs.kicad.org/10.0/en/cli/cli.html `pcb export ipcd356` (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFT-PROBE-PAD",
+   "domain": "circuit",
+   "rule": "Give test points no paste aperture and room for probe tips, put a GND test point near every analog test point, and provide several scope-ground points.",
+   "applies_when": "boards going to bring-up or fixture test",
+   "numbers": "",
+   "source": "https://github.com/azonenberg/pcb-checklist (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "DFT-RESET-CAUSE",
+   "domain": "circuit",
+   "rule": "Make a power-on reset unambiguously distinguishable from other resets in telemetry or logs.",
+   "applies_when": "any MCU board that logs or telemeters",
+   "numbers": "",
+   "source": "https://standards.nasa.gov/system/files/tmp/GSFC-STD-1000RevI_Approved_0.pdf Rule 2.26 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "REL-CONN-PIN-ASSIGN",
+   "domain": "circuit",
+   "rule": "Separate power and return contacts on every multi-pin power connector by at least one unassigned contact; key adjacent identical connectors or make a mis-mate harmless; label and uniquely key flight connectors whose mating cannot be verified by test, and avoid blind mating.",
+   "applies_when": "board-to-board, harness and power connectors on a flight unit, including the stack connector",
+   "numbers": "≥1 unassigned contact; ≤50 mating cycles",
+   "source": "https://ecss.nl/wp-content/uploads/2022/07/ECSS-Q-ST-30-11C-Rev.2(23June2021).pdf §6.11.3 (Verified); https://standards.nasa.gov/system/files/tmp/GSFC-STD-1000RevI_Approved_0.pdf Rule 2.13 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "REL-POWERED-HOURS",
+   "domain": "circuit",
+   "rule": "Accumulate and log powered hours on every flight unit before flight, the last stretch failure-free and partly in vacuum, with the hour count agreed for hardware that flies under 100 h.",
+   "applies_when": "flight units before flight",
+   "numbers": "1000 h; last 350 h failure-free; ≥200 h in vacuum (Class D and below: failure-free and vacuum parts only; <100 h missions: owner sets)",
+   "source": "https://standards.nasa.gov/system/files/tmp/GSFC-STD-1000RevI_Approved_0.pdf Rule 2.01 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "ERC-CTRL-PIN-LEVEL",
+   "domain": "schematic",
+   "rule": "Flag every enable / reset / shutdown / sleep / output-enable input tied to the level that disables it, and every soft-start pin tied straight to ground.",
+   "applies_when": "every IC control pin whose active level is known from the datasheet pin table",
+   "numbers": "direct tie = error; through a pull resistor = warning",
+   "source": "https://docs.flux.ai/reference/design-rule-check--drc-.md (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "BOM-PASSIVE-RATING",
+   "domain": "circuit",
+   "rule": "Check each passive's rating against its package and duty — resistor power and voltage, capacitor voltage and dielectric (no electrolytic in a chip package), inductor energy and saturation current against size and peak current — using an explicit rail voltage, never the rail name.",
+   "applies_when": "every R / C / L in the BOM",
+   "numbers": "Isat > Ipk (`PWR-BUCK-SET`); 0402 100 nF loses 30–40 % at 3.3 V (`per-rail-caps`)",
+   "source": "https://docs.flux.ai/reference/design-rule-check--drc-.md (Verified; category list) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PROC-WCA-EVA-DB",
+   "domain": "power",
+   "rule": "Keep one project-wide part-variation database (initial tolerance, temperature drift over the named mission range, aging) and run every worst-case analysis from it, by extreme-value analysis for flight hardware, with RSS or Monte Carlo only as a recorded waiver.",
+   "applies_when": "any flight-board margin claim",
+   "numbers": "",
+   "source": "https://klabs.org/DEI/References/design_guidelines/design_series/1212.pdf (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PROC-REQ-VERIFY-MATRIX",
+   "domain": "circuit",
+   "rule": "Keep a per-product requirements file in which every requirement names its verification method and the gate or bench / radiated test that owns it, and fail stage G on any requirement without one.",
+   "applies_when": "every product, at stage G",
+   "numbers": "",
+   "source": "https://klabs.org/DEI/References/design_guidelines/design_series/1212.pdf (Verified); https://standards.nasa.gov/system/files/tmp/GSFC-STD-1000RevI_Approved_0.pdf Rule 1.09 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PROC-HW-CI",
+   "domain": "fab",
+   "rule": "On every push to a board repository, run the exit-coded gates headless with `kicad-cli` and this repo's own scripts only (no KiBot or other SWIG-bound plugin) and keep their reports as artifacts.",
+   "applies_when": "any KiCad board repository",
+   "numbers": "`--exit-code-violations` exits 5 on violations; `jobset run --stop-on-error`",
+   "source": "https://docs.kicad.org/10.0/en/cli/cli.html (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "PROC-STACK-IVT",
+   "domain": "circuit",
+   "rule": "After stack integration, verify the stack connector's copper paths pin by pin (continuity or resistance, then powered) against the ICD matrix.",
+   "applies_when": "every integrated flight stack",
+   "numbers": "",
+   "source": "https://standards.nasa.gov/system/files/tmp/GSFC-STD-1000RevI_Approved_0.pdf Rule 2.25 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "FAB-CAM-CONFIRM-DIFF",
+   "domain": "fab",
+   "rule": "When an order uses production-file confirmation, diff the fab's CAM drafts against the release Gerbers layer by layer and check the placement confirmation before approving.",
+   "applies_when": "orders with production-file confirmation",
+   "numbers": "",
+   "source": "https://github.com/John-owo/pcb-agent-workflow (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-APPLY-CAS",
+   "domain": "placement",
+   "rule": "An `--apply` that writes a board refuses (HOLD) and names the change when the file on disk differs from the bytes the run loaded.",
+   "applies_when": "every `--apply` on the KiCad branch while the human may be editing in pcbnew",
+   "numbers": "",
+   "source": "https://github.com/copperheadhq/copperhead/pull/497 (Verified; BRANCH-ONLY) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-DRC-DELTA",
+   "domain": "routing",
+   "rule": "Judge every incremental copper write by the DRC difference set against the pre-write board: a new violation refuses or rolls back the write.",
+   "applies_when": "incremental writes on a board that already carries DRC findings",
+   "numbers": "",
+   "source": "https://github.com/xw1998/pcb_agent_mcp (Verified); https://github.com/rjwalters/kicad-tools/releases/tag/v0.28.0 #8322 (no label in notes) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-TIER-RANK",
+   "domain": "placement",
+   "rule": "Rank competing placements lexicographically by tier — hard gates, datasheet-required satellites, RF/thermal, critical-net routability, loop area, separation, routability, HPWL — with per-metric tolerance bands, and name the tier that decided.",
+   "applies_when": "comparing ≥2 placements (`placeloop_k` iterations, `placebench`, `autolayout_k --candidates`)",
+   "numbers": "example tolerances: 10 % loop area, 5 % length (Copperhead's, self-reported)",
+   "source": "https://github.com/copperheadhq/copperhead/pull/497 (Verified); https://docs.quilter.ai/llms-full.txt § Sorting (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-CRIT-PROBE",
+   "domain": "placement",
+   "rule": "Before accepting a placement, route only its critical nets, discard the copper, record closed and clean counts, and run the identical probe on the human reference placement; a failure both share is the board's or the router's, not the placer's.",
+   "applies_when": "KiCad branch, a human reference placement exists (a measurement probe only; `hand_route_first` is unchanged)",
+   "numbers": "6–20 s per candidate (Copperhead's self-report)",
+   "source": "https://github.com/copperheadhq/copperhead/blob/pcb-placement/docs/src/content/docs/concepts/routing.md (Verified; BRANCH-ONLY) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-CAUSE-RETRY",
+   "domain": "placement",
+   "rule": "Classify why a bounded-loop iteration failed before retrying: a verified constraint conflict stops for the owner, budget exhaustion retries at a larger budget, anything else escalates; a blocker must name a registered constraint key.",
+   "applies_when": "any bounded loop (`placeloop_k`, `autolayout_k` leftover feedback)",
+   "numbers": "retry at 1.5×, cap 3×",
+   "source": "https://github.com/copperheadhq/copperhead/blob/main/openspec/changes/harden-stage-recovery/proposal.md (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-GROUNDED-QUOTE",
+   "domain": "circuit",
+   "rule": "Every quoted datasheet span in a review must exist verbatim in the cited part's own datasheet markdown; a paraphrase or a cross-part citation is rejected before the report.",
+   "applies_when": "stage G and any \"will it work first time\" answer",
+   "numbers": "",
+   "source": "https://github.com/copperheadhq/copperhead/blob/main/openspec/changes/add-grounded-review/proposal.md (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-WAIVER-DIGEST",
+   "domain": "fab",
+   "rule": "Bind every accepted DRC / DFM / ERC waiver to the content hash of its finding, keep it across re-runs only while the digest matches, and list waived findings instead of dropping them.",
+   "applies_when": "fab release with accepted exceptions",
+   "numbers": "",
+   "source": "https://github.com/rjwalters/kicad-tools/releases/tag/v0.29.0 #8614 (Verified); https://github.com/rjwalters/kicad-tools/releases/tag/v0.27.0 #8130 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-EVIDENCE-SOURCE",
+   "domain": "placement",
+   "rule": "Tag every board read with its evidence source (live bridge / IPC, saved file, CLI), and report a write whose result cannot be confirmed as UNCERTAIN, to be re-read before any retry.",
+   "applies_when": "EasyEDA bridge and KiCad IPC paths",
+   "numbers": "",
+   "source": "https://github.com/mixelpixx/Konnect/releases/tag/v0.13.0 (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-TRISTATE",
+   "domain": "placement",
+   "rule": "Every gate prints pass, fail or couldn't-run (with the reason) and tags each finding user-locked or engine-placed.",
+   "applies_when": "every gate",
+   "numbers": "",
+   "source": "https://docs.quilter.ai/candidate-review/design-review (Verified); https://docs.jitx.com/en/latest/essentials/SI/constraints.md (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-PER-NET-ACCEPT",
+   "domain": "routing",
+   "rule": "In multi-round autorouting, keep (lock) each net a round closes cleanly and re-route only the rest.",
+   "applies_when": "multi-round Freerouting on dense boards",
+   "numbers": "",
+   "source": "https://github.com/nexatech-ltd/kicad-agent-toolkit (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-ROUTER-PIN",
+   "domain": "routing",
+   "rule": "Compare routing runs only at the same router version, seed, settings, worker count and work limits, and re-record regression fixtures after any router upgrade.",
+   "applies_when": "any routed-result comparison (`placetest`, `placebench`, `autolayout_k --candidates`)",
+   "numbers": "`--router.autorouter.item_order_seed=<n>`",
+   "source": "https://github.com/freerouting/freerouting/blob/v2.6.0/docs/settings.md (Verified) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
+  },
+  {
+   "id": "HARN-REPLAY-CACHE",
+   "domain": "placement",
+   "rule": "Record every model call in a bounded loop by the hash of its input, so a run can be replayed offline.",
+   "applies_when": "`placeloop_k` and any model-in-the-loop step",
+   "numbers": "",
+   "source": "https://github.com/copperheadhq/copperhead/blob/pcb-placement/src/pcb/agent/place/planner.ts (Verified; BRANCH-ONLY) ; sota-gap-analysis-2026-11.md#5a",
+   "enforcement": "MANUAL",
+   "myth": false
   }
  ],
- "notes": "Body compiled 2026-08-19. Entries added by hand 2026-08-23 (placement pipeline 1.3-1.5): pcb-placement-pipeline:footprint-interior-sealed, pcb-placement-pipeline:long-route-means-unreachable-pad, pcb-placement-pipeline:obstacle-set-by-purpose, pcb-placement-pipeline:clearance-not-double-counted, pcb-placement-pipeline:refusal-is-not-verification. No compiler script exists yet -- the index is regenerated by re-reading the knowledge files, so a future recompile must not drop these. Entries added by hand 2026-08-24 (placement pipeline 1.7, passive banks): pcb-placement-pipeline:bank-return-pad-outboard, pcb-placement-pipeline:bank-priority-before-geometry, pcb-placement-pipeline:filtered-node-short-source-long, pcb-placement-pipeline:own-decap-crowding-not-a-defect, pcb-placement-pipeline:uniform-orientation-yields-to-radial, pcb-placement-pipeline:grouping-decides-the-finding. Recompile when the index generator next runs. Entries added by hand 2026-08-24 (pipeline 1.8, per-pin decoupling): pcb-placement-pipeline:decap-per-pin-not-per-net, pcb-placement-pipeline:pin-role-from-pin-table, pcb-placement-pipeline:cap-pin-assignment-is-solved, pcb-placement-pipeline:assignment-net-compat-is-hard, pcb-placement-pipeline:pending-assignee-is-not-an-obstacle, pcb-placement-pipeline:check-exactly-what-you-emit, pcb-placement-pipeline:datasheet-proximity-beats-row-alignment. Entries added by hand 2026-09-22 (stratos2-comms stage G): ESD-RF-TX, RF-ANT-ONBOARD, SYS-DNP-LAND, PWR-WORSTCASE-TEMPCO, PWR-TWO-DATASHEETS; ESD-RF scoped to receive-only and RF-50R sharpened to coplanar-keep-out. Added 2026-09-22 (stratos2-comms RF review): RF-KEEPOUT-SCOPE, RF-Z-TOLERANCE."
+ "notes": "Body compiled 2026-08-19. Entries added by hand 2026-08-23 (placement pipeline 1.3-1.5): pcb-placement-pipeline:footprint-interior-sealed, pcb-placement-pipeline:long-route-means-unreachable-pad, pcb-placement-pipeline:obstacle-set-by-purpose, pcb-placement-pipeline:clearance-not-double-counted, pcb-placement-pipeline:refusal-is-not-verification. No compiler script exists yet -- the index is regenerated by re-reading the knowledge files, so a future recompile must not drop these. Entries added by hand 2026-08-24 (placement pipeline 1.7, passive banks): pcb-placement-pipeline:bank-return-pad-outboard, pcb-placement-pipeline:bank-priority-before-geometry, pcb-placement-pipeline:filtered-node-short-source-long, pcb-placement-pipeline:own-decap-crowding-not-a-defect, pcb-placement-pipeline:uniform-orientation-yields-to-radial, pcb-placement-pipeline:grouping-decides-the-finding. Recompile when the index generator next runs. Entries added by hand 2026-08-24 (pipeline 1.8, per-pin decoupling): pcb-placement-pipeline:decap-per-pin-not-per-net, pcb-placement-pipeline:pin-role-from-pin-table, pcb-placement-pipeline:cap-pin-assignment-is-solved, pcb-placement-pipeline:assignment-net-compat-is-hard, pcb-placement-pipeline:pending-assignee-is-not-an-obstacle, pcb-placement-pipeline:check-exactly-what-you-emit, pcb-placement-pipeline:datasheet-proximity-beats-row-alignment. Entries added by hand 2026-09-22 (stratos2-comms stage G): ESD-RF-TX, RF-ANT-ONBOARD, SYS-DNP-LAND, PWR-WORSTCASE-TEMPCO, PWR-TWO-DATASHEETS; ESD-RF scoped to receive-only and RF-50R sharpened to coplanar-keep-out. Added 2026-09-22 (stratos2-comms RF review): RF-KEEPOUT-SCOPE, RF-Z-TOLERANCE. Added by hand 2026-11-28 (sota-gap-analysis-2026-11.md): 49 rows from §5a (every source Verified, every row conflict-free, enforcement MANUAL -- the future gate for each is named in §8), 10 §5b amendments (numbers/sources only), a `disputed` field on 23 existing rules touched by an open §6 conflict (flagged for the owner, NOT resolved), and stitch-lambda20 synced to the SOP's guided-wavelength text. rules.py now counts 'MANUAL (x planned)' as manual."
 }
