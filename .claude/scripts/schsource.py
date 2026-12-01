@@ -28,6 +28,19 @@ Verified source grammar (V2.2.47.7, probed live):
     Footprint(null).
   * tickets must be unique and increasing; ids are 16 hex chars.
 
+**The glyph UUIDs above are V2.2.47.7's and are WRONG on V3.2.209** (2026-12-01,
+Stratos 2 Compute). The update moved every marker glyph to a new Symbol UUID and
+migrated the existing pages in place. A page bulk-written afterwards with the old
+UUIDs drew and read back correctly ("verified: 0 -> 112 marker glyphs"), but the app
+listed all 112 markers as one schematic-DRC **fatal error**, "Abnormal data (... please finish
+cleaning first)", and `getNetlistFile` returned null in every format from then on.
+Device UUIDs also differ from one API creation to the next. So `add_markers` no
+longer trusts a table: `calibrate_glyphs()` creates one marker of each kind through the
+API on the target page, copies the UUIDs (and any extra attribute keys) the app gives
+them, and deletes them. After the write, the app's own fatal-error count must not rise
+(`drc_fatal()`); if it does, the pre-write source is restored and the caller falls back
+to API creation.
+
 setDocumentSource returns a BOOLEAN and can enter a refusing state where it
 returns false in ~1 ms even for the document's own source -- always check it
 and verify by read-back (an EasyEDA restart clears that state).
@@ -106,15 +119,117 @@ def _attr(ticket: int, parent: str, key: str, value, x=None, y=None,
     return _rec({"type": "ATTR", "ticket": ticket, "id": _id()}, p)
 
 
-def marker_records(markers: list[dict], ticket: int, zbase: int) -> tuple:
+CAL_NETS = {"Ground": "SCHSRC_CAL_G", "Power": "SCHSRC_CAL_P",
+            "Port": "SCHSRC_CAL_N"}
+KNOWN_KEYS = {"Symbol", "Device", "Name", "Global Net Name", "Relevance",
+              "Footprint"}
+
+
+def calibrate_glyphs() -> dict | None:
+    """The Symbol/Device UUIDs the RUNNING app gives each marker kind.
+
+    Creates one Ground flag, one Power flag and one Port through the API far off
+    the drawing on the ACTIVE page, reads their records back from the source,
+    then deletes them (verified gone). Returns {kind: (sym, dev, extra)}, where
+    `extra` is [(key, zIndex)] for any attribute the app adds beyond the ones
+    `marker_records` writes (V3.2.209 adds Description, and 3D Model* on
+    Power), or None if any step failed."""
+    nl = "String.fromCharCode(10)"
+    js = ("const made = {};"
+          "const g = await eda.sch_PrimitiveComponent.createNetFlag('Ground',"
+          f" '{CAL_NETS['Ground']}', -20000, 20000, 0);"
+          "const p = await eda.sch_PrimitiveComponent.createNetFlag('Power',"
+          f" '{CAL_NETS['Power']}', -20200, 20000, 0);"
+          "const n = await eda.sch_PrimitiveComponent.createNetPort('IN',"
+          f" '{CAL_NETS['Port']}', -20400, 20000, 0);"
+          "const pid = c => c ? (c.primitiveId || (c.getState_PrimitiveId"
+          " && c.getState_PrimitiveId())) : null;"
+          "made.Ground = pid(g); made.Power = pid(p); made.Port = pid(n);"
+          "const ids = Object.values(made).filter(Boolean);"
+          "const src = await eda.sys_FileManager.getDocumentSource();"
+          f"const lines = src.split({nl}).filter(l => ids.some(i =>"
+          " l.includes(i)));"
+          "let del = false; if (ids.length)"
+          " del = await eda.sch_PrimitiveComponent.delete(ids);"
+          "const src2 = await eda.sys_FileManager.getDocumentSource();"
+          "const left = ids.filter(i => src2.includes(i)).length;"
+          "return JSON.stringify({made: made, lines: lines, del: del,"
+          " left: left});")
+    try:
+        res = json.loads(ex(js, timeout=120))
+    except Exception as exc:                              # noqa: BLE001
+        print(f"  glyph calibration failed: {exc}")
+        return None
+    if res.get("left"):
+        print(f"  glyph calibration: {res['left']} calibration marker(s) "
+              "NOT deleted -- delete SCHSRC_CAL_* by hand")
+        return None
+    out: dict = {}
+    for kind, cid in res["made"].items():
+        if not cid:
+            print(f"  glyph calibration: the app refused to create a {kind}")
+            return None
+        sym = dev = None
+        extra = []
+        for ln in res["lines"]:
+            head, _, body = ln.partition("||")
+            if body.endswith("|"):
+                body = body[:-1]
+            try:
+                b = json.loads(body)
+            except ValueError:
+                continue
+            if b.get("parentId") != cid:
+                continue
+            if b.get("key") == "Symbol":
+                sym = b.get("value")
+            elif b.get("key") == "Device":
+                dev = b.get("value")
+            elif b.get("key") not in KNOWN_KEYS:
+                extra.append((b.get("key"), b.get("zIndex")))
+        if not (sym and dev):
+            print(f"  glyph calibration: no Symbol/Device read for {kind}")
+            return None
+        out[kind] = (sym, dev, extra)
+    changed = [k for k in out if out[k][0] != GLYPH[k][0]]
+    print("  glyph calibration: " + ", ".join(
+        f"{k} {out[k][0][:8]}/{out[k][1][:8]}" for k in out)
+        + (f" (Symbol differs from the V2 table for {changed})"
+           if changed else ""))
+    return out
+
+
+def drc_fatal() -> int | None:
+    """The app's own schematic-DRC fatal-error count (project-wide), or None.
+
+    The one check that sees 'Abnormal data': a marker record the app cannot
+    resolve reads back fine and passes every count, and only this says so."""
+    js = ("const r = await eda.sch_Drc.check(false, false, true);"
+          "if (!Array.isArray(r)) return -1; let n = 0;"
+          "for (const e of r) if (e && e.type === 'fatalError')"
+          " n += (e.count || 1); return n;")
+    try:
+        n = int(ex(js, timeout=120))
+    except Exception as exc:                              # noqa: BLE001
+        print(f"  schematic DRC unavailable: {exc}")
+        return None
+    return None if n < 0 else n
+
+
+def marker_records(markers: list[dict], ticket: int, zbase: int,
+                   glyphs: dict | None = None) -> tuple:
     """Source records for net flags/ports.
 
     `markers` items: {kind: Ground|Power|Port, net, x, y, rot} in API coords
-    (y is negated on the way in, per the verified convention)."""
+    (y is negated on the way in, per the verified convention). `glyphs` is
+    `calibrate_glyphs()` output; without it the V2 table is used."""
     out: list[str] = []
     for i, m in enumerate(markers):
         kind = m["kind"]
-        sym, dev = GLYPH[kind]
+        if glyphs and kind in glyphs:
+            sym, dev, extra = glyphs[kind]
+        else:
+            (sym, dev), extra = GLYPH[kind], []
         cid = _id()
         sx, sy = m["x"], -m["y"]                    # API -> source y flip
         srot = API2SRC_ROT[m.get("rot", 0) % 360]   # and the 90<->270 swap
@@ -147,6 +262,9 @@ def marker_records(markers: list[dict], ticket: int, zbase: int) -> tuple:
             ticket += 1
             out.append(_attr(ticket, cid, "Name", m["net"], nx, ny,
                              "CENTER_MIDDLE", nrot, 14))
+            ticket += 1
+        for key, z in extra:            # what the app's own marker carries
+            out.append(_attr(ticket, cid, key, None, z=z))
             ticket += 1
     return out, ticket
 
@@ -288,6 +406,12 @@ def add_markers(markers: list[dict], keep_one: set | None = None,
     netlist check could not catch it because connectivity is name-driven, so
     every net was still electrically correct while being invisible."""
     want = len(markers)
+    glyphs = calibrate_glyphs()
+    if glyphs is None:
+        print("  glyph calibration failed -- falling back to API creation "
+              "(the V2 UUID table is wrong on V3.2.209)")
+        return False
+    fatal_before = drc_fatal()
     for attempt in range(retries + 1):
         src = read_source()
         before = src.count(MARKER_PART)
@@ -296,7 +420,7 @@ def add_markers(markers: list[dict], keep_one: set | None = None,
             work, changed = hide_net_labels(work, keep_one)
             print(f"  thinned {changed} wire net label(s)")
         t = max_ticket(work) + 1
-        recs, _ = marker_records(markers, t, 3000)
+        recs, _ = marker_records(markers, t, 3000, glyphs)
         new = append_records(work, recs)
         ms = int(json.loads(
             new.split("||")[1].partition("|\n")[0])["updateTime"])
@@ -306,6 +430,20 @@ def add_markers(markers: list[dict], keep_one: set | None = None,
         after = read_source().count(MARKER_PART)
         if after >= before + want:
             print(f"  verified: {before} -> {after} marker glyph(s) on sheet")
+            fatal_after = drc_fatal()
+            if (fatal_before is not None and fatal_after is not None
+                    and fatal_after > fatal_before):
+                print(f"  the app flags the written markers as ABNORMAL DATA "
+                      f"(schematic DRC fatal {fatal_before} -> {fatal_after}; "
+                      "the netlist export would return null). Restoring the "
+                      "pre-write source.")
+                write_source(src)
+                back = read_source().count(MARKER_PART)
+                print(f"  restore: {after} -> {back} marker glyph(s) "
+                      f"(expected {before})")
+                return False
+            if fatal_after is not None:
+                print(f"  schematic DRC fatal errors: {fatal_after}")
             return True
         if after != before:            # partial landing -- do NOT re-append,
             print(f"  PARTIAL marker write: {before} -> {after}, "     # that
