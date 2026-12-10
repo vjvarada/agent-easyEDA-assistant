@@ -3,6 +3,7 @@
 /.vscode/
 /.claude/
 /knowledge/
+/docs/
 /build/
 /config/
 /coverage/

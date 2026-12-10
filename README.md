@@ -102,6 +102,10 @@ Install the `.eext` through **Extensions Manager** in EasyEDA Pro and enable
 
 ## Getting started
 
+**New to PCB design?** Read the [beginner's manual](docs/pcb-design-manual.md): the whole process, from
+requirements to the order. For fill-in prompts and saved checklists, open `docs/pcb-design-manual.html`
+in a browser instead.
+
 Prerequisites: EasyEDA Pro desktop (V3.2.x), Node.js ≥ 20.17, Python 3.11+, Claude Code, and
 the `easyeda-api` skill installed under `~/.claude/skills/` for its bridge server and API
 reference. Windows is the tested platform.

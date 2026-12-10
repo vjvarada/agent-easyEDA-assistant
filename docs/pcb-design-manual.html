@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design a PCB with the EasyEDA harness</title>
+<style>
+:root{
+  color-scheme:light;
+  --sheet:#fffdf4; --card:#ffffff; --ink:#1b2231; --muted:#566074; --rule:#e2ddc9;
+  --wire:#1c7443; --wire-tint:#e6f2ea; --frame:#8296c4; --frame-tint:#f2f5fd; --navy:#2c3f73;
+  --flag:#a8271d; --flag-tint:#fdf0ec; --copper:#b4701f;
+  --head:"Bahnschrift","DIN Alternate","Segoe UI",system-ui,sans-serif;
+  --body:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--sheet);color:var(--ink);font:17px/1.6 var(--body)}
+a{color:var(--navy)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--copper);outline-offset:2px}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:36px 20px 36px 24px;font-size:15px;line-height:1.35}
+nav p{font:600 13px/1.3 var(--head);color:var(--muted);margin:20px 0 6px}
+nav p:first-child{margin-top:0}
+nav ol,nav ul{list-style:none;margin:0;padding:0}
+nav a{display:block;padding:5px 0;color:var(--ink);text-decoration:none}
+nav a:hover{color:var(--wire);text-decoration:underline}
+nav .n{display:inline-block;width:24px;color:var(--wire);font-family:var(--head);font-variant-numeric:tabular-nums}
+main{padding:44px 32px 96px;max-width:860px;min-width:0}
+h1{font:600 44px/1.08 var(--head);margin:0 0 14px;text-wrap:balance;letter-spacing:-.01em}
+h2{font:600 29px/1.2 var(--head);margin:72px 0 12px;text-wrap:balance}
+h3{font:600 23px/1.25 var(--head);margin:0 0 6px}
+h4{font:600 17px/1.3 var(--head);margin:26px 0 8px}
+p{margin:0 0 14px;max-width:68ch}
+ul,ol{padding-left:24px;margin:0 0 16px}
+li{margin:0 0 7px;max-width:66ch}
+.lead{font-size:20px;line-height:1.5}
+.muted{color:var(--muted)}
+code{font:.88em var(--mono);background:#f3efdf;border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+kbd{font:.85em var(--mono);border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--card)}
+
+.need{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:16px 0 8px;margin:24px 0}
+.need h4{margin:0 0 6px}
+.name{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:var(--wire-tint);border-radius:8px;padding:14px 18px;margin:24px 0 8px}
+.name label{font-weight:600}
+.name input{font:16px var(--mono);padding:8px 10px;border:1.5px solid var(--wire);border-radius:6px;background:#fff;color:var(--ink);width:230px;max-width:100%}
+.name span{color:var(--muted);font-size:15px;flex:1 1 220px}
+
+.scroll{overflow-x:auto;margin:0 0 18px}
+table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.45}
+th{font:600 14.5px/1.3 var(--head);text-align:left;color:var(--muted);border-bottom:2px solid var(--ink);padding:6px 14px 6px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:9px 14px 9px 0;vertical-align:top}
+td:last-child,th:last-child{padding-right:0}
+td:first-child{font-weight:600}
+figure{margin:22px 0}
+figure svg,figure img{width:100%;height:auto;display:block}
+figure img{border:1px solid var(--rule);border-radius:6px}
+.shot img{max-width:580px}
+figcaption{font-size:15px;color:var(--muted);margin-top:8px}
+
+/* the steps hang on one wire; each number is a via */
+.steps{position:relative;margin:28px 0 0;padding-left:60px}
+.steps::before{content:"";position:absolute;left:19px;top:20px;bottom:0;width:4px;background:var(--wire);border-radius:2px}
+.step{position:relative;padding-bottom:56px}
+.step>header{position:relative;margin-bottom:14px}
+.via{position:absolute;left:-60px;top:-5px;width:42px;height:42px;border-radius:50%;background:var(--sheet);border:6px solid var(--copper);display:grid;place-items:center;font:600 17px/1 var(--head)}
+.stage{font-size:15px;color:var(--muted);margin:0}
+.flow{list-style:none;padding:0;margin:6px 0 18px}
+.flow li{display:grid;grid-template-columns:74px 1fr;gap:14px;align-items:start;padding:9px 0;border-bottom:1px solid var(--rule);margin:0;max-width:none}
+.flow li>span:last-child{max-width:62ch}
+.who{font:600 13.5px/1.2 var(--head);border-radius:4px;padding:5px 0;text-align:center;margin-top:2px}
+.you{background:var(--wire);color:#fff}
+.agent{background:var(--frame-tint);color:var(--navy);box-shadow:inset 0 0 0 1px var(--frame)}
+.say{position:relative;border:1.5px dashed var(--frame);background:var(--frame-tint);border-radius:6px;padding:12px 88px 13px 16px;margin:0 0 12px}
+.say b{display:block;font:600 13.5px/1.2 var(--head);color:var(--navy);margin-bottom:5px}
+.say p{margin:0;max-width:none;font-size:16px;line-height:1.5}
+.say button{position:absolute;right:10px;top:10px;font:600 14px var(--head);border:1px solid var(--frame);background:#fff;color:var(--navy);border-radius:5px;padding:6px 12px;cursor:pointer}
+.say button:hover{background:var(--navy);color:#fff}
+.b{font-family:var(--mono);font-size:.92em;color:var(--wire);font-weight:600}
+.done{background:var(--wire-tint);border-radius:8px;padding:14px 18px 8px;margin:20px 0 0}
+.done h4{margin:0 0 8px}
+.done label{display:grid;grid-template-columns:22px 1fr;gap:8px;margin:0 0 8px;cursor:pointer;font-size:16px;line-height:1.45}
+.done input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--wire)}
+.help{background:var(--flag-tint);border-radius:8px;padding:13px 18px;margin:18px 0}
+.help b:first-child{color:var(--flag)}
+.help p:last-child,.help ul:last-child{margin-bottom:0}
+.real{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:13px 0;margin:20px 0}
+.real p{margin:0}
+.setup{counter-reset:s;list-style:none;padding:0}
+.setup>li{counter-increment:s;position:relative;padding:0 0 18px 46px;max-width:none}
+.setup>li::before{content:counter(s);position:absolute;left:0;top:1px;width:28px;height:28px;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;font:600 15px/1 var(--head)}
+.setup h4{margin:2px 0 4px}
+dl{margin:0;display:grid;grid-template-columns:170px 1fr;font-size:16px}
+dt{font-weight:600;padding:8px 14px 8px 0;border-bottom:1px solid var(--rule)}
+dd{margin:0;padding:8px 0;border-bottom:1px solid var(--rule)}
+footer{margin-top:72px;border-top:1px solid var(--rule);padding-top:16px;font-size:15px;color:var(--muted)}
+
+@media (max-width:900px){
+  .layout{display:block}
+  nav{position:static;height:auto;padding:20px 20px 0;columns:2;column-gap:24px}
+  nav p{break-after:avoid}
+  main{padding:24px 20px 72px}
+  h1{font-size:34px}
+}
+@media (max-width:560px){
+  nav{columns:1}
+  .need,dl{grid-template-columns:1fr}
+  dt{border:0;padding-bottom:0}
+  dd{padding-top:2px}
+  .steps{padding-left:0}.steps::before{display:none}
+  .via{position:static;margin-bottom:8px}
+  .flow li{grid-template-columns:1fr;gap:5px}
+  .who{width:74px}
+  .say{padding-right:16px}.say button{position:static;margin-top:10px}
+}
+@media print{
+  body{background:#fff;font-size:11pt}
+  nav,.say button,.name{display:none}
+  .layout{display:block}main{padding:0;max-width:none}
+  h2{margin-top:28pt}
+  h2,h3,h4,.step>header,.step>header+p{break-after:avoid}
+  .say,.done,.help,.flow li,tr,figure,.setup>li{break-inside:avoid}
+  .step{padding-bottom:26pt}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav aria-label="Contents">
+  <p>Before you start</p>
+  <ul>
+    <li><a href="#overview">The whole job on one page</a></li>
+    <li><a href="#agent">How the agent works</a></li>
+    <li><a href="#setup">Set up, once</a></li>
+    <li><a href="#session">Start each session</a></li>
+  </ul>
+  <p>The ten steps</p>
+  <ol>
+    <li><a href="#s1"><span class="n">1</span>Requirements</a></li>
+    <li><a href="#s2"><span class="n">2</span>Parts and stock</a></li>
+    <li><a href="#s3"><span class="n">3</span>Schematic</a></li>
+    <li><a href="#s4"><span class="n">4</span>Floor plan</a></li>
+    <li><a href="#s5"><span class="n">5</span>Adjust the circuit</a></li>
+    <li><a href="#s6"><span class="n">6</span>Wiring rules</a></li>
+    <li><a href="#s7"><span class="n">7</span>Connect the parts</a></li>
+    <li><a href="#s8"><span class="n">8</span>Ground copper</a></li>
+    <li><a href="#s9"><span class="n">9</span>Final review</a></li>
+    <li><a href="#s10"><span class="n">10</span>Label and order</a></li>
+    <li><a href="#bringup"><span class="n"></span>When the boards arrive</a></li>
+  </ol>
+  <p>Look it up</p>
+  <ul>
+    <li><a href="#expert">When to get an engineer</a></li>
+    <li><a href="#phrases">Useful things to say</a></li>
+    <li><a href="#trouble">When something goes wrong</a></li>
+    <li><a href="#files">Where things are saved</a></li>
+    <li><a href="#words">Words you will meet</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<h1>Design a PCB with the EasyEDA harness</h1>
+<p class="lead">A beginner's manual. You describe a circuit board in plain English. An AI agent (Claude Code) draws the circuit, lays out the board in EasyEDA Pro and checks the work. You make the decisions, position the parts that must fit the real world, and place the order.</p>
+
+<div class="need">
+  <div><h4>You need</h4><ul><li>A Windows PC and a paid Claude account</li><li>Basic electronics: voltage, current, what a resistor and a connector do</li></ul></div>
+  <div><h4>You do not need</h4><ul><li>Experience with PCB software</li><li>Any programming. Copy the prompts from this manual.</li></ul></div>
+</div>
+
+<div class="name">
+  <label for="bname">Name your board</label>
+  <input id="bname" type="text" placeholder="fan-controller" autocomplete="off" spellcheck="false">
+  <span>Use lowercase letters and hyphens. The name fills in every prompt below, and your ticked boxes are saved under it.</span>
+</div>
+
+<h2 id="overview">The whole job on one page</h2>
+<p>Ten steps take a board from an idea to an order. The loops are normal: a missing part, a better pin or a wire that will not fit sends you back a step.</p>
+
+<figure>
+<svg viewBox="0 0 760 318" role="img" aria-label="The ten steps, with the loops that send you back" font-family="Segoe UI, system-ui, sans-serif" font-size="13.5">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1c7443"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8271d"/></marker>
+  </defs>
+  <g fill="none" stroke="#1c7443" stroke-width="2.5">
+    <path d="M138 84H164" marker-end="url(#a)"/><path d="M290 84H316" marker-end="url(#a)"/><path d="M442 84H468" marker-end="url(#a)"/><path d="M594 84H620" marker-end="url(#a)"/>
+    <path d="M684 112V198" marker-end="url(#a)"/>
+    <path d="M622 228H596" marker-end="url(#a)"/><path d="M470 228H444" marker-end="url(#a)"/><path d="M318 228H292" marker-end="url(#a)"/><path d="M166 228H140" marker-end="url(#a)"/>
+  </g>
+  <g fill="none" stroke="#a8271d" stroke-width="1.75" stroke-dasharray="5 4">
+    <path d="M684 56V32H380V54" marker-end="url(#r)"/>
+    <path d="M532 200V114" marker-end="url(#r)"/>
+    <path d="M228 256V284H532V258" marker-end="url(#r)"/>
+  </g>
+  <g stroke="#1c7443" stroke-width="1.75">
+    <g fill="#e6f2ea"><rect x="14" y="56" width="124" height="56" rx="8"/><rect x="166" y="56" width="124" height="56" rx="8"/><rect x="318" y="56" width="124" height="56" rx="8"/><rect x="470" y="56" width="124" height="56" rx="8"/><rect x="622" y="56" width="124" height="56" rx="8"/>
+    <rect x="470" y="200" width="124" height="56" rx="8"/><rect x="166" y="200" width="124" height="56" rx="8"/><rect x="14" y="200" width="124" height="56" rx="8"/></g>
+    <g fill="#fff"><rect x="622" y="200" width="124" height="56" rx="8"/><rect x="318" y="200" width="124" height="56" rx="8"/></g>
+  </g>
+  <g text-anchor="middle" fill="#1b2231" font-weight="600">
+    <text x="76" y="80">1</text><text x="76" y="99">Requirements</text>
+    <text x="228" y="80">2</text><text x="228" y="99">Parts and stock</text>
+    <text x="380" y="80">3</text><text x="380" y="99">Schematic</text>
+    <text x="532" y="80">4</text><text x="532" y="99">Floor plan</text>
+    <text x="684" y="80">5</text><text x="684" y="99">Adjust circuit</text>
+    <text x="684" y="224">6</text><text x="684" y="243">Wiring rules</text>
+    <text x="532" y="224">7</text><text x="532" y="243">Connect</text>
+    <text x="380" y="224">8</text><text x="380" y="243">Ground copper</text>
+    <text x="228" y="224">9</text><text x="228" y="243">Final review</text>
+    <text x="76" y="224">10</text><text x="76" y="243">Label and order</text>
+  </g>
+  <g fill="#a8271d" font-size="13">
+    <text x="532" y="25" text-anchor="middle">a better pin: update the schematic</text>
+    <text x="522" y="162" text-anchor="end">wires will not fit: move parts</text>
+    <text x="380" y="303" text-anchor="middle">a fault found: fix it, then check again</text>
+  </g>
+  <g fill="#566074" font-size="13">
+    <rect x="14" y="150" width="20" height="14" rx="3" fill="#e6f2ea" stroke="#1c7443" stroke-width="1.5"/><text x="42" y="162">needs you</text>
+    <rect x="124" y="150" width="20" height="14" rx="3" fill="#fff" stroke="#1c7443" stroke-width="1.5"/><text x="152" y="162">agent works alone</text>
+  </g>
+</svg>
+</figure>
+
+<div class="scroll"><table>
+<thead><tr><th>Step</th><th>You</th><th>The agent</th><th>You end up with</th></tr></thead>
+<tbody>
+<tr><td>1&ensp;Requirements</td><td>Answer questions and decide</td><td>Interviews you, spots contradictions</td><td>A written spec</td></tr>
+<tr><td>2&ensp;Parts and stock</td><td>Approve the parts and swaps</td><td>Picks parts, checks stock, finds substitutes</td><td>A parts list you can buy</td></tr>
+<tr><td>3&ensp;Schematic</td><td>Check the preview</td><td>Draws the circuit and tests it</td><td>The circuit drawing</td></tr>
+<tr><td>4&ensp;Floor plan</td><td>Place and lock connectors, then fine-tune</td><td>Arranges everything else around them</td><td>Every part in position</td></tr>
+<tr><td>5&ensp;Adjust the circuit</td><td>Approve each change</td><td>Suggests changes that shorten wires</td><td>A circuit that suits the layout</td></tr>
+<tr><td>6&ensp;Wiring rules</td><td>Nothing</td><td>Sets wire widths and the wiring order</td><td>Rules loaded in EasyEDA</td></tr>
+<tr><td>7&ensp;Connect the parts</td><td>Wire the critical connections, run the autorouter</td><td>Briefs you, checks, finishes the rest</td><td>Every connection made</td></tr>
+<tr><td>8&ensp;Ground copper</td><td>Nothing</td><td>Fills the spare space with ground</td><td>A quieter, cooler board</td></tr>
+<tr><td>9&ensp;Final review</td><td>Accept or fix each finding</td><td>Runs every check and reports</td><td>No open problems</td></tr>
+<tr><td>10&ensp;Label and order</td><td>Check the files, place the order</td><td>Exports the files, checks the order form</td><td>Boards on the way</td></tr>
+</tbody></table></div>
+
+<p><strong>Parts come before the schematic.</strong> The agent draws the schematic from real, buyable parts. If a part turns out to be unavailable after the layout, its replacement can have a different shape, and you redo the layout.</p>
+
+<h2 id="agent">How the agent works</h2>
+<h4>Ask in plain English</h4>
+<p>You never have to learn a command. EasyEDA's menu names change between versions, so if you cannot find one from this manual, ask the agent where it is. Inside the harness, steps 3 to 10 are called stages A to H. Each step below shows its letter, so you can follow along when the agent says "stage B".</p>
+<h4>It stops for your decisions</h4>
+<p>Some steps contain a <em>handoff</em>: something only you can do, such as placing a connector. The agent should wait until you say it is done. If it says you approved something you did not, tell it no.</p>
+<h4>A passed check is not a finished board</h4>
+<p>The automatic checks catch broken rules. They do not catch poor judgement, and some print a to-do list and still report success. Look at the board yourself, and keep asking: <strong>"What did you not check?"</strong></p>
+<h4>It cannot spend your money</h4>
+<p>The harness blocks the agent from placing orders, from changing shared part libraries and from deleting project history. If you see a message that <code>plan-guard</code> stopped something, it is working as intended. Ask the agent what it was trying to do.</p>
+
+<h2 id="setup">Set up, once</h2>
+<p>If you get stuck on any item, paste the error into Claude Code and ask it to help.</p>
+<ol class="setup">
+<li><h4>Install the programs</h4>
+<ul>
+<li><strong>VS Code</strong> with the <strong>Claude Code</strong> extension</li>
+<li><strong>Git</strong>, <strong>Node.js</strong> 20.17 or newer, <strong>Python</strong> 3.11 or newer, and <strong>uv</strong> (it runs the parts search)</li>
+<li><strong>EasyEDA Pro</strong>, the desktop app. The browser version will not work with the agent.</li>
+</ul>
+<div class="help"><p><b>Ask which EasyEDA Pro version to install</b> before you download it. Whoever gave you the harness will know. It was proven on version 3.2.149. On 4.1.128 it can read a board, but drawing and placing parts was untested on 10 December 2026.</p></div></li>
+
+<li><h4>Get the harness</h4>
+<p>The repository is private, so first ask its owner for access. Then open a terminal and run:</p>
+<p><code>git clone https://github.com/vjvarada/agent-easyEDA-assistant.git</code></p></li>
+
+<li><h4>Open it</h4>
+<p>In VS Code, choose <strong>File → Open Folder</strong> and pick the harness folder. Say yes when asked to trust it. The first time, it installs what it needs. The live panel opens by itself; if not, go to <code>http://localhost:3838</code>.</p>
+<p>Start Claude Code. It asks about two add-ons: <strong>approve</strong> <code>jlcpcb-parts</code> (the parts search, whose database is about 2 GB) and <strong>decline</strong> <code>extension-dev-mcp-tools</code>, which you do not need.</p></li>
+
+<li><h4>Add the EasyEDA skill and the bridge</h4>
+<div class="say"><b>Say</b><p>Install the easyeda-api skill from https://github.com/easyeda/easyeda-api-skill into ~/.claude/skills/easyeda-api, install its dependencies, and start its bridge server. Then build this harness's EasyEDA extension and tell me where the .eext file is.</p></div></li>
+
+<li><h4>Prepare EasyEDA Pro</h4>
+<ul>
+<li>Open its settings (the gear icon) and set the operating mode to <strong>half-offline</strong>. Your projects then stay on your PC and you still get the full online parts library.</li>
+<li>Open <strong>Extensions Manager</strong> and import the <code>.eext</code> file.</li>
+<li>In that extension's <strong>Config</strong>, tick both <strong>Allow interactive with external</strong> and <strong>Show at header menu</strong>.</li>
+<li>In the top menu, choose <strong>Agent Assistant → Connect Bridge</strong>.</li>
+</ul>
+<p class="muted">On EasyEDA 4.1, the extension that has been seen to connect is <a href="https://jlc-ext.com/item/oshwhub/run-api-gateway">run-api-gateway</a>. Install it instead if Agent Assistant will not load. Its menu is API Gateway → Reconnect.</p></li>
+
+<li><h4>Test it</h4>
+<p>Open any project in EasyEDA, then:</p>
+<div class="say"><b>Say</b><p>Run the full EasyEDA connection check and tell me in plain words whether anything is wrong and how to fix it.</p></div></li>
+</ol>
+
+<h2 id="session">Start each session</h2>
+<ol>
+<li>Open your project in EasyEDA Pro. Keep <strong>one</strong> EasyEDA window, and keep it visible. If other windows cover it, the agent's commands can freeze.</li>
+<li>Open the harness folder in VS Code. Run <strong>one</strong> Claude session at a time. Two would overwrite each other's work.</li>
+<li>Ask where you are:</li>
+</ol>
+<div class="say"><b>Say</b><p>Start the EasyEDA bridge if it is not running, and check that it is connected to the right board. Then tell me which step <span class="b">my-board</span> is at and whose turn it is.</p></div>
+<p>When you finish, press <kbd>Ctrl</kbd>+<kbd>S</kbd> in EasyEDA and say <strong>"Save a checkpoint and commit my board's files."</strong></p>
+
+<h2 id="steps">The ten steps</h2>
+<p>Each step shows who does what, the words to use, and how you know you are finished.</p>
+
+<div class="steps">
+
+<section class="step" id="s1">
+<header><span class="via">1</span><h3>Requirements</h3><p class="stage">Before stage A</p></header>
+<p>Write down what the board must do before anyone picks a part.</p>
+<ol class="flow">
+<li><span class="who agent">Agent</span><span>Interviews you, one question at a time.</span></li>
+<li><span class="who you">You</span><span>Answer. "I don't know" is a good answer: it becomes an open question instead of a hidden guess.</span></li>
+<li><span class="who agent">Agent</span><span>Writes the spec, and lists any requirements that contradict each other.</span></li>
+<li><span class="who you">You</span><span>Read it and settle the contradictions.</span></li>
+</ol>
+<div class="say"><b>Say</b><p>I want to design a new board called <span class="b">my-board</span>. It should [describe what it does]. Before designing anything, interview me one question at a time about power, what plugs into it, size and mounting, where it will be used, how many I need and the budget, and how we will know it works. Then write boards/<span class="b">my-board</span>/spec.md with my decisions, the open questions, and any requirements that contradict each other.</p></div>
+
+<h4>Think about these first</h4>
+<div class="scroll"><table>
+<thead><tr><th>Question</th><th>Example: the fan controller that comes with the harness</th></tr></thead>
+<tbody>
+<tr><td>What does it do?</td><td>Drives a 150 W, three-phase fan motor</td></tr>
+<tr><td>What powers it?</td><td>A 12 V car supply that can swing from 9 to 16 V</td></tr>
+<tr><td>What plugs into it?</td><td>2-pin power, 3-pin motor and 4-pin signal connectors</td></tr>
+<tr><td>Is any part already chosen?</td><td>Yes: the Allegro A89307 motor chip</td></tr>
+<tr><td>What size, and how is it mounted?</td><td>Not decided yet. Needed before step 4.</td></tr>
+<tr><td>What must it survive?</td><td>Voltage spikes from a car's electrical system</td></tr>
+</tbody></table></div>
+<div class="real"><p><strong>Why this step pays.</strong> On that fan controller, the agent found that the 10 V control signal we asked for would destroy a pin rated for 6 V. Fixing it here took a paragraph. Fixing it after ordering takes a new batch of boards.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c1a"><span>Every connector and power source is named in <code>spec.md</code></span></label>
+<label><input type="checkbox" id="c1b"><span>No two requirements contradict each other</span></label>
+<label><input type="checkbox" id="c1c"><span>Each open question says which step it must be answered before</span></label></div>
+</section>
+
+<section class="step" id="s2">
+<header><span class="via">2</span><h3>Parts and stock</h3><p class="stage">Before stage A</p></header>
+<p>Choose parts you can buy today. Doing it now is cheap, because nothing has been drawn.</p>
+<ol class="flow">
+<li><span class="who agent">Agent</span><span>Picks a part for each job and finds its LCSC number, the code JLCPCB uses to order it.</span></li>
+<li><span class="who agent">Agent</span><span>Checks live stock and proposes a substitute for anything missing or low.</span></li>
+<li><span class="who agent">Agent</span><span>Downloads the datasheets. Later steps check the board against them.</span></li>
+<li><span class="who you">You</span><span>Approve the list and each substitute.</span></li>
+</ol>
+<div class="say"><b>Say</b><p>Choose the parts for <span class="b">my-board</span>. Prefer JLCPCB Basic parts. Check live JLCPCB stock for 5 boards plus spares; do not rely on the local parts database. Save the list as boards/<span class="b">my-board</span>/bom.csv with the stock and today's date, and download every datasheet. Show me anything out of stock, running low or unusual, with a substitute for each.</p></div>
+
+<h4>When a part is not available</h4>
+<div class="scroll"><table>
+<thead><tr><th>What you find</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>A resistor or capacitor is out of stock</td><td>Use another brand with the same value, size, tolerance and voltage rating. This is safe.</td></tr>
+<tr><td>A chip is out, but a pin-for-pin match exists</td><td>Ask the agent to compare the two datasheets line by line. Approve it only if every number you rely on still holds.</td></tr>
+<tr><td>The only alternative has a different shape or pins</td><td>That is a redesign. Choose it now, while it costs nothing.</td></tr>
+<tr><td>There is no alternative</td><td>Pre-order it through JLCPCB, or buy it yourself and send it to them.</td></tr>
+</tbody></table></div>
+<p><strong>Basic and Extended:</strong> JLCPCB keeps Basic parts loaded on its machines. Each different Extended part adds a setup fee.</p>
+<div class="real"><p><strong>Why "live" stock.</strong> On one real board, 3 of 49 part types had no stock on the day we checked. A six-week-old local list still showed three million of one of them. You check again in step 10, on the day you order.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c2a"><span>Every line has an LCSC number, or says that you will supply it</span></label>
+<label><input type="checkbox" id="c2b"><span>Stock covers your quantity plus spares</span></label>
+<label><input type="checkbox" id="c2c"><span>You approved each substitute</span></label>
+<label><input type="checkbox" id="c2d"><span>Every chip has a datasheet in the board's folder</span></label></div>
+</section>
+
+<section class="step" id="s3">
+<header><span class="via">3</span><h3>Schematic</h3><p class="stage">Stage A</p></header>
+<p>The schematic is the circuit drawing: which pin connects to which. It says nothing yet about where parts sit.</p>
+<ol class="flow">
+<li><span class="who you">You</span><span>In EasyEDA, create a project with an empty schematic and an empty PCB. Leave the schematic open.</span></li>
+<li><span class="who agent">Agent</span><span>Plans the circuit in blocks and shows you a preview.</span></li>
+<li><span class="who you">You</span><span>Check the preview and approve it.</span></li>
+<li><span class="who agent">Agent</span><span>Draws it in EasyEDA, proves that the drawing matches the plan, and checks each interface for missing support parts.</span></li>
+</ol>
+<div class="say"><b>Say</b><p>Set up <span class="b">my-board</span> in the harness and plan the schematic from its spec and parts list. Show me the preview before you draw anything in EasyEDA.</p></div>
+<figure class="shot"><img src="data:image/png;base64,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" alt="Part of a schematic preview: four dashed boxes labelled Soft-start gate network, Bus protection, A89307 controller and A89307 decoupling, each holding a few parts joined by green wires"><figcaption>Part of the fan controller's preview. Each dashed box is one block with one job. Yours opens at <code>http://localhost:3737/plan?board=<span class="b">my-board</span></code>.</figcaption></figure>
+<h4>What to look for in the preview</h4>
+<ul>
+<li>Every connector in your spec is there, and its pins match what plugs in.</li>
+<li>Power comes in, passes through protection, and reaches every block.</li>
+<li>You can say what each block is for. If you cannot, ask: <strong>"Walk me through this block. Which datasheet page is it based on?"</strong></li>
+</ul>
+<div class="say"><b>Then say</b><p>The preview is right. Draw it in EasyEDA and run the stage A checks. Then list every manual check that is still open, and what each chip does at power-up before any software runs.</p></div>
+<div class="help"><p><b>Drawing wipes the sheet.</b> If you have edited the schematic by hand in EasyEDA, first say: "I edited the schematic myself. Absorb my changes before you draw anything."</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c3a"><span>You approved the preview and the drawing is in EasyEDA</span></label>
+<label><input type="checkbox" id="c3b"><span>The stage A checks pass</span></label>
+<label><input type="checkbox" id="c3c"><span>Every manual check is closed with a datasheet reference or a reason</span></label>
+<label><input type="checkbox" id="c3d"><span>Someone experienced has looked at it, if your board is on <a href="#expert">this list</a></span></label></div>
+</section>
+
+<section class="step" id="s4">
+<header><span class="via">4</span><h3>Floor plan</h3><p class="stage">Stage B</p></header>
+<p>Decide where every part sits. You go first, because only you know where the cables, screws and case are.</p>
+<ol class="flow">
+<li><span class="who agent">Agent</span><span>Recommends how many layers, and draws the board outline and mounting holes.</span></li>
+<li><span class="who you">You</span><span>Choose JLCPCB's rules in EasyEDA: <strong>Design → Design Rules → Rule Configuration</strong>, then the preset for your number of layers.</span></li>
+<li><span class="who you">You</span><span>Bring the parts onto the board. Open the PCB tab and choose <strong>Design → Import Changes from Schematic</strong> (some versions call it <strong>Update PCB</strong>), then apply.</span></li>
+<li><span class="who agent">Agent</span><span>Groups the parts by block beside the empty board.</span></li>
+<li><span class="who you">You</span><span>Drag into place everything that must fit the real world: connectors, buttons, lights, card slots, antennas. <strong>Lock each one.</strong></span></li>
+<li><span class="who agent">Agent</span><span>Sets the wire widths, since thick wires need room, then arranges the other parts around yours.</span></li>
+<li><span class="who you">You</span><span>Fine-tune by hand and lock anything you care about.</span></li>
+<li><span class="who agent">Agent</span><span>Measures again and reports what will be hard to connect.</span></li>
+</ol>
+<div class="say"><b>Say first</b><p>Start the floor plan for <span class="b">my-board</span>. Recommend how many layers it needs and why. Then draw the outline and mounting holes from the spec.</p></div>
+<div class="say"><b>When you have brought the parts over, say</b><p>The parts are on the PCB. Group them by block outside the outline, and leave the board itself empty for me.</p></div>
+<div class="say"><b>When your parts are locked, say</b><p>I have placed and locked the fixed parts. Settle the wire widths, then place everything else around them. Do not move anything locked. Show me the result.</p></div>
+<div class="say"><b>After fine-tuning, say</b><p>I have finished adjusting the placement. Check it again, and tell me in plain words what overlaps, what is too far from the part it serves, and what will be hard to connect.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c4a"><span>Every connector faces the right edge and its plug has room</span></label>
+<label><input type="checkbox" id="c4b"><span>Nothing overlaps, and everything that should be inside the outline is</span></label>
+<label><input type="checkbox" id="c4c"><span>You told the agent you are happy with it</span></label></div>
+</section>
+
+<section class="step" id="s5">
+<header><span class="via">5</span><h3>Adjust the circuit to fit</h3><p class="stage">Stage C</p></header>
+<p>Now that parts have positions, some wires are long only because the circuit uses an awkward pin. Many chips let you choose another one. This step is easy to skip and often saves hours in step 7.</p>
+<ol class="flow">
+<li><span class="who agent">Agent</span><span>Proposes pin changes, each with the millimetres of wire it saves.</span></li>
+<li><span class="who you">You</span><span>Approve or refuse each one. Refusing them all is fine: on one board a full reshuffle would have saved only 9 % and was rejected.</span></li>
+<li><span class="who agent">Agent</span><span>Updates the schematic and the board together, and repeats the stage A checks.</span></li>
+</ol>
+<div class="say"><b>Say</b><p>Now that <span class="b">my-board</span> is placed, which pin changes would make it easier to connect? For each, give me the saving in millimetres, and confirm the chip allows it. Do not change anything until I approve.</p></div>
+<div class="help"><p><b>Do not import from the schematic again yourself.</b> Once parts are placed, Import Changes (or Update PCB) can throw every unlocked part off the board and undo your locks. If the circuit has to change, tell the agent what you want, and let it save a checkpoint first.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c5a"><span>You accepted or refused every proposal</span></label>
+<label><input type="checkbox" id="c5b"><span>The agent confirms the schematic and the board still match</span></label></div>
+</section>
+
+<section class="step" id="s6">
+<header><span class="via">6</span><h3>Wiring rules</h3><p class="stage">Stage D</p></header>
+<p>The agent works alone here. It loads the final wire widths and spacing into EasyEDA, and ranks every connection from most to least critical. Step 7 follows that order.</p>
+<div class="say"><b>Say</b><p>Set and verify the wiring rules for <span class="b">my-board</span>, then write the routing order. Show me the five most critical connections and why they matter.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c6a"><span>The stage D checks pass</span></label>
+<label><input type="checkbox" id="c6b"><span>The routing order lists every connection</span></label></div>
+</section>
+
+<section class="step" id="s7">
+<header><span class="via">7</span><h3>Connect the parts</h3><p class="stage">Stage E</p></header>
+<p>Draw the copper wires, called traces. The order matters: the first wire takes the best path, and the last gets what is left.</p>
+<ol class="flow">
+<li><span class="who you">You</span><span>Wire the critical connections by hand, exactly the ones the agent names. <strong>Lock them.</strong></span></li>
+<li><span class="who agent">Agent</span><span>Lays the power copper, as wide areas instead of thin wires, and proves each supply reaches every part.</span></li>
+<li><span class="who agent">Agent</span><span>Saves a checkpoint and tells you the autorouter settings for the next group of wires.</span></li>
+<li><span class="who you">You</span><span>Run EasyEDA's autorouter (<strong>Route → Auto Routing</strong>) with those settings. Repeat for each group.</span></li>
+<li><span class="who agent">Agent</span><span>Finishes what the autorouter could not, then checks everything.</span></li>
+</ol>
+<div class="say"><b>Say first</b><p>Which connections on <span class="b">my-board</span> should I route by hand, in what order, and what should each one look like?</p></div>
+<div class="say"><b>When those are locked, say</b><p>The critical connections are routed and locked. Check them, do the power copper, and save a checkpoint. Then brief me for the autorouter, one group at a time.</p></div>
+<div class="say"><b>At the end, say</b><p>Finish the connections the autorouter missed. Then run the stage E checks and tell me what is still unconnected.</p></div>
+<h4>Two autorouter settings that protect your work</h4>
+<p>Check both <strong>every time</strong>, because the window resets itself when it opens.</p>
+<div class="scroll"><table>
+<thead><tr><th>Setting</th><th>Choose</th><th>If you forget</th></tr></thead>
+<tbody>
+<tr><td>Routing Nets</td><td><strong>Selected Nets</strong></td><td>It can re-route the wires you drew by hand</td></tr>
+<tr><td>Existing tracks/vias</td><td><strong>Keep</strong></td><td>It can delete them</td></tr>
+</tbody></table></div>
+<div class="help"><p><b>Get help with hand-routing</b> if the agent names an antenna, a crystal, USB, or a switching power supply. Their shape matters as much as the connection, and the checks cannot see a poor shape.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c7a"><span>Nothing is left unconnected</span></label>
+<label><input type="checkbox" id="c7b"><span>EasyEDA's design rule check (DRC) shows 0 errors</span></label>
+<label><input type="checkbox" id="c7c"><span>The power checks pass</span></label></div>
+</section>
+
+<section class="step" id="s8">
+<header><span class="via">8</span><h3>Ground copper</h3><p class="stage">Stage F</p></header>
+<p>The agent fills the empty space on every layer with copper joined to ground, then ties the layers together with small plated holes. This cuts electrical noise and carries heat away. It comes after all the wiring, because moving a wire undoes it.</p>
+<div class="say"><b>Say</b><p>All the wiring on <span class="b">my-board</span> is final. Do the ground copper and the stitching vias. Then check that nothing is shorted, cut off or left floating, and that the power copper is still good.</p></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c8a"><span>The stage F checks pass</span></label>
+<label><input type="checkbox" id="c8b"><span>DRC still shows 0 errors</span></label></div>
+</section>
+
+<section class="step" id="s9">
+<header><span class="via">9</span><h3>Final review</h3><p class="stage">Stage G</p></header>
+<p>Never skip this. DRC proves that no spacing rule is broken. It does not know whether the circuit works.</p>
+<ol class="flow">
+<li><span class="who agent">Agent</span><span>Runs every check, then has a second, independent agent repeat them.</span></li>
+<li><span class="who agent">Agent</span><span>Reports each finding: how serious it is, and whether it blocks manufacturing.</span></li>
+<li><span class="who you">You</span><span>Decide on each: fix it, or accept it with a written reason.</span></li>
+</ol>
+<div class="say"><b>Say</b><p>Run the final review of <span class="b">my-board</span>, then have the board-verifier agent check it independently. For each finding tell me in plain words what it is, whether it could spoil manufacturing, whether it could stop the board working, and what you recommend.</p></div>
+<div class="say"><b>Then say</b><p>List every manual check and how each one was closed. What did you not check? Will this board work the first time, and what worries you most?</p></div>
+<h4>What the checks look for</h4>
+<div class="scroll"><table>
+<thead><tr><th>Check</th><th>The mistake it catches</th></tr></thead>
+<tbody>
+<tr><td>Circuit completeness</td><td>A chip missing a support part it needs</td></tr>
+<tr><td>Schematic against board</td><td>The board is wired differently from the drawing</td></tr>
+<tr><td>Unused pins</td><td>A pin left loose that should be connected</td></tr>
+<tr><td>Design rules (DRC)</td><td>Copper too thin or too close to manufacture</td></tr>
+<tr><td>Datasheet rules</td><td>A part placed against its maker's instructions</td></tr>
+<tr><td>Connection and power copper</td><td>A supply that is cut off, or too thin for its current</td></tr>
+<tr><td>Every way to power it</td><td>Works on the main supply but not on USB</td></tr>
+<tr><td>Power-up behaviour</td><td>A motor or heater that turns on before the software starts</td></tr>
+</tbody></table></div>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c9a"><span>No finding that blocks manufacturing is open</span></label>
+<label><input type="checkbox" id="c9b"><span>Every accepted finding has a written reason</span></label>
+<label><input type="checkbox" id="c9c"><span>DRC shows 0 errors</span></label>
+<label><input type="checkbox" id="c9d"><span>If this is your first board, an experienced person has reviewed it</span></label></div>
+</section>
+
+<section class="step" id="s10">
+<header><span class="via">10</span><h3>Label and order</h3><p class="stage">Stage H</p></header>
+<ol class="flow">
+<li><span class="who agent">Agent</span><span>Tidies the printed part names and adds the connector labels, board name and revision.</span></li>
+<li><span class="who you">You</span><span>Read every label as if you were plugging in the cables. On one finished board, three were wrong.</span></li>
+<li><span class="who agent">Agent</span><span>Exports a release folder, checks it, and writes an order sheet.</span></li>
+<li><span class="who you">You</span><span>Upload the files to jlcpcb.com and fill in the form. Send the agent a screenshot of each page.</span></li>
+<li><span class="who agent">Agent</span><span>Compares each field with the order sheet.</span></li>
+<li><span class="who you">You</span><span><strong>Place and pay for the order.</strong> The agent never does.</span></li>
+</ol>
+<div class="say"><b>Say first</b><p>Tidy the part names on <span class="b">my-board</span>. Add a label to every connector, plus the board name and revision. Check each label against what the connector really carries, then show me.</p></div>
+<div class="say"><b>When the labels are right, say</b><p>Export <span class="b">my-board</span> as a release for JLCPCB and check the files. Re-check live stock for every part today. Then write an order sheet that says what to choose in every field of the JLCPCB form, and why.</p></div>
+<div class="say"><b>With each screenshot, say</b><p>Here is a page of the JLCPCB order form. Check every field against the order sheet for <span class="b">my-board</span>.</p></div>
+<h4>The three files</h4>
+<div class="scroll"><table>
+<thead><tr><th>File</th><th>What it tells the factory</th></tr></thead>
+<tbody>
+<tr><td>Gerber (.zip)</td><td>The shape of the board, its copper and its holes</td></tr>
+<tr><td>BOM (.csv)</td><td>Which parts to fit</td></tr>
+<tr><td>CPL (.csv)</td><td>Where each part goes and which way round</td></tr>
+</tbody></table></div>
+<h4>Always choose these on the form</h4>
+<ul>
+<li><strong>Confirm Production File: Yes</strong> and <strong>Confirm Parts Placement: Yes.</strong> Both start at No. They let you approve the job before it is built.</li>
+<li><strong>Assembly remark:</strong> paste the text from the order sheet. Otherwise the assembler never sees it.</li>
+</ul>
+<p>Never edit a release after it has been reviewed or ordered. For any fix, ask for a new release, so you always know which files you sent.</p>
+<div class="done"><h4>Finished when</h4>
+<label><input type="checkbox" id="c10a"><span>Every part is in stock today</span></label>
+<label><input type="checkbox" id="c10b"><span>The agent has checked every page of the form</span></label>
+<label><input type="checkbox" id="c10c"><span>You placed the order yourself</span></label></div>
+</section>
+</div>
+
+<h2 id="bringup" style="margin-top:24px">When the boards arrive</h2>
+<p>Power up slowly. Most boards that die on the bench are killed in the first second.</p>
+<div class="say"><b>Say</b><p>Write a bring-up checklist for <span class="b">my-board</span>, in the order I should test it. For each step tell me where to measure, what reading is good, and what to do if it is wrong.</p></div>
+<ol>
+<li><strong>Look.</strong> Check for parts that are missing, crooked or the wrong way round.</li>
+<li><strong>Measure before power.</strong> Check the resistance between each supply and ground. Near zero means a short: stop.</li>
+<li><strong>Power it gently.</strong> Use a bench supply with a low current limit and nothing else attached.</li>
+<li><strong>Check each voltage,</strong> then load the software, then add motors, heaters and expensive modules one at a time.</li>
+</ol>
+<p>Give the agent your readings as you go. When you finish, say <strong>"Record what we learned, for the next revision."</strong></p>
+
+<h2 id="expert">When to get an engineer</h2>
+<p>The harness is a strong helper, but it cannot take responsibility for safety. Have an experienced person review your board after steps 3, 4 and 9 if it has any of these:</p>
+<ul>
+<li>Mains voltage</li>
+<li>More than about 5 A, such as heaters and large motors</li>
+<li>Lithium battery charging</li>
+<li>A radio or an antenna</li>
+<li>Very fast signals, such as USB 3, HDMI, PCIe or cameras</li>
+<li>Chips with pins spaced 0.5 mm or closer</li>
+<li>Any way to hurt someone if it fails</li>
+</ul>
+<p>The harness also has fixed safety rules. If the agent refuses to do something, ask it why before you insist.</p>
+
+<h2 id="phrases">Useful things to say</h2>
+<div class="scroll"><table>
+<thead><tr><th>When</th><th>Say</th></tr></thead>
+<tbody>
+<tr><td>You are lost</td><td>"Where are we on <span class="b">my-board</span>, and what do you need from me?"</td></tr>
+<tr><td>It is too technical</td><td>"Explain that as if I have never designed a board."</td></tr>
+<tr><td>You are unsure of a choice</td><td>"What would you choose, and what happens if you are wrong?"</td></tr>
+<tr><td>Before anything risky</td><td>"Save a checkpoint first."</td></tr>
+<tr><td>Something went wrong</td><td>"Stop. Restore the last checkpoint."</td></tr>
+<tr><td>You edited in EasyEDA</td><td>"I changed something by hand. Find it and absorb it before you continue."</td></tr>
+<tr><td>It says it is done</td><td>"Show me how you verified that. What did you not check?"</td></tr>
+</tbody></table></div>
+
+<h2 id="trouble">When something goes wrong</h2>
+<div class="scroll"><table>
+<thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>The agent cannot reach EasyEDA</td><td>Check that EasyEDA is open with one window. Say "Start the EasyEDA bridge server", then choose <strong>Agent Assistant → Connect Bridge</strong> (or <strong>API Gateway → Reconnect</strong>). If that fails, save and restart EasyEDA.</td></tr>
+<tr><td>Commands hang or return nothing</td><td>Uncover the EasyEDA window, and check that the right document (schematic or PCB) is the open tab.</td></tr>
+<tr><td>Part searches find almost nothing</td><td>EasyEDA is fully offline. Set it to <strong>half-offline</strong> in its settings.</td></tr>
+<tr><td>DRC shows hundreds of errors</td><td>No rule preset is chosen. Pick the JLCPCB one under <strong>Design → Design Rules</strong>.</td></tr>
+<tr><td>Your hand edits vanished</td><td>Say "Restore the last checkpoint." Next time, ask the agent to absorb your edits first.</td></tr>
+<tr><td>The agent is working on the wrong board</td><td>Say "Stop", open the right project, and ask for the full connection check.</td></tr>
+<tr><td>The live panel is blank</td><td>Say "Run the bootstrap script and restart the preview panel."</td></tr>
+<tr><td>The panel shows a board that is not yours</td><td>Say "Set watchBoard in .claude/bootstrap.config.json to <span class="b">my-board</span>."</td></tr>
+<tr><td>A stage will not advance</td><td>A check failed, or a handoff is waiting for you. Ask which one. Do not tell it to force its way past.</td></tr>
+</tbody></table></div>
+
+<h2 id="files">Where things are saved</h2>
+<p>Your board lives in <strong>two places</strong>. Back up both.</p>
+<ul>
+<li><strong>The EasyEDA project</strong> holds the schematic and board drawings. Save it with <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
+<li><strong><code>boards/<span class="b">my-board</span>/</code></strong> in the harness holds the spec, parts list, plan, rules, datasheets and progress.</li>
+</ul>
+<p>Files for the factory go to <code>outputs/</code> and to your desktop. For the fine detail, read <code>PROCESS.md</code> (how each part of the harness works) and <code>CLAUDE.md</code> (every tool). The harness can also drive KiCad; this manual covers EasyEDA only.</p>
+
+<h2 id="words">Words you will meet</h2>
+<dl>
+<dt>Autorouter</dt><dd>The EasyEDA tool that draws wires for you.</dd>
+<dt>BOM</dt><dd>Bill of materials: the parts list.</dd>
+<dt>Checkpoint</dt><dd>A saved copy of the open drawing that you can go back to.</dd>
+<dt>DRC</dt><dd>Design rule check: can the factory make this?</dd>
+<dt>Footprint</dt><dd>The pattern of pads a part is soldered to.</dd>
+<dt>Gate</dt><dd>An automatic check the agent must pass before the next stage.</dd>
+<dt>Ground</dt><dd>The zero-volt reference that every circuit returns to.</dd>
+<dt>Handoff</dt><dd>A point where the agent must stop and wait for you.</dd>
+<dt>Layer</dt><dd>A sheet of copper in the board. Simple boards have two, busier ones four or six.</dd>
+<dt>LCSC number</dt><dd>The order code for a part, such as C25804.</dd>
+<dt>Net</dt><dd>A set of pins joined together, such as GND or +5V.</dd>
+<dt>Pour</dt><dd>An area filled with copper.</dd>
+<dt>Routing</dt><dd>Drawing the copper wires.</dd>
+<dt>Schematic</dt><dd>The circuit drawing: what connects to what.</dd>
+<dt>Silkscreen</dt><dd>The printed text on the board.</dd>
+<dt>Trace</dt><dd>A copper wire on the board.</dd>
+<dt>Via</dt><dd>A small plated hole that joins two layers.</dd>
+</dl>
+
+<footer>Written 10 December 2026. To print it or save a PDF, press <kbd>Ctrl</kbd>+<kbd>P</kbd>.</footer>
+</main>
+</div>
+
+<script>
+(function(){
+  var KEY='pcb-manual:';
+  var store={get:function(k){try{return localStorage.getItem(KEY+k)}catch(e){return null}},
+             set:function(k,v){try{localStorage.setItem(KEY+k,v)}catch(e){}}};
+  var input=document.getElementById('bname');
+  var spans=[].slice.call(document.querySelectorAll('.b'));
+  var boxes=[].slice.call(document.querySelectorAll('.done input'));
+  function board(){return input.value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'my-board';}
+  function refresh(){
+    var b=board();
+    spans.forEach(function(s){s.textContent=b;});
+    boxes.forEach(function(c){c.checked=store.get(b+':'+c.id)==='1';});
+  }
+  input.value=store.get('name')||'';
+  input.addEventListener('input',function(){store.set('name',input.value);refresh();});
+  boxes.forEach(function(c){c.addEventListener('change',function(){store.set(board()+':'+c.id,c.checked?'1':'0');});});
+  [].slice.call(document.querySelectorAll('.say')).forEach(function(box){
+    var btn=document.createElement('button');
+    btn.type='button';btn.textContent='Copy';
+    btn.addEventListener('click',function(){
+      var text=box.querySelector('p').textContent.trim();
+      function ok(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy';},1500);}
+      function old(){var t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();
+        var done=false;try{done=document.execCommand('copy');}catch(e){}
+        t.remove();if(done){ok();}else{btn.textContent='Press Ctrl+C';var r=document.createRange();r.selectNodeContents(box.querySelector('p'));var s=getSelection();s.removeAllRanges();s.addRange(r);}}
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(ok,old);}else{old();}
+    });
+    box.appendChild(btn);
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>

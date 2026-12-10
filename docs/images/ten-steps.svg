@@ -1,0 +1,42 @@
+<svg aria-label="The ten steps, with the loops that send you back" font-family="Segoe UI, system-ui, sans-serif" font-size="13.5" role="img" viewBox="0 0 760 318" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#fffdf4"/>
+<defs>
+<marker id="a" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9" refY="5" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10z" fill="#1c7443"></path></marker>
+<marker id="r" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9" refY="5" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10z" fill="#a8271d"></path></marker>
+</defs>
+<g fill="none" stroke="#1c7443" stroke-width="2.5">
+<path d="M138 84H164" marker-end="url(#a)"></path><path d="M290 84H316" marker-end="url(#a)"></path><path d="M442 84H468" marker-end="url(#a)"></path><path d="M594 84H620" marker-end="url(#a)"></path>
+<path d="M684 112V198" marker-end="url(#a)"></path>
+<path d="M622 228H596" marker-end="url(#a)"></path><path d="M470 228H444" marker-end="url(#a)"></path><path d="M318 228H292" marker-end="url(#a)"></path><path d="M166 228H140" marker-end="url(#a)"></path>
+</g>
+<g fill="none" stroke="#a8271d" stroke-dasharray="5 4" stroke-width="1.75">
+<path d="M684 56V32H380V54" marker-end="url(#r)"></path>
+<path d="M532 200V114" marker-end="url(#r)"></path>
+<path d="M228 256V284H532V258" marker-end="url(#r)"></path>
+</g>
+<g stroke="#1c7443" stroke-width="1.75">
+<g fill="#e6f2ea"><rect height="56" rx="8" width="124" x="14" y="56"></rect><rect height="56" rx="8" width="124" x="166" y="56"></rect><rect height="56" rx="8" width="124" x="318" y="56"></rect><rect height="56" rx="8" width="124" x="470" y="56"></rect><rect height="56" rx="8" width="124" x="622" y="56"></rect>
+<rect height="56" rx="8" width="124" x="470" y="200"></rect><rect height="56" rx="8" width="124" x="166" y="200"></rect><rect height="56" rx="8" width="124" x="14" y="200"></rect></g>
+<g fill="#fff"><rect height="56" rx="8" width="124" x="622" y="200"></rect><rect height="56" rx="8" width="124" x="318" y="200"></rect></g>
+</g>
+<g fill="#1b2231" font-weight="600" text-anchor="middle">
+<text x="76" y="80">1</text><text x="76" y="99">Requirements</text>
+<text x="228" y="80">2</text><text x="228" y="99">Parts and stock</text>
+<text x="380" y="80">3</text><text x="380" y="99">Schematic</text>
+<text x="532" y="80">4</text><text x="532" y="99">Floor plan</text>
+<text x="684" y="80">5</text><text x="684" y="99">Adjust circuit</text>
+<text x="684" y="224">6</text><text x="684" y="243">Wiring rules</text>
+<text x="532" y="224">7</text><text x="532" y="243">Connect</text>
+<text x="380" y="224">8</text><text x="380" y="243">Ground copper</text>
+<text x="228" y="224">9</text><text x="228" y="243">Final review</text>
+<text x="76" y="224">10</text><text x="76" y="243">Label and order</text>
+</g>
+<g fill="#a8271d" font-size="13">
+<text text-anchor="middle" x="532" y="25">a better pin: update the schematic</text>
+<text text-anchor="end" x="522" y="162">wires will not fit: move parts</text>
+<text text-anchor="middle" x="380" y="303">a fault found: fix it, then check again</text>
+</g>
+<g fill="#566074" font-size="13">
+<rect fill="#e6f2ea" height="14" rx="3" stroke="#1c7443" stroke-width="1.5" width="20" x="14" y="150"></rect><text x="42" y="162">needs you</text>
+<rect fill="#fff" height="14" rx="3" stroke="#1c7443" stroke-width="1.5" width="20" x="124" y="150"></rect><text x="152" y="162">agent works alone</text>
+</g>
+</svg>
