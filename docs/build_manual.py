@@ -1,10 +1,11 @@
-"""Build the GitHub-readable copy of the beginner's manual.
+"""Build the GitHub-readable and PDF copies of the beginner's manual.
 
     python docs/build_manual.py
 
 GitHub shows an .html file as source code but renders Markdown, so this turns
-pcb-design-manual.html (the one to edit) into pcb-design-manual.md and images/.
-Never edit the .md by hand. Needs beautifulsoup4.
+pcb-design-manual.html (the one to edit) into pcb-design-manual.md and images/,
+and prints it to pcb-design-manual.pdf. Never edit the .md or .pdf by hand.
+Needs beautifulsoup4, and playwright with Chromium for the PDF.
 """
 import base64
 import pathlib
@@ -17,6 +18,7 @@ from bs4 import BeautifulSoup, NavigableString
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "pcb-design-manual.html"
 OUT = HERE / "pcb-design-manual.md"
+PDF = HERE / "pcb-design-manual.pdf"
 IMG = HERE / "images"
 BOARD = "my-board"
 
@@ -179,6 +181,21 @@ class Builder:
                 sys.exit(f"no rule for <{el.name} class={cls}>")
 
 
+def build_pdf():
+    from playwright.sync_api import sync_playwright
+    foot = ('<div style="width:100%;font:8px Segoe UI,sans-serif;color:#566074;padding:0 16mm;'
+            'display:flex;justify-content:space-between"><span>Design a PCB with the EasyEDA harness</span>'
+            '<span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>')
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()          # a fresh profile: no board name, no ticked boxes
+        page.goto(SRC.as_uri())
+        page.pdf(path=str(PDF), prefer_css_page_size=True, print_background=True, outline=True, tagged=True,
+                 display_header_footer=True, header_template="<span></span>", footer_template=foot)
+        browser.close()
+    print(f"wrote {PDF.name} ({PDF.stat().st_size // 1024} KB)")
+
+
 def main():
     soup = BeautifulSoup(SRC.read_text(encoding="utf-8"), "html.parser")
     b = Builder(soup)
@@ -194,6 +211,7 @@ def main():
     text = note + re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
     OUT.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {OUT.name} ({len(text.split())} words) and {len(list(IMG.iterdir()))} images")
+    build_pdf()
 
 
 if __name__ == "__main__":
